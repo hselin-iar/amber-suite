@@ -29,3 +29,10 @@ settings:
   scanned_text_layer_min_chars: {value: 50, basis: DOC3-LT P.3.6}
   result_valid_days: {value: 30, basis: DOC3-LT P.3.6}
   page_section_max_tokens: {value: 6000, basis: DOC3-LT P.3.6}
+
+  selection_alpha: {value: 0.20, basis: DOC2-LT S.4 central 80 percent interval}
+  selection_min_p80_coverage: {value: 0.70, basis: DOC2-LT S.4 P80 coverage floor}
+  selection_max_long_lead_regression: {value: 0.02, basis: DOC2-LT S.4 long-lead selection guard}
+  selection_min_family_cases: {value: 15, basis: DOC2-LT S.4 per-family minimum}
+  selection_bootstrap_samples: {value: 10000, basis: DOC2-LT S.10 paired bootstrap}
+  selection_confidence: {value: 0.95, basis: DOC2-LT S.4 paired interval score comparison}
