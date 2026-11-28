@@ -1,0 +1,22 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.hypothesis/
+.import_linter_cache/
+*.egg-info/
+dist/
+build/
+
+# Runtime data (DOC3-overall §3.1): projects, blobs, WARC snapshots, weights
+data/
+
+# Local secrets and OS noise
+.env
+.env.*
+.DS_Store
+
+# UI
+node_modules/

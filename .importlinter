@@ -1,0 +1,81 @@
+[importlinter]
+root_package = amber
+include_external_packages = False
+
+# DOC3-overall §3.0 Dependency Rule: contract and domain import nothing from infrastructure.
+[importlinter:contract:contract-domain-pure]
+name = core.contract and core.domain import no infrastructure
+type = forbidden
+source_modules =
+    amber.core.contract
+    amber.core.domain
+forbidden_modules =
+    amber.core.evidence
+    amber.core.ingest
+    amber.core.verifier
+    amber.core.store
+    amber.core.agent
+    amber.core.tools
+    amber.core.specialist
+    amber.core.llm
+    amber.core.coordinator
+    amber.core.events
+    amber.core.fetch
+    amber.core.ports
+    amber.core.errors
+    amber.core.wiring
+    amber.specialists
+    amber.deployment
+    amber.servers
+    amber.generator
+    amber.eval
+
+# DOC3-overall §3.1 rules: a specialist never imports another specialist.
+[importlinter:contract:specialists-independent]
+name = specialists never import each other
+type = independence
+modules =
+    amber.specialists.bid_leveling
+    amber.specialists.compliance
+    amber.specialists.schedule_risk
+    amber.specialists.lead_time
+    amber.specialists.prequal
+    amber.specialists.product_discovery
+    amber.specialists.vendor_discovery
+    amber.specialists.reviewer
+
+# DOC3-overall §3.1 rules: specialists import only amber.core, never amber.deployment
+# (or the other application layers above core).
+[importlinter:contract:specialists-core-only]
+name = specialists import only amber.core, never amber.deployment
+type = forbidden
+source_modules =
+    amber.specialists
+forbidden_modules =
+    amber.deployment
+    amber.servers
+    amber.generator
+    amber.eval
+
+# DOC3-overall §3.0: specialists import core interfaces (public names in each package's
+# __init__), never adapters or package internals; adapters are injected by core.wiring.
+# core.contract submodules (tasks/<folder>.py) are the public seam surface and stay importable.
+[importlinter:contract:specialists-core-public-names]
+name = specialists import amber.core public names only, never internals or wiring
+type = forbidden
+allow_indirect_imports = True
+source_modules =
+    amber.specialists
+forbidden_modules =
+    amber.core.wiring
+    amber.core.domain.**
+    amber.core.evidence.**
+    amber.core.ingest.**
+    amber.core.verifier.**
+    amber.core.store.**
+    amber.core.agent.**
+    amber.core.tools.**
+    amber.core.llm.**
+    amber.core.coordinator.**
+    amber.core.events.**
+    amber.core.fetch.**
