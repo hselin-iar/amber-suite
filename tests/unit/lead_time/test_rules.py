@@ -1,5 +1,6 @@
 import pytest
 
+from amber.specialists.lead_time.domain.provenance import derive_origin, request_origin
 from amber.specialists.lead_time.rules import (
     RULE_IDS,
     Rule,
@@ -89,3 +90,18 @@ def test_rule_contextual_outcomes() -> None:
     assert outcomes["A2-H8"].error_code == "OFFLINE_NO_SNAPSHOT"
     assert outcomes["A2-H5"].action == "restrict"
     assert outcomes["A2-H3"].handoff is None
+
+
+def test_lt_20_rejects_same_run() -> None:
+    caller = "specialist:schedule_delivery_risk"
+    assert request_origin(caller, "request-1") == "schedule_risk_same_run"
+    assert request_origin(caller, "request-1/child", follow_up_marker="/child") == (
+        "schedule_risk_follow_up"
+    )
+    facts = RuleFacts(
+        same_run_schedule_risk=request_origin(caller, "request-1") == "schedule_risk_same_run"
+    )
+    assert evaluate_rules(facts)[0].error_code == "CYCLE_REJECTED"
+    assert derive_origin("US", "us") == "domestic"
+    assert derive_origin("CA", "US") == "import"
+    assert derive_origin(None, "US") is None

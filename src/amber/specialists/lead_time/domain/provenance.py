@@ -1,8 +1,26 @@
 """Provenance for computed lead-time values and derived origin."""
 
 from collections.abc import Iterable, Sequence
+from typing import Literal
 
 from amber.core.contract.tasks.lead_time import DriverLine, Origin, Stage
+
+type RequestOrigin = Literal[
+    "root", "schedule_risk_follow_up", "schedule_risk_same_run", "other_specialist"
+]
+
+CALLER_PREFIX = "specialist:"
+_SCHEDULE_RISK_CALLER = CALLER_PREFIX + "schedule_delivery_risk"
+
+
+def request_origin(
+    caller: str, correlation_id: str, *, follow_up_marker: str | None = None
+) -> RequestOrigin:
+    if caller == _SCHEDULE_RISK_CALLER:
+        if follow_up_marker and follow_up_marker in correlation_id:
+            return "schedule_risk_follow_up"
+        return "schedule_risk_same_run"
+    return "other_specialist" if caller.startswith(CALLER_PREFIX) else "root"
 
 
 def derive_origin(origin_country: str | None, ship_to_country: str) -> Origin | None:

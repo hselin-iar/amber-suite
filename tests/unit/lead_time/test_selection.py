@@ -1,4 +1,5 @@
 import pytest
+import scoringrules  # pyright: ignore[reportMissingTypeStubs]
 
 from amber.specialists.lead_time.domain.calibration import (
     CalibrationCfg,
@@ -50,3 +51,13 @@ def test_select_pool_method_needs_improvement_and_reliable_coverage() -> None:
         "electrical": "quantile_average",
         "mechanical": "linear_pool",
     }
+
+
+@pytest.mark.parametrize("observed", [18.0, 30.0, 42.0])
+def test_interval_score_vs_scoringrules(observed: float) -> None:
+    assert scoringrules.interval_score(observed, 20, 40, 0.2) == pytest.approx(
+        interval_score(20, 40, observed)
+    )
+    assert scoringrules.quantile_score(observed, 40, 0.8) == pytest.approx(
+        pinball(40, observed, 0.8)
+    )

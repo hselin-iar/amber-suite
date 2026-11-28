@@ -1,2 +1,5 @@
 # Every external source with its terms-gate fields (DOC3-overall §3.1, DOC2-overall §2.15 B).
 # Owner: Track C. Append-only: one block per specialist; Track A merges (DOC3-overall §3.12 hot spot 3).
+
+# Source rows are added after source terms review and snapshot capture.
+lead_time: []
