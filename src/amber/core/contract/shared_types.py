@@ -104,7 +104,8 @@ EVENT_ORDER: Final[tuple[MilestoneEvent, ...]] = (
     "ACCEPTED",
 )
 """Chronological milestone order, the one ordering every specialist uses
-(CR-DOC3-schedule_risk-02). Holds every MilestoneEvent exactly once."""
+(CR-DOC3-schedule_risk-02; source DOC3-lead_time_prediction §P.3.2). Holds every MilestoneEvent
+exactly once."""
 
 _RANK: Final = {event: i for i, event in enumerate(EVENT_ORDER)}
 assert set(_RANK) == set(get_args(MilestoneEvent))

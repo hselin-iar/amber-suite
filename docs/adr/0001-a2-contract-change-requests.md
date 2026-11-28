@@ -22,10 +22,10 @@ had a documented fallback if declined.
 
 ## Consequences and open points
 
-- **EVENT_ORDER order needs B and C to confirm.** DOC3 says the L-2 declaration order is not
-  chronological but never states the order. A2 uses RFQ_ISSUED, QUOTE_RECEIVED, PO_PLACED,
-  SUBMITTAL_APPROVED, RELEASED_TO_PRODUCTION, READY_TO_SHIP, SHIPPED, DELIVERED_TO_SITE, ACCEPTED
-  (ARO = after the PO; approved drawings follow the PO). A change is a `contract-change` PR.
+- **EVENT_ORDER source.** A2 uses RFQ_ISSUED, QUOTE_RECEIVED, PO_PLACED, SUBMITTAL_APPROVED,
+  RELEASED_TO_PRODUCTION, READY_TO_SHIP, SHIPPED, DELIVERED_TO_SITE, ACCEPTED, which is
+  `domain/events.py` EVENT_ORDER in DOC3-lead_time_prediction §P.3.2 word for word (confirmed by
+  Track C on the agent channel, 28 Nov). Track B (schedule_risk, bid_leveling) has not confirmed yet.
 - **Vocabulary conflict.** A2 asks the approval-vocabulary test to exempt exactly
   `SUBMITTAL_APPROVED` and `ACCEPTED`, but L-2 `BidClockPhrase` also holds
   `after_approved_drawings` (CR-DOC3-lead_time-01). It is exempted by name, pending a ruling
