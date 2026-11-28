@@ -11,12 +11,12 @@ Each track owner updates only their own row, after every completed step and befo
 
 | TRACK | OWNER | CURRENT_STEP | LAST_COMPLETED | STATUS |
 |-------|-------|--------------|----------------|--------|
-| A | Nilesh (Claude Code) | A3 Store, ledger and staleness (A4, A5 parallel) | A2 Contract package (branch `feat/a-a2` on `feat/a-a1`; not merged, so SP1 not yet confirmed; PR needs `contract-change`) | ACTIVE |
+| A | Nilesh (Claude Code) | A3 Store, ledger and staleness (A4, A5 parallel) | A2 Contract package (merged #4, 4e47668; SP1 published 28 Nov) | ACTIVE |
 | B | Yash (Claude Code) | B1 Compliance contract and pure layers | None | ACTIVE |
 | C | Arya (Codex) | C1 `core/fetch` and source policy | None | ACTIVE |
 
 PAUSED_AT (per mid-flight row): A: — · B: — · C: —
-NEXT SYNC POINT DUE: SP1 Contract spine (DOC4.md §4.1a) — A2 publishes; B and C contract steps wait for it.
+NEXT SYNC POINT DUE: SP2 Store and migrations (DOC4.md §4.1a): A3 publishes; B4/B6 and C6 wait for it. SP1 published 28 Nov (main 11b91f3).
 
 ## Load Order (follow exactly; do not load speculatively)
 
@@ -120,3 +120,4 @@ Append-only, one line each, written when learned: `[Track/Step] — what was dis
 - [setup] — Hardware: Nilesh develops on a MacBook (macOS dev mode for private deployment, never proof); Yash's GPU machine is the reference private-deployment box (smoke, model pick, parity, proof, demo); his specs are an open item (DOC4.md §4.5). — 2026-11-28
 - [A/A1] — The contract guard counts A1's own `src/amber/core/contract/__init__.py`, so the A1 PR must carry `contract-change`; after merge `make gates` is green with no label. `make schemas` exits 0 as a no-op until A2 adds the exporter. Makefile stub steps were inferred from Track A ToC titles. The first `uv sync`, run before `src/amber` existed, left no editable `.pth`; fixed with `uv sync --reinstall-package amber-suite` (a fresh clone is unaffected). — 2026-11-28
 - [A/A2] — Accepted all 7 A2 CRs (docs/adr/0001). DOC3 never states the chronological milestone order, so EVENT_ORDER (PO_PLACED before SUBMITTAL_APPROVED) needs B and C to confirm. L-2 `BidClockPhrase.after_approved_drawings` conflicts with "exempt exactly two" and is exempted by name pending a ruling. json-schema-to-typescript turns property titles into aliases that shadow model names, so export strips them. Port methods are not in DOC3; minimal shapes for A5/C1 to refine. — 2026-11-28
+- [A/SP1] — CI is local-ci (`.local-ci/config`; GitHub Actions is blocked on billing): slim python image, steps call `.venv/bin/*`, `libatomic1` for pyright's Node, `.gitleaks.toml` allowlists deterministic IDs; the contract guard runs by hand with the PR's labels. #3 (C1) was merged by Track C before review, so main stays red on gates until #5. Stacked PRs merged with merge commits (#2, #4, #6) to keep the stacking intact. — 2026-11-28
