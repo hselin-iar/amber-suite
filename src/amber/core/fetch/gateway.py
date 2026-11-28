@@ -355,6 +355,9 @@ class FetchGateway:
         fetched_at: datetime,
         warc_record_id: str | None,
     ) -> FetchedPage | FetchRefused:
+        policy = self.source_policy(_host(final_url))
+        if not policy.terms_ok or policy.storage_allowed is not True:
+            return _refuse("TERMS_RESTRICTED", final_url, "source terms do not permit storage")
         content_type = (content_type or "").split(";", 1)[0].strip().lower()
         text = body.decode("utf-8", errors="replace") if content_type == "text/html" else ""
         if unavailable(status, text) or content_type not in {
@@ -365,7 +368,7 @@ class FetchGateway:
             return _refuse("SOURCE_UNAVAILABLE", final_url, "unsupported or gated source response")
         document_id, page_count = await self._register_web(final_url, body, content_type)
         links: list[Link] = []
-        if text and self.source_policy(_host(final_url)).terms_ok:
+        if text:
             for href, label in _Anchors(text).links:
                 target = redirect_target(final_url, href, 0)
                 if target:
@@ -374,7 +377,6 @@ class FetchGateway:
                     links.append(
                         Link(link_id=link_id, anchor_text=label[:80], same_registrable_domain=True)
                     )
-        policy = self.source_policy(_host(final_url))
         receipt = self._ledger.write(
             url=url,
             final_url=final_url,
@@ -383,7 +385,7 @@ class FetchGateway:
             content_hash=content_hash(body),
             warc_record_id=warc_record_id,
             provider=provider,
-            terms_decision="allowed" if policy.storage_allowed is True else "transient_only",
+            terms_decision="allowed",
             liveness_checked_at=None,
         )
         return FetchedPage(

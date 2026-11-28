@@ -1,5 +1,7 @@
+from collections.abc import Awaitable, Callable
 from datetime import UTC, date, datetime
 from pathlib import Path
+from typing import Literal
 
 import pytest
 
@@ -21,6 +23,8 @@ def setup(
     *,
     allowed: bool = True,
     evaluation: bool = False,
+    storage_allowed: bool | Literal["transient"] = True,
+    registrar: Callable[[str, bytes, str], Awaitable[tuple[str, int]]] = register_web,
 ) -> tuple[FetchGateway, FakeFetchTransport]:
     time = [0.0]
 
@@ -39,7 +43,7 @@ def setup(
         source_id="maker",
         terms_checked_at=date(2026, 11, 28),
         automation_allowed=allowed,
-        storage_allowed=True,
+        storage_allowed=storage_allowed,
     )
     policy.channel_pages = (ChannelSource(url=URL, label="Sheet", region_key="test"),)
     gateway = FetchGateway(
@@ -47,7 +51,7 @@ def setup(
         policies={policy.host: policy},
         snapshots=snapshots,
         ledger=FakeFetchReceiptRepo(),
-        register_web=register_web,
+        register_web=registrar,
         clock=lambda: CAPTURE,
         http=HttpFetch(
             transport.get_http_client,
@@ -106,3 +110,22 @@ async def test_search_snapshot_scope():
     assert result.hits[0].snapshot_page_id == "sheet"
     empty = await gateway.search_snapshot("Specification", source_ids=[], max_results=1)
     assert empty.result_count == 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("storage_allowed", [False, "transient"])
+async def test_fetch_refuses_before_registering_nonstorable_page(
+    storage_allowed: bool | Literal["transient"],
+) -> None:
+    async def reject_registration(url: str, body: bytes, content_type: str) -> tuple[str, int]:
+        pytest.fail("Non-storable response reached document registration")
+
+    gateway, transport = setup(
+        "ONLINE", storage_allowed=storage_allowed, registrar=reject_registration
+    )
+    link = gateway.channel_pages("maker", "test")[0]
+    assert link.terms_ok
+    result = await gateway.fetch(FetchTarget(link_id=link.link_id), purpose="verify_candidate")
+    assert isinstance(result, FetchRefused)
+    assert result.code == "TERMS_RESTRICTED"
+    assert transport.requests == ["https://maker.example/robots.txt", URL]
