@@ -1,0 +1,15 @@
+{
+  "data": {
+    "content_hash": "sha256:page",
+    "fetched_at": "2026-11-28T12:00:00Z",
+    "final_url": "https://example.test/datasheet.pdf",
+    "http_status": 200,
+    "liveness_checked_at": null,
+    "provider": "fake-fetch",
+    "receipt_id": "FR-1",
+    "terms_decision": "transient_only",
+    "url": "https://example.test/datasheet",
+    "warc_record_id": null
+  },
+  "model": "FetchReceipt"
+}

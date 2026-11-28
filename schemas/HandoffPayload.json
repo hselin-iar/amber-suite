@@ -1,0 +1,45 @@
+{
+  "description": "handoff.requested / handoff.scheduled / handoff.denied.",
+  "properties": {
+    "mode": {
+      "enum": [
+        "same_run",
+        "follow_up"
+      ],
+      "title": "Mode",
+      "type": "string"
+    },
+    "reason_code": {
+      "pattern": "^[A-Z]{2,3}-HO-\\d+$|^REVIEW_REQUESTED$",
+      "title": "Reason Code",
+      "type": "string"
+    },
+    "target_specialist": {
+      "enum": [
+        "bid_leveling",
+        "spec_submittal_compliance",
+        "schedule_delivery_risk",
+        "lead_time_prediction",
+        "vendor_prequalification",
+        "product_discovery",
+        "vendor_discovery",
+        "reviewer_challenger",
+        "private_deployment"
+      ],
+      "title": "Target Specialist",
+      "type": "string"
+    },
+    "tool": {
+      "title": "Tool",
+      "type": "string"
+    }
+  },
+  "required": [
+    "target_specialist",
+    "tool",
+    "reason_code",
+    "mode"
+  ],
+  "title": "HandoffPayload",
+  "type": "object"
+}

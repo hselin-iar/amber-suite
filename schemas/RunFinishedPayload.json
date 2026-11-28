@@ -1,0 +1,21 @@
+{
+  "properties": {
+    "status": {
+      "enum": [
+        "complete",
+        "partial",
+        "abstained",
+        "needs_human",
+        "blocked",
+        "error"
+      ],
+      "title": "Status",
+      "type": "string"
+    }
+  },
+  "required": [
+    "status"
+  ],
+  "title": "RunFinishedPayload",
+  "type": "object"
+}

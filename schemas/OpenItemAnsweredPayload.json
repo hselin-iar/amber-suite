@@ -1,0 +1,18 @@
+{
+  "properties": {
+    "decision_id": {
+      "title": "Decision Id",
+      "type": "string"
+    },
+    "open_item_id": {
+      "title": "Open Item Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "open_item_id",
+    "decision_id"
+  ],
+  "title": "OpenItemAnsweredPayload",
+  "type": "object"
+}

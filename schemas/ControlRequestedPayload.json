@@ -1,0 +1,25 @@
+{
+  "description": "CR-overall-29.",
+  "properties": {
+    "args": {
+      "additionalProperties": true,
+      "default": {},
+      "title": "Args",
+      "type": "object"
+    },
+    "command": {
+      "title": "Command",
+      "type": "string"
+    },
+    "command_id": {
+      "title": "Command Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "command_id",
+    "command"
+  ],
+  "title": "ControlRequestedPayload",
+  "type": "object"
+}

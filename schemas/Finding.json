@@ -1,0 +1,368 @@
+{
+  "$defs": {
+    "Confidence": {
+      "properties": {
+        "band": {
+          "enum": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "title": "Band",
+          "type": "string"
+        },
+        "calibration": {
+          "enum": [
+            "measured",
+            "uncalibrated"
+          ],
+          "title": "Calibration",
+          "type": "string"
+        },
+        "interval": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Interval"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "kind": {
+          "enum": [
+            "extraction",
+            "match",
+            "judgment"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "method": {
+          "title": "Method",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        }
+      },
+      "required": [
+        "band",
+        "kind",
+        "calibration",
+        "method"
+      ],
+      "title": "Confidence",
+      "type": "object"
+    },
+    "Interval": {
+      "description": "CR-lead_time-02 / schedule_risk-03 (§2.13); `level` per CR-lead_time-04 (§2.15 A).",
+      "properties": {
+        "calibrated": {
+          "title": "Calibrated",
+          "type": "boolean"
+        },
+        "calibration_reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Calibration Reason"
+        },
+        "coverage_last_checked": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Coverage Last Checked"
+        },
+        "level": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Level"
+        },
+        "method": {
+          "title": "Method",
+          "type": "string"
+        },
+        "n_comparable": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "N Comparable"
+        },
+        "p10": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "P10"
+        },
+        "p50": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "P50"
+        },
+        "p80": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "P80"
+        },
+        "unit": {
+          "enum": [
+            "weeks",
+            "days",
+            "date"
+          ],
+          "title": "Unit",
+          "type": "string"
+        }
+      },
+      "required": [
+        "p50",
+        "p80",
+        "unit",
+        "level",
+        "method",
+        "calibrated"
+      ],
+      "title": "Interval",
+      "type": "object"
+    },
+    "Value": {
+      "properties": {
+        "as_of": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "As Of"
+        },
+        "evidence_ids": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence Ids",
+          "type": "array"
+        },
+        "field": {
+          "title": "Field",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "ok",
+            "missing",
+            "stale",
+            "conflicting"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unit"
+        },
+        "value": {
+          "title": "Value"
+        }
+      },
+      "required": [
+        "field",
+        "value",
+        "status"
+      ],
+      "title": "Value",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "check_status": {
+      "anyOf": [
+        {
+          "enum": [
+            "DISCOVERED_UNCHECKED",
+            "COMPLIANCE_RESULT_LINKED"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Check Status"
+    },
+    "confidence": {
+      "$ref": "#/$defs/Confidence"
+    },
+    "dispute_state": {
+      "default": "none",
+      "enum": [
+        "none",
+        "disputed",
+        "resolved"
+      ],
+      "title": "Dispute State",
+      "type": "string"
+    },
+    "evidence_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Evidence Ids",
+      "type": "array"
+    },
+    "finding_id": {
+      "title": "Finding Id",
+      "type": "string"
+    },
+    "freshness": {
+      "default": "fresh",
+      "enum": [
+        "fresh",
+        "stale",
+        "superseded"
+      ],
+      "title": "Freshness",
+      "type": "string"
+    },
+    "payload": {
+      "additionalProperties": true,
+      "default": {},
+      "title": "Payload",
+      "type": "object"
+    },
+    "reviewer_role": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Reviewer Role"
+    },
+    "severity": {
+      "enum": [
+        "info",
+        "review",
+        "blocking"
+      ],
+      "title": "Severity",
+      "type": "string"
+    },
+    "statement": {
+      "title": "Statement",
+      "type": "string"
+    },
+    "subject_key": {
+      "title": "Subject Key",
+      "type": "string"
+    },
+    "target_finding_ids": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Target Finding Ids",
+      "type": "array"
+    },
+    "type": {
+      "title": "Type",
+      "type": "string"
+    },
+    "values": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Value"
+      },
+      "title": "Values",
+      "type": "array"
+    }
+  },
+  "required": [
+    "finding_id",
+    "subject_key",
+    "type",
+    "statement",
+    "severity",
+    "confidence",
+    "evidence_ids"
+  ],
+  "title": "Finding",
+  "type": "object"
+}

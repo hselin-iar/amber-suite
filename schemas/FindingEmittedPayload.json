@@ -1,0 +1,34 @@
+{
+  "properties": {
+    "evidence_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Evidence Ids",
+      "type": "array"
+    },
+    "finding_id": {
+      "title": "Finding Id",
+      "type": "string"
+    },
+    "finding_ref": {
+      "title": "Finding Ref",
+      "type": "string"
+    },
+    "producing_step_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Producing Step Ids",
+      "type": "array"
+    }
+  },
+  "required": [
+    "finding_id",
+    "finding_ref",
+    "producing_step_ids",
+    "evidence_ids"
+  ],
+  "title": "FindingEmittedPayload",
+  "type": "object"
+}

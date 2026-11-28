@@ -1,0 +1,30 @@
+{
+  "description": "Evidence normalisation {comparator, value, unit} (§2.13).",
+  "properties": {
+    "comparator": {
+      "title": "Comparator",
+      "type": "string"
+    },
+    "unit": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Unit"
+    },
+    "value": {
+      "title": "Value"
+    }
+  },
+  "required": [
+    "comparator",
+    "value"
+  ],
+  "title": "Normalized",
+  "type": "object"
+}

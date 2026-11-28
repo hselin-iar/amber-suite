@@ -1,0 +1,32 @@
+{
+  "$defs": {
+    "RoleAlias": {
+      "description": "Model role aliases (§2.13 model providers; §2.15 B).",
+      "enum": [
+        "small",
+        "mid",
+        "strong",
+        "reviewer",
+        "vlm",
+        "checker"
+      ],
+      "title": "RoleAlias",
+      "type": "string"
+    }
+  },
+  "properties": {
+    "call_id": {
+      "title": "Call Id",
+      "type": "string"
+    },
+    "role": {
+      "$ref": "#/$defs/RoleAlias"
+    }
+  },
+  "required": [
+    "call_id",
+    "role"
+  ],
+  "title": "LlmStartedPayload",
+  "type": "object"
+}

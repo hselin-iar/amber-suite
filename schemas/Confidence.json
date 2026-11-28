@@ -1,0 +1,187 @@
+{
+  "$defs": {
+    "Interval": {
+      "description": "CR-lead_time-02 / schedule_risk-03 (§2.13); `level` per CR-lead_time-04 (§2.15 A).",
+      "properties": {
+        "calibrated": {
+          "title": "Calibrated",
+          "type": "boolean"
+        },
+        "calibration_reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Calibration Reason"
+        },
+        "coverage_last_checked": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Coverage Last Checked"
+        },
+        "level": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Level"
+        },
+        "method": {
+          "title": "Method",
+          "type": "string"
+        },
+        "n_comparable": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "N Comparable"
+        },
+        "p10": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "P10"
+        },
+        "p50": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "P50"
+        },
+        "p80": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "P80"
+        },
+        "unit": {
+          "enum": [
+            "weeks",
+            "days",
+            "date"
+          ],
+          "title": "Unit",
+          "type": "string"
+        }
+      },
+      "required": [
+        "p50",
+        "p80",
+        "unit",
+        "level",
+        "method",
+        "calibrated"
+      ],
+      "title": "Interval",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "band": {
+      "enum": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "title": "Band",
+      "type": "string"
+    },
+    "calibration": {
+      "enum": [
+        "measured",
+        "uncalibrated"
+      ],
+      "title": "Calibration",
+      "type": "string"
+    },
+    "interval": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Interval"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "kind": {
+      "enum": [
+        "extraction",
+        "match",
+        "judgment"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "method": {
+      "title": "Method",
+      "type": "string"
+    },
+    "value": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Value"
+    }
+  },
+  "required": [
+    "band",
+    "kind",
+    "calibration",
+    "method"
+  ],
+  "title": "Confidence",
+  "type": "object"
+}

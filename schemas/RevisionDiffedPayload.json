@@ -1,0 +1,6 @@
+{
+  "description": "CR-overall-27; no payload fields listed.",
+  "properties": {},
+  "title": "RevisionDiffedPayload",
+  "type": "object"
+}

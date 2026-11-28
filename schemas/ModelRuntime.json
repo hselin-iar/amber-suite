@@ -1,0 +1,39 @@
+{
+  "properties": {
+    "location": {
+      "enum": [
+        "LOCAL",
+        "CLOUD"
+      ],
+      "title": "Location",
+      "type": "string"
+    },
+    "model": {
+      "title": "Model",
+      "type": "string"
+    },
+    "provider": {
+      "title": "Provider",
+      "type": "string"
+    },
+    "version": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Version"
+    }
+  },
+  "required": [
+    "location",
+    "provider",
+    "model",
+    "version"
+  ],
+  "title": "ModelRuntime",
+  "type": "object"
+}

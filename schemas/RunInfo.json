@@ -1,0 +1,97 @@
+{
+  "properties": {
+    "budget_used": {
+      "additionalProperties": true,
+      "title": "Budget Used",
+      "type": "object"
+    },
+    "capability_downgrade": {
+      "title": "Capability Downgrade",
+      "type": "boolean"
+    },
+    "cost_estimate": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Cost Estimate"
+    },
+    "duration_ms": {
+      "title": "Duration Ms",
+      "type": "integer"
+    },
+    "egress_log_ref": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Egress Log Ref"
+    },
+    "mode": {
+      "enum": [
+        "agentic",
+        "pipeline"
+      ],
+      "title": "Mode",
+      "type": "string"
+    },
+    "profile_hash": {
+      "title": "Profile Hash",
+      "type": "string"
+    },
+    "prompt_version": {
+      "title": "Prompt Version",
+      "type": "string"
+    },
+    "reviewer_same_family": {
+      "title": "Reviewer Same Family",
+      "type": "boolean"
+    },
+    "rule_pack_version": {
+      "title": "Rule Pack Version",
+      "type": "string"
+    },
+    "run_id": {
+      "title": "Run Id",
+      "type": "string"
+    },
+    "weights_sha256": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Weights Sha256"
+    }
+  },
+  "required": [
+    "run_id",
+    "prompt_version",
+    "rule_pack_version",
+    "egress_log_ref",
+    "mode",
+    "budget_used",
+    "duration_ms",
+    "cost_estimate",
+    "profile_hash",
+    "weights_sha256",
+    "capability_downgrade",
+    "reviewer_same_family"
+  ],
+  "title": "RunInfo",
+  "type": "object"
+}

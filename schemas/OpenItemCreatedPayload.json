@@ -1,0 +1,110 @@
+{
+  "$defs": {
+    "OpenItemReason": {
+      "description": "`open_item.reason_code` (§2.13 union; §2.15 B additions).",
+      "enum": [
+        "PLUG_BASIS_NEEDED",
+        "ADDENDA_UNRECONCILED",
+        "ARITHMETIC_CONFLICT",
+        "COMPLIANCE_PENDING",
+        "VALIDITY_EXPIRED",
+        "EXPOSURE_UNQUANTIFIED",
+        "ALL_SILENT_LINE",
+        "TCS_NOT_SUPPLIED",
+        "DOCUMENT_MISSING",
+        "DOCUMENT_STALE",
+        "VALUE_CONFLICT",
+        "POSSIBLE_MATCH",
+        "EXPIRY_BEFORE_MILESTONE",
+        "COVERAGE_TERM",
+        "REVIEW_CHALLENGE",
+        "LINK_UNCONFIRMED",
+        "EXPERT_ESTIMATE_NEEDED",
+        "MILESTONE_PAIR_NEEDED",
+        "SUBSTITUTION_CLAUSE",
+        "HUMAN_LOOKUP_REQUIRED",
+        "EVIDENCE_INSUFFICIENT",
+        "MATERIAL_DEVIATION_RULING",
+        "DEVIATION_UNDISCLOSED",
+        "REQUIREMENT_AMBIGUOUS",
+        "CONDITION_MISMATCH",
+        "VALUE_UNVERIFIED",
+        "REQUIREMENT_UNCHECKED",
+        "SCHEDULE_FIX_REQUIRED",
+        "MITIGATION_DECISION_NEEDED",
+        "POLICY_DECISION_NEEDED"
+      ],
+      "title": "OpenItemReason",
+      "type": "string"
+    }
+  },
+  "description": "CR-overall-32.",
+  "properties": {
+    "answer_schema": {
+      "anyOf": [
+        {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "title": "Answer Schema"
+    },
+    "blocking": {
+      "title": "Blocking",
+      "type": "boolean"
+    },
+    "deadline": {
+      "anyOf": [
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Deadline"
+    },
+    "finding_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Finding Ids",
+      "type": "array"
+    },
+    "open_item_id": {
+      "title": "Open Item Id",
+      "type": "string"
+    },
+    "owner_role": {
+      "title": "Owner Role",
+      "type": "string"
+    },
+    "reason_code": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/OpenItemReason"
+        },
+        {
+          "const": "other",
+          "type": "string"
+        }
+      ],
+      "title": "Reason Code"
+    }
+  },
+  "required": [
+    "open_item_id",
+    "reason_code",
+    "deadline",
+    "answer_schema",
+    "owner_role",
+    "blocking",
+    "finding_ids"
+  ],
+  "title": "OpenItemCreatedPayload",
+  "type": "object"
+}

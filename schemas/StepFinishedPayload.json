@@ -1,0 +1,81 @@
+{
+  "$defs": {
+    "BudgetRemaining": {
+      "description": "{tools, tokens, cost} (CR-overall-30).",
+      "properties": {
+        "cost": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Cost"
+        },
+        "tokens": {
+          "title": "Tokens",
+          "type": "integer"
+        },
+        "tools": {
+          "title": "Tools",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "tools",
+        "tokens",
+        "cost"
+      ],
+      "title": "BudgetRemaining",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "attempt": {
+      "title": "Attempt",
+      "type": "integer"
+    },
+    "budget_remaining": {
+      "$ref": "#/$defs/BudgetRemaining"
+    },
+    "budget_used": {
+      "additionalProperties": true,
+      "title": "Budget Used",
+      "type": "object"
+    },
+    "idempotency_key": {
+      "title": "Idempotency Key",
+      "type": "string"
+    },
+    "step_name": {
+      "title": "Step Name",
+      "type": "string"
+    },
+    "subject_ref": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Subject Ref"
+    }
+  },
+  "required": [
+    "step_name",
+    "idempotency_key",
+    "attempt",
+    "budget_used",
+    "budget_remaining"
+  ],
+  "title": "StepFinishedPayload",
+  "type": "object"
+}

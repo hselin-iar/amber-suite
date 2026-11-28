@@ -1,0 +1,70 @@
+{
+  "$defs": {
+    "StaleCause": {
+      "properties": {
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "ref": {
+          "title": "Ref",
+          "type": "string"
+        },
+        "version_hash": {
+          "title": "Version Hash",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "ref",
+        "version_hash"
+      ],
+      "title": "StaleCause",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "cause": {
+      "$ref": "#/$defs/StaleCause"
+    },
+    "finding_id": {
+      "title": "Finding Id",
+      "type": "string"
+    },
+    "freshness_from": {
+      "enum": [
+        "fresh",
+        "stale",
+        "superseded"
+      ],
+      "title": "Freshness From",
+      "type": "string"
+    },
+    "freshness_to": {
+      "enum": [
+        "fresh",
+        "stale",
+        "superseded"
+      ],
+      "title": "Freshness To",
+      "type": "string"
+    },
+    "via": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Via",
+      "type": "array"
+    }
+  },
+  "required": [
+    "finding_id",
+    "freshness_from",
+    "freshness_to",
+    "cause",
+    "via"
+  ],
+  "title": "FindingStalePayload",
+  "type": "object"
+}

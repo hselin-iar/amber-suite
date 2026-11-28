@@ -1,0 +1,13 @@
+{
+  "properties": {
+    "open_item_id": {
+      "title": "Open Item Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "open_item_id"
+  ],
+  "title": "OpenItemExpiredPayload",
+  "type": "object"
+}

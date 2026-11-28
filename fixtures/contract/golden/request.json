@@ -1,0 +1,23 @@
+{
+  "data": {
+    "caller": "amber",
+    "correlation_id": "COR-1",
+    "deployment_profile_id": "private",
+    "document_ids": [
+      "DOC-SYN-DC1-SPEC"
+    ],
+    "jurisdiction_profile_id": "us_federal_default",
+    "options": {
+      "max_findings": 50,
+      "response_format": "detailed"
+    },
+    "package_id": "PKG-GEN-1",
+    "project_id": "PRJ-SYN-DC1",
+    "request_id": "REQ-1",
+    "schema_version": "1.0.0",
+    "task": {
+      "package_id": "PKG-GEN-1"
+    }
+  },
+  "model": "Request"
+}

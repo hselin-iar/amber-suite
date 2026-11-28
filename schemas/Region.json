@@ -1,0 +1,41 @@
+{
+  "additionalProperties": false,
+  "description": "Every region field everywhere (§2.15 A). Free text is never accepted.",
+  "properties": {
+    "country": {
+      "pattern": "^[A-Z]{2}$",
+      "title": "Country",
+      "type": "string"
+    },
+    "iso_3166_2": {
+      "anyOf": [
+        {
+          "pattern": "^[A-Z]{2}-[A-Z0-9]{1,3}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Iso 3166 2"
+    },
+    "postal_code": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Postal Code"
+    }
+  },
+  "required": [
+    "country"
+  ],
+  "title": "Region",
+  "type": "object"
+}

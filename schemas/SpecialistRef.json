@@ -1,0 +1,30 @@
+{
+  "description": "Envelope `specialist` {id, version} (§2.5).",
+  "properties": {
+    "id": {
+      "enum": [
+        "bid_leveling",
+        "spec_submittal_compliance",
+        "schedule_delivery_risk",
+        "lead_time_prediction",
+        "vendor_prequalification",
+        "product_discovery",
+        "vendor_discovery",
+        "reviewer_challenger",
+        "private_deployment"
+      ],
+      "title": "Id",
+      "type": "string"
+    },
+    "version": {
+      "title": "Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "version"
+  ],
+  "title": "SpecialistRef",
+  "type": "object"
+}

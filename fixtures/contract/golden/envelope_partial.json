@@ -1,0 +1,161 @@
+{
+  "data": {
+    "as_of": "2026-11-28",
+    "assumptions": [],
+    "checks_run": [
+      {
+        "check_id": "CO-01",
+        "location": null,
+        "message": "quote verified",
+        "result": "pass"
+      }
+    ],
+    "correlation_id": "COR-1",
+    "created_at": "2026-11-28T12:00:00Z",
+    "depends_on": [
+      {
+        "content_hash": "sha256:spec-v1",
+        "kind": "document",
+        "ref_id": "DOC-SYN-DC1-SPEC",
+        "version": "v1"
+      }
+    ],
+    "errors": [],
+    "evidence": [
+      {
+        "content_hash": "sha256:q1",
+        "document_id": "DOC-SYN-DC1-SPEC",
+        "document_version_hash": "sha256:spec-v1",
+        "evidence_id": "E-EFRDSSQO6TAVI7CJDIFDTLH67C",
+        "locator": {
+          "bbox": [
+            72.0,
+            140.5,
+            540.0,
+            162.0
+          ],
+          "page": 12
+        },
+        "quote": "Provide four 2,000 kW standby generator sets.",
+        "side": "requirement",
+        "tier": "document_text",
+        "verified": true
+      },
+      {
+        "content_hash": "sha256:row7",
+        "data_class": "system",
+        "document_id": "SYS-S6FWUM7PVB2M3HNLWTYJMIIRDP",
+        "document_version_hash": "sha256:seg1",
+        "evidence_id": "E-PQ5TWUBSIMY5LL6TWOLQRI5IIG",
+        "locator": {
+          "bbox": null,
+          "page": 1,
+          "row": 7,
+          "table_id": "egress_log"
+        },
+        "quote": "seq=7 destination_class=llm_local decision=allow",
+        "side": "computed",
+        "tier": "system_log",
+        "verified": true
+      }
+    ],
+    "findings": [
+      {
+        "confidence": {
+          "band": "high",
+          "calibration": "uncalibrated",
+          "kind": "extraction",
+          "method": "quote_first"
+        },
+        "evidence_ids": [
+          "E-EFRDSSQO6TAVI7CJDIFDTLH67C"
+        ],
+        "finding_id": "F-JRJO32JOAOO7PSKWJ6PYCTMAMU",
+        "severity": "info",
+        "statement": "The specification requires four 2,000 kW standby generator sets.",
+        "subject_key": "SK-POA4CTEMQ6ZNZNF7FGTZ7PTPSU",
+        "type": "compliance.requirement_check",
+        "values": [
+          {
+            "evidence_ids": [
+              "E-EFRDSSQO6TAVI7CJDIFDTLH67C"
+            ],
+            "field": "unit_count",
+            "status": "ok",
+            "value": 4
+          }
+        ]
+      }
+    ],
+    "handoff_requests": [
+      {
+        "finding_ids": [
+          "F-JRJO32JOAOO7PSKWJ6PYCTMAMU"
+        ],
+        "mode": "follow_up",
+        "reason_code": "CO-HO-1",
+        "target_specialist": "product_discovery",
+        "task": {
+          "equipment_class": "generator_diesel"
+        },
+        "tool": "product_discovery.find_alternatives"
+      }
+    ],
+    "model_runtime": {
+      "location": "LOCAL",
+      "model": "placeholder-local",
+      "provider": "llama.cpp",
+      "version": null
+    },
+    "open_items": [
+      {
+        "answer_schema": {
+          "type": "boolean"
+        },
+        "blocking": false,
+        "deadline": null,
+        "finding_ids": [
+          "F-JRJO32JOAOO7PSKWJ6PYCTMAMU"
+        ],
+        "from_role": "spec_submittal_compliance",
+        "needed": "ruling",
+        "open_item_id": "OI-1",
+        "owner_role": "engineer_of_record",
+        "question": "Does 'standby' include the load bank?",
+        "reason_code": "REQUIREMENT_AMBIGUOUS"
+      }
+    ],
+    "request_id": "REQ-1",
+    "result_id": "R-5N6TFYBQRHVWBQRYSUPDIZ5364",
+    "review": {
+      "reviewer_role": null,
+      "status": "NOT_REQUIRED"
+    },
+    "run": {
+      "budget_used": {
+        "tokens": 1200,
+        "tools": 3
+      },
+      "capability_downgrade": false,
+      "cost_estimate": null,
+      "duration_ms": 842,
+      "egress_log_ref": "SYS-S6FWUM7PVB2M3HNLWTYJMIIRDP",
+      "mode": "pipeline",
+      "profile_hash": "sha256:profile",
+      "prompt_version": "p-0.1.0",
+      "reviewer_same_family": false,
+      "rule_pack_version": "rp-0.1.0",
+      "run_id": "RUN-1",
+      "weights_sha256": null
+    },
+    "schema_version": "1.0.0",
+    "specialist": {
+      "id": "spec_submittal_compliance",
+      "version": "0.1.0"
+    },
+    "status": "partial",
+    "summary": "One requirement extracted; one item needs a human.",
+    "valid_until": null
+  },
+  "model": "Envelope"
+}

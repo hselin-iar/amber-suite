@@ -1,0 +1,119 @@
+{
+  "$defs": {
+    "PlanEdge": {
+      "properties": {
+        "edge_id": {
+          "title": "Edge Id",
+          "type": "string"
+        },
+        "from": {
+          "title": "From",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "data",
+            "handoff",
+            "follow_up"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "to": {
+          "title": "To",
+          "type": "string"
+        }
+      },
+      "required": [
+        "edge_id",
+        "from",
+        "to",
+        "kind"
+      ],
+      "title": "PlanEdge",
+      "type": "object"
+    },
+    "PlanNode": {
+      "properties": {
+        "budget_max": {
+          "additionalProperties": true,
+          "title": "Budget Max",
+          "type": "object"
+        },
+        "depends_on": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Depends On",
+          "type": "array"
+        },
+        "node_id": {
+          "title": "Node Id",
+          "type": "string"
+        },
+        "specialist": {
+          "enum": [
+            "bid_leveling",
+            "spec_submittal_compliance",
+            "schedule_delivery_risk",
+            "lead_time_prediction",
+            "vendor_prequalification",
+            "product_discovery",
+            "vendor_discovery",
+            "reviewer_challenger",
+            "private_deployment"
+          ],
+          "title": "Specialist",
+          "type": "string"
+        },
+        "tool": {
+          "title": "Tool",
+          "type": "string"
+        }
+      },
+      "required": [
+        "node_id",
+        "specialist",
+        "tool",
+        "budget_max",
+        "depends_on"
+      ],
+      "title": "PlanNode",
+      "type": "object"
+    }
+  },
+  "description": "Call plan (§2.14); nodes and edges per CR-overall-24.",
+  "properties": {
+    "budgets": {
+      "additionalProperties": true,
+      "title": "Budgets",
+      "type": "object"
+    },
+    "edges": {
+      "items": {
+        "$ref": "#/$defs/PlanEdge"
+      },
+      "title": "Edges",
+      "type": "array"
+    },
+    "nodes": {
+      "items": {
+        "$ref": "#/$defs/PlanNode"
+      },
+      "title": "Nodes",
+      "type": "array"
+    },
+    "size": {
+      "title": "Size",
+      "type": "string"
+    }
+  },
+  "required": [
+    "nodes",
+    "edges",
+    "size",
+    "budgets"
+  ],
+  "title": "RunPlannedPayload",
+  "type": "object"
+}

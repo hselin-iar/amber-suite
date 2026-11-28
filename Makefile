@@ -1,5 +1,5 @@
 # Amber Specialist Suite. Targets named in DOC4.md §4.3/§4.4.
-# Built: setup, test, gates, schemas. Every other target exits non-zero until its step lands.
+# Built: setup, test, gates, schemas, test-contract. Every other target exits non-zero until its step lands.
 
 SHELL := /bin/bash
 .SHELLFLAGS := -eu -o pipefail -c
@@ -28,12 +28,12 @@ gates:
 	$(RUN) pytest tests/gates -q
 	$(RUN) python -m tests.gates.contract_guard
 
-# Contract models and their exporter arrive in A2; until then there is nothing to generate.
+# JSON Schemas, ui/src/contract TS types (npx json-schema-to-typescript) and the schema snapshot.
 schemas:
-	@echo "make schemas: no contract models yet (exporter lands in step A2); nothing generated"
+	$(RUN) python -m amber.core.contract.export
 
 test-contract:
-	$(call not_built,A2)
+	$(RUN) pytest tests/contract -q
 test-integration:
 	$(call not_built,A6)
 test-seams:

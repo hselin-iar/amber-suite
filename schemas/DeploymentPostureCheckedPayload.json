@@ -1,0 +1,6 @@
+{
+  "description": "PDp-06; fields defined by DOC3-private_deployment (A12).",
+  "properties": {},
+  "title": "DeploymentPostureCheckedPayload",
+  "type": "object"
+}

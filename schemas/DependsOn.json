@@ -1,0 +1,43 @@
+{
+  "properties": {
+    "content_hash": {
+      "title": "Content Hash",
+      "type": "string"
+    },
+    "kind": {
+      "enum": [
+        "document",
+        "finding",
+        "result",
+        "snapshot",
+        "decision",
+        "config"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "ref_id": {
+      "title": "Ref Id",
+      "type": "string"
+    },
+    "version": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Version"
+    }
+  },
+  "required": [
+    "ref_id",
+    "kind",
+    "version",
+    "content_hash"
+  ],
+  "title": "DependsOn",
+  "type": "object"
+}
