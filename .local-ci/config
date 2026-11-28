@@ -19,7 +19,8 @@ install pip install --quiet --retries 10 --root-user-action=ignore uv==0.12.17 &
 job gates
   step ruff: ./.venv/bin/ruff check .
   step format: ./.venv/bin/ruff format --check .
-  step pyright: ./.venv/bin/pyright
+  # pyright's prebuilt Node needs libatomic1, which the slim image lacks.
+  step pyright: apt-get -qq update && apt-get -qq install -y --no-install-recommends libatomic1 >/dev/null && ./.venv/bin/pyright
     expect 0 errors, 0 warnings
   step import-linter: ./.venv/bin/lint-imports
     expect , 0 broken.
