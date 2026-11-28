@@ -9,6 +9,7 @@ base main
 image python:3.12-slim-bookworm
 cache /root/.cache
 keep .venv
+# Steps call .venv/bin/* directly: each step is a fresh container, and only `keep` paths survive the install.
 env UV_LINK_MODE=copy
 env UV_PYTHON_DOWNLOADS=never
 env UV_HTTP_TIMEOUT=300
@@ -16,17 +17,17 @@ env PIP_DEFAULT_TIMEOUT=300
 install pip install --quiet --retries 10 --root-user-action=ignore uv==0.12.17 && uv sync --frozen
 
 job gates
-  step ruff: uv run --frozen ruff check .
-  step format: uv run --frozen ruff format --check .
-  step pyright: uv run --frozen pyright
+  step ruff: ./.venv/bin/ruff check .
+  step format: ./.venv/bin/ruff format --check .
+  step pyright: ./.venv/bin/pyright
     expect 0 errors, 0 warnings
-  step import-linter: uv run --frozen lint-imports
+  step import-linter: ./.venv/bin/lint-imports
     expect , 0 broken.
-  step gate-tests: uv run --frozen pytest tests/gates -q
+  step gate-tests: ./.venv/bin/pytest tests/gates -q
     tests pytest
 
 job test
-  step tests: uv run --frozen pytest -q
+  step tests: ./.venv/bin/pytest -q
     tests pytest
 
 scan gitleaks
