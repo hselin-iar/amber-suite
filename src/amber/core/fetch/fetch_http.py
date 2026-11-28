@@ -1,6 +1,9 @@
 import asyncio
 import re
+from collections.abc import Awaitable, Callable, Mapping
+from contextlib import AbstractContextManager
 from time import monotonic
+from typing import Protocol
 from urllib.parse import urljoin, urlsplit
 
 from protego import Protego
@@ -27,9 +30,14 @@ def redirect_target(url: str, location: str, count: int) -> str | None:
         target = urljoin(url, location)
         parts = urlsplit(target)
         original = urlsplit(url)
-        if (count < 3 and parts.scheme in {"http", "https"} and parts.hostname
-                and not parts.username and not parts.password
-                and domain(parts.hostname) == domain(original.hostname or "")):
+        if (
+            count < 3
+            and parts.scheme in {"http", "https"}
+            and parts.hostname
+            and not parts.username
+            and not parts.password
+            and domain(parts.hostname) == domain(original.hostname or "")
+        ):
             return target
     except ValueError:
         pass
@@ -47,22 +55,65 @@ def robots_decision(status: int | None, body: str, url: str) -> Robots:
 def unavailable(status: int, text: str) -> bool:
     if not 200 <= status < 300:
         return True
-    return bool(re.search(
-        r"<form\b|type\s*=\s*['\"]?password\b|"
-        r"<noscript[^>]*>[^<]*(?:enable|requires?) javascript|domain (?:is |for )?sale",
-        text, re.IGNORECASE,
-    ))
+    return bool(
+        re.search(
+            r"<form\b|type\s*=\s*['\"]?password\b|"
+            r"<noscript[^>]*>[^<]*(?:enable|requires?) javascript|domain (?:is |for )?sale",
+            text,
+            re.IGNORECASE,
+        )
+    )
+
+
+class HttpResponse(Protocol):
+    @property
+    def status_code(self) -> int: ...
+    @property
+    def content(self) -> bytes: ...
+    @property
+    def text(self) -> str: ...
+    @property
+    def headers(self) -> Mapping[str, str]: ...
+    def json(self) -> object: ...
+
+
+class HttpClient(Protocol):
+    async def get(
+        self,
+        url: str,
+        *,
+        headers: Mapping[str, str],
+        follow_redirects: bool,
+        params: Mapping[str, str | int] | None = None,
+    ) -> HttpResponse: ...
+
+
+class CallContext(Protocol):
+    def __call__(
+        self,
+        *,
+        caller: str,
+        purpose: str,
+        channel: str,
+        call_kind: str,
+        field_paths: tuple[str, ...],
+    ) -> AbstractContextManager[None]: ...
 
 
 class HostPacer:
-    def __init__(self, interval: float = 1, clock=monotonic, sleep=asyncio.sleep):
+    def __init__(
+        self,
+        interval: float = 1,
+        clock: Callable[[], float] = monotonic,
+        sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+    ) -> None:
         if interval < 1:
             raise ValueError("Minimum host interval is one second")
         self.interval = interval
         self.clock = clock
         self.sleep = sleep
-        self._next = {}
-        self._locks = {}
+        self._next: dict[str, float] = {}
+        self._locks: dict[str, asyncio.Lock] = {}
 
     async def wait(self, host: str) -> None:
         async with self._locks.setdefault(host, asyncio.Lock()):
@@ -73,27 +124,52 @@ class HostPacer:
 
 
 class HttpFetch:
-    def __init__(self, get_http_client, call_context, pacer, *, caller, transport_error=OSError):
+    def __init__(
+        self,
+        get_http_client: Callable[[str, str], HttpClient],
+        call_context: CallContext,
+        pacer: HostPacer,
+        *,
+        caller: str,
+        transport_error: type[Exception] = OSError,
+    ) -> None:
         self._get_http_client = get_http_client
         self._call_context = call_context
         self._pacer = pacer
         self._caller = caller
         self._transport_error = transport_error
-        self._robots = {}
-        self._robots_locks = {}
+        self._robots: dict[str, tuple[float, int | None, str]] = {}
+        self._robots_locks: dict[str, asyncio.Lock] = {}
 
-    async def get(self, url, purpose, **kwargs):
-        await self._pacer.wait(urlsplit(url).hostname)
+    async def get(
+        self,
+        url: str,
+        purpose: str,
+        *,
+        headers: Mapping[str, str] | None = None,
+        params: Mapping[str, str | int] | None = None,
+    ) -> HttpResponse:
+        host = urlsplit(url).hostname
+        if host is None:
+            raise ValueError("HTTP URL requires a hostname")
+        await self._pacer.wait(host)
         call_kind = "search" if purpose == "search" else "fetch"
-        with self._call_context(caller=self._caller, purpose=purpose, channel="core.fetch",
-                                call_kind=call_kind, field_paths=()):
+        with self._call_context(
+            caller=self._caller,
+            purpose=purpose,
+            channel="core.fetch",
+            call_kind=call_kind,
+            field_paths=(),
+        ):
             client = self._get_http_client(self._caller, purpose)
             return await client.get(
-                url, headers={"User-Agent": USER_AGENT, **kwargs.pop("headers", {})},
-                follow_redirects=False, **kwargs,
+                url,
+                headers={"User-Agent": USER_AGENT, **(headers or {})},
+                follow_redirects=False,
+                params=params,
             )
 
-    async def robots(self, url):
+    async def robots(self, url: str) -> Robots:
         parts = urlsplit(url)
         origin = f"{parts.scheme}://{parts.netloc}"
         async with self._robots_locks.setdefault(origin, asyncio.Lock()):

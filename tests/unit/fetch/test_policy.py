@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 
@@ -14,10 +14,17 @@ def test_terms_refusal():
 def test_receipt_ledger_and_warc_hash():
     ledger = ReceiptLedger()
     assert not ledger.check("missing").valid
-    receipt = ledger.write(url="https://maker.example/sheet", final_url="https://maker.example/sheet",
-                           http_status=200, fetched_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
-                           content_hash=content_hash(b"sheet"), warc_record_id="warc",
-                           provider="snapshot", terms_decision="allowed", liveness_checked_at=None)
+    receipt = ledger.write(
+        url="https://maker.example/sheet",
+        final_url="https://maker.example/sheet",
+        http_status=200,
+        fetched_at=datetime(2026, 1, 1, tzinfo=UTC),
+        content_hash=content_hash(b"sheet"),
+        warc_record_id="warc",
+        provider="snapshot",
+        terms_decision="allowed",
+        liveness_checked_at=None,
+    )
     assert ledger.check(receipt.receipt_id, lambda _: b"sheet").valid
     assert not ledger.check(receipt.receipt_id, lambda _: b"other").valid
 
@@ -26,7 +33,7 @@ def test_receipt_ledger_and_warc_hash():
 async def test_rate_limit():
     time = [0.0]
 
-    async def sleep(delay):
+    async def sleep(delay: float) -> None:
         time[0] += delay
 
     pacer = HostPacer(1, lambda: time[0], sleep)
