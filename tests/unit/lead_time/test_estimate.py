@@ -96,7 +96,30 @@ def test_compute_estimate_golden_example() -> None:
     assert result.method == "QUOTE_OVERRIDE"
     assert (result.quantiles.p10, result.quantiles.p50, result.quantiles.p80) == (420, 456, 519)
     assert sum(stage.p50_days for stage in result.stages) == 456
-    assert result.trace["p50_days"] == quote.quote_id
+    assert set(result.trace["p50_days"].split(",")) >= {
+        quote.quote_id,
+        "config:witness_fat_stage_days",
+        "config:approval",
+        "config:freight",
+    }
+    assert evidence.row_id in result.trace["p80_days"].split(",")
+    assert set(result.trace) >= {
+        "p10_days",
+        "p50_days",
+        "p80_days",
+        "lead_time_p50_weeks",
+        "lead_time_p80_weeks",
+        "class_key",
+        "clock_start_event",
+        "clock_end_event",
+        "baseline_b0_days",
+        "milestone_pair",
+        "stages",
+        "drivers",
+        "evidence_confidence",
+        "pool_candidates",
+        "evidence_count_used",
+    }
     assert not result.calibrated
 
     with pytest.raises(ValueError, match="positive-weight"):

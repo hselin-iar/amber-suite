@@ -30,6 +30,7 @@ from amber.specialists.lead_time.domain.components import (
 from amber.specialists.lead_time.domain.confidence import ConfidenceCfg, evidence_band
 from amber.specialists.lead_time.domain.override import quote_override
 from amber.specialists.lead_time.domain.pools import NoComponents, pool_both
+from amber.specialists.lead_time.domain.provenance import estimate_trace
 from amber.specialists.lead_time.domain.stages import build_stages
 from amber.specialists.lead_time.models import (
     EstimateDraft,
@@ -228,13 +229,16 @@ def compute_estimate(
     )
     pool_sources = [entry.ref for entry in included]
     pool_sources.extend(expert.decision_ref for expert in selected_experts)
-    trace = {
-        "p10_days": ",".join(pool_sources) or source,
-        "p50_days": source if picked is not None else ",".join(pool_sources),
-        "p80_days": ",".join([source, *pool_sources])
-        if picked is not None
-        else ",".join(pool_sources),
-    }
+    trace = estimate_trace(
+        source=source,
+        quote_source=source if picked is not None else None,
+        pool_sources=pool_sources,
+        evaluated_rows=[entry.ref for entry in rows],
+        stages=stages,
+        drivers=drivers,
+        has_baseline=fallback is not None,
+        used_fallback=method == "B0_FALLBACK",
+    )
     return EstimateDraft(
         item_id=ctx.item.item_id,
         scenario_quote_id=scenario_quote_id,
