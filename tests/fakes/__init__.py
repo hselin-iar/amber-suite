@@ -88,9 +88,9 @@ class FakeSearchProvider:
     provider: str = "fake-search"
     queries: list[str] = field(default_factory=lambda: [])
 
-    def search(self, query: str, *, limit: int) -> list[SearchHit]:
+    async def search(self, query: str, *, max_results: int) -> list[SearchHit]:
         self.queries.append(query)
-        return self.hits.get(query, [])[:limit]
+        return self.hits.get(query, [])[:max_results]
 
 
 @dataclass
@@ -101,7 +101,7 @@ class FakeFetchProvider:
     clock: FakeClock = field(default_factory=FakeClock)
     provider: str = "fake-fetch"
 
-    def fetch(self, url: str) -> FetchResult:
+    async def fetch(self, url: str, *, purpose: str) -> FetchResult:
         content = self.pages.get(url)
         return FetchResult(
             url=url,
@@ -115,13 +115,13 @@ class FakeFetchProvider:
 
 @dataclass
 class FakeRegistrySource:
-    """Canned registry rows per key."""
+    """Canned registry rows; a row matches when it holds every query field with that value."""
 
     source_id: str = "fake-registry"
-    rows: dict[str, list[Mapping[str, Any]]] = field(default_factory=lambda: {})
+    rows: list[Mapping[str, Any]] = field(default_factory=lambda: [])
 
-    def lookup(self, key: str) -> list[Mapping[str, Any]]:
-        return list(self.rows.get(key, []))
+    async def query(self, query: Mapping[str, str]) -> list[Mapping[str, Any]]:
+        return [r for r in self.rows if all(r.get(k) == v for k, v in query.items())]
 
 
 @dataclass

@@ -2,8 +2,9 @@
 
 Adapters live in core/llm, core/fetch, core/store, core/events and are injected by
 core/wiring.py; fakes for tests live in tests/fakes/. DOC3 names the seven ports but not their
-methods: these are the minimal shapes B and C stub against until SP2-SP5. The owners refine them
-through a sync PR: LLMClient in A5 (core/llm), SearchProvider/FetchProvider in C1 (core/fetch).
+methods: these are the minimal shapes B and C stub against until SP2-SP5. Search, fetch and
+registry ports are async with the parameter names of Track C's C1 `FetchGateway` (PR #3); the
+gateway itself is the `ctx.fetch` facade above them. LLMClient is refined in A5 (core/llm).
 """
 
 from __future__ import annotations
@@ -67,7 +68,7 @@ class SearchHit:
 class SearchProvider(Protocol):
     provider: str
 
-    def search(self, query: str, *, limit: int) -> list[SearchHit]: ...
+    async def search(self, query: str, *, max_results: int) -> list[SearchHit]: ...
 
 
 @dataclass(frozen=True)
@@ -86,7 +87,7 @@ class FetchResult:
 class FetchProvider(Protocol):
     provider: str
 
-    def fetch(self, url: str) -> FetchResult: ...
+    async def fetch(self, url: str, *, purpose: str) -> FetchResult: ...
 
 
 @runtime_checkable
@@ -95,7 +96,7 @@ class RegistrySource(Protocol):
 
     source_id: str
 
-    def lookup(self, key: str) -> list[Mapping[str, Any]]: ...
+    async def query(self, query: Mapping[str, str]) -> list[Mapping[str, Any]]: ...
 
 
 @runtime_checkable

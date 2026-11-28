@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import timedelta
 
 from amber.core import ports
@@ -45,4 +46,10 @@ def test_fakes_behave() -> None:
     assert blobs.get(ref.ref) == b"abc"
     assert ref.data_class == "price"
 
-    assert FakeFetchProvider().fetch("https://example.test").http_status == 404
+    page = asyncio.run(
+        FakeFetchProvider().fetch("https://example.test", purpose="verify_candidate")
+    )
+    assert page.http_status == 404
+    registry = FakeRegistrySource(rows=[{"model": "G-2000", "maker": "m"}, {"model": "X"}])
+    assert asyncio.run(registry.query({"model": "G-2000"})) == [{"model": "G-2000", "maker": "m"}]
+    assert asyncio.run(FakeSearchProvider().search("generator", max_results=5)) == []
