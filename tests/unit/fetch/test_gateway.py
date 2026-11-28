@@ -5,9 +5,10 @@ from typing import Literal
 
 import pytest
 
+from amber.core.contract import Mode
 from amber.core.fetch.fetch_http import HostPacer, HttpFetch
 from amber.core.fetch.fetch_snapshot import load_snapshot_manifest
-from amber.core.fetch.gateway import FetchedPage, FetchGateway, FetchRefused, FetchTarget, Mode
+from amber.core.fetch.gateway import FetchedPage, FetchGateway, FetchRefused, FetchTarget
 from amber.core.fetch.terms import ChannelSource, SourcePolicy
 from tests.fakes.fake_fetch_gateway import FakeFetchTransport, FakeResponse, register_web
 from tests.fakes.fake_fetch_receipt_repo import FakeFetchReceiptRepo

@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import BinaryIO, Protocol, TypedDict, cast
 
 import yaml
-from warcio.archiveiterator import ArchiveIterator
+from warcio.archiveiterator import ArchiveIterator  # pyright: ignore[reportMissingTypeStubs]
 
 from .receipts import content_hash
 from .terms import Robots

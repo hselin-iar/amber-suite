@@ -4,23 +4,9 @@ from hashlib import sha256
 from typing import Literal, TypedDict, Unpack
 from uuid import uuid4
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel
 
-
-# TODO(SP1): Replace this stand-in with the locked L-4 model.
-class FetchReceipt(BaseModel):
-    model_config = ConfigDict(extra="allow")
-
-    receipt_id: str
-    url: str
-    final_url: str
-    http_status: int
-    fetched_at: datetime
-    content_hash: str
-    warc_record_id: str | None
-    provider: str
-    terms_decision: Literal["allowed", "transient_only", "denied", "unknown"]
-    liveness_checked_at: datetime | None
+from amber.core.contract import FetchReceipt
 
 
 class ReceiptFields(TypedDict):

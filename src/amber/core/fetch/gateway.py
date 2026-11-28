@@ -6,23 +6,19 @@ from html.parser import HTMLParser
 from typing import Literal
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import Field, model_validator
+
+from amber.core.contract import FetchReceipt, Mode, StrictModel
 
 from .fetch_http import REDIRECTS, HttpFetch, domain, redirect_target, unavailable
 from .fetch_snapshot import SnapshotPage, SnapshotRepo, read_response
-from .receipts import FetchReceipt, ReceiptCheck, ReceiptLedger, content_hash
+from .receipts import ReceiptCheck, ReceiptLedger, content_hash
 from .registry_energystar import RegistryRecordView, query_snapshot
 from .search_brave import BRAVE_HOST, brave_policy, search_brave
 from .search_snapshot import search_pages
 from .terms import SourcePolicy
 
-Mode = Literal["ONLINE", "OFFLINE_SNAPSHOT"]  # TODO(SP1)
 Refusal = Literal["TERMS_RESTRICTED", "EGRESS_DENIED", "SOURCE_UNAVAILABLE", "OFFLINE_NO_SNAPSHOT"]
-
-
-# TODO(SP1): Use the locked StrictModel.
-class StrictModel(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True)
 
 
 class Hit(StrictModel):
