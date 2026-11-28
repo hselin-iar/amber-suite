@@ -1,0 +1,31 @@
+version: lt-1.1.0
+settings:
+  commitment_words: {value: [approved, equivalent, qualified, guaranteed, awarded, accepted], basis: DOC3-LT P.3.6 and DOC3-overall R2}
+  lt13_snapshot_max_age_days: {value: null, basis: no_public_default}
+  injection_detector_threshold: {value: null, basis: core detector default}
+  a2_c3_quote_max_age_days: {value: 30, basis: ABB January 2026 quote validity per DOC3-LT P.3.6}
+  lt06_point_spread: {value: null, basis: no_public_default}
+  lt02_window_months: {value: 12, basis: G6 D5 per DOC3-LT P.3.6}
+  lt02_extended_window_months: {value: null, basis: no_public_default}
+  lt03_policy: {value: conservative, basis: DOC3-LT P.3.2}
+  a2_c1_quote_conflict_ratio: {value: null, basis: no_public_default}
+  lt12_fallback_segments: {value: [], basis: DOC3-LT P.3.6 pre-dev state}
+  lt05_far_above_factor: {value: null, basis: no_public_default}
+  a2_c2_min_comparable_orders: {value: null, basis: no_public_default}
+  a2_c4_coverage_target: {value: 0.70, basis: DOC3-LT P.3.6 nominal coverage}
+  a2_c4_window_orders: {value: 20, basis: DOC3-LT P.3.6}
+  lt11_enabled: {value: true, basis: DOC3-LT P.3.6}
+  pool_method_override: {value: null, basis: DOC3-LT P.10 eval overlay only}
+  rank_weights: {value: null, basis: no_public_default}
+  row_range_coverage: {value: 1.0, basis: DOC3-LT P.3.6 non-overlay policy}
+  open_end_factor: {value: null, basis: no_public_default}
+  quote_slip_default: {value: null, basis: no_public_default}
+  months_to_days: {value: 30.44, basis: DOC2-LT S.6 month convention}
+  expert_tail_t: {value: null, basis: no_public_default}
+  confidence_newest_months: {value: 9, basis: G6 per DOC3-LT P.3.6}
+  confidence_high_min_agreeing_rows: {value: 2, basis: DOC3-LT P.3.6}
+  top_k_sources: {value: 5, basis: DOC3-LT P.3.6}
+  refresh_min_interval_hours: {value: 24, basis: DOC3-LT P.3.6}
+  scanned_text_layer_min_chars: {value: 50, basis: DOC3-LT P.3.6}
+  result_valid_days: {value: 30, basis: DOC3-LT P.3.6}
+  page_section_max_tokens: {value: 6000, basis: DOC3-LT P.3.6}

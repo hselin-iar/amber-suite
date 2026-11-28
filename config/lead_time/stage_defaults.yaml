@@ -1,0 +1,9 @@
+stages:
+  approval_p50_days: {value: 22, basis: Alves 2016 via SR-14}
+  approval_p80_days: {value: 30, basis: Eaton SP 25-000 drawing return}
+  witness_fat_stage_days: {value: 7, basis: Eaton SP 25-000}
+  domestic_freight_days: {value: null, basis: no_public_default}
+  import_shipping_customs_p50_days: {value: 50, basis: SeaRates R4 per DOC3-LT P.3.6}
+  import_shipping_customs_p80_days: {value: 60, basis: SeaRates R4 per DOC3-LT P.3.6}
+  release_stage_days: {value: null, basis: no_public_default}
+  acceptance_days: {value: null, basis: no_public_default}
