@@ -1,0 +1,95 @@
+{
+  "as_of": "2026-11-28",
+  "assumptions": [],
+  "checks_run": [],
+  "correlation_id": "COR-SYN-LT-2",
+  "created_at": "2026-11-28T12:00:00Z",
+  "depends_on": [],
+  "errors": [],
+  "evidence": [],
+  "findings": [
+    {
+      "finding_id": "F-GK4WHCZIZWMMCXEVANELOHEXZX",
+      "subject_key": "SK-TSBBOCGBZFSDVOYD2NWPDZI2VC",
+      "type": "lead_time.quote_check",
+      "statement": "Synthetic lead-time contract example for check_quote.",
+      "severity": "info",
+      "evidence_ids": [],
+      "payload": {
+        "item_id": "ITM-GEN-1",
+        "quote_id": "QUOTE-SYN-GEN-1",
+        "quote_ref": {
+          "document_id": "DOC-SYN-DC1-SPEC",
+          "finding_id": null
+        },
+        "treated_as_tier": "T1_QUOTE",
+        "lead_time_value": "60",
+        "lead_time_unit": "weeks",
+        "day_type": "calendar",
+        "clock_phrase_quote": null,
+        "end_phrase_quote": null,
+        "incoterm": null,
+        "clock_start_event": "PO_PLACED",
+        "clock_end_event": "DELIVERED_TO_SITE",
+        "normalized_days": 420,
+        "milestone_pair": {
+          "start_event": "PO_PLACED",
+          "end_event": "DELIVERED_TO_SITE",
+          "calendar": "CALENDAR_DAYS",
+          "calendar_id": null
+        },
+        "missing_fields": [],
+        "quote_date": null,
+        "valid_until": null,
+        "quote_age_days": null,
+        "stale": false,
+        "class_p10_days": null,
+        "class_p50_days": null,
+        "class_p90_days": null,
+        "band_check": "no_class_pool",
+        "conversions": []
+      },
+      "values": [],
+      "confidence": {
+        "band": "low",
+        "kind": "extraction",
+        "calibration": "uncalibrated",
+        "method": "synthetic_fixture"
+      }
+    }
+  ],
+  "handoff_requests": [],
+  "model_runtime": null,
+  "open_items": [],
+  "request_id": "REQ-SYN-LT-2",
+  "result_id": "R-WGODKFGNW5NG2VWCPBCY73N2EW",
+  "review": {
+    "reviewer_role": null,
+    "status": "NOT_REQUIRED"
+  },
+  "run": {
+    "budget_used": {
+      "tokens": 0,
+      "tools": 0
+    },
+    "capability_downgrade": false,
+    "cost_estimate": null,
+    "duration_ms": 842,
+    "egress_log_ref": null,
+    "mode": "pipeline",
+    "profile_hash": "sha256:profile",
+    "prompt_version": "p-0.1.0",
+    "reviewer_same_family": false,
+    "rule_pack_version": "rp-0.1.0",
+    "run_id": "RUN-SYN-LT-2",
+    "weights_sha256": null
+  },
+  "schema_version": "1.0.0",
+  "specialist": {
+    "id": "lead_time_prediction",
+    "version": "0.1.0"
+  },
+  "status": "partial",
+  "summary": "Synthetic lead-time contract example for check_quote.",
+  "valid_until": null
+}

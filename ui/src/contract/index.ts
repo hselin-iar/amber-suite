@@ -162,6 +162,15 @@ export interface Access {
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "ApprovalLag".
+ */
+export interface ApprovalLag {
+  p50: number;
+  p80: number;
+  source_finding_id?: string | null;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
  * via the `definition` "Assumption".
  */
 export interface Assumption {
@@ -169,6 +178,30 @@ export interface Assumption {
   finding_ids: string[];
   impact: string;
   statement: string;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "BidDeliveryClaim".
+ */
+export interface BidDeliveryClaim {
+  company_id?: string | null;
+  delivery_clock_phrase?: ("ARO" | "after_approved_drawings" | "after_release" | "unspecified") | null;
+  delivery_clock_start:
+    | (
+        | "RFQ_ISSUED"
+        | "QUOTE_RECEIVED"
+        | "SUBMITTAL_APPROVED"
+        | "PO_PLACED"
+        | "RELEASED_TO_PRODUCTION"
+        | "READY_TO_SHIP"
+        | "SHIPPED"
+        | "DELIVERED_TO_SITE"
+        | "ACCEPTED"
+      )
+    | "UNKNOWN";
+  delivery_weeks_high: number | string;
+  delivery_weeks_low: number | string;
+  evidence_id: string;
 }
 /**
  * Fires on set_budget (CR-overall-30).
@@ -189,6 +222,210 @@ export interface BudgetRemaining {
   cost: number | string | null;
   tokens: number;
   tools: number;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "CheckQuoteTask".
+ */
+export interface CheckQuoteTask {
+  accept_default_milestones?: boolean;
+  item: LeadTimeItem;
+  milestones?: Milestones | null;
+  quote_ref: RefById;
+  ship_to_region?: Region | null;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "LeadTimeItem".
+ */
+export interface LeadTimeItem {
+  bid_delivery_claim?: BidDeliveryClaim | null;
+  construction?: "standard" | "custom" | "unknown";
+  equipment_class?:
+    | (
+        | "generator_diesel"
+        | "ups_static"
+        | "switchgear_lv"
+        | "switchboard"
+        | "switchgear_mv"
+        | "ats"
+        | "chiller"
+        | "crah"
+        | "transformer_dry"
+        | "other"
+      )
+    | null;
+  equipment_subclass?:
+    | (
+        | "power_transformer"
+        | "gsu_transformer"
+        | "substation_transformer"
+        | "padmount_transformer"
+        | "distribution_transformer"
+        | "dry_type_transformer"
+        | "mv_switchgear_metal_enclosed"
+        | "mv_switchgear_metal_clad"
+        | "lv_switchgear"
+        | "lv_switchboard"
+        | "generator_diesel"
+        | "generator_gas"
+        | "ups_static"
+        | "ups_modular"
+        | "ups_rotary"
+        | "ats"
+        | "busway"
+        | "chiller_air_cooled"
+        | "chiller_water_cooled"
+        | "crah"
+        | "other"
+      )
+    | null;
+  item_id: string;
+  /**
+   * @maxItems 10
+   */
+  maker_evidence_refs?:
+    | []
+    | [MakerEvidenceRef]
+    | [MakerEvidenceRef, MakerEvidenceRef]
+    | [MakerEvidenceRef, MakerEvidenceRef, MakerEvidenceRef]
+    | [MakerEvidenceRef, MakerEvidenceRef, MakerEvidenceRef, MakerEvidenceRef]
+    | [MakerEvidenceRef, MakerEvidenceRef, MakerEvidenceRef, MakerEvidenceRef, MakerEvidenceRef]
+    | [MakerEvidenceRef, MakerEvidenceRef, MakerEvidenceRef, MakerEvidenceRef, MakerEvidenceRef, MakerEvidenceRef]
+    | [
+        MakerEvidenceRef,
+        MakerEvidenceRef,
+        MakerEvidenceRef,
+        MakerEvidenceRef,
+        MakerEvidenceRef,
+        MakerEvidenceRef,
+        MakerEvidenceRef
+      ]
+    | [
+        MakerEvidenceRef,
+        MakerEvidenceRef,
+        MakerEvidenceRef,
+        MakerEvidenceRef,
+        MakerEvidenceRef,
+        MakerEvidenceRef,
+        MakerEvidenceRef,
+        MakerEvidenceRef
+      ]
+    | [
+        MakerEvidenceRef,
+        MakerEvidenceRef,
+        MakerEvidenceRef,
+        MakerEvidenceRef,
+        MakerEvidenceRef,
+        MakerEvidenceRef,
+        MakerEvidenceRef,
+        MakerEvidenceRef,
+        MakerEvidenceRef
+      ]
+    | [
+        MakerEvidenceRef,
+        MakerEvidenceRef,
+        MakerEvidenceRef,
+        MakerEvidenceRef,
+        MakerEvidenceRef,
+        MakerEvidenceRef,
+        MakerEvidenceRef,
+        MakerEvidenceRef,
+        MakerEvidenceRef,
+        MakerEvidenceRef
+      ];
+  origin?: "domestic" | "import" | "unknown";
+  origin_country?: string | null;
+  origin_region?: Region | null;
+  product_id?: string | null;
+  quantity: number;
+  /**
+   * @maxItems 10
+   */
+  quote_refs?:
+    | []
+    | [RefById]
+    | [RefById, RefById]
+    | [RefById, RefById, RefById]
+    | [RefById, RefById, RefById, RefById]
+    | [RefById, RefById, RefById, RefById, RefById]
+    | [RefById, RefById, RefById, RefById, RefById, RefById]
+    | [RefById, RefById, RefById, RefById, RefById, RefById, RefById]
+    | [RefById, RefById, RefById, RefById, RefById, RefById, RefById, RefById]
+    | [RefById, RefById, RefById, RefById, RefById, RefById, RefById, RefById, RefById]
+    | [RefById, RefById, RefById, RefById, RefById, RefById, RefById, RefById, RefById, RefById];
+  rating?: Rating | null;
+  spec_section?: string | null;
+  testing?: "none" | "factory_standard" | "witness_fat" | "unknown";
+  voltage_kv?: number | string | null;
+}
+/**
+ * product_discovery sends {finding_id} of a delivery_claim_flag; DOC2-LT says evidence_id.
+ * Both are accepted; both become T2 maker evidence (never T1). See CR-DOC3-lead_time-02.
+ *
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "MakerEvidenceRef".
+ */
+export interface MakerEvidenceRef {
+  evidence_id?: string | null;
+  finding_id?: string | null;
+}
+/**
+ * Every region field everywhere (§2.15 A). Free text is never accepted.
+ *
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "Region".
+ */
+export interface Region {
+  country: string;
+  iso_3166_2?: string | null;
+  postal_code?: string | null;
+}
+/**
+ * Exactly one of document_id / finding_id. Read by ID only.
+ *
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "RefById".
+ */
+export interface RefById {
+  document_id?: string | null;
+  finding_id?: string | null;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "Rating".
+ */
+export interface Rating {
+  unit: "kVA" | "MVA" | "kW" | "MW" | "ton_refrigeration" | "A";
+  value: number | string;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "Milestones".
+ */
+export interface Milestones {
+  calendar: "CALENDAR_DAYS" | "WORKING_DAYS";
+  calendar_id?: string | null;
+  end_event:
+    | "RFQ_ISSUED"
+    | "QUOTE_RECEIVED"
+    | "SUBMITTAL_APPROVED"
+    | "PO_PLACED"
+    | "RELEASED_TO_PRODUCTION"
+    | "READY_TO_SHIP"
+    | "SHIPPED"
+    | "DELIVERED_TO_SITE"
+    | "ACCEPTED";
+  start_event:
+    | "RFQ_ISSUED"
+    | "QUOTE_RECEIVED"
+    | "SUBMITTAL_APPROVED"
+    | "PO_PLACED"
+    | "RELEASED_TO_PRODUCTION"
+    | "READY_TO_SHIP"
+    | "SHIPPED"
+    | "DELIVERED_TO_SITE"
+    | "ACCEPTED";
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
@@ -232,6 +469,31 @@ export interface Interval {
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "ContentQuarantinedPayload".
+ */
+export interface ContentQuarantinedPayload {
+  detector: "instruction_like" | "hidden_text";
+  detector_score?: number | string | null;
+  document_id: string | null;
+  locator: Locator | null;
+  page_no: number | null;
+  rule_id?: "A2-H7";
+  source_kind: "quote_document" | "web_page" | "snapshot_page";
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "Locator".
+ */
+export interface Locator {
+  bbox: [unknown, unknown, unknown, unknown] | null;
+  char_span?: [unknown, unknown] | null;
+  col?: number | null;
+  page: number;
+  row?: number | null;
+  table_id?: string | null;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
  * via the `definition` "ControlAppliedPayload".
  */
 export interface ControlAppliedPayload {
@@ -259,6 +521,73 @@ export interface ControlRequestedPayload {
   };
   command: string;
   command_id: string;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "ConversionLine".
+ */
+export interface ConversionLine {
+  assumed_rule?: ("LT-03" | "LT-16" | "LT-19") | null;
+  days_added: number;
+  from_end:
+    | (
+        | "RFQ_ISSUED"
+        | "QUOTE_RECEIVED"
+        | "SUBMITTAL_APPROVED"
+        | "PO_PLACED"
+        | "RELEASED_TO_PRODUCTION"
+        | "READY_TO_SHIP"
+        | "SHIPPED"
+        | "DELIVERED_TO_SITE"
+        | "ACCEPTED"
+      )
+    | "UNKNOWN";
+  from_start:
+    | (
+        | "RFQ_ISSUED"
+        | "QUOTE_RECEIVED"
+        | "SUBMITTAL_APPROVED"
+        | "PO_PLACED"
+        | "RELEASED_TO_PRODUCTION"
+        | "READY_TO_SHIP"
+        | "SHIPPED"
+        | "DELIVERED_TO_SITE"
+        | "ACCEPTED"
+      )
+    | "UNKNOWN";
+  phrase_quote: string | null;
+  source_ref: string;
+  stage_codes: (
+    | "APPROVAL"
+    | "RELEASE"
+    | "FABRICATION"
+    | "FACTORY_TEST"
+    | "WITNESS_FAT"
+    | "SHIPPING"
+    | "CUSTOMS"
+    | "DELIVERY"
+    | "ACCEPTANCE"
+  )[];
+  to_end:
+    | "RFQ_ISSUED"
+    | "QUOTE_RECEIVED"
+    | "SUBMITTAL_APPROVED"
+    | "PO_PLACED"
+    | "RELEASED_TO_PRODUCTION"
+    | "READY_TO_SHIP"
+    | "SHIPPED"
+    | "DELIVERED_TO_SITE"
+    | "ACCEPTED";
+  to_start:
+    | "RFQ_ISSUED"
+    | "QUOTE_RECEIVED"
+    | "SUBMITTAL_APPROVED"
+    | "PO_PLACED"
+    | "RELEASED_TO_PRODUCTION"
+    | "READY_TO_SHIP"
+    | "SHIPPED"
+    | "DELIVERED_TO_SITE"
+    | "ACCEPTED";
 }
 /**
  * Emitted for every HumanDecision (CR-overall-29).
@@ -294,6 +623,29 @@ export interface DeploymentAuditCompletedPayload {}
  * via the `definition` "DeploymentPostureCheckedPayload".
  */
 export interface DeploymentPostureCheckedPayload {}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "DriverLine".
+ */
+export interface DriverLine {
+  config_key?: string | null;
+  driver_id: string;
+  effect: string;
+  effect_days?: number | null;
+  evidence_ids?: string[];
+  kind:
+    | "size_upper_half"
+    | "custom"
+    | "import_shipping"
+    | "witness_fat"
+    | "tariff_note"
+    | "market_event"
+    | "stale_evidence"
+    | "clock_assumed"
+    | "quantity_above_basis"
+    | "internal_inconsistency";
+  reason: string;
+}
 /**
  * Mirrors the hash-chained EgressLog row (CR-overall-31, PDp-06).
  *
@@ -368,18 +720,6 @@ export interface Evidence {
   verifier_log?: {
     [k: string]: unknown;
   } | null;
-}
-/**
- * This interface was referenced by `AmberContract`'s JSON-Schema
- * via the `definition` "Locator".
- */
-export interface Locator {
-  bbox: [unknown, unknown, unknown, unknown] | null;
-  char_span?: [unknown, unknown] | null;
-  col?: number | null;
-  page: number;
-  row?: number | null;
-  table_id?: string | null;
 }
 /**
  * Evidence normalisation {comparator, value, unit} (§2.13).
@@ -527,6 +867,458 @@ export interface SpecialistRef {
   version: string;
 }
 /**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "EstimateLeadTimeTask".
+ */
+export interface EstimateLeadTimeTask {
+  accept_default_milestones?: boolean;
+  approval_lag_days?: ApprovalLag | null;
+  /**
+   * @minItems 1
+   * @maxItems 20
+   */
+  items:
+    | [LeadTimeItem]
+    | [LeadTimeItem, LeadTimeItem]
+    | [LeadTimeItem, LeadTimeItem, LeadTimeItem]
+    | [LeadTimeItem, LeadTimeItem, LeadTimeItem, LeadTimeItem]
+    | [LeadTimeItem, LeadTimeItem, LeadTimeItem, LeadTimeItem, LeadTimeItem]
+    | [LeadTimeItem, LeadTimeItem, LeadTimeItem, LeadTimeItem, LeadTimeItem, LeadTimeItem]
+    | [LeadTimeItem, LeadTimeItem, LeadTimeItem, LeadTimeItem, LeadTimeItem, LeadTimeItem, LeadTimeItem]
+    | [LeadTimeItem, LeadTimeItem, LeadTimeItem, LeadTimeItem, LeadTimeItem, LeadTimeItem, LeadTimeItem, LeadTimeItem]
+    | [
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem
+      ]
+    | [
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem
+      ]
+    | [
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem
+      ]
+    | [
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem
+      ]
+    | [
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem
+      ]
+    | [
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem
+      ]
+    | [
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem
+      ]
+    | [
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem
+      ]
+    | [
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem
+      ]
+    | [
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem
+      ]
+    | [
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem
+      ]
+    | [
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem,
+        LeadTimeItem
+      ];
+  milestones?: Milestones | null;
+  needed_by_date?: string | null;
+  ship_to_region: Region;
+  start_date_assumed?: string | null;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "EvidenceConfidence".
+ */
+export interface EvidenceConfidence {
+  band: "low" | "medium" | "high";
+  rubric_inputs: RubricInputs;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "RubricInputs".
+ */
+export interface RubricInputs {
+  agreeing_in_window_rows: number;
+  caps_applied?: string[];
+  clock_stated: boolean;
+  expert_only: boolean;
+  extended_window_used: boolean;
+  independent_sources: number;
+  newest_evidence_age_days: number | null;
+  point_value_only: boolean;
+  quote_complete: boolean;
+  r4_only: boolean;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "EvidenceConflictPayload".
+ */
+export interface EvidenceConflictPayload {
+  class_key: string;
+  draft_involved: boolean;
+  ranges_weeks: [unknown, unknown][];
+  ranks: ("R1" | "R2" | "M" | "R3" | "R4" | "D" | "Q" | "X")[];
+  /**
+   * @minItems 2
+   */
+  row_ids: [string, string, ...string[]];
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "EvidenceRowRecord".
+ */
+export interface EvidenceRowRecord {
+  as_of_end: string;
+  as_of_start: string;
+  clock_end_event:
+    | (
+        | "RFQ_ISSUED"
+        | "QUOTE_RECEIVED"
+        | "SUBMITTAL_APPROVED"
+        | "PO_PLACED"
+        | "RELEASED_TO_PRODUCTION"
+        | "READY_TO_SHIP"
+        | "SHIPPED"
+        | "DELIVERED_TO_SITE"
+        | "ACCEPTED"
+      )
+    | "UNKNOWN";
+  clock_phrase_quote: string | null;
+  clock_start_event:
+    | (
+        | "RFQ_ISSUED"
+        | "QUOTE_RECEIVED"
+        | "SUBMITTAL_APPROVED"
+        | "PO_PLACED"
+        | "RELEASED_TO_PRODUCTION"
+        | "READY_TO_SHIP"
+        | "SHIPPED"
+        | "DELIVERED_TO_SITE"
+        | "ACCEPTED"
+      )
+    | "UNKNOWN";
+  construction: "standard" | "custom" | "unknown";
+  content_hash: string;
+  equipment_class:
+    | "power_transformer"
+    | "gsu_transformer"
+    | "substation_transformer"
+    | "padmount_transformer"
+    | "distribution_transformer"
+    | "dry_type_transformer"
+    | "mv_switchgear_metal_enclosed"
+    | "mv_switchgear_metal_clad"
+    | "lv_switchgear"
+    | "lv_switchboard"
+    | "generator_diesel"
+    | "generator_gas"
+    | "ups_static"
+    | "ups_modular"
+    | "ups_rotary"
+    | "ats"
+    | "busway"
+    | "chiller_air_cooled"
+    | "chiller_water_cooled"
+    | "crah"
+    | "other";
+  high_weeks: number | string;
+  low_weeks: number | string;
+  open_ended: boolean;
+  original_source_key: string;
+  original_source_name: string;
+  page_quote: string;
+  point_value: boolean;
+  publish_date: string | null;
+  publisher: string;
+  rank: "R1" | "R2" | "M" | "R3" | "R4" | "D" | "Q" | "X";
+  retrieved_at: string;
+  row_id: string;
+  size_band: string;
+  snapshot_id?: string | null;
+  source_id: string;
+  tier:
+    | "T1_QUOTE"
+    | "T2_MAKER_ESTIMATE"
+    | "T3_HISTORY"
+    | "T4A_REFERENCE_ROW"
+    | "T4B_MARKET_EVENT"
+    | "T5_PREDICTION"
+    | "X_EXPERT";
+  url: string | null;
+  verified: boolean;
+  verifier_log: {
+    [k: string]: unknown;
+  };
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "EvidenceRowSetPayload".
+ */
+export interface EvidenceRowSetPayload {
+  class_key: string;
+  force_refetch_ignored?: boolean;
+  mode: "ONLINE" | "OFFLINE_SNAPSHOT";
+  rows_dropped: RowDrop[];
+  rows_kept: string[];
+  snapshot_age_days?: number | null;
+  snapshot_id: string | null;
+  sources_attempted: string[];
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "RowDrop".
+ */
+export interface RowDrop {
+  detail?: string | null;
+  reason:
+    | "figure_not_on_page"
+    | "number_parse_mismatch"
+    | "attribution_conflict"
+    | "out_of_window"
+    | "duplicate_of_original"
+    | "draft_rank_not_pooled"
+    | "quarantined_source"
+    | "terms_denied"
+    | "class_mismatch"
+    | "uncited_figure";
+  ref: string;
+}
+/**
+ * Console-facing copy of an EvidenceRow, carried in the estimate payload so the panel renders
+ * from the envelope only (DOC3-overall §3.11 UI rule). Capped at 50 per finding.
+ *
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "EvidenceRowView".
+ */
+export interface EvidenceRowView {
+  as_of_end: string;
+  clock_end_event:
+    | (
+        | "RFQ_ISSUED"
+        | "QUOTE_RECEIVED"
+        | "SUBMITTAL_APPROVED"
+        | "PO_PLACED"
+        | "RELEASED_TO_PRODUCTION"
+        | "READY_TO_SHIP"
+        | "SHIPPED"
+        | "DELIVERED_TO_SITE"
+        | "ACCEPTED"
+      )
+    | "UNKNOWN";
+  clock_start_event:
+    | (
+        | "RFQ_ISSUED"
+        | "QUOTE_RECEIVED"
+        | "SUBMITTAL_APPROVED"
+        | "PO_PLACED"
+        | "RELEASED_TO_PRODUCTION"
+        | "READY_TO_SHIP"
+        | "SHIPPED"
+        | "DELIVERED_TO_SITE"
+        | "ACCEPTED"
+      )
+    | "UNKNOWN";
+  evidence_id: string | null;
+  excluded_reason?:
+    | (
+        | "figure_not_on_page"
+        | "number_parse_mismatch"
+        | "attribution_conflict"
+        | "out_of_window"
+        | "duplicate_of_original"
+        | "draft_rank_not_pooled"
+        | "quarantined_source"
+        | "terms_denied"
+        | "class_mismatch"
+        | "uncited_figure"
+      )
+    | null;
+  flags?: string[];
+  high_weeks: number | string;
+  included: boolean;
+  low_weeks: number | string;
+  normalized_high_days?: number | null;
+  normalized_low_days?: number | null;
+  open_ended: boolean;
+  original_source_key: string;
+  point_value: boolean;
+  publisher: string;
+  rank: "R1" | "R2" | "M" | "R3" | "R4" | "D" | "Q" | "X";
+  row_id: string;
+  tier:
+    | "T1_QUOTE"
+    | "T2_MAKER_ESTIMATE"
+    | "T3_HISTORY"
+    | "T4A_REFERENCE_ROW"
+    | "T4B_MARKET_EVENT"
+    | "T5_PREDICTION"
+    | "X_EXPERT";
+}
+/**
  * Shared table written only by code (§2.15 A; CR-vendor_discovery-05).
  *
  * This interface was referenced by `AmberContract`'s JSON-Schema
@@ -638,6 +1430,164 @@ export interface HumanDecision {
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "LeadTimeEstimatePayload".
+ */
+export interface LeadTimeEstimatePayload {
+  as_of: string;
+  baseline_b0_days: number | null;
+  calendar: "CALENDAR_DAYS" | "WORKING_DAYS";
+  calendar_id?: string | null;
+  class_key: string;
+  clock_end_event:
+    | "RFQ_ISSUED"
+    | "QUOTE_RECEIVED"
+    | "SUBMITTAL_APPROVED"
+    | "PO_PLACED"
+    | "RELEASED_TO_PRODUCTION"
+    | "READY_TO_SHIP"
+    | "SHIPPED"
+    | "DELIVERED_TO_SITE"
+    | "ACCEPTED";
+  clock_start_event:
+    | "RFQ_ISSUED"
+    | "QUOTE_RECEIVED"
+    | "SUBMITTAL_APPROVED"
+    | "PO_PLACED"
+    | "RELEASED_TO_PRODUCTION"
+    | "READY_TO_SHIP"
+    | "SHIPPED"
+    | "DELIVERED_TO_SITE"
+    | "ACCEPTED";
+  commitment_status?: "prediction_not_commitment";
+  conversions?: ConversionLine[];
+  date_p50_if_start?: string | null;
+  date_p80_if_start?: string | null;
+  drivers: DriverLine[];
+  equipment_class:
+    | "generator_diesel"
+    | "ups_static"
+    | "switchgear_lv"
+    | "switchboard"
+    | "switchgear_mv"
+    | "ats"
+    | "chiller"
+    | "crah"
+    | "transformer_dry"
+    | "other";
+  equipment_subclass:
+    | "power_transformer"
+    | "gsu_transformer"
+    | "substation_transformer"
+    | "padmount_transformer"
+    | "distribution_transformer"
+    | "dry_type_transformer"
+    | "mv_switchgear_metal_enclosed"
+    | "mv_switchgear_metal_clad"
+    | "lv_switchgear"
+    | "lv_switchboard"
+    | "generator_diesel"
+    | "generator_gas"
+    | "ups_static"
+    | "ups_modular"
+    | "ups_rotary"
+    | "ats"
+    | "busway"
+    | "chiller_air_cooled"
+    | "chiller_water_cooled"
+    | "crah"
+    | "other";
+  evidence_confidence: EvidenceConfidence;
+  evidence_count_excluded: number;
+  evidence_count_used: number;
+  /**
+   * @maxItems 50
+   */
+  evidence_rows?: EvidenceRowView[];
+  item_id: string;
+  lead_time_p50_weeks: number | string;
+  lead_time_p80_weeks: number | string;
+  method:
+    "QUOTE_OVERRIDE" | "REFERENCE_POOL" | "EXPERT_POOL" | "QUOTE_ONLY" | "B1_QUOTE_RATIO" | "MODEL_M" | "B0_FALLBACK";
+  milestone_pair: MilestonePair;
+  needed_by_date?: string | null;
+  origin: "domestic" | "import" | "unknown";
+  origin_country?: string | null;
+  p10_days: number;
+  p50_days: number;
+  p80_days: number;
+  pool_candidates: PoolCandidates;
+  pool_method: "linear_pool" | "quantile_average";
+  scenario_quote_id?: string | null;
+  stages: Stage[];
+  valid_until: string;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "MilestonePair".
+ */
+export interface MilestonePair {
+  calendar: "CALENDAR_DAYS" | "WORKING_DAYS";
+  calendar_id?: string | null;
+  end_event:
+    | "RFQ_ISSUED"
+    | "QUOTE_RECEIVED"
+    | "SUBMITTAL_APPROVED"
+    | "PO_PLACED"
+    | "RELEASED_TO_PRODUCTION"
+    | "READY_TO_SHIP"
+    | "SHIPPED"
+    | "DELIVERED_TO_SITE"
+    | "ACCEPTED";
+  start_event:
+    | "RFQ_ISSUED"
+    | "QUOTE_RECEIVED"
+    | "SUBMITTAL_APPROVED"
+    | "PO_PLACED"
+    | "RELEASED_TO_PRODUCTION"
+    | "READY_TO_SHIP"
+    | "SHIPPED"
+    | "DELIVERED_TO_SITE"
+    | "ACCEPTED";
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "PoolCandidates".
+ */
+export interface PoolCandidates {
+  linear_pool?: Quantiles | null;
+  quantile_average?: Quantiles | null;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "Quantiles".
+ */
+export interface Quantiles {
+  p10: number;
+  p50: number;
+  p80: number;
+  p90?: number | null;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "Stage".
+ */
+export interface Stage {
+  p50_days: number;
+  p80_days?: number | null;
+  source: string;
+  stage:
+    | "APPROVAL"
+    | "RELEASE"
+    | "FABRICATION"
+    | "FACTORY_TEST"
+    | "WITNESS_FAT"
+    | "SHIPPING"
+    | "CUSTOMS"
+    | "DELIVERY"
+    | "ACCEPTANCE";
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
  * via the `definition` "LlmCallPayload".
  */
 export interface LlmCallPayload {
@@ -668,12 +1618,37 @@ export interface LlmStartedPayload {
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "MarketEventDriverPayload".
+ */
+export interface MarketEventDriverPayload {
+  as_of: string | null;
+  class_key: string;
+  event_quote: string;
+  note?: "interval may be optimistic";
+  row_id: string;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
  * via the `definition` "Money".
  */
 export interface Money {
   amount: number | string;
   basis: "stated" | "estimated" | "unpriced";
   currency?: string;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "NeedbyExceedancePayload".
+ */
+export interface NeedbyExceedancePayload {
+  date_p50_if_start: string;
+  date_p80_if_start: string;
+  estimate_finding_id: string;
+  exceeded: "p80_only" | "p50_and_p80";
+  item_id: string;
+  needed_by_date: string;
+  scenario_quote_id?: string | null;
+  start_date_assumed: string;
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
@@ -762,15 +1737,113 @@ export interface Quantity {
   value: number | string;
 }
 /**
- * Every region field everywhere (§2.15 A). Free text is never accepted.
- *
  * This interface was referenced by `AmberContract`'s JSON-Schema
- * via the `definition` "Region".
+ * via the `definition` "QuoteCheckPayload".
  */
-export interface Region {
-  country: string;
-  iso_3166_2?: string | null;
-  postal_code?: string | null;
+export interface QuoteCheckPayload {
+  band_check: "below_p10" | "in_band" | "far_above" | "no_class_pool";
+  class_p10_days?: number | null;
+  class_p50_days?: number | null;
+  class_p90_days?: number | null;
+  clock_end_event:
+    | (
+        | "RFQ_ISSUED"
+        | "QUOTE_RECEIVED"
+        | "SUBMITTAL_APPROVED"
+        | "PO_PLACED"
+        | "RELEASED_TO_PRODUCTION"
+        | "READY_TO_SHIP"
+        | "SHIPPED"
+        | "DELIVERED_TO_SITE"
+        | "ACCEPTED"
+      )
+    | "UNKNOWN";
+  clock_phrase_quote: string | null;
+  clock_start_event:
+    | (
+        | "RFQ_ISSUED"
+        | "QUOTE_RECEIVED"
+        | "SUBMITTAL_APPROVED"
+        | "PO_PLACED"
+        | "RELEASED_TO_PRODUCTION"
+        | "READY_TO_SHIP"
+        | "SHIPPED"
+        | "DELIVERED_TO_SITE"
+        | "ACCEPTED"
+      )
+    | "UNKNOWN";
+  conversions?: ConversionLine[];
+  day_type: "calendar" | "working" | "unstated";
+  end_phrase_quote: string | null;
+  incoterm: string | null;
+  item_id: string;
+  lead_time_unit: "days" | "weeks" | "months";
+  lead_time_value: number | string;
+  milestone_pair: MilestonePair | null;
+  missing_fields?: ("validity" | "quantity" | "terms" | "clock_start")[];
+  normalized_days: number | null;
+  quote_age_days: number | null;
+  quote_date: string | null;
+  quote_id: string;
+  quote_ref: RefById;
+  stale: boolean;
+  treated_as_tier: "T1_QUOTE" | "T2_MAKER_ESTIMATE";
+  valid_until: string | null;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "QuoteConflictPayload".
+ */
+export interface QuoteConflictPayload {
+  item_id: string;
+  ratio: number | string;
+  /**
+   * @minItems 2
+   */
+  scenarios: [QuoteScenario, QuoteScenario, ...QuoteScenario[]];
+  threshold: number | string;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "QuoteScenario".
+ */
+export interface QuoteScenario {
+  company_id?: string | null;
+  estimate_finding_id: string;
+  normalized_days: number;
+  quote_id: string;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "QuoteOptimisticPayload".
+ */
+export interface QuoteOptimisticPayload {
+  class_p10_days: number;
+  item_id: string;
+  normalized_days: number;
+  open_item_id: string;
+  quote_id: string;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "QuoteStalePayload".
+ */
+export interface QuoteStalePayload {
+  age_days: number | null;
+  item_id: string;
+  quote_date: string | null;
+  quote_id: string;
+  reason: "age" | "validity_passed" | "both";
+  threshold_days: number;
+  valid_until: string | null;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "RefreshEvidenceTask".
+ */
+export interface RefreshEvidenceTask {
+  class_key: string;
+  force_refetch?: boolean;
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema

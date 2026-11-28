@@ -1,0 +1,350 @@
+{
+  "as_of": "2026-11-28",
+  "assumptions": [],
+  "checks_run": [],
+  "correlation_id": "COR-SYN-LT-1",
+  "created_at": "2026-11-28T12:00:00Z",
+  "depends_on": [],
+  "errors": [],
+  "evidence": [],
+  "findings": [
+    {
+      "finding_id": "F-LB3OCUQP67BR5TUCBOHNWYMF57",
+      "subject_key": "SK-7Q5AGT3TTBVAW7QJFFNEGD52ZI",
+      "type": "lead_time.lead_time_estimate",
+      "statement": "Synthetic lead-time contract example for estimate_lead_time.",
+      "severity": "info",
+      "evidence_ids": [],
+      "payload": {
+        "item_id": "ITM-GEN-1",
+        "scenario_quote_id": null,
+        "p10_days": 420,
+        "p50_days": 456,
+        "p80_days": 519,
+        "milestone_pair": {
+          "start_event": "PO_PLACED",
+          "end_event": "DELIVERED_TO_SITE",
+          "calendar": "CALENDAR_DAYS",
+          "calendar_id": null
+        },
+        "lead_time_p50_weeks": "65.1",
+        "lead_time_p80_weeks": "74.1",
+        "clock_start_event": "PO_PLACED",
+        "clock_end_event": "DELIVERED_TO_SITE",
+        "calendar": "CALENDAR_DAYS",
+        "calendar_id": null,
+        "baseline_b0_days": 420,
+        "method": "REFERENCE_POOL",
+        "pool_method": "linear_pool",
+        "pool_candidates": {
+          "linear_pool": null,
+          "quantile_average": null
+        },
+        "class_key": "generator_diesel|1.5-3MW|standard|domestic|witness_fat",
+        "equipment_class": "generator_diesel",
+        "equipment_subclass": "generator_diesel",
+        "origin": "domestic",
+        "origin_country": null,
+        "as_of": "2026-11-28",
+        "valid_until": "2026-11-28",
+        "evidence_count_used": 0,
+        "evidence_count_excluded": 0,
+        "stages": [],
+        "drivers": [],
+        "date_p50_if_start": null,
+        "date_p80_if_start": null,
+        "needed_by_date": null,
+        "commitment_status": "prediction_not_commitment",
+        "evidence_confidence": {
+          "band": "low",
+          "rubric_inputs": {
+            "quote_complete": false,
+            "independent_sources": 0,
+            "agreeing_in_window_rows": 0,
+            "newest_evidence_age_days": null,
+            "clock_stated": true,
+            "r4_only": false,
+            "expert_only": false,
+            "extended_window_used": false,
+            "point_value_only": false,
+            "caps_applied": []
+          }
+        },
+        "evidence_rows": [],
+        "conversions": []
+      },
+      "values": [
+        {
+          "field": "p10_days",
+          "value": 420,
+          "unit": "days",
+          "as_of": null,
+          "status": "ok",
+          "evidence_ids": []
+        },
+        {
+          "field": "p50_days",
+          "value": 456,
+          "unit": "days",
+          "as_of": null,
+          "status": "ok",
+          "evidence_ids": []
+        },
+        {
+          "field": "p80_days",
+          "value": 519,
+          "unit": "days",
+          "as_of": null,
+          "status": "ok",
+          "evidence_ids": []
+        },
+        {
+          "field": "milestone_pair",
+          "value": {
+            "start_event": "PO_PLACED",
+            "end_event": "DELIVERED_TO_SITE",
+            "calendar": "CALENDAR_DAYS",
+            "calendar_id": null
+          },
+          "unit": null,
+          "as_of": null,
+          "status": "ok",
+          "evidence_ids": []
+        },
+        {
+          "field": "lead_time_p50_weeks",
+          "value": 65.1,
+          "unit": "weeks",
+          "as_of": null,
+          "status": "ok",
+          "evidence_ids": []
+        },
+        {
+          "field": "lead_time_p80_weeks",
+          "value": 74.1,
+          "unit": "weeks",
+          "as_of": null,
+          "status": "ok",
+          "evidence_ids": []
+        },
+        {
+          "field": "clock_start_event",
+          "value": "PO_PLACED",
+          "unit": null,
+          "as_of": null,
+          "status": "ok",
+          "evidence_ids": []
+        },
+        {
+          "field": "clock_end_event",
+          "value": "DELIVERED_TO_SITE",
+          "unit": null,
+          "as_of": null,
+          "status": "ok",
+          "evidence_ids": []
+        },
+        {
+          "field": "calendar",
+          "value": "CALENDAR_DAYS",
+          "unit": null,
+          "as_of": null,
+          "status": "ok",
+          "evidence_ids": []
+        },
+        {
+          "field": "calendar_id",
+          "value": null,
+          "unit": null,
+          "as_of": null,
+          "status": "missing",
+          "evidence_ids": []
+        },
+        {
+          "field": "baseline_b0_days",
+          "value": 420,
+          "unit": "days",
+          "as_of": null,
+          "status": "ok",
+          "evidence_ids": []
+        },
+        {
+          "field": "method",
+          "value": "REFERENCE_POOL",
+          "unit": null,
+          "as_of": null,
+          "status": "ok",
+          "evidence_ids": []
+        },
+        {
+          "field": "pool_method",
+          "value": "linear_pool",
+          "unit": null,
+          "as_of": null,
+          "status": "ok",
+          "evidence_ids": []
+        },
+        {
+          "field": "pool_candidates",
+          "value": {
+            "linear_pool": null,
+            "quantile_average": null
+          },
+          "unit": null,
+          "as_of": null,
+          "status": "ok",
+          "evidence_ids": []
+        },
+        {
+          "field": "class_key",
+          "value": "generator_diesel|1.5-3MW|standard|domestic|witness_fat",
+          "unit": null,
+          "as_of": null,
+          "status": "ok",
+          "evidence_ids": []
+        },
+        {
+          "field": "equipment_class",
+          "value": "generator_diesel",
+          "unit": null,
+          "as_of": null,
+          "status": "ok",
+          "evidence_ids": []
+        },
+        {
+          "field": "equipment_subclass",
+          "value": "generator_diesel",
+          "unit": null,
+          "as_of": null,
+          "status": "ok",
+          "evidence_ids": []
+        },
+        {
+          "field": "as_of",
+          "value": "2026-11-28",
+          "unit": null,
+          "as_of": null,
+          "status": "ok",
+          "evidence_ids": []
+        },
+        {
+          "field": "evidence_count_used",
+          "value": 0,
+          "unit": null,
+          "as_of": null,
+          "status": "ok",
+          "evidence_ids": []
+        },
+        {
+          "field": "evidence_count_excluded",
+          "value": 0,
+          "unit": null,
+          "as_of": null,
+          "status": "ok",
+          "evidence_ids": []
+        },
+        {
+          "field": "stages",
+          "value": [],
+          "unit": null,
+          "as_of": null,
+          "status": "ok",
+          "evidence_ids": []
+        },
+        {
+          "field": "drivers",
+          "value": [],
+          "unit": null,
+          "as_of": null,
+          "status": "ok",
+          "evidence_ids": []
+        },
+        {
+          "field": "date_p50_if_start",
+          "value": null,
+          "unit": null,
+          "as_of": null,
+          "status": "missing",
+          "evidence_ids": []
+        },
+        {
+          "field": "date_p80_if_start",
+          "value": null,
+          "unit": null,
+          "as_of": null,
+          "status": "missing",
+          "evidence_ids": []
+        },
+        {
+          "field": "commitment_status",
+          "value": "prediction_not_commitment",
+          "unit": null,
+          "as_of": null,
+          "status": "ok",
+          "evidence_ids": []
+        },
+        {
+          "field": "evidence_confidence",
+          "value": {
+            "band": "low",
+            "rubric_inputs": {
+              "quote_complete": false,
+              "independent_sources": 0,
+              "agreeing_in_window_rows": 0,
+              "newest_evidence_age_days": null,
+              "clock_stated": true,
+              "r4_only": false,
+              "expert_only": false,
+              "extended_window_used": false,
+              "point_value_only": false,
+              "caps_applied": []
+            }
+          },
+          "unit": null,
+          "as_of": null,
+          "status": "ok",
+          "evidence_ids": []
+        }
+      ],
+      "confidence": {
+        "band": "low",
+        "kind": "judgment",
+        "calibration": "uncalibrated",
+        "method": "synthetic_fixture"
+      }
+    }
+  ],
+  "handoff_requests": [],
+  "model_runtime": null,
+  "open_items": [],
+  "request_id": "REQ-SYN-LT-1",
+  "result_id": "R-LJAQGUI6QSP5QSAQ3VE3OJJNJM",
+  "review": {
+    "reviewer_role": null,
+    "status": "NOT_REQUIRED"
+  },
+  "run": {
+    "budget_used": {
+      "tokens": 0,
+      "tools": 0
+    },
+    "capability_downgrade": false,
+    "cost_estimate": null,
+    "duration_ms": 842,
+    "egress_log_ref": null,
+    "mode": "pipeline",
+    "profile_hash": "sha256:profile",
+    "prompt_version": "p-0.1.0",
+    "reviewer_same_family": false,
+    "rule_pack_version": "rp-0.1.0",
+    "run_id": "RUN-SYN-LT-1",
+    "weights_sha256": null
+  },
+  "schema_version": "1.0.0",
+  "specialist": {
+    "id": "lead_time_prediction",
+    "version": "0.1.0"
+  },
+  "status": "partial",
+  "summary": "Synthetic lead-time contract example for estimate_lead_time.",
+  "valid_until": null
+}
