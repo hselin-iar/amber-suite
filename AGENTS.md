@@ -11,12 +11,12 @@ Each track owner updates only their own row, after every completed step and befo
 
 | TRACK | OWNER | CURRENT_STEP | LAST_COMPLETED | STATUS |
 |-------|-------|--------------|----------------|--------|
-| A | Nilesh (Claude Code) | A3 Store, ledger and staleness (A4, A5 parallel) | A2 Contract package (merged #4, 4e47668; SP1 published 28 Nov) | ACTIVE |
+| A | Nilesh (Claude Code) | A4 Evidence, ingest and verifier (A5 parallel) | A3 Store, ledger and staleness (branch `feat/a-a3`; not merged, so SP2 not yet confirmed) | ACTIVE |
 | B | Yash (Claude Code) | B1 Compliance contract and pure layers | None | ACTIVE |
 | C | Arya (Codex) | C1 `core/fetch` and source policy | None | ACTIVE |
 
 PAUSED_AT (per mid-flight row): A: — · B: — · C: —
-NEXT SYNC POINT DUE: SP2 Store and migrations (DOC4.md §4.1a): A3 publishes; B4/B6 and C6 wait for it. SP1 published 28 Nov (main 11b91f3).
+NEXT SYNC POINT DUE: SP2 Store and migrations (DOC4.md §4.1a): A3 built on `feat/a-a3`; published when that PR merges. B4/B6 and C6 wait for it. SP1 published 28 Nov (main 11b91f3).
 
 ## Load Order (follow exactly; do not load speculatively)
 
@@ -121,3 +121,4 @@ Append-only, one line each, written when learned: `[Track/Step] — what was dis
 - [A/A1] — The contract guard counts A1's own `src/amber/core/contract/__init__.py`, so the A1 PR must carry `contract-change`; after merge `make gates` is green with no label. `make schemas` exits 0 as a no-op until A2 adds the exporter. Makefile stub steps were inferred from Track A ToC titles. The first `uv sync`, run before `src/amber` existed, left no editable `.pth`; fixed with `uv sync --reinstall-package amber-suite` (a fresh clone is unaffected). — 2026-11-28
 - [A/A2] — Accepted all 7 A2 CRs (docs/adr/0001). DOC3 never states the chronological milestone order, so EVENT_ORDER (PO_PLACED before SUBMITTAL_APPROVED) needs B and C to confirm. L-2 `BidClockPhrase.after_approved_drawings` conflicts with "exempt exactly two" and is exempted by name pending a ruling. json-schema-to-typescript turns property titles into aliases that shadow model names, so export strips them. Port methods are not in DOC3; minimal shapes for A5/C1 to refine. — 2026-11-28
 - [A/SP1] — CI is local-ci (`.local-ci/config`; GitHub Actions is blocked on billing): slim python image, steps call `.venv/bin/*`, `libatomic1` for pyright's Node, `.gitleaks.toml` allowlists deterministic IDs; the contract guard runs by hand with the PR's labels. #3 (C1) was merged by Track C before review, so main stays red on gates until #5. Stacked PRs merged with merge commits (#2, #4, #6) to keep the stacking intact. — 2026-11-28
+- [A/A3] — SQLite keeps no tzinfo, so timestamps use `schema.UtcDateTime` (UTC in, aware UTC out, naive refused). Alembic's `migrations/` stays a plain directory (no `__init__`): the import-every-module gate cannot import `env.py`; the runner is `core/store/migrate.py`. The public-names contract forbids `amber.core.store.**` for specialists, so the company-write exception for `vendor_discovery.mint`/`.redirects` is listed in both contracts. Store-only `scope_id` columns on result/finding/evidence/open_item/human_decision; early cutoff needs `edge.invalidated_at` so a child that read the old document directly is never revived. CR-03 `equipment_subclass` not built (default per §4.5). — 2026-11-29
