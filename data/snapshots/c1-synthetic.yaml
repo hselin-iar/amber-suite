@@ -1,0 +1,12 @@
+pages:
+  - page_id: sheet
+    source_id: maker
+    url: https://maker.example/sheet
+    title: Sheet
+    text: Specification
+    path: fixtures/product_discovery/sheet.warc
+    warc_record_id: "<urn:uuid:00000000-0000-4000-8000-000000000001>"
+    fetched_at: 2026-11-28T00:00:00Z
+    content_hash: 79d86d0527b4ea62a2da1c9c7450d2deffadf8cfc7f6a8b80df0b77526b2d16d
+    archive_hash: 304b0672cc2abafc74f5471c4b6395913f3fb3b17fec431ca70437a5783c20cf
+    robots: absent

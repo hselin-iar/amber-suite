@@ -1,0 +1,13 @@
+WARC/1.1
+WARC-Type: response
+WARC-Record-ID: <urn:uuid:00000000-0000-4000-8000-000000000001>
+WARC-Target-URI: https://maker.example/sheet
+WARC-Date: 2026-11-28T00:00:00Z
+Content-Type: application/http; msgtype=response
+Content-Length: 77
+
+HTTP/1.1 200 OK
+Content-Type: text/html
+
+<a href='/spec'>Specification</a>
+
