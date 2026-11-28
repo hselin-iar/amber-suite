@@ -1,0 +1,38 @@
+# .local-ci/config: the project's CI for local-ci (https://github.com/hselin-iar/local-ci), replacing
+# GitHub Actions. It mirrors .github/workflows/gates.yml (make gates + make test) step by step.
+# The contract guard (tests/gates/contract_guard.py) needs the PR's labels, which local-ci does not
+# pass into steps: run it by hand before a merge,
+#   PR_LABELS=$(gh pr view <n> --json labels --jq '[.labels[].name]|join(",")') \
+#     CONTRACT_GUARD_BASE=origin/main uv run python -m tests.gates.contract_guard
+
+base main
+image python:3.12-slim-bookworm
+cache /root/.cache
+keep .venv
+# Steps call .venv/bin/* directly: each step is a fresh container, and only `keep` paths survive the install.
+env UV_LINK_MODE=copy
+env UV_PYTHON_DOWNLOADS=never
+env UV_HTTP_TIMEOUT=300
+env PIP_DEFAULT_TIMEOUT=300
+install pip install --quiet --retries 10 --root-user-action=ignore uv==0.12.17 && uv sync --frozen
+
+job gates
+  step ruff: ./.venv/bin/ruff check .
+  step format: ./.venv/bin/ruff format --check .
+  # pyright's prebuilt Node needs libatomic1, which the slim image lacks.
+  step pyright: apt-get -qq update && apt-get -qq install -y --no-install-recommends libatomic1 >/dev/null && ./.venv/bin/pyright
+    expect 0 errors, 0 warnings
+  step import-linter: ./.venv/bin/lint-imports
+    expect , 0 broken.
+  step gate-tests: ./.venv/bin/pytest tests/gates -q
+    tests pytest
+
+job test
+  step tests: ./.venv/bin/pytest -q
+    tests pytest
+
+scan gitleaks
+scan osv uv.lock
+scan semgrep p/python p/secrets
+scan actionlint
+mirrors .github/workflows/gates.yml 9ed1c492ea985430634094a107f3ea249e4ce858b6657e91844c5968ff4e2f72

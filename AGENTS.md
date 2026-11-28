@@ -11,7 +11,7 @@ Each track owner updates only their own row, after every completed step and befo
 
 | TRACK | OWNER | CURRENT_STEP | LAST_COMPLETED | STATUS |
 |-------|-------|--------------|----------------|--------|
-| A | Nilesh (Claude Code) | A1 Repo scaffold and CI gates | None | ACTIVE |
+| A | Nilesh (Claude Code) | A2 Contract package | A1 Repo scaffold and CI gates (branch `feat/a-a1`, PR not yet opened; needs label `contract-change`) | ACTIVE |
 | B | Yash (Claude Code) | B1 Compliance contract and pure layers | None | ACTIVE |
 | C | Arya (Codex) | C1 `core/fetch` and source policy | None | ACTIVE |
 
@@ -118,3 +118,4 @@ NEVER:
 Append-only, one line each, written when learned: `[Track/Step] — what was discovered, rejected or decided — date`.
 - [setup] — DOC3 confirmed 28 Nov 2026 with rulings R8-R11; DOC4 generated 28 Nov 2026. — 2026-11-28
 - [setup] — Hardware: Nilesh develops on a MacBook (macOS dev mode for private deployment, never proof); Yash's GPU machine is the reference private-deployment box (smoke, model pick, parity, proof, demo); his specs are an open item (DOC4.md §4.5). — 2026-11-28
+- [A/A1] — The contract guard counts A1's own `src/amber/core/contract/__init__.py`, so the A1 PR must carry `contract-change`; after merge `make gates` is green with no label. `make schemas` exits 0 as a no-op until A2 adds the exporter. Makefile stub steps were inferred from Track A ToC titles. The first `uv sync`, run before `src/amber` existed, left no editable `.pth`; fixed with `uv sync --reinstall-package amber-suite` (a fresh clone is unaffected). — 2026-11-28

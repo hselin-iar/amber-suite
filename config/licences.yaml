@@ -1,0 +1,3 @@
+# Weights and dataset licence registry (DOC3-overall §3.1, CR-overall-03).
+# A dataset is committable only if its entry here says so. No GPL/AGPL, no LiteLLM.
+# Append-only: one block per specialist; Track A merges.
