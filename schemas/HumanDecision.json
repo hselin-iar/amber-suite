@@ -1,0 +1,72 @@
+{
+  "$defs": {
+    "DecisionKind": {
+      "description": "`HumanDecision.kind` (§2.13; CR-lead_time-03). Payload models: `decisions.py`.",
+      "enum": [
+        "award_note",
+        "open_item_answer",
+        "clarification_sent",
+        "expert_lead_time_estimate",
+        "milestone_pair",
+        "quote_scenario_choice",
+        "link_confirmation",
+        "identity_confirmation",
+        "dispute_resolution",
+        "policy_change"
+      ],
+      "title": "DecisionKind",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "decided_at": {
+      "format": "date-time",
+      "title": "Decided At",
+      "type": "string"
+    },
+    "decided_by": {
+      "title": "Decided By",
+      "type": "string"
+    },
+    "decision": {
+      "additionalProperties": true,
+      "title": "Decision",
+      "type": "object"
+    },
+    "decision_id": {
+      "title": "Decision Id",
+      "type": "string"
+    },
+    "kind": {
+      "$ref": "#/$defs/DecisionKind"
+    },
+    "reasons": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Reasons",
+      "type": "array"
+    },
+    "subject_hash": {
+      "title": "Subject Hash",
+      "type": "string"
+    },
+    "subject_ref": {
+      "title": "Subject Ref",
+      "type": "string"
+    }
+  },
+  "required": [
+    "decision_id",
+    "kind",
+    "subject_ref",
+    "subject_hash",
+    "decided_by",
+    "decided_at",
+    "decision",
+    "reasons"
+  ],
+  "title": "HumanDecision",
+  "type": "object"
+}

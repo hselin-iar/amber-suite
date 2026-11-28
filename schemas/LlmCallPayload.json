@@ -1,0 +1,151 @@
+{
+  "$defs": {
+    "RoleAlias": {
+      "description": "Model role aliases (§2.13 model providers; §2.15 B).",
+      "enum": [
+        "small",
+        "mid",
+        "strong",
+        "reviewer",
+        "vlm",
+        "checker"
+      ],
+      "title": "RoleAlias",
+      "type": "string"
+    }
+  },
+  "properties": {
+    "call_id": {
+      "title": "Call Id",
+      "type": "string"
+    },
+    "completion_ref": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Completion Ref"
+    },
+    "cost_estimate": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Cost Estimate"
+    },
+    "error_type": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Error Type"
+    },
+    "finish_reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Finish Reason"
+    },
+    "latency_ms": {
+      "title": "Latency Ms",
+      "type": "integer"
+    },
+    "location": {
+      "enum": [
+        "LOCAL",
+        "CLOUD"
+      ],
+      "title": "Location",
+      "type": "string"
+    },
+    "model_id": {
+      "title": "Model Id",
+      "type": "string"
+    },
+    "prompt_ref": {
+      "title": "Prompt Ref",
+      "type": "string"
+    },
+    "prompt_version": {
+      "title": "Prompt Version",
+      "type": "string"
+    },
+    "provider": {
+      "title": "Provider",
+      "type": "string"
+    },
+    "response_model": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Response Model"
+    },
+    "role": {
+      "$ref": "#/$defs/RoleAlias"
+    },
+    "time_to_first_chunk_ms": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Time To First Chunk Ms"
+    },
+    "tokens_in": {
+      "title": "Tokens In",
+      "type": "integer"
+    },
+    "tokens_out": {
+      "title": "Tokens Out",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "call_id",
+    "role",
+    "provider",
+    "model_id",
+    "location",
+    "tokens_in",
+    "tokens_out",
+    "latency_ms",
+    "cost_estimate",
+    "prompt_ref",
+    "completion_ref",
+    "finish_reason",
+    "prompt_version",
+    "response_model"
+  ],
+  "title": "LlmCallPayload",
+  "type": "object"
+}

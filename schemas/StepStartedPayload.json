@@ -1,0 +1,35 @@
+{
+  "properties": {
+    "attempt": {
+      "title": "Attempt",
+      "type": "integer"
+    },
+    "idempotency_key": {
+      "title": "Idempotency Key",
+      "type": "string"
+    },
+    "step_name": {
+      "title": "Step Name",
+      "type": "string"
+    },
+    "subject_ref": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Subject Ref"
+    }
+  },
+  "required": [
+    "step_name",
+    "idempotency_key",
+    "attempt"
+  ],
+  "title": "StepStartedPayload",
+  "type": "object"
+}

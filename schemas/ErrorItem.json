@@ -1,0 +1,72 @@
+{
+  "$defs": {
+    "ErrorCode": {
+      "description": "`error.code` (DOC2-overall §2.5 registry + v1.1 + v1.3).",
+      "enum": [
+        "INSUFFICIENT_EVIDENCE",
+        "AMBIGUOUS_ITEM",
+        "SUBSTITUTION_NOT_PERMITTED",
+        "STALE_INPUT",
+        "SOURCE_UNAVAILABLE",
+        "OFFLINE_NO_SNAPSHOT",
+        "MODEL_UNAVAILABLE",
+        "INJECTION_SUSPECTED",
+        "POLICY_BLOCKED",
+        "EGRESS_DENIED",
+        "SCHEMA_INVALID",
+        "BUDGET_EXHAUSTED",
+        "VERIFIER_FAILED",
+        "SCOPE_VIOLATION",
+        "CYCLE_REJECTED",
+        "SCHEDULE_PARSE_FAILED",
+        "AUDIT_UNAVAILABLE",
+        "TERMS_RESTRICTED",
+        "OPERATOR_CANCELLED",
+        "OPERATOR_DENIED"
+      ],
+      "title": "ErrorCode",
+      "type": "string"
+    }
+  },
+  "properties": {
+    "code": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ErrorCode"
+        },
+        {
+          "const": "other",
+          "type": "string"
+        }
+      ],
+      "title": "Code"
+    },
+    "field": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Field"
+    },
+    "message": {
+      "title": "Message",
+      "type": "string"
+    },
+    "retryable": {
+      "title": "Retryable",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "code",
+    "message",
+    "retryable"
+  ],
+  "title": "ErrorItem",
+  "type": "object"
+}

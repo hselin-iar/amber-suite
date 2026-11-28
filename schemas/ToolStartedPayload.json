@@ -1,0 +1,18 @@
+{
+  "properties": {
+    "call_id": {
+      "title": "Call Id",
+      "type": "string"
+    },
+    "tool": {
+      "title": "Tool",
+      "type": "string"
+    }
+  },
+  "required": [
+    "call_id",
+    "tool"
+  ],
+  "title": "ToolStartedPayload",
+  "type": "object"
+}

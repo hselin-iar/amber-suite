@@ -1,0 +1,6 @@
+{
+  "description": "Coordinator-emitted (CR-overall-29); no payload fields listed.",
+  "properties": {},
+  "title": "RunResumedPayload",
+  "type": "object"
+}

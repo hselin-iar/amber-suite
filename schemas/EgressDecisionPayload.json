@@ -1,0 +1,34 @@
+{
+  "description": "Mirrors the hash-chained EgressLog row (CR-overall-31, PDp-06).",
+  "properties": {
+    "decision": {
+      "title": "Decision",
+      "type": "string"
+    },
+    "destination_class": {
+      "title": "Destination Class",
+      "type": "string"
+    },
+    "row_hash": {
+      "title": "Row Hash",
+      "type": "string"
+    },
+    "rule_id": {
+      "title": "Rule Id",
+      "type": "string"
+    },
+    "seq": {
+      "title": "Seq",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "destination_class",
+    "decision",
+    "rule_id",
+    "seq",
+    "row_hash"
+  ],
+  "title": "EgressDecisionPayload",
+  "type": "object"
+}

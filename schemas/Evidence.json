@@ -1,0 +1,365 @@
+{
+  "$defs": {
+    "DataClass": {
+      "description": "`TraceBlob.data_class` and `Evidence.data_class` (§2.15 A; CR-bid_leveling-05).",
+      "enum": [
+        "public",
+        "internal",
+        "price",
+        "vendor_confidential",
+        "system"
+      ],
+      "title": "DataClass",
+      "type": "string"
+    },
+    "EvidenceSide": {
+      "description": "`evidence.side` (§2.13).\n\nCR-bid_leveling-04, compliance-03, reviewer-02, private_deployment-02 (merged).",
+      "enum": [
+        "requirement",
+        "claim",
+        "baseline",
+        "bid",
+        "owner_estimate",
+        "index_snapshot",
+        "schedule",
+        "quote",
+        "registry",
+        "web",
+        "reviewer",
+        "computed",
+        "human"
+      ],
+      "title": "EvidenceSide",
+      "type": "string"
+    },
+    "EvidenceTier": {
+      "description": "`evidence.tier` (§2.13).\n\nCR-bid_leveling-04, compliance-03, reviewer-02, private_deployment-02 (merged).",
+      "enum": [
+        "document_text",
+        "document_table",
+        "document_ocr",
+        "document_vlm",
+        "certificate",
+        "test_report",
+        "registry",
+        "manufacturer_web",
+        "distributor_web",
+        "claim_only",
+        "computed",
+        "human",
+        "system_log",
+        "system_config",
+        "host_capture"
+      ],
+      "title": "EvidenceTier",
+      "type": "string"
+    },
+    "Locator": {
+      "additionalProperties": false,
+      "properties": {
+        "bbox": {
+          "anyOf": [
+            {
+              "maxItems": 4,
+              "minItems": 4,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Bbox"
+        },
+        "char_span": {
+          "anyOf": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "integer"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Char Span"
+        },
+        "col": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Col"
+        },
+        "page": {
+          "minimum": 1,
+          "title": "Page",
+          "type": "integer"
+        },
+        "row": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Row"
+        },
+        "table_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Table Id"
+        }
+      },
+      "required": [
+        "page",
+        "bbox"
+      ],
+      "title": "Locator",
+      "type": "object"
+    },
+    "Normalized": {
+      "description": "Evidence normalisation {comparator, value, unit} (§2.13).",
+      "properties": {
+        "comparator": {
+          "title": "Comparator",
+          "type": "string"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unit"
+        },
+        "value": {
+          "title": "Value"
+        }
+      },
+      "required": [
+        "comparator",
+        "value"
+      ],
+      "title": "Normalized",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "claim_supported": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Claim Supported"
+    },
+    "content_hash": {
+      "title": "Content Hash",
+      "type": "string"
+    },
+    "data_class": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DataClass"
+        },
+        {
+          "const": "other",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Data Class"
+    },
+    "document_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Document Id"
+    },
+    "document_version_hash": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Document Version Hash"
+    },
+    "evidence_id": {
+      "title": "Evidence Id",
+      "type": "string"
+    },
+    "fetch_receipt_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Fetch Receipt Id"
+    },
+    "locator": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Locator"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "normalized": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Normalized"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "quote": {
+      "title": "Quote",
+      "type": "string"
+    },
+    "retrieved_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Retrieved At"
+    },
+    "side": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/EvidenceSide"
+        },
+        {
+          "const": "other",
+          "type": "string"
+        }
+      ],
+      "title": "Side"
+    },
+    "tier": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/EvidenceTier"
+        },
+        {
+          "const": "other",
+          "type": "string"
+        }
+      ],
+      "title": "Tier"
+    },
+    "url": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Url"
+    },
+    "verified": {
+      "title": "Verified",
+      "type": "boolean"
+    },
+    "verifier_log": {
+      "anyOf": [
+        {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Verifier Log"
+    }
+  },
+  "required": [
+    "evidence_id",
+    "tier",
+    "side",
+    "document_id",
+    "document_version_hash",
+    "locator",
+    "content_hash",
+    "quote",
+    "verified"
+  ],
+  "title": "Evidence",
+  "type": "object"
+}

@@ -1,0 +1,28 @@
+{
+  "description": "CR-overall-31.",
+  "properties": {
+    "deployment_profile_id": {
+      "title": "Deployment Profile Id",
+      "type": "string"
+    },
+    "mode": {
+      "enum": [
+        "agentic",
+        "pipeline"
+      ],
+      "title": "Mode",
+      "type": "string"
+    },
+    "profile_hash": {
+      "title": "Profile Hash",
+      "type": "string"
+    }
+  },
+  "required": [
+    "deployment_profile_id",
+    "profile_hash",
+    "mode"
+  ],
+  "title": "RunStartedPayload",
+  "type": "object"
+}

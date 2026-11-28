@@ -1,0 +1,60 @@
+{
+  "properties": {
+    "checks": {
+      "additionalProperties": true,
+      "title": "Checks",
+      "type": "object"
+    },
+    "claim_id": {
+      "title": "Claim Id",
+      "type": "string"
+    },
+    "evidence_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Evidence Id"
+    },
+    "finding_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Finding Id"
+    },
+    "repair_attempt": {
+      "title": "Repair Attempt",
+      "type": "integer"
+    },
+    "requirement_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Requirement Id"
+    }
+  },
+  "required": [
+    "claim_id",
+    "checks",
+    "repair_attempt"
+  ],
+  "title": "VerifierResultPayload",
+  "type": "object"
+}

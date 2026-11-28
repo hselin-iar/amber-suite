@@ -1,0 +1,81 @@
+{
+  "description": "Shared table written only by code (§2.15 A; CR-vendor_discovery-05).",
+  "properties": {
+    "content_hash": {
+      "title": "Content Hash",
+      "type": "string"
+    },
+    "fetched_at": {
+      "format": "date-time",
+      "title": "Fetched At",
+      "type": "string"
+    },
+    "final_url": {
+      "title": "Final Url",
+      "type": "string"
+    },
+    "http_status": {
+      "title": "Http Status",
+      "type": "integer"
+    },
+    "liveness_checked_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Liveness Checked At"
+    },
+    "provider": {
+      "title": "Provider",
+      "type": "string"
+    },
+    "receipt_id": {
+      "title": "Receipt Id",
+      "type": "string"
+    },
+    "terms_decision": {
+      "enum": [
+        "allowed",
+        "transient_only",
+        "denied",
+        "unknown"
+      ],
+      "title": "Terms Decision",
+      "type": "string"
+    },
+    "url": {
+      "title": "Url",
+      "type": "string"
+    },
+    "warc_record_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Warc Record Id"
+    }
+  },
+  "required": [
+    "receipt_id",
+    "url",
+    "final_url",
+    "http_status",
+    "fetched_at",
+    "content_hash",
+    "warc_record_id",
+    "provider",
+    "terms_decision",
+    "liveness_checked_at"
+  ],
+  "title": "FetchReceipt",
+  "type": "object"
+}

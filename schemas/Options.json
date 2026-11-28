@@ -1,0 +1,58 @@
+{
+  "additionalProperties": false,
+  "description": "{response_format concise|detailed, max_findings, cursor, size_hint} (§2.5).",
+  "properties": {
+    "cursor": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Cursor"
+    },
+    "max_findings": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Max Findings"
+    },
+    "response_format": {
+      "default": "concise",
+      "enum": [
+        "concise",
+        "detailed"
+      ],
+      "title": "Response Format",
+      "type": "string"
+    },
+    "size_hint": {
+      "anyOf": [
+        {
+          "enum": [
+            "small",
+            "medium",
+            "large"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Size Hint"
+    }
+  },
+  "title": "Options",
+  "type": "object"
+}

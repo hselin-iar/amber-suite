@@ -1,0 +1,17 @@
+{
+  "data": {
+    "decided_at": "2026-11-28T15:00:00Z",
+    "decided_by": "human:engineer-1",
+    "decision": {
+      "answer": true
+    },
+    "decision_id": "DEC-1",
+    "kind": "open_item_answer",
+    "reasons": [
+      "load bank excluded per addendum 2"
+    ],
+    "subject_hash": "sha256:oi1",
+    "subject_ref": "OI-1"
+  },
+  "model": "HumanDecision"
+}

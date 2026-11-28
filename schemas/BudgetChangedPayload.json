@@ -1,0 +1,49 @@
+{
+  "$defs": {
+    "BudgetRemaining": {
+      "description": "{tools, tokens, cost} (CR-overall-30).",
+      "properties": {
+        "cost": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Cost"
+        },
+        "tokens": {
+          "title": "Tokens",
+          "type": "integer"
+        },
+        "tools": {
+          "title": "Tools",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "tools",
+        "tokens",
+        "cost"
+      ],
+      "title": "BudgetRemaining",
+      "type": "object"
+    }
+  },
+  "description": "Fires on set_budget (CR-overall-30).",
+  "properties": {
+    "budget_remaining": {
+      "$ref": "#/$defs/BudgetRemaining"
+    }
+  },
+  "required": [
+    "budget_remaining"
+  ],
+  "title": "BudgetChangedPayload",
+  "type": "object"
+}

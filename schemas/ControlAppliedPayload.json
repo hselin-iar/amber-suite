@@ -1,0 +1,18 @@
+{
+  "properties": {
+    "command": {
+      "title": "Command",
+      "type": "string"
+    },
+    "command_id": {
+      "title": "Command Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "command_id",
+    "command"
+  ],
+  "title": "ControlAppliedPayload",
+  "type": "object"
+}

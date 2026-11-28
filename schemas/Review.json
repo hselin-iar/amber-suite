@@ -1,0 +1,51 @@
+{
+  "properties": {
+    "decision_ref": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Decision Ref"
+    },
+    "reason_codes": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Reason Codes",
+      "type": "array"
+    },
+    "reviewer_role": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Reviewer Role"
+    },
+    "status": {
+      "enum": [
+        "NOT_REQUIRED",
+        "REQUIRED",
+        "PENDING",
+        "DECIDED"
+      ],
+      "title": "Status",
+      "type": "string"
+    }
+  },
+  "required": [
+    "status",
+    "reviewer_role"
+  ],
+  "title": "Review",
+  "type": "object"
+}

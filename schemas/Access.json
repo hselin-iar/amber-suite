@@ -1,0 +1,23 @@
+{
+  "additionalProperties": false,
+  "description": "Set by the coordinator ONLY (CR-bid_leveling-01).",
+  "properties": {
+    "price_view": {
+      "title": "Price View",
+      "type": "boolean"
+    },
+    "roles": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Roles",
+      "type": "array"
+    }
+  },
+  "required": [
+    "roles",
+    "price_view"
+  ],
+  "title": "Access",
+  "type": "object"
+}

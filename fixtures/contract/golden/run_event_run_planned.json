@@ -1,0 +1,47 @@
+{
+  "data": {
+    "actor": "system",
+    "correlation_id": "COR-1",
+    "edge_id": null,
+    "event_id": "EV-1",
+    "kind": "run.planned",
+    "node_id": "N-1",
+    "parent_run_id": null,
+    "parent_span_id": null,
+    "payload": {
+      "budgets": {
+        "tools": 20
+      },
+      "edges": [
+        {
+          "edge_id": "E-1",
+          "from": "N-1",
+          "kind": "follow_up",
+          "to": "N-2"
+        }
+      ],
+      "nodes": [
+        {
+          "budget_max": {
+            "tools": 20
+          },
+          "depends_on": [],
+          "node_id": "N-1",
+          "specialist": "spec_submittal_compliance",
+          "tool": "compliance.check_submittal"
+        }
+      ],
+      "size": "small"
+    },
+    "payload_hash": "sha256:NBJ5RZGO75LRBNC2FLGPEPNN5V",
+    "request_id": "REQ-1",
+    "run_id": "RUN-1",
+    "scope_id": "PRJ-SYN-DC1",
+    "seq": 1,
+    "span_id": "SP-1",
+    "specialist": "spec_submittal_compliance",
+    "step_id": null,
+    "ts": "2026-11-28T12:00:00Z"
+  },
+  "model": "RunEvent"
+}

@@ -1,0 +1,23 @@
+{
+  "properties": {
+    "command": {
+      "title": "Command",
+      "type": "string"
+    },
+    "command_id": {
+      "title": "Command Id",
+      "type": "string"
+    },
+    "reason": {
+      "title": "Reason",
+      "type": "string"
+    }
+  },
+  "required": [
+    "command_id",
+    "command",
+    "reason"
+  ],
+  "title": "ControlRejectedPayload",
+  "type": "object"
+}

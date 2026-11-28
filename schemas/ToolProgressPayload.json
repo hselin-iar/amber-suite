@@ -1,0 +1,29 @@
+{
+  "description": "SR-06.",
+  "properties": {
+    "call_id": {
+      "title": "Call Id",
+      "type": "string"
+    },
+    "done": {
+      "title": "Done",
+      "type": "integer"
+    },
+    "total": {
+      "title": "Total",
+      "type": "integer"
+    },
+    "unit": {
+      "title": "Unit",
+      "type": "string"
+    }
+  },
+  "required": [
+    "call_id",
+    "done",
+    "total",
+    "unit"
+  ],
+  "title": "ToolProgressPayload",
+  "type": "object"
+}

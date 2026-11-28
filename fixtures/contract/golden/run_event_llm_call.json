@@ -1,0 +1,38 @@
+{
+  "data": {
+    "actor": "system",
+    "correlation_id": "COR-1",
+    "edge_id": null,
+    "event_id": "EV-2",
+    "kind": "llm.call",
+    "node_id": "N-1",
+    "parent_run_id": null,
+    "parent_span_id": null,
+    "payload": {
+      "call_id": "C-1",
+      "completion_ref": "blob:PRJ-SYN-DC1:c1",
+      "cost_estimate": null,
+      "finish_reason": "stop",
+      "latency_ms": 3100,
+      "location": "LOCAL",
+      "model_id": "placeholder-local",
+      "prompt_ref": "blob:PRJ-SYN-DC1:p1",
+      "prompt_version": "p-0.1.0",
+      "provider": "llama.cpp",
+      "response_model": "RequirementExtraction",
+      "role": "mid",
+      "tokens_in": 900,
+      "tokens_out": 120
+    },
+    "payload_hash": "sha256:MB6JHKQ3SFWDJBQI6GIVXCY772",
+    "request_id": "REQ-1",
+    "run_id": "RUN-1",
+    "scope_id": "PRJ-SYN-DC1",
+    "seq": 2,
+    "span_id": "SP-2",
+    "specialist": "spec_submittal_compliance",
+    "step_id": null,
+    "ts": "2026-11-28T12:00:00Z"
+  },
+  "model": "RunEvent"
+}

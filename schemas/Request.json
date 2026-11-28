@@ -1,0 +1,202 @@
+{
+  "$defs": {
+    "Access": {
+      "additionalProperties": false,
+      "description": "Set by the coordinator ONLY (CR-bid_leveling-01).",
+      "properties": {
+        "price_view": {
+          "title": "Price View",
+          "type": "boolean"
+        },
+        "roles": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Roles",
+          "type": "array"
+        }
+      },
+      "required": [
+        "roles",
+        "price_view"
+      ],
+      "title": "Access",
+      "type": "object"
+    },
+    "Options": {
+      "additionalProperties": false,
+      "description": "{response_format concise|detailed, max_findings, cursor, size_hint} (§2.5).",
+      "properties": {
+        "cursor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cursor"
+        },
+        "max_findings": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Findings"
+        },
+        "response_format": {
+          "default": "concise",
+          "enum": [
+            "concise",
+            "detailed"
+          ],
+          "title": "Response Format",
+          "type": "string"
+        },
+        "size_hint": {
+          "anyOf": [
+            {
+              "enum": [
+                "small",
+                "medium",
+                "large"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Size Hint"
+        }
+      },
+      "title": "Options",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "access": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Access"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "caller": {
+      "title": "Caller",
+      "type": "string"
+    },
+    "correlation_id": {
+      "title": "Correlation Id",
+      "type": "string"
+    },
+    "deployment_profile_id": {
+      "title": "Deployment Profile Id",
+      "type": "string"
+    },
+    "document_ids": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Document Ids",
+      "type": "array"
+    },
+    "item_ids": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Item Ids",
+      "type": "array"
+    },
+    "jurisdiction_profile_id": {
+      "title": "Jurisdiction Profile Id",
+      "type": "string"
+    },
+    "mode": {
+      "default": "OFFLINE_SNAPSHOT",
+      "enum": [
+        "ONLINE",
+        "OFFLINE_SNAPSHOT"
+      ],
+      "title": "Mode",
+      "type": "string"
+    },
+    "options": {
+      "$ref": "#/$defs/Options",
+      "default": {
+        "cursor": null,
+        "max_findings": null,
+        "response_format": "concise",
+        "size_hint": null
+      }
+    },
+    "package_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Package Id"
+    },
+    "project_id": {
+      "title": "Project Id",
+      "type": "string"
+    },
+    "request_id": {
+      "title": "Request Id",
+      "type": "string"
+    },
+    "schema_version": {
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "snapshot_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Snapshot Id"
+    },
+    "task": {
+      "additionalProperties": true,
+      "title": "Task",
+      "type": "object"
+    }
+  },
+  "required": [
+    "schema_version",
+    "request_id",
+    "correlation_id",
+    "caller",
+    "project_id",
+    "package_id",
+    "jurisdiction_profile_id",
+    "deployment_profile_id",
+    "task"
+  ],
+  "title": "Request",
+  "type": "object"
+}

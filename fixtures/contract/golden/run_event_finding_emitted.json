@@ -1,0 +1,32 @@
+{
+  "data": {
+    "actor": "system",
+    "correlation_id": "COR-1",
+    "edge_id": null,
+    "event_id": "EV-3",
+    "kind": "finding.emitted",
+    "node_id": "N-1",
+    "parent_run_id": null,
+    "parent_span_id": null,
+    "payload": {
+      "evidence_ids": [
+        "E-EFRDSSQO6TAVI7CJDIFDTLH67C"
+      ],
+      "finding_id": "F-JRJO32JOAOO7PSKWJ6PYCTMAMU",
+      "finding_ref": "F-ref-1",
+      "producing_step_ids": [
+        "S-3"
+      ]
+    },
+    "payload_hash": "sha256:N7IYI6TNRKYTVVE7EYNUHL3HHR",
+    "request_id": "REQ-1",
+    "run_id": "RUN-1",
+    "scope_id": "PRJ-SYN-DC1",
+    "seq": 3,
+    "span_id": "SP-3",
+    "specialist": "spec_submittal_compliance",
+    "step_id": null,
+    "ts": "2026-11-28T12:00:00Z"
+  },
+  "model": "RunEvent"
+}

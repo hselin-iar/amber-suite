@@ -1,0 +1,40 @@
+{
+  "properties": {
+    "check_id": {
+      "title": "Check Id",
+      "type": "string"
+    },
+    "location": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Location"
+    },
+    "message": {
+      "title": "Message",
+      "type": "string"
+    },
+    "result": {
+      "enum": [
+        "pass",
+        "fail",
+        "skipped"
+      ],
+      "title": "Result",
+      "type": "string"
+    }
+  },
+  "required": [
+    "check_id",
+    "result",
+    "location",
+    "message"
+  ],
+  "title": "CheckRun",
+  "type": "object"
+}

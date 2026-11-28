@@ -1,0 +1,36 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "amount": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "title": "Amount"
+    },
+    "basis": {
+      "enum": [
+        "stated",
+        "estimated",
+        "unpriced"
+      ],
+      "title": "Basis",
+      "type": "string"
+    },
+    "currency": {
+      "default": "USD",
+      "title": "Currency",
+      "type": "string"
+    }
+  },
+  "required": [
+    "amount",
+    "basis"
+  ],
+  "title": "Money",
+  "type": "object"
+}

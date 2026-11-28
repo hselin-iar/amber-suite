@@ -1,0 +1,37 @@
+{
+  "$defs": {
+    "DecisionKind": {
+      "description": "`HumanDecision.kind` (§2.13; CR-lead_time-03). Payload models: `decisions.py`.",
+      "enum": [
+        "award_note",
+        "open_item_answer",
+        "clarification_sent",
+        "expert_lead_time_estimate",
+        "milestone_pair",
+        "quote_scenario_choice",
+        "link_confirmation",
+        "identity_confirmation",
+        "dispute_resolution",
+        "policy_change"
+      ],
+      "title": "DecisionKind",
+      "type": "string"
+    }
+  },
+  "description": "Emitted for every HumanDecision (CR-overall-29).",
+  "properties": {
+    "decision_id": {
+      "title": "Decision Id",
+      "type": "string"
+    },
+    "kind": {
+      "$ref": "#/$defs/DecisionKind"
+    }
+  },
+  "required": [
+    "decision_id",
+    "kind"
+  ],
+  "title": "DecisionRecordedPayload",
+  "type": "object"
+}

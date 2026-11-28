@@ -1,0 +1,28 @@
+{
+  "properties": {
+    "early_cutoff": {
+      "title": "Early Cutoff",
+      "type": "boolean"
+    },
+    "finding_id": {
+      "title": "Finding Id",
+      "type": "string"
+    },
+    "output_hash_after": {
+      "title": "Output Hash After",
+      "type": "string"
+    },
+    "output_hash_before": {
+      "title": "Output Hash Before",
+      "type": "string"
+    }
+  },
+  "required": [
+    "finding_id",
+    "output_hash_before",
+    "output_hash_after",
+    "early_cutoff"
+  ],
+  "title": "FindingRecomputedPayload",
+  "type": "object"
+}

@@ -1,0 +1,50 @@
+{
+  "$defs": {
+    "DataClass": {
+      "description": "`TraceBlob.data_class` and `Evidence.data_class` (§2.15 A; CR-bid_leveling-05).",
+      "enum": [
+        "public",
+        "internal",
+        "price",
+        "vendor_confidential",
+        "system"
+      ],
+      "title": "DataClass",
+      "type": "string"
+    }
+  },
+  "properties": {
+    "bytes": {
+      "title": "Bytes",
+      "type": "integer"
+    },
+    "data_class": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DataClass"
+        },
+        {
+          "const": "other",
+          "type": "string"
+        }
+      ],
+      "title": "Data Class"
+    },
+    "ref": {
+      "title": "Ref",
+      "type": "string"
+    },
+    "sha256": {
+      "title": "Sha256",
+      "type": "string"
+    }
+  },
+  "required": [
+    "ref",
+    "sha256",
+    "bytes",
+    "data_class"
+  ],
+  "title": "TraceBlobRef",
+  "type": "object"
+}
