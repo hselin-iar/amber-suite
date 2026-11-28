@@ -1,6 +1,6 @@
 from datetime import date
 from pathlib import Path
-from typing import Literal
+from typing import Literal, cast
 
 import yaml
 from pydantic import BaseModel
@@ -31,11 +31,17 @@ class SourcePolicy(BaseModel):
 
 
 def load_sources(path: Path) -> dict[str, SourcePolicy]:
-    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    data = (
+        cast(
+            "dict[str, dict[str, dict[str, object]]] | None",
+            yaml.safe_load(path.read_text(encoding="utf-8")),  # pyright: ignore[reportUnknownMemberType]
+        )
+        or {}
+    )
     rows = data.get("sources", {})
-    policies = {}
+    policies: dict[str, SourcePolicy] = {}
     for source_id, row in rows.items():
-        policy = SourcePolicy(source_id=source_id, **row)
+        policy = SourcePolicy.model_validate({**row, "source_id": source_id})
         host = policy.host.lower().rstrip(".")
         if host in policies:
             raise ValueError(f"Duplicate source host: {host}")
