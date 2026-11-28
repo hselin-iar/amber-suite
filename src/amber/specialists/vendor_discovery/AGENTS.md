@@ -1,0 +1,8 @@
+# AGENTS — specialists/vendor_discovery (Track C: Arya, Codex)
+
+Scope: this folder only. Specialist id `vendor_discovery`, tool prefix `vendor_discovery.`, tier T2. Contract module `core/contract/tasks/vendor_discovery.py`; panel `ui/src/panels/vendor_discovery/`; rule pack `config/rulepacks/vendor_discovery.yaml`.
+Your steps: `docs/DOC4/DOC4-trackC.md` C4, C6, C7, C8, C9, C10, C11, C12, C13, C14. Read the current step block only.
+DOC3 for this specialist: `docs/DOC3-specialists/DOC3-vendor_discovery.md`, by `## §P.n` heading only (never the whole file). Seams: its `§P.14` Seam registry; the receiver owns the model.
+Rules (full list in root AGENTS.md): extend only through `pre_validate`, `pre_core`, `plan_core`, `post_core`, `assemble`; register with `@register_specialist`; never override `BaseSpecialist.run()`. No import of another specialist or of `amber.deployment` internals. No HTTP client or LLM SDK here: `ctx.fetch`, `ctx.llm`, `ctx.clock`, `ctx.docs`, `ctx.findings` only. Every threshold lives in `config/rulepacks/<folder>.yaml` with a `basis`. Never invent a field, enum member, finding type, tool name or evidence id that your DOC3 `§P.2` does not define.
+Specific: The approval-free vocabulary covers "qualified", "licensed", "approved", "equivalent"; the enum spelling `LICENCE` is deliberate. Live adapters (`adapters/live.py`) stay off until step C12. Send the new vendor shape (`VendorRef` with `identifiers` and `source_finding_ids`) to pre-qualification; `company_id`, not `vendor_id`.
+Outside this folder, edit only the targets your current step lists; a shared-file line goes in the PR flagged "shared line".

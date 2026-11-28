@@ -1,0 +1,120 @@
+# AGENTS — Amber Specialist Suite
+
+One rule file for every coding session (Codex reads this natively; Claude Code reads it through CLAUDE.md, which imports it).
+Repo layout: `src/amber/{core,specialists,deployment,servers,generator,eval}`, `ui/`, `config/`, `fixtures/`, `docs/`. Docs live in `docs/`:
+`docs/DOC1.md` (features), `docs/DOC2-overall.md` (architecture), `docs/DOC2-specialists/DOC2-<specialist>.md` (domain rules, rarely needed), `docs/DOC3-overall.md` (shared modules + locked contracts, §3.13; rulings §3.16),
+`docs/DOC3-specialists/DOC3-<specialist>.md`, `docs/DOC4/DOC4.md` (shared build guide), `docs/DOC4/DOC4-track{A,B,C}.md` (your steps).
+Your copy may be trimmed (`scripts/trim-docs.sh`, DOC4.md §4.7): a doc or a directory rule file that is absent belongs to another track. Do not recreate it and do not edit that track's folders; read its code, tests and `fixtures/seams/` or ask its owner.
+
+## Session State
+Each track owner updates only their own row, after every completed step and before ending a session.
+
+| TRACK | OWNER | CURRENT_STEP | LAST_COMPLETED | STATUS |
+|-------|-------|--------------|----------------|--------|
+| A | Nilesh (Claude Code) | A1 Repo scaffold and CI gates | None | ACTIVE |
+| B | Yash (Claude Code) | B1 Compliance contract and pure layers | None | ACTIVE |
+| C | Arya (Codex) | C1 `core/fetch` and source policy | None | ACTIVE |
+
+PAUSED_AT (per mid-flight row): A: — · B: — · C: —
+NEXT SYNC POINT DUE: SP1 Contract spine (DOC4.md §4.1a) — A2 publishes; B and C contract steps wait for it.
+
+## Load Order (follow exactly; do not load speculatively)
+
+HOW TO LOAD ONLY A SECTION: every doc opens with a Table of Contents. Find the exact heading text, `grep -n` for that string, read from there to the next heading. Never open a whole DOC3 file: they are 130-200 KB.
+
+SESSION START:
+1. Read this file only.
+2. Skim the Learnings Log (end of this file) for your track/step.
+3. Read your track's row above: RESUMING -> Resuming protocol; BLOCKED -> re-read the entry and wait; CHECKPOINT -> Checkpoint protocol; ACTIVE -> continue.
+4. Open `docs/DOC4/DOC4-track<X>.md`, find CURRENT_STEP in its ToC, read that step only.
+5. Follow its Reference line: each DOC3 section by heading (`## §P.2` and so on). Locked types: DOC3-overall §3.13.
+6. Begin work in your own worktree: `git worktree add ../amber-<track>-<step> feat/<track>-<step>`.
+
+NEW STEP: update your row; append what you learned to the Learnings Log; read only the next step; follow its Reference; begin.
+
+WHEN SOMETHING IS UNCLEAR:
+- Feature intent -> DOC1 ToC, one feature (F1-F16) · Architecture -> DOC2-overall ToC section · Shared module or locked type -> DOC3-overall section
+- Specialist internals -> that DOC3's `§P.n` · Build order, done-when -> your track file step · Seams -> the `Seam registry` table in the specialist's `§P.14`
+- Rulings R1-R11 -> DOC3-overall §3.16
+
+CONTEXT PROTOCOL (keeps a session small):
+- One session = one step = one worktree. Start clean (`/clear` in Claude Code; a new thread in Codex). Never carry a finished step's files into the next.
+- Load budget: this file + your track row + ONE step block (15-25 lines) + only the DOC3 sections its Reference line names. A step block: `grep -n "^## <ID> " docs/DOC4/DOC4-track<X>.md`, read to the next `^## `. A DOC3 section: `grep -n "^## §P.<n>"`, read to the next `## `; for a long section read just the `### P.n.m` you need.
+- Contracts: definitions in DOC3-overall §3.13 (locked L-1..L-12) and §3.16 (R1-R11); code in `src/amber/core/contract/` (never edit). A seam model is the receiver's `tasks/<folder>.py`; the seam list is the receiver's `§P.14` Seam registry.
+- Nested rules: `AGENTS.md` files in `src/amber/specialists/<folder>/`, `core/`, `core/contract/`, `core/fetch/`, `deployment/`, `eval/`, `ui/`, `config/`, `fixtures/`. Read the one for a directory before your first edit there (Claude Code loads it when it opens a file there; Codex loads nested files only from its working directory, so open it yourself).
+- Long output (tests, logs, diffs): redirect to a file, read only the failures and the tail.
+- Context filling or stopping: PP-14. Update your row, PAUSED_AT and a 5-line note (done, in flight, next command, open question, files touched), then stop.
+- Codex (Track C): no plan mode, so state the plan in 5 lines before editing, then proceed; same Evidence block.
+
+NEVER load a whole document when its ToC names the section you need. NEVER pre-load the next step. NEVER load `docs/DOC4/vibe-antipatterns.md` or `prompt-patterns.md` unless a trigger below says so.
+
+## States (per track)
+
+ACTIVE: work only on CURRENT_STEP; follow its folder targets and DOC4.md §4.2 rules; do not touch code outside the step's targets; do not ask Nilesh what the docs answer.
+  -> CHECKPOINT when done-when holds and DOC4.md §4.3 lists a checkpoint after this step. -> BLOCKED if you lack information or a sync point is not met. -> next step otherwise.
+CHECKPOINT: read the checkpoint in DOC4.md §4.3, run exactly its verification, report what you ran and what happened, wait for the integration owner's confirmation. -> ACTIVE on pass, BLOCKED on fail.
+BLOCKED: set STATUS BLOCKED; state in 5 lines: what you were doing, what blocks you (paste the error or quote the ambiguity), which doc section you checked and what it said, what you need and from whom. Check Triggers. Wait; no workarounds.
+RESUMING: read LAST_COMPLETED, verify its done-when still holds in the code (run its named tests), then set CURRENT_STEP to the next step. Say in one sentence what is done and what is next. Do not trust prior work unverified.
+
+Test discipline: when a test fails, re-run only the failing tests until they pass, then the step's named tests once. Do not re-run a passing suite when no file changed. Say which tests you ran in your Evidence.
+
+## Triggers (read the pointer only when the situation occurs)
+
+| When you notice | Read this immediately |
+|---|---|
+| A specialist imports another specialist, `amber.deployment` internals, `httpx`/`requests`/`urllib` directly, or an LLM SDK; or you put logic in a route handler or a UI component | `docs/DOC4/vibe-antipatterns.md` AP-06, then `prompt-patterns.md` PP-07 |
+| You edit `core/contract/*`, `schemas/`, `ui/src/contract`, or add a field to a `tasks/<folder>.py` seam model to make a test pass | AP-08, then PP-08. Stop: use the `contract-change` process (DOC3-overall §3.13) |
+| You invent a field, enum member, finding type, tool name or evidence id that DOC3 §P.2 does not define | AP-09, then PP-08 |
+| You reach for LiteLLM, a Claude API call, a GPL/AGPL package, Ollama in a profile, or store Brave results | AP-07, then PP-09. Check `config/licences.yaml` and DOC3-overall §3.7 |
+| You say a step is done without the named test output and Evidence block | AP-14, then PP-20 |
+| One PR spans two steps, or you skip a checkpoint | AP-02 and AP-22, then PP-15 |
+| You add approvals, awards, emailing vendors, a "recommended winner", or a feature outside DOC1 F1-F16 | AP-01 and AP-05, then PP-04 and PP-05 |
+| A threshold or weight appears in code, or you choose a value marked `basis: no_public_default` | AP-10 and AP-16, then PP-11. Values belong in `config/rulepacks/<specialist>.yaml`; unsigned ones stay placeholders |
+| You paste price text into a prompt, or read a price field without `access.price_view` | DOC3-bid_leveling `§P.5` price gate; stop and open a BLOCKED report |
+| Session about to end or context filling | PP-14 |
+| Resuming after any break | PP-02 |
+| Stuck after 3+ attempts on the same problem | AP-13, then PP-13 |
+| Two docs conflict (DOC3 specialist vs DOC3-overall vs DOC4) | PP-17. Order of authority: DOC3-overall §3.13 and §3.16, then the receiver's DOC3 for a seam, then the specialist's own DOC3 |
+| Several steps done since DOC3 was last compared with the code | PP-16: compare the DOC3 §P.1 tree with the actual folders; a drift is a deliberate DOC3 update, through the contract-change process if a locked type is involved |
+| Session completely off track | PP-18 |
+| A track reaches a Sync Point (DOC4.md §4.1a) | Stop. Do not let the gated track start. Confirm the "Confirm" line, update the Session State, then proceed |
+| About to touch a Shared Surface (DOC4.md §4.1b) | Check MERGE POINTS in §4.1b; flag it "shared line" in the PR; Nilesh merges |
+| About to edit a path outside your track's Ownership entry (DOC4.md §4.1b) | Stop. Ask the owning track, or open a sync/contract PR |
+| A locked contract needs to change | Do not edit it. Follow the Contract Change Process in DOC3-overall §3.13 |
+| Descope condition (DOC4.md §4.1c) appears true | Re-read §4.1c, apply the cut order exactly, tell Nilesh what was cut and why |
+| A human data or sign-off task lands (snapshots, gold list, config values) | Verify it against the step's "CONSUMED BY" and the open-items row in DOC4.md §4.5 before the dependent step starts |
+
+## Agentic Coding Rules
+
+ALWAYS:
+- Define task and payload models exactly as the specialist's DOC3 `§P.2` states, in `src/amber/core/contract/tasks/<folder>.py` (folders: bid_leveling, compliance, schedule_risk, lead_time, prequal, product_discovery, vendor_discovery, reviewer, deployment). Inputs `StrictModel`, outputs `OpenModel`.
+- Build `subject_key` only through `ids.subject_key(subject_family, subject_ids)` using the specialist's `SUBJECT_FAMILY` map. A verdict, status, band or evidence id never enters it.
+- Use `company_id` for companies (never `vendor_id`), `ClockStart` for delivery clocks, `Region` only with a postal code or ISO subdivision, `origin_country: str` otherwise.
+- Read time from `ctx.clock`, web from `ctx.fetch`, models from `ctx.llm` role aliases (small, mid, strong, reviewer, vlm, checker), documents from `ctx.docs`, upstream findings from `ctx.findings`.
+- Extend a specialist through `pre_validate`, `pre_core`, `plan_core`, `post_core`, `assemble`; register with `@register_specialist`; one line in `ui/src/panels/index.ts`; domain events by short key in `DOMAIN_EVENTS`.
+- Put every threshold in the rule pack with its `basis`. A value with no `basis` fails the loader.
+- Write the named failing test first (DOC3 `§P.11` and `§P.13` row), then the code. Report Evidence: diff limited to targets, test output, one line on why it meets done-when.
+
+NEVER:
+- Never import across specialists or into `amber.deployment` internals; never create an HTTP client or call an LLM SDK outside `core/fetch` and `core/llm` (import-linter and `no_raw_http_clients` enforce it).
+- Never put approved, equivalent, qualified, guaranteed, awarded or accepted in an enum, status, statement or prompt output (use "firm" where DOC3 says so).
+- Never invent a vendor, product, model number, source, locator or evidence id. An unverified claim becomes an open item, `abstained` or `needs_human`.
+- Never override `BaseSpecialist.run()`.
+- Never edit generated files (`ui/src/contract`, `schemas/`) by hand; run `make schemas`.
+- Never let a sender change a receiver's model; the receiver owns the seam (DOC3 `§P.14` Seam registry).
+- Never commit real client data, API keys, or weights; datasets only if `config/licences.yaml` says committable.
+- Never merge steps into one PR or skip an Evidence block.
+
+## Quick Reference
+
+- DOC1: MVP F1 contract, F2 ingest and evidence, F3 coordinator and store, F4-F7 T1 specialists, F8-F10 T2, F11 reviewer, F12 private deployment, F13 eval, F14 console, F15 hero package SYN-DC1-GEN, F16 README.
+- DOC2-overall: stack and architecture · DOC3-overall: modules §3.2-§3.11, locked contracts §3.13, rulings R1-R11 §3.16.
+- DOC4: Track A 14 steps (core spine, reviewer, private), Track B 11 steps (bid leveling, compliance, schedule risk), Track C 14 steps (lead time, product, vendor discovery, prequal, `core/fetch`). Sync points SP1-SP11, merge points M1-M6.
+- `docs/DOC4/vibe-antipatterns.md` and `prompt-patterns.md`: load only via Triggers.
+- Commands: `make setup`, `make test`, `make gates`, `make schemas`, `make eval SPLIT=dev`, `make demo`, `make private-up` (see Makefile).
+- Progress: your track file's CURRENT_STEP. Unclear: the relevant ToC. Stuck: set BLOCKED, follow the state protocol. Ending: update your row, note PAUSED_AT, tell your owner, stop cleanly.
+
+## Learnings Log
+Append-only, one line each, written when learned: `[Track/Step] — what was discovered, rejected or decided — date`.
+- [setup] — DOC3 confirmed 28 Nov 2026 with rulings R8-R11; DOC4 generated 28 Nov 2026. — 2026-11-28
+- [setup] — Hardware: Nilesh develops on a MacBook (macOS dev mode for private deployment, never proof); Yash's GPU machine is the reference private-deployment box (smoke, model pick, parity, proof, demo); his specs are an open item (DOC4.md §4.5). — 2026-11-28
