@@ -1,7 +1,7 @@
 from collections.abc import Callable
 from datetime import datetime
 from hashlib import sha256
-from typing import Literal
+from typing import Literal, TypedDict, Unpack
 from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict
@@ -12,6 +12,18 @@ class FetchReceipt(BaseModel):
     model_config = ConfigDict(extra="allow")
 
     receipt_id: str
+    url: str
+    final_url: str
+    http_status: int
+    fetched_at: datetime
+    content_hash: str
+    warc_record_id: str | None
+    provider: str
+    terms_decision: Literal["allowed", "transient_only", "denied", "unknown"]
+    liveness_checked_at: datetime | None
+
+
+class ReceiptFields(TypedDict):
     url: str
     final_url: str
     http_status: int
@@ -34,10 +46,10 @@ def content_hash(body: bytes) -> str:
 
 # TODO(SP2): Replace the in-memory ledger with the injected receipt repository.
 class ReceiptLedger:
-    def __init__(self):
+    def __init__(self) -> None:
         self._rows: dict[str, FetchReceipt] = {}
 
-    def write(self, **values) -> FetchReceipt:
+    def write(self, **values: Unpack[ReceiptFields]) -> FetchReceipt:
         receipt = FetchReceipt(receipt_id=str(uuid4()), **values)
         self._rows[receipt.receipt_id] = receipt
         return receipt.model_copy()
@@ -46,7 +58,9 @@ class ReceiptLedger:
         receipt = self._rows.get(receipt_id)
         return receipt.model_copy() if receipt else None
 
-    def check(self, receipt_id: str, read: Callable[[str], bytes | None] | None = None) -> ReceiptCheck:
+    def check(
+        self, receipt_id: str, read: Callable[[str], bytes | None] | None = None
+    ) -> ReceiptCheck:
         receipt = self.get(receipt_id)
         if receipt is None:
             return ReceiptCheck(valid=False, detail="receipt missing from ledger")
