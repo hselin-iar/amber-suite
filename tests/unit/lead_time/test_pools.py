@@ -1,6 +1,8 @@
 from decimal import Decimal
 
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 
 from amber.core.contract.tasks.lead_time import Quantiles
 from amber.specialists.lead_time.domain.baseline import b0c
@@ -9,7 +11,12 @@ from amber.specialists.lead_time.domain.components import (
     UniformComponent,
 )
 from amber.specialists.lead_time.domain.override import quote_override
-from amber.specialists.lead_time.domain.pools import NoComponents, linear_pool, quantile_average
+from amber.specialists.lead_time.domain.pools import (
+    NoComponents,
+    linear_pool,
+    pool_both,
+    quantile_average,
+)
 from amber.specialists.lead_time.models import NormalizedRange
 
 
@@ -43,3 +50,18 @@ def test_quote_override_and_baseline() -> None:
         )
         == 120
     )
+
+
+def test_pool_does_not_round_exact_upper_quantiles_up_one_day() -> None:
+    pooled = pool_both([UniformComponent(0, 100, 1)], "linear_pool")
+    assert pooled.linear_pool.p80 == 80
+    assert pooled.linear_pool.p90 == 90
+
+
+@given(st.lists(st.tuples(st.integers(0, 500), st.integers(0, 500)), min_size=1, max_size=5))
+def test_pooled_quantiles_monotone(bounds: list[tuple[int, int]]) -> None:
+    components = [UniformComponent(min(a, b), max(a, b), 1) for a, b in bounds]
+    result = pool_both(components, "linear_pool")
+    for pool in (result.linear_pool, result.quantile_average):
+        assert pool.p90 is not None
+        assert pool.p10 <= pool.p50 <= pool.p80 <= pool.p90

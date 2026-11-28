@@ -2,7 +2,7 @@
 
 from collections.abc import Sequence
 from decimal import Decimal
-from math import fsum
+from math import floor, fsum
 
 from amber.core.contract.tasks.lead_time import PoolMethod, Quantiles
 from amber.specialists.lead_time.domain.components import Component
@@ -54,7 +54,9 @@ def linear_pool(
                 right = middle
             else:
                 left = middle
-        result[p] = right
+        # Check an integer boundary inside the bracket before applying ceiling rounding.
+        boundary = floor(right)
+        result[p] = float(boundary) if left <= boundary and cdf(boundary) >= p else right
     return result
 
 
