@@ -1,0 +1,11 @@
+# gitleaks config (local-ci `scan gitleaks`). Default rules, plus an allowlist for IDs that are
+# deterministic hashes or synthetic labels, never secrets.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Amber IDs (sha256 -> 26 base32, DOC3-overall §3.2) and synthetic SYN- fixture IDs"
+regexes = [
+  '''^(?:F|SK|R|E|WEB|SYS)-[A-Z2-7]{26}$''',
+  '''^SYN-[A-Z0-9-]+$''',
+]
