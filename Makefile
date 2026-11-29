@@ -1,5 +1,5 @@
 # Amber Specialist Suite. Targets named in DOC4.md §4.3/§4.4.
-# Built: setup, test, gates, schemas, test-contract. Every other target exits non-zero until its step lands.
+# Built: setup, test, gates, schemas, test-contract, db-upgrade. Every other target exits non-zero until its step lands.
 
 SHELL := /bin/bash
 .SHELLFLAGS := -eu -o pipefail -c
@@ -50,8 +50,9 @@ ui-e2e:
 	$(call not_built,A11)
 demo:
 	$(call not_built,A14)
+# Store migrations to head (A3). AMBER_DB_URL overrides the default sqlite:///data/amber.db.
 db-upgrade:
-	$(call not_built,A3)
+	$(RUN) python -m amber.core.store.migrate upgrade
 private-up:
 	$(call not_built,A13)
 private-check:
