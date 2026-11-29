@@ -1,0 +1,43 @@
+{
+  "properties": {
+    "reason": {
+      "enum": [
+        "modal_conflict",
+        "table_text_conflict",
+        "unit_unmapped",
+        "operator_unmapped",
+        "judgment_text"
+      ],
+      "title": "Reason",
+      "type": "string"
+    },
+    "requirement_id": {
+      "title": "Requirement Id",
+      "type": "string"
+    },
+    "rule_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Rule Ids",
+      "type": "array"
+    },
+    "treated_as": {
+      "default": "REQUIRED",
+      "enum": [
+        "REQUIRED",
+        "PREFERRED",
+        "INFORMATIONAL"
+      ],
+      "title": "Treated As",
+      "type": "string"
+    }
+  },
+  "required": [
+    "requirement_id",
+    "reason",
+    "rule_ids"
+  ],
+  "title": "RequirementAmbiguousPayload",
+  "type": "object"
+}

@@ -1068,6 +1068,94 @@ export interface TradeScope {
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "CandidateByProduct".
+ */
+export interface CandidateByProduct {
+  product_id: string;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "CandidateByText".
+ */
+export interface CandidateByText {
+  datasheet_document_id: string;
+  maker_text: string;
+  model_text: string;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "CandidateCompletenessPayload".
+ */
+export interface CandidateCompletenessPayload {
+  completeness_pct: number | string;
+  conflict_count: number;
+  listed_as: "SHORTLIST_FOR_REVIEW" | "INSUFFICIENT_EVIDENCE";
+  product_id: string;
+  rank_position: number;
+  required_evidenced: number;
+  required_total: number;
+  requirement_set_id: string;
+  sort_key: string;
+  unknown_count: number;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "CandidateProductPayload".
+ */
+export interface CandidateProductPayload {
+  check_status?: "DISCOVERED_UNCHECKED" | "COMPLIANCE_RESULT_LINKED";
+  class_code?: ClassCode;
+  company_id?: string | null;
+  compliance_result_id?: string | null;
+  doc_revision_date?: string | null;
+  fetch_receipt_id?: string | null;
+  gate_report_ref: string;
+  gtin?: string | null;
+  identity_status:
+    "VERIFIED_USER_DOCUMENT" | "VERIFIED_MAKER_DOMAIN" | "VERIFIED_REGISTRY" | "FAMILY_ONLY" | "POSSIBLE_MATCH";
+  maker_domain?: string | null;
+  maker_entity_text: string;
+  model: string;
+  product_id: string;
+  product_version: string;
+  source_document_id: string;
+  source_kind: "USER_DOCUMENT" | "MAKER_PAGE" | "REGISTRY";
+  variant?: string | null;
+  verify_span_evidence_id: string;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "ClassCode".
+ */
+export interface ClassCode {
+  code?: string | null;
+  system?: "ETIM" | "BSDD" | "NONE";
+  version?: string | null;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "CandidateRejectedTrace".
+ */
+export interface CandidateRejectedTrace {
+  candidate_ref: string;
+  caught_fabrication: boolean;
+  failed_gate_ids: string[];
+  fetch_receipt_id?: string | null;
+  gates: GateResultModel[];
+  maker_text_hash: string;
+  model_text: string;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "GateResultModel".
+ */
+export interface GateResultModel {
+  id: "PD-V1" | "PD-V2" | "PD-V3" | "PD-V4" | "PD-V5" | "PD-V6" | "PD-V7" | "PD-V8";
+  passed: boolean;
+  reason: string;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
  * via the `definition` "CandidateVerdictPayload".
  */
 export interface CandidateVerdictPayload {
@@ -1075,6 +1163,34 @@ export interface CandidateVerdictPayload {
   cluster_id?: string | null;
   kept: boolean;
   reason_code: string;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "CandidateVerificationPayload".
+ */
+export interface CandidateVerificationPayload {
+  candidate_ref: string;
+  fetch_receipt_id: string | null;
+  /**
+   * @minItems 8
+   * @maxItems 8
+   */
+  gates: [
+    GateResultModel,
+    GateResultModel,
+    GateResultModel,
+    GateResultModel,
+    GateResultModel,
+    GateResultModel,
+    GateResultModel,
+    GateResultModel
+  ];
+  identity_status:
+    | ("VERIFIED_USER_DOCUMENT" | "VERIFIED_MAKER_DOMAIN" | "VERIFIED_REGISTRY" | "FAMILY_ONLY" | "POSSIBLE_MATCH")
+    | null;
+  maker_text_hash: string;
+  model_text: string;
+  released: boolean;
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
@@ -1324,6 +1440,186 @@ export interface CheckRun {
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "ClaimOnlyCertificationPayload".
+ */
+export interface ClaimOnlyCertificationPayload {
+  claimed: string;
+  lookup_hint: string;
+  product_id: string;
+  requirement_id: string;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "CompareCandidatesTask".
+ */
+export interface CompareCandidatesTask {
+  /**
+   * @minItems 1
+   * @maxItems 10
+   */
+  candidates:
+    | [CandidateByProduct | CandidateByText]
+    | [CandidateByProduct | CandidateByText, CandidateByProduct | CandidateByText]
+    | [CandidateByProduct | CandidateByText, CandidateByProduct | CandidateByText, CandidateByProduct | CandidateByText]
+    | [
+        CandidateByProduct | CandidateByText,
+        CandidateByProduct | CandidateByText,
+        CandidateByProduct | CandidateByText,
+        CandidateByProduct | CandidateByText
+      ]
+    | [
+        CandidateByProduct | CandidateByText,
+        CandidateByProduct | CandidateByText,
+        CandidateByProduct | CandidateByText,
+        CandidateByProduct | CandidateByText,
+        CandidateByProduct | CandidateByText
+      ]
+    | [
+        CandidateByProduct | CandidateByText,
+        CandidateByProduct | CandidateByText,
+        CandidateByProduct | CandidateByText,
+        CandidateByProduct | CandidateByText,
+        CandidateByProduct | CandidateByText,
+        CandidateByProduct | CandidateByText
+      ]
+    | [
+        CandidateByProduct | CandidateByText,
+        CandidateByProduct | CandidateByText,
+        CandidateByProduct | CandidateByText,
+        CandidateByProduct | CandidateByText,
+        CandidateByProduct | CandidateByText,
+        CandidateByProduct | CandidateByText,
+        CandidateByProduct | CandidateByText
+      ]
+    | [
+        CandidateByProduct | CandidateByText,
+        CandidateByProduct | CandidateByText,
+        CandidateByProduct | CandidateByText,
+        CandidateByProduct | CandidateByText,
+        CandidateByProduct | CandidateByText,
+        CandidateByProduct | CandidateByText,
+        CandidateByProduct | CandidateByText,
+        CandidateByProduct | CandidateByText
+      ]
+    | [
+        CandidateByProduct | CandidateByText,
+        CandidateByProduct | CandidateByText,
+        CandidateByProduct | CandidateByText,
+        CandidateByProduct | CandidateByText,
+        CandidateByProduct | CandidateByText,
+        CandidateByProduct | CandidateByText,
+        CandidateByProduct | CandidateByText,
+        CandidateByProduct | CandidateByText,
+        CandidateByProduct | CandidateByText
+      ]
+    | [
+        CandidateByProduct | CandidateByText,
+        CandidateByProduct | CandidateByText,
+        CandidateByProduct | CandidateByText,
+        CandidateByProduct | CandidateByText,
+        CandidateByProduct | CandidateByText,
+        CandidateByProduct | CandidateByText,
+        CandidateByProduct | CandidateByText,
+        CandidateByProduct | CandidateByText,
+        CandidateByProduct | CandidateByText,
+        CandidateByProduct | CandidateByText
+      ];
+  constraints?: Constraints | null;
+  /**
+   * @maxItems 10
+   */
+  division01_document_ids?:
+    | []
+    | [string]
+    | [string, string]
+    | [string, string, string]
+    | [string, string, string, string]
+    | [string, string, string, string, string]
+    | [string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string];
+  equipment_class:
+    | "generator_diesel"
+    | "ups_static"
+    | "switchgear_lv"
+    | "switchboard"
+    | "switchgear_mv"
+    | "ats"
+    | "chiller"
+    | "crah"
+    | "transformer_dry"
+    | "other";
+  item_id: string;
+  /**
+   * @maxItems 50
+   */
+  origin_finding_ids?: string[];
+  reason: "LATE" | "UNAVAILABLE" | "DISCONTINUED" | "DEVIATION_FOUND" | "SCHEDULE_MITIGATION" | "COST_REVIEW";
+  requested_followups?: ("LEAD_TIME" | "SUPPLIERS")[];
+  requirement_set_id?: string | null;
+  spec_ref?: SpecRef | null;
+  specified_product?: SpecifiedProduct | null;
+  substitution_context?: SubstitutionContext | null;
+  /**
+   * @maxItems 100
+   */
+  unmet_requirement_ids?: string[];
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "Constraints".
+ */
+export interface Constraints {
+  destination_region?: Region | null;
+  max_footprint_mm?: FootprintMm | null;
+  max_weight_kg?: number | string | null;
+  needed_by_date?: string | null;
+  quantity: number;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "FootprintMm".
+ */
+export interface FootprintMm {
+  h: number | string;
+  l: number | string;
+  w: number | string;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "SpecRef".
+ */
+export interface SpecRef {
+  /**
+   * @maxItems 40
+   */
+  articles?: string[];
+  document_id: string;
+  section: string;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "SpecifiedProduct".
+ */
+export interface SpecifiedProduct {
+  datasheet_document_id?: string | null;
+  maker_text: string;
+  model_text: string;
+  variant_text?: string | null;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "SubstitutionContext".
+ */
+export interface SubstitutionContext {
+  clause_document_id?: string | null;
+  owner_rules_profile?: string | null;
+  phase: "BIDDING" | "POST_AWARD";
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
  * via the `definition` "Completeness".
  */
 export interface Completeness {
@@ -1373,6 +1669,15 @@ export interface ConflictRecord {
   legal_name: string;
   record_ref: string;
   source_id: string;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "ConsequentialItemPayload".
+ */
+export interface ConsequentialItemPayload {
+  item_id: string;
+  rule_id?: "A1-H7";
+  safety_category: string;
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
@@ -1584,6 +1889,34 @@ export interface CriterionResultPayload {
 export interface DecisionRecordedPayload {
   decision_id: string;
   kind: DecisionKind;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "DeliveryClaimFlagPayload".
+ */
+export interface DeliveryClaimFlagPayload {
+  basis_finding_id?: string | null;
+  basis_weeks?: number | string | null;
+  delivery_clock_phrase?: ("ARO" | "after_approved_drawings" | "after_release" | "unspecified") | null;
+  delivery_clock_start?:
+    | (
+        | "RFQ_ISSUED"
+        | "QUOTE_RECEIVED"
+        | "SUBMITTAL_APPROVED"
+        | "PO_PLACED"
+        | "RELEASED_TO_PRODUCTION"
+        | "READY_TO_SHIP"
+        | "SHIPPED"
+        | "DELIVERED_TO_SITE"
+        | "ACCEPTED"
+      )
+    | "UNKNOWN";
+  document_id: string;
+  evidence_id: string;
+  maker_delivery_weeks_high: number | string;
+  maker_delivery_weeks_low: number | string;
+  product_id: string;
+  shorter_pct?: number | string | null;
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
@@ -2540,6 +2873,335 @@ export interface FetchReceipt {
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "FindAlternativesTask".
+ */
+export interface FindAlternativesTask {
+  constraints?: Constraints | null;
+  /**
+   * @maxItems 10
+   */
+  division01_document_ids?:
+    | []
+    | [string]
+    | [string, string]
+    | [string, string, string]
+    | [string, string, string, string]
+    | [string, string, string, string, string]
+    | [string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string];
+  equipment_class:
+    | "generator_diesel"
+    | "ups_static"
+    | "switchgear_lv"
+    | "switchboard"
+    | "switchgear_mv"
+    | "ats"
+    | "chiller"
+    | "crah"
+    | "transformer_dry"
+    | "other";
+  item_id: string;
+  /**
+   * @maxItems 50
+   */
+  origin_finding_ids?: string[];
+  reason: "LATE" | "UNAVAILABLE" | "DISCONTINUED" | "DEVIATION_FOUND" | "SCHEDULE_MITIGATION" | "COST_REVIEW";
+  requested_followups?: ("LEAD_TIME" | "SUPPLIERS")[];
+  requirement_set_id?: string | null;
+  search?: SearchOptions;
+  spec_ref?: SpecRef | null;
+  specified_product?: SpecifiedProduct | null;
+  substitution_context?: SubstitutionContext | null;
+  /**
+   * @maxItems 100
+   */
+  unmet_requirement_ids?: string[];
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "SearchOptions".
+ */
+export interface SearchOptions {
+  /**
+   * @maxItems 20
+   */
+  exclude_makers?:
+    | []
+    | [string]
+    | [string, string]
+    | [string, string, string]
+    | [string, string, string, string]
+    | [string, string, string, string, string]
+    | [string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string, string, string, string, string]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ];
+  /**
+   * @maxItems 20
+   */
+  include_makers?:
+    | []
+    | [string]
+    | [string, string]
+    | [string, string, string]
+    | [string, string, string, string]
+    | [string, string, string, string, string]
+    | [string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string, string, string, string, string]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ];
+  max_candidates?: number;
+  source_tiers_allowed?: EvidenceTier[];
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
  * via the `definition` "FindContext".
  */
 export interface FindContext {
@@ -3428,6 +4090,18 @@ export interface HumanDecision {
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "HumanLookupRequiredPayload".
+ */
+export interface HumanLookupRequiredPayload {
+  hit_url?: string | null;
+  product_id?: string | null;
+  requirement_id?: string | null;
+  rule_id: "A1-H6" | "PD-S2" | "PD-S6";
+  source_id: string;
+  what: string;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
  * via the `definition` "IdentityConfirmationDecision".
  */
 export interface IdentityConfirmationDecision {
@@ -3477,6 +4151,15 @@ export interface InactiveEntityPayload {
   record_ref: string;
   registry_source_id: string;
   status_text: string;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "InjectionQuarantinedPayload".
+ */
+export interface InjectionQuarantinedPayload {
+  document_id: string;
+  reason: "instruction_text" | "rank_request" | "hidden_text_instruction";
+  sole_source_for?: string[];
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
@@ -3769,6 +4452,104 @@ export interface MatchCandidatesPayload {
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "MatrixCellPayload".
+ */
+export interface MatrixCellPayload {
+  comparison_rule_id: string;
+  delta_pct?: number | string | null;
+  evidence_level?: ("CERTIFICATE" | "DATASHEET" | "DISTRIBUTOR" | "CLAIM_ONLY") | null;
+  must_match?: boolean;
+  offered_value?: OfferedValue | null;
+  product_id: string;
+  reason_codes?: string[];
+  requirement_class: "REQUIRED" | "PREFERRED" | "INFORMATIONAL";
+  requirement_id: string;
+  source?: "SPEC" | "INFERRED_PROFILE";
+  spec_value: SpecValue;
+  status:
+    | "MET_BY_EVIDENCE"
+    | "NOT_MET"
+    | "NEAR_MISS"
+    | "CONFLICT_VALUE"
+    | "CONFLICT_CONDITION"
+    | "UNKNOWN"
+    | "CLAIMED_ONLY"
+    | "NOT_APPLICABLE";
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "OfferedValue".
+ */
+export interface OfferedValue {
+  condition?: PdCondition;
+  doc_revision_date?: string | null;
+  document_id: string;
+  evidence_id: string;
+  original_string: string;
+  unit_ucum?: string | null;
+  value: number | string | null;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "PdCondition".
+ */
+export interface PdCondition {
+  altitude_m?: number | string | null;
+  ambient_c?: number | string | null;
+  frequency_hz?: number | string | null;
+  load_pct?: number | string | null;
+  measurement?: ("free_field" | "enclosure" | "sound_power" | "sound_pressure") | null;
+  pf?: number | string | null;
+  rating_class?:
+    | (
+        | "ISO_ESP"
+        | "ISO_PRP"
+        | "ISO_LTP"
+        | "ISO_COP"
+        | "ISO_DCP"
+        | "EGSA_emergency_standby"
+        | "EGSA_prime"
+        | "EGSA_limited_running"
+        | "EGSA_industrial"
+      )
+    | null;
+  rating_conditions_ref?: string | null;
+  system_voltage_v?: number | string | null;
+  test_standard?: string | null;
+  weighting?: ("none" | "A") | null;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "SpecValue".
+ */
+export interface SpecValue {
+  condition?: PdCondition;
+  op: ">=" | ">" | "<=" | "<" | "=" | "in" | "range" | "present";
+  unit_ucum?: string | null;
+  value: number | string | (number | string)[] | string[] | null;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "Mention".
+ */
+export interface Mention {
+  free_text?: string | null;
+  maker_text?: string | null;
+  mention_id: string;
+  model_text?: string | null;
+  source_ref: SourceRef;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "SourceRef".
+ */
+export interface SourceRef {
+  document_id?: string | null;
+  finding_id?: string | null;
+  locator?: Locator | null;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
  * via the `definition` "Money".
  */
 export interface Money {
@@ -3802,6 +4583,19 @@ export interface NeedbyExceedancePayload {
   needed_by_date: string;
   scenario_quote_id?: string | null;
   start_date_assumed: string;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "NoCandidatesFoundPayload".
+ */
+export interface NoCandidatesFoundPayload {
+  classes_searched: string[];
+  item_id: string;
+  proposals_dropped: number;
+  proposals_made: number;
+  query_hashes: string[];
+  snapshot_id?: string | null;
+  source_ids: string[];
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
@@ -3871,6 +4665,19 @@ export interface PairMember {
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "PdEvidenceConflictPayload".
+ */
+export interface PdEvidenceConflictPayload {
+  kind: "VALUE" | "CONDITION";
+  product_id: string;
+  requirement_id: string;
+  /**
+   * @minItems 2
+   */
+  sides: [OfferedValue, OfferedValue, ...OfferedValue[]];
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
  * via the `definition` "PlanEdge".
  */
 export interface PlanEdge {
@@ -3935,6 +4742,18 @@ export interface PossibleDuplicatePayload {
   name_match_score: number | string;
   shared_fields?: ("postal_code" | "street" | "domain" | "phone")[];
   splink_probability?: number | string | null;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "PossibleRebrandPayload".
+ */
+export interface PossibleRebrandPayload {
+  maker_a: string;
+  maker_b: string;
+  matching_requirement_ids: string[];
+  product_id_a: string;
+  product_id_b: string;
+  shared_model_family: string;
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
@@ -4703,6 +5522,14 @@ export interface RadiusShortfallPayload {
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "RatingIn".
+ */
+export interface RatingIn {
+  unit_ucum: string;
+  value: number | string;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
  * via the `definition` "RecheckEntitiesTask".
  */
 export interface RecheckEntitiesTask {
@@ -4885,6 +5712,37 @@ export interface Options1 {
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "RequirementAmbiguousPayload".
+ */
+export interface RequirementAmbiguousPayload {
+  reason: "modal_conflict" | "table_text_conflict" | "unit_unmapped" | "operator_unmapped" | "judgment_text";
+  requirement_id: string;
+  rule_ids: string[];
+  treated_as?: "REQUIRED" | "PREFERRED" | "INFORMATIONAL";
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "RequirementExtractedPayload".
+ */
+export interface RequirementExtractedPayload {
+  applies_to?: string[];
+  compliance_requirement_id?: string | null;
+  condition?: PdCondition;
+  kind: "numeric" | "enum" | "certification" | "presence";
+  modal_words?: string[];
+  model_proposed_class?: ("REQUIRED" | "PREFERRED" | "INFORMATIONAL") | null;
+  must_match?: boolean;
+  operator: ">=" | ">" | "<=" | "<" | "=" | "in" | "range" | "present";
+  parameter: string;
+  requirement_class: "REQUIRED" | "PREFERRED" | "INFORMATIONAL";
+  requirement_id: string;
+  requirement_set_id?: string | null;
+  source?: "SPEC" | "INFERRED_PROFILE";
+  unit_ucum?: string | null;
+  value?: number | string | (number | string)[] | string[] | null;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
  * via the `definition` "ResolveEntityTask".
  */
 export interface ResolveEntityTask {
@@ -4894,6 +5752,326 @@ export interface ResolveEntityTask {
    * @maxItems 50
    */
   records: [EntityRecord, ...EntityRecord[]];
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "ResolveProductTask".
+ */
+export interface ResolveProductTask {
+  /**
+   * @maxItems 20
+   */
+  datasheet_document_ids?:
+    | []
+    | [string]
+    | [string, string]
+    | [string, string, string]
+    | [string, string, string, string]
+    | [string, string, string, string, string]
+    | [string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string, string, string, string, string]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ];
+  equipment_class:
+    | "generator_diesel"
+    | "ups_static"
+    | "switchgear_lv"
+    | "switchboard"
+    | "switchgear_mv"
+    | "ats"
+    | "chiller"
+    | "crah"
+    | "transformer_dry"
+    | "other";
+  /**
+   * @minItems 1
+   * @maxItems 20
+   */
+  mentions:
+    | [Mention]
+    | [Mention, Mention]
+    | [Mention, Mention, Mention]
+    | [Mention, Mention, Mention, Mention]
+    | [Mention, Mention, Mention, Mention, Mention]
+    | [Mention, Mention, Mention, Mention, Mention, Mention]
+    | [Mention, Mention, Mention, Mention, Mention, Mention, Mention]
+    | [Mention, Mention, Mention, Mention, Mention, Mention, Mention, Mention]
+    | [Mention, Mention, Mention, Mention, Mention, Mention, Mention, Mention, Mention]
+    | [Mention, Mention, Mention, Mention, Mention, Mention, Mention, Mention, Mention, Mention]
+    | [Mention, Mention, Mention, Mention, Mention, Mention, Mention, Mention, Mention, Mention, Mention]
+    | [Mention, Mention, Mention, Mention, Mention, Mention, Mention, Mention, Mention, Mention, Mention, Mention]
+    | [
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention
+      ]
+    | [
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention
+      ]
+    | [
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention
+      ]
+    | [
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention
+      ]
+    | [
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention
+      ]
+    | [
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention
+      ]
+    | [
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention
+      ]
+    | [
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention,
+        Mention
+      ];
+  rating?: RatingIn | null;
+  spec_section?: string | null;
 }
 /**
  * CR-overall-27; no payload fields listed.
@@ -5025,6 +6203,39 @@ export interface SourceQuarantinedPayload {
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "SpecifiedProductIdentityPayload".
+ */
+export interface SpecifiedProductIdentityPayload {
+  doc_revision_date?: string | null;
+  fetch_receipt_id?: string | null;
+  identity_status?:
+    | ("VERIFIED_USER_DOCUMENT" | "VERIFIED_MAKER_DOMAIN" | "VERIFIED_REGISTRY" | "FAMILY_ONLY" | "POSSIBLE_MATCH")
+    | null;
+  maker_domain?: string | null;
+  maker_text: string;
+  mention_id?: string | null;
+  model_text?: string | null;
+  product_id?: string | null;
+  source_document_id?: string | null;
+  source_kind?: ("USER_DOCUMENT" | "MAKER_PAGE" | "REGISTRY") | null;
+  unpinned_reason?: ("no_model_string" | "family_only" | "suffix_mismatch" | "no_source" | "ambiguous_variants") | null;
+  variant_text?: string | null;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "StaleMakerDocumentPayload".
+ */
+export interface StaleMakerDocumentPayload {
+  age_months?: number | null;
+  doc_revision_date?: string | null;
+  document_id: string;
+  product_id: string;
+  proposed_by_model?: boolean;
+  reason: "OLDER_THAN_WINDOW" | "SUPERSEDED";
+  superseded_by_document_id?: string | null;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
  * via the `definition` "StaleSourcePayload".
  */
 export interface StaleSourcePayload {
@@ -5076,6 +6287,20 @@ export interface StepStartedPayload {
   idempotency_key: string;
   step_name: string;
   subject_ref?: string | null;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "SubstitutionClausePayload".
+ */
+export interface SubstitutionClausePayload {
+  decision_window_days?: number | null;
+  document_id?: string | null;
+  keyword_outcome?: ("PERMITTED_WITH_REQUEST" | "OR_EQUAL_ONLY" | "NOT_PERMITTED" | "SOLE_SOURCE" | "SILENT") | null;
+  outcome: "PERMITTED_WITH_REQUEST" | "OR_EQUAL_ONLY" | "NOT_PERMITTED" | "SOLE_SOURCE" | "SILENT";
+  phase?: ("BIDDING" | "POST_AWARD") | null;
+  request_window_days?: number | null;
+  required_fields?: string[];
+  rule_id: string;
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema

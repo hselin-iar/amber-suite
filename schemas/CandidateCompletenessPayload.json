@@ -1,0 +1,69 @@
+{
+  "properties": {
+    "completeness_pct": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "title": "Completeness Pct"
+    },
+    "conflict_count": {
+      "title": "Conflict Count",
+      "type": "integer"
+    },
+    "listed_as": {
+      "enum": [
+        "SHORTLIST_FOR_REVIEW",
+        "INSUFFICIENT_EVIDENCE"
+      ],
+      "title": "Listed As",
+      "type": "string"
+    },
+    "product_id": {
+      "title": "Product Id",
+      "type": "string"
+    },
+    "rank_position": {
+      "title": "Rank Position",
+      "type": "integer"
+    },
+    "required_evidenced": {
+      "title": "Required Evidenced",
+      "type": "integer"
+    },
+    "required_total": {
+      "title": "Required Total",
+      "type": "integer"
+    },
+    "requirement_set_id": {
+      "title": "Requirement Set Id",
+      "type": "string"
+    },
+    "sort_key": {
+      "title": "Sort Key",
+      "type": "string"
+    },
+    "unknown_count": {
+      "title": "Unknown Count",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "product_id",
+    "requirement_set_id",
+    "required_total",
+    "required_evidenced",
+    "completeness_pct",
+    "unknown_count",
+    "conflict_count",
+    "sort_key",
+    "rank_position",
+    "listed_as"
+  ],
+  "title": "CandidateCompletenessPayload",
+  "type": "object"
+}

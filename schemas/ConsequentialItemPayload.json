@@ -1,0 +1,24 @@
+{
+  "properties": {
+    "item_id": {
+      "title": "Item Id",
+      "type": "string"
+    },
+    "rule_id": {
+      "const": "A1-H7",
+      "default": "A1-H7",
+      "title": "Rule Id",
+      "type": "string"
+    },
+    "safety_category": {
+      "title": "Safety Category",
+      "type": "string"
+    }
+  },
+  "required": [
+    "item_id",
+    "safety_category"
+  ],
+  "title": "ConsequentialItemPayload",
+  "type": "object"
+}
