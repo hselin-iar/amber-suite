@@ -1,0 +1,16 @@
+{
+  "equipment_class": "switchboard",
+  "must_match": [
+    "voltage",
+    "bus_ampacity",
+    "short_circuit_rating",
+    "construction_standard",
+    "drawout",
+    "arc_resistance"
+  ],
+  "condition_keys": [
+    "system_voltage_v"
+  ],
+  "basis": "no_public_default",
+  "source": "DOC2 product discovery S.6"
+}

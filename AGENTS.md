@@ -13,15 +13,15 @@ Each track owner updates only their own row, after every completed step and befo
 |-------|-------|--------------|----------------|--------|
 | A | Nilesh (Claude Code) | A6 Specialist shell and pipeline runner (SP3 needs A4 merged too) | A5 LLM gateway and local-safe schemas (PR from `feat/a-a5`). A3 merged (PR #11, SP2). A4 open (PR #10, awaiting Yash). Cloud model names in `config/models.yaml` are placeholders pending Nilesh | ACTIVE |
 | B | Yash (Claude Code) | B1 Compliance contract and pure layers | None | ACTIVE |
-| C | Arya (Codex) | C4 Vendor discovery pure layers | C3 Pre-qualification pure layers (PRs #13–#15 merged) | CHECKPOINT |
+| C | Arya (Codex) | C5 Product discovery pure layers | C4 Vendor discovery pure layers (PR #19 merged) | CHECKPOINT |
 
-PAUSED_AT (per mid-flight row): A: — · B: — · C: C4 M1 checkpoint awaits contract review and merge.
+PAUSED_AT (per mid-flight row): A: — · B: — · C: C5 awaits the M1 contract merge and checkpoint.
 
-- Done (C4): Contract models, code maps, pure rules and offline registry checks are in the stacked branches.
-- In flight (C4): Contract PR #17 and the stacked domain review.
-- Next (C4): Regenerate schemas and run the contract suite on main after #17 merges.
-- Open (C4): Confirm proposed code maps, pinned real registry extracts and Track A's shared legal-suffix configuration.
-- Files (C4): tasks/vendor_discovery.py, specialists/vendor_discovery, config/vendor_discovery, fixtures/vendor_discovery, and vendor discovery tests.
+- Done (C5): Product discovery contracts, typed comparison, offline verification, policy rules, and clause scanning.
+- In flight (C5): Contract PR #20 and the domain review.
+- Next (C5): After #20 merges, regenerate schemas and run the contract suite on main before marking the domain PR ready.
+- Open (C5): B1 compliance vocabulary publication, signed settings, maker terms, and profile review.
+- Files (C5): tasks/product_discovery.py, specialists/product_discovery, product discovery config, fixtures, and tests.
 NEXT SYNC POINT DUE: SP2 Store and migrations (DOC4.md §4.1a): A3 built on `feat/a-a3`; published when that PR merges. B4/B6 and C6 wait for it. SP1 published 28 Nov (main 11b91f3).
 
 ## Load Order (follow exactly; do not load speculatively)
@@ -132,3 +132,4 @@ Append-only, one line each, written when learned: `[Track/Step] — what was dis
 
 - [C/C3] — VendorRef uses the vendor-discovery IdentityStatus prerequisite (PR #13). C3 contract PR #14 is stacked on it. The synthetic registry validates provenance and provides candidates without enabling live sources. — 2026-11-29
 - [C/C4] — VD-HO-1 validates against the merged C3 AssessVendorsTask, excluding inactive entities and preserving the three source finding links. Proposed code maps stay reviewable, and registry adapter tests use synthetic data. — 2026-11-29
+- [C/C5] — UCUM parsing covers 48 codes including separate dB and A-weighted rows. Product discovery's evidence-conflict schema uses a prefixed name to coexist with the lead-time schema. — 2026-11-29
