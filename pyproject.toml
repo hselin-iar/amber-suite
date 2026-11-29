@@ -6,6 +6,7 @@ readme = "AGENTS.md"
 requires-python = ">=3.12,<3.13"
 # Runtime dependencies are added by the step that first needs them (DOC4 A2 onward).
 dependencies = [
+    "alembic>=1.14",
     "holidays>=0.109",
     "httpx>=0.27",
     "jsonschema>=4.23",
@@ -13,6 +14,7 @@ dependencies = [
     "protego>=0.3",
     "pydantic>=2.9,<3",
     "pyyaml>=6.0",
+    "sqlalchemy>=2.0.36,<3",
     "tldextract>=5.1",
     "warcio>=1.7",
 ]
