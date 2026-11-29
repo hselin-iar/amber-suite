@@ -1,0 +1,20 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "class_key": {
+      "pattern": "^[a-z_]+\\|[A-Za-z0-9_.\\-<>=+]+\\|(standard|custom|unknown)\\|(domestic|import|unknown)\\|(none|factory_standard|witness_fat|unknown)$",
+      "title": "Class Key",
+      "type": "string"
+    },
+    "force_refetch": {
+      "default": false,
+      "title": "Force Refetch",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "class_key"
+  ],
+  "title": "RefreshEvidenceTask",
+  "type": "object"
+}

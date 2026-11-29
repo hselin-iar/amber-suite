@@ -1,0 +1,276 @@
+{
+  "properties": {
+    "as_of_end": {
+      "format": "date",
+      "title": "As Of End",
+      "type": "string"
+    },
+    "as_of_start": {
+      "format": "date",
+      "title": "As Of Start",
+      "type": "string"
+    },
+    "clock_end_event": {
+      "anyOf": [
+        {
+          "enum": [
+            "RFQ_ISSUED",
+            "QUOTE_RECEIVED",
+            "SUBMITTAL_APPROVED",
+            "PO_PLACED",
+            "RELEASED_TO_PRODUCTION",
+            "READY_TO_SHIP",
+            "SHIPPED",
+            "DELIVERED_TO_SITE",
+            "ACCEPTED"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "UNKNOWN",
+          "type": "string"
+        }
+      ],
+      "title": "Clock End Event"
+    },
+    "clock_phrase_quote": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Clock Phrase Quote"
+    },
+    "clock_start_event": {
+      "anyOf": [
+        {
+          "enum": [
+            "RFQ_ISSUED",
+            "QUOTE_RECEIVED",
+            "SUBMITTAL_APPROVED",
+            "PO_PLACED",
+            "RELEASED_TO_PRODUCTION",
+            "READY_TO_SHIP",
+            "SHIPPED",
+            "DELIVERED_TO_SITE",
+            "ACCEPTED"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "UNKNOWN",
+          "type": "string"
+        }
+      ],
+      "title": "Clock Start Event"
+    },
+    "construction": {
+      "enum": [
+        "standard",
+        "custom",
+        "unknown"
+      ],
+      "title": "Construction",
+      "type": "string"
+    },
+    "content_hash": {
+      "title": "Content Hash",
+      "type": "string"
+    },
+    "equipment_class": {
+      "enum": [
+        "power_transformer",
+        "gsu_transformer",
+        "substation_transformer",
+        "padmount_transformer",
+        "distribution_transformer",
+        "dry_type_transformer",
+        "mv_switchgear_metal_enclosed",
+        "mv_switchgear_metal_clad",
+        "lv_switchgear",
+        "lv_switchboard",
+        "generator_diesel",
+        "generator_gas",
+        "ups_static",
+        "ups_modular",
+        "ups_rotary",
+        "ats",
+        "busway",
+        "chiller_air_cooled",
+        "chiller_water_cooled",
+        "crah",
+        "other"
+      ],
+      "title": "Equipment Class",
+      "type": "string"
+    },
+    "high_weeks": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "title": "High Weeks"
+    },
+    "low_weeks": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "title": "Low Weeks"
+    },
+    "open_ended": {
+      "title": "Open Ended",
+      "type": "boolean"
+    },
+    "original_source_key": {
+      "title": "Original Source Key",
+      "type": "string"
+    },
+    "original_source_name": {
+      "title": "Original Source Name",
+      "type": "string"
+    },
+    "page_quote": {
+      "maxLength": 200,
+      "title": "Page Quote",
+      "type": "string"
+    },
+    "point_value": {
+      "title": "Point Value",
+      "type": "boolean"
+    },
+    "publish_date": {
+      "anyOf": [
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Publish Date"
+    },
+    "publisher": {
+      "title": "Publisher",
+      "type": "string"
+    },
+    "rank": {
+      "enum": [
+        "R1",
+        "R2",
+        "M",
+        "R3",
+        "R4",
+        "D",
+        "Q",
+        "X"
+      ],
+      "title": "Rank",
+      "type": "string"
+    },
+    "retrieved_at": {
+      "format": "date-time",
+      "title": "Retrieved At",
+      "type": "string"
+    },
+    "row_id": {
+      "title": "Row Id",
+      "type": "string"
+    },
+    "size_band": {
+      "title": "Size Band",
+      "type": "string"
+    },
+    "snapshot_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Snapshot Id"
+    },
+    "source_id": {
+      "title": "Source Id",
+      "type": "string"
+    },
+    "tier": {
+      "enum": [
+        "T1_QUOTE",
+        "T2_MAKER_ESTIMATE",
+        "T3_HISTORY",
+        "T4A_REFERENCE_ROW",
+        "T4B_MARKET_EVENT",
+        "T5_PREDICTION",
+        "X_EXPERT"
+      ],
+      "title": "Tier",
+      "type": "string"
+    },
+    "url": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Url"
+    },
+    "verified": {
+      "title": "Verified",
+      "type": "boolean"
+    },
+    "verifier_log": {
+      "additionalProperties": true,
+      "title": "Verifier Log",
+      "type": "object"
+    }
+  },
+  "required": [
+    "row_id",
+    "source_id",
+    "url",
+    "publisher",
+    "original_source_key",
+    "original_source_name",
+    "publish_date",
+    "as_of_start",
+    "as_of_end",
+    "retrieved_at",
+    "content_hash",
+    "page_quote",
+    "equipment_class",
+    "size_band",
+    "construction",
+    "low_weeks",
+    "high_weeks",
+    "point_value",
+    "open_ended",
+    "clock_start_event",
+    "clock_end_event",
+    "clock_phrase_quote",
+    "rank",
+    "tier",
+    "verified",
+    "verifier_log"
+  ],
+  "title": "EvidenceRowRecord",
+  "type": "object"
+}

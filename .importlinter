@@ -85,6 +85,22 @@ ignore_imports =
     amber.specialists.vendor_discovery.redirects -> amber.core.store.repos.company_write
 unmatched_ignore_imports_alerting = none
 
+
+# C2 pure calculations do not depend on rule outcomes or integration adapters.
+[importlinter:contract:lead_time-layers]
+name = lead-time domain does not import rules or integration layers
+type = forbidden
+allow_indirect_imports = True
+source_modules =
+    amber.specialists.lead_time.domain
+forbidden_modules =
+    amber.specialists.lead_time.rules
+    amber.specialists.lead_time.cli
+    amber.core.store
+    amber.core.fetch
+    amber.core.llm
+    amber.core.ingest
+
 # DOC3-vendor_discovery §P.12 Company write-access contract (A3): only vendor_discovery's
 # mint and redirects import the CompanyRepo write methods; everyone else reads via CompanyRepo.
 [importlinter:contract:company-write-access]

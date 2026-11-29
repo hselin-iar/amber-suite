@@ -7,7 +7,7 @@ UV ?= uv
 RUN := $(UV) run --frozen
 
 .PHONY: setup test gates schemas test-contract test-integration test-seams eval eval-sealed \
-        gen ui ui-e2e demo db-upgrade private-up private-check private-proof
+        gen ui ui-e2e demo db-upgrade private-up private-check private-proof lt-select-pool
 
 define not_built
 	@echo "make $@: not built (step $(1))" >&2; exit 1
@@ -59,3 +59,7 @@ private-check:
 	$(call not_built,A12)
 private-proof:
 	$(call not_built,A13)
+
+# C2 development-only pool selection.
+lt-select-pool:
+	$(RUN) python -m amber.specialists.lead_time.cli select-pool --split dev --input "$(CASES)" --decided-at "$(DECIDED_AT)" --seed "$(SEED)"

@@ -1,0 +1,71 @@
+{
+  "as_of": "2026-11-28",
+  "assumptions": [],
+  "checks_run": [],
+  "correlation_id": "COR-SYN-LT-3",
+  "created_at": "2026-11-28T12:00:00Z",
+  "depends_on": [],
+  "errors": [],
+  "evidence": [],
+  "findings": [
+    {
+      "finding_id": "F-CTDUDNG2CGCCO5GADWANYJY77B",
+      "subject_key": "SK-GIXPHOT7B6DC44BKCSOJI5YDU2",
+      "type": "lead_time.evidence_row_set",
+      "statement": "Synthetic lead-time contract example for refresh_evidence.",
+      "severity": "info",
+      "evidence_ids": [],
+      "payload": {
+        "class_key": "generator_diesel|1.5-3MW|standard|domestic|witness_fat",
+        "mode": "OFFLINE_SNAPSHOT",
+        "snapshot_id": "SNAP-SYN-LT",
+        "rows_kept": [],
+        "rows_dropped": [],
+        "sources_attempted": [],
+        "force_refetch_ignored": false,
+        "snapshot_age_days": null
+      },
+      "values": [],
+      "confidence": {
+        "band": "low",
+        "kind": "extraction",
+        "calibration": "uncalibrated",
+        "method": "synthetic_fixture"
+      }
+    }
+  ],
+  "handoff_requests": [],
+  "model_runtime": null,
+  "open_items": [],
+  "request_id": "REQ-SYN-LT-3",
+  "result_id": "R-KNTBLJLH433GIL5NN2LNO5AZPK",
+  "review": {
+    "reviewer_role": null,
+    "status": "NOT_REQUIRED"
+  },
+  "run": {
+    "budget_used": {
+      "tokens": 0,
+      "tools": 0
+    },
+    "capability_downgrade": false,
+    "cost_estimate": null,
+    "duration_ms": 842,
+    "egress_log_ref": null,
+    "mode": "pipeline",
+    "profile_hash": "sha256:profile",
+    "prompt_version": "p-0.1.0",
+    "reviewer_same_family": false,
+    "rule_pack_version": "rp-0.1.0",
+    "run_id": "RUN-SYN-LT-3",
+    "weights_sha256": null
+  },
+  "schema_version": "1.0.0",
+  "specialist": {
+    "id": "lead_time_prediction",
+    "version": "0.1.0"
+  },
+  "status": "partial",
+  "summary": "Synthetic lead-time contract example for refresh_evidence.",
+  "valid_until": null
+}
