@@ -6,11 +6,19 @@ readme = "AGENTS.md"
 requires-python = ">=3.12,<3.13"
 # Runtime dependencies are added by the step that first needs them (DOC4 A2 onward).
 dependencies = [
+    "cleanco>=2.3",
     "holidays>=0.109",
+    "pdfplumber>=0.11",
+    "pint>=0.24",
     "protego>=0.3",
     "pydantic>=2.9,<3",
+    "pypdfium2>=4.30",
+    "pytesseract>=0.3.13",
+    "python-dateutil>=2.9",
     "pyyaml>=6.0",
+    "rapidfuzz>=3.9",
     "tldextract>=5.1",
+    "trafilatura>=1.8",
     "warcio>=1.7",
 ]
 
@@ -22,7 +30,12 @@ dev = [
     "hypothesis>=6.120",
     "import-linter>=2.1",
     "pytest-asyncio>=0.24",
+    "reportlab>=4.2",
     "scoringrules>=0.12.0",
+    "types-python-dateutil>=2.9.0.20261122",
+]
+docling = [
+    "docling>=2.15",
 ]
 
 [build-system]
