@@ -1,0 +1,77 @@
+{
+  "properties": {
+    "class_key": {
+      "title": "Class Key",
+      "type": "string"
+    },
+    "draft_involved": {
+      "title": "Draft Involved",
+      "type": "boolean"
+    },
+    "ranges_weeks": {
+      "items": {
+        "maxItems": 2,
+        "minItems": 2,
+        "prefixItems": [
+          {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          }
+        ],
+        "type": "array"
+      },
+      "title": "Ranges Weeks",
+      "type": "array"
+    },
+    "ranks": {
+      "items": {
+        "enum": [
+          "R1",
+          "R2",
+          "M",
+          "R3",
+          "R4",
+          "D",
+          "Q",
+          "X"
+        ],
+        "type": "string"
+      },
+      "title": "Ranks",
+      "type": "array"
+    },
+    "row_ids": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 2,
+      "title": "Row Ids",
+      "type": "array"
+    }
+  },
+  "required": [
+    "class_key",
+    "row_ids",
+    "ranges_weeks",
+    "ranks",
+    "draft_involved"
+  ],
+  "title": "EvidenceConflictPayload",
+  "type": "object"
+}

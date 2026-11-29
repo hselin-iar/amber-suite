@@ -1,0 +1,63 @@
+{
+  "properties": {
+    "date_p50_if_start": {
+      "format": "date",
+      "title": "Date P50 If Start",
+      "type": "string"
+    },
+    "date_p80_if_start": {
+      "format": "date",
+      "title": "Date P80 If Start",
+      "type": "string"
+    },
+    "estimate_finding_id": {
+      "title": "Estimate Finding Id",
+      "type": "string"
+    },
+    "exceeded": {
+      "enum": [
+        "p80_only",
+        "p50_and_p80"
+      ],
+      "title": "Exceeded",
+      "type": "string"
+    },
+    "item_id": {
+      "title": "Item Id",
+      "type": "string"
+    },
+    "needed_by_date": {
+      "format": "date",
+      "title": "Needed By Date",
+      "type": "string"
+    },
+    "scenario_quote_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Scenario Quote Id"
+    },
+    "start_date_assumed": {
+      "format": "date",
+      "title": "Start Date Assumed",
+      "type": "string"
+    }
+  },
+  "required": [
+    "item_id",
+    "needed_by_date",
+    "start_date_assumed",
+    "date_p50_if_start",
+    "date_p80_if_start",
+    "exceeded",
+    "estimate_finding_id"
+  ],
+  "title": "NeedbyExceedancePayload",
+  "type": "object"
+}

@@ -1,0 +1,71 @@
+{
+  "properties": {
+    "age_days": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Age Days"
+    },
+    "item_id": {
+      "title": "Item Id",
+      "type": "string"
+    },
+    "quote_date": {
+      "anyOf": [
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Quote Date"
+    },
+    "quote_id": {
+      "title": "Quote Id",
+      "type": "string"
+    },
+    "reason": {
+      "enum": [
+        "age",
+        "validity_passed",
+        "both"
+      ],
+      "title": "Reason",
+      "type": "string"
+    },
+    "threshold_days": {
+      "title": "Threshold Days",
+      "type": "integer"
+    },
+    "valid_until": {
+      "anyOf": [
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Valid Until"
+    }
+  },
+  "required": [
+    "item_id",
+    "quote_id",
+    "quote_date",
+    "valid_until",
+    "age_days",
+    "threshold_days",
+    "reason"
+  ],
+  "title": "QuoteStalePayload",
+  "type": "object"
+}

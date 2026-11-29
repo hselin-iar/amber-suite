@@ -1,0 +1,33 @@
+{
+  "properties": {
+    "class_p10_days": {
+      "title": "Class P10 Days",
+      "type": "integer"
+    },
+    "item_id": {
+      "title": "Item Id",
+      "type": "string"
+    },
+    "normalized_days": {
+      "title": "Normalized Days",
+      "type": "integer"
+    },
+    "open_item_id": {
+      "title": "Open Item Id",
+      "type": "string"
+    },
+    "quote_id": {
+      "title": "Quote Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "item_id",
+    "quote_id",
+    "normalized_days",
+    "class_p10_days",
+    "open_item_id"
+  ],
+  "title": "QuoteOptimisticPayload",
+  "type": "object"
+}
