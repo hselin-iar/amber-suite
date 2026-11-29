@@ -1,0 +1,33 @@
+{
+  "properties": {
+    "criteria_set_id": {
+      "title": "Criteria Set Id",
+      "type": "string"
+    },
+    "document_id": {
+      "title": "Document Id",
+      "type": "string"
+    },
+    "page": {
+      "title": "Page",
+      "type": "integer"
+    },
+    "reason": {
+      "enum": [
+        "no_template_fits",
+        "threshold_unparsable",
+        "conflicting_lines"
+      ],
+      "title": "Reason",
+      "type": "string"
+    }
+  },
+  "required": [
+    "criteria_set_id",
+    "document_id",
+    "page",
+    "reason"
+  ],
+  "title": "PolicyLineUnmappedPayload",
+  "type": "object"
+}

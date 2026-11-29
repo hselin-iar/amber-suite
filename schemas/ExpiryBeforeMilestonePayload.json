@@ -1,0 +1,51 @@
+{
+  "properties": {
+    "company_id": {
+      "title": "Company Id",
+      "type": "string"
+    },
+    "criteria_set_id": {
+      "title": "Criteria Set Id",
+      "type": "string"
+    },
+    "criterion_id": {
+      "title": "Criterion Id",
+      "type": "string"
+    },
+    "expires_on": {
+      "format": "date",
+      "title": "Expires On",
+      "type": "string"
+    },
+    "hard": {
+      "title": "Hard",
+      "type": "boolean"
+    },
+    "milestone_date": {
+      "format": "date",
+      "title": "Milestone Date",
+      "type": "string"
+    },
+    "milestone_label": {
+      "enum": [
+        "bid_date",
+        "award_date",
+        "mobilisation",
+        "other"
+      ],
+      "title": "Milestone Label",
+      "type": "string"
+    }
+  },
+  "required": [
+    "criteria_set_id",
+    "company_id",
+    "criterion_id",
+    "expires_on",
+    "milestone_label",
+    "milestone_date",
+    "hard"
+  ],
+  "title": "ExpiryBeforeMilestonePayload",
+  "type": "object"
+}
