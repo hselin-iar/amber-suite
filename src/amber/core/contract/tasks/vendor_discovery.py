@@ -1,4 +1,4 @@
-﻿"""Identity status shared by vendor discovery and pre-qualification."""
+"""Identity status shared by vendor discovery and pre-qualification."""
 
 from enum import StrEnum
 
