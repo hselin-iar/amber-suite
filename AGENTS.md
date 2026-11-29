@@ -18,9 +18,9 @@ Each track owner updates only their own row, after every completed step and befo
 PAUSED_AT (per mid-flight row): A: — · B: — · C: C6 product discovery is ready locally. M2 needs Track A migration test and ordering decisions.
 
 - Done (C6): Product-discovery schema and revision c6_pd_store apply on SQLite WAL, with no metadata drift.
-- In flight (C6): Product-discovery repository review, including scoped trace storage and the PD-S4 canary.
+- In flight (C6): Draft PR #23. The lead-time, pre-qualification, and vendor-discovery preparations are pushed as separate branches.
 - Next (C6): Run the store migration suite after Track A updates its baseline-only assertions.
-- Open (C6): Nilesh owns the A3 migration tests and sets the remaining specialist revision order at M2.
+- Open (C6): Track A migration assertions, M2 order, and a transaction boundary for vendor company writes and the decision cursor.
 - Files (C6): core/store/schema_product_discovery.py, c6_pd_store.py, shared schema registration, product_discovery/repo.py, and test_repo.py.
 NEXT SYNC POINT DUE: SP2 Store and migrations (DOC4.md §4.1a): A3 built on `feat/a-a3`; published when that PR merges. B4/B6 and C6 wait for it. SP1 published 28 Nov (main 11b91f3).
 
@@ -134,3 +134,4 @@ Append-only, one line each, written when learned: `[Track/Step] — what was dis
 - [C/C4] — VD-HO-1 validates against the merged C3 AssessVendorsTask, excluding inactive entities and preserving the three source finding links. Proposed code maps stay reviewable, and registry adapter tests use synthetic data. — 2026-11-29
 - [C/C5] — UCUM parsing covers 48 codes including separate dB and A-weighted rows. Product discovery's evidence-conflict schema uses a prefixed name to coexist with the lead-time schema. — 2026-11-29
 - [C/C6] — SP2 is published. The first specialist migration applies without drift. The A3 migration tests hard-code the baseline and example heads and need a Track A update before a C6 revision can pass the shared suite. — 2026-11-29
+- [C/C6] — Independent slices are on feat/c-c6-lead-time (c5e0adb), feat/c-c6-prequal (308fc95), and feat/c-c6-vendor-discovery (0baf5e6). Six focused tests passed. The remaining migrations await Track A ordering. — 2026-11-29
