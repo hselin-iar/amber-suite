@@ -1,0 +1,587 @@
+{
+  "$defs": {
+    "Completeness": {
+      "properties": {
+        "evidenced": {
+          "title": "Evidenced",
+          "type": "integer"
+        },
+        "features": {
+          "items": {
+            "enum": [
+              "identity",
+              "role",
+              "fit",
+              "location"
+            ],
+            "type": "string"
+          },
+          "title": "Features",
+          "type": "array"
+        },
+        "required": {
+          "const": 4,
+          "default": 4,
+          "title": "Required",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "evidenced",
+        "features"
+      ],
+      "title": "Completeness",
+      "type": "object"
+    },
+    "DistanceBasis": {
+      "enum": [
+        "SITE_ADDRESS_EVIDENCED",
+        "REGISTERED_ADDRESS",
+        "POSTAL_CENTROID",
+        "PLACE_CENTROID",
+        "SERVICE_AREA_CLAIMED"
+      ],
+      "title": "DistanceBasis",
+      "type": "string"
+    },
+    "EntityStatus": {
+      "enum": [
+        "ACTIVE_PER_REGISTRY",
+        "INACTIVE_PER_REGISTRY",
+        "STATUS_UNKNOWN"
+      ],
+      "title": "EntityStatus",
+      "type": "string"
+    },
+    "FitBasis": {
+      "enum": [
+        "MAKER_CHANNEL",
+        "LICENCE_CLASS_RECORD",
+        "REGISTRY_SELF_DECLARED",
+        "AWARD_RECORD",
+        "PROJECT_LIST",
+        "COMPANY_SITE_CLAIMED",
+        "DIRECTORY_LISTED"
+      ],
+      "title": "FitBasis",
+      "type": "string"
+    },
+    "FitItem": {
+      "properties": {
+        "basis": {
+          "$ref": "#/$defs/FitBasis"
+        },
+        "code": {
+          "title": "Code",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "basis"
+      ],
+      "title": "FitItem",
+      "type": "object"
+    },
+    "LicenceRef": {
+      "properties": {
+        "board": {
+          "title": "Board",
+          "type": "string"
+        },
+        "class_codes": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Class Codes",
+          "type": "array"
+        },
+        "evidence_id": {
+          "title": "Evidence Id",
+          "type": "string"
+        },
+        "number": {
+          "title": "Number",
+          "type": "string"
+        },
+        "state": {
+          "title": "State",
+          "type": "string"
+        },
+        "status_as_listed": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Status As Listed"
+        }
+      },
+      "required": [
+        "state",
+        "board",
+        "number",
+        "class_codes",
+        "evidence_id"
+      ],
+      "title": "LicenceRef",
+      "type": "object"
+    },
+    "NearestSite": {
+      "properties": {
+        "east_km": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "East Km"
+        },
+        "lat_deg": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Lat Deg"
+        },
+        "lon_deg": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Lon Deg"
+        },
+        "north_km": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "North Km"
+        },
+        "place": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Place"
+        },
+        "postal_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Postal Code"
+        },
+        "precision_km": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Precision Km"
+        }
+      },
+      "required": [
+        "lat_deg",
+        "lon_deg",
+        "precision_km",
+        "east_km",
+        "north_km"
+      ],
+      "title": "NearestSite",
+      "type": "object"
+    },
+    "RegistryRefOut": {
+      "properties": {
+        "evidence_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Evidence Id"
+        },
+        "jurisdiction": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z]{2}(_[a-z0-9]{1,3})?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Jurisdiction"
+        },
+        "number": {
+          "title": "Number",
+          "type": "string"
+        },
+        "scheme": {
+          "enum": [
+            "SOS",
+            "LICENCE",
+            "UEI",
+            "LEI",
+            "SEC_CIK",
+            "CAGE"
+          ],
+          "title": "Scheme",
+          "type": "string"
+        },
+        "source_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Id"
+        }
+      },
+      "required": [
+        "scheme",
+        "number"
+      ],
+      "title": "RegistryRefOut",
+      "type": "object"
+    },
+    "Role": {
+      "enum": [
+        "MANUFACTURER",
+        "AUTHORIZED_DISTRIBUTOR",
+        "DISTRIBUTOR_UNVERIFIED",
+        "STOCKING_DISTRIBUTOR",
+        "MANUFACTURER_REP",
+        "FABRICATOR",
+        "INSTALLER",
+        "SUBCONTRACTOR",
+        "SERVICE_PROVIDER",
+        "UNKNOWN"
+      ],
+      "title": "Role",
+      "type": "string"
+    },
+    "RoleBasis": {
+      "enum": [
+        "MAKER_CHANNEL",
+        "REGISTRY_CLASS",
+        "PROJECT_LIST",
+        "DIRECTORY_LISTED",
+        "SELF_CLAIMED"
+      ],
+      "title": "RoleBasis",
+      "type": "string"
+    }
+  },
+  "properties": {
+    "aliases": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Aliases",
+      "type": "array"
+    },
+    "anchor_precision": {
+      "enum": [
+        "POINT",
+        "POSTAL",
+        "PLACE",
+        "REGION"
+      ],
+      "title": "Anchor Precision",
+      "type": "string"
+    },
+    "border": {
+      "default": false,
+      "title": "Border",
+      "type": "boolean"
+    },
+    "company_id": {
+      "title": "Company Id",
+      "type": "string"
+    },
+    "distance_basis": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DistanceBasis"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "distance_km": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Distance Km"
+    },
+    "entity_status": {
+      "$ref": "#/$defs/EntityStatus"
+    },
+    "evidence_completeness": {
+      "$ref": "#/$defs/Completeness"
+    },
+    "fetch_receipt_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Fetch Receipt Ids",
+      "type": "array"
+    },
+    "gap_finding_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Gap Finding Id"
+    },
+    "has_delivery_evidence": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Has Delivery Evidence"
+    },
+    "identity_status": {
+      "enum": [
+        "REGISTRY_MATCHED",
+        "MULTI_SOURCE_CONFIRMED"
+      ],
+      "title": "Identity Status",
+      "type": "string"
+    },
+    "lead_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Lead Ids",
+      "type": "array"
+    },
+    "legal_form": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Legal Form"
+    },
+    "legal_name": {
+      "title": "Legal Name",
+      "type": "string"
+    },
+    "lei": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Lei"
+    },
+    "licence_refs": {
+      "items": {
+        "$ref": "#/$defs/LicenceRef"
+      },
+      "title": "Licence Refs",
+      "type": "array"
+    },
+    "name_match_score": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Name Match Score"
+    },
+    "nearest_site": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/NearestSite"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "need_key": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Need Key"
+    },
+    "products_or_trades": {
+      "items": {
+        "$ref": "#/$defs/FitItem"
+      },
+      "title": "Products Or Trades",
+      "type": "array"
+    },
+    "rank": {
+      "title": "Rank",
+      "type": "integer"
+    },
+    "registry_refs": {
+      "items": {
+        "$ref": "#/$defs/RegistryRefOut"
+      },
+      "title": "Registry Refs",
+      "type": "array"
+    },
+    "role": {
+      "$ref": "#/$defs/Role"
+    },
+    "role_basis": {
+      "$ref": "#/$defs/RoleBasis"
+    },
+    "sec_cik": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Sec Cik"
+    },
+    "snapshot_only": {
+      "default": false,
+      "title": "Snapshot Only",
+      "type": "boolean"
+    },
+    "sort_key": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Sort Key",
+      "type": "array"
+    },
+    "source_age_days": {
+      "title": "Source Age Days",
+      "type": "integer"
+    },
+    "tie_group": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Tie Group"
+    },
+    "uei": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Uei"
+    }
+  },
+  "required": [
+    "company_id",
+    "legal_name",
+    "identity_status",
+    "entity_status",
+    "role",
+    "role_basis",
+    "anchor_precision",
+    "evidence_completeness",
+    "source_age_days",
+    "rank",
+    "sort_key"
+  ],
+  "title": "VendorCandidatePayload",
+  "type": "object"
+}

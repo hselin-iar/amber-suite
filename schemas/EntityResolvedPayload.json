@@ -1,0 +1,156 @@
+{
+  "$defs": {
+    "EntityStatus": {
+      "enum": [
+        "ACTIVE_PER_REGISTRY",
+        "INACTIVE_PER_REGISTRY",
+        "STATUS_UNKNOWN"
+      ],
+      "title": "EntityStatus",
+      "type": "string"
+    },
+    "RegistryRefOut": {
+      "properties": {
+        "evidence_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Evidence Id"
+        },
+        "jurisdiction": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z]{2}(_[a-z0-9]{1,3})?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Jurisdiction"
+        },
+        "number": {
+          "title": "Number",
+          "type": "string"
+        },
+        "scheme": {
+          "enum": [
+            "SOS",
+            "LICENCE",
+            "UEI",
+            "LEI",
+            "SEC_CIK",
+            "CAGE"
+          ],
+          "title": "Scheme",
+          "type": "string"
+        },
+        "source_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Id"
+        }
+      },
+      "required": [
+        "scheme",
+        "number"
+      ],
+      "title": "RegistryRefOut",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "company_id": {
+      "title": "Company Id",
+      "type": "string"
+    },
+    "entity_status": {
+      "$ref": "#/$defs/EntityStatus"
+    },
+    "identity_status": {
+      "enum": [
+        "REGISTRY_MATCHED",
+        "MULTI_SOURCE_CONFIRMED"
+      ],
+      "title": "Identity Status",
+      "type": "string"
+    },
+    "legal_name": {
+      "title": "Legal Name",
+      "type": "string"
+    },
+    "matched_via": {
+      "enum": [
+        "identifier",
+        "name_corroborated"
+      ],
+      "title": "Matched Via",
+      "type": "string"
+    },
+    "record_ref": {
+      "title": "Record Ref",
+      "type": "string"
+    },
+    "registry_refs": {
+      "items": {
+        "$ref": "#/$defs/RegistryRefOut"
+      },
+      "title": "Registry Refs",
+      "type": "array"
+    },
+    "stated_differences": {
+      "items": {
+        "enum": [
+          "name",
+          "address",
+          "postal_code",
+          "identifier"
+        ],
+        "type": "string"
+      },
+      "title": "Stated Differences",
+      "type": "array"
+    },
+    "stated_name_score": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "title": "Stated Name Score"
+    },
+    "surface_name": {
+      "title": "Surface Name",
+      "type": "string"
+    }
+  },
+  "required": [
+    "record_ref",
+    "surface_name",
+    "company_id",
+    "legal_name",
+    "identity_status",
+    "entity_status",
+    "matched_via",
+    "stated_name_score"
+  ],
+  "title": "EntityResolvedPayload",
+  "type": "object"
+}

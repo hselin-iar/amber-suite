@@ -1,0 +1,42 @@
+{
+  "properties": {
+    "at": {
+      "format": "date-time",
+      "title": "At",
+      "type": "string"
+    },
+    "decision_id": {
+      "title": "Decision Id",
+      "type": "string"
+    },
+    "kind": {
+      "enum": [
+        "merge",
+        "split"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "new_company_ids": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "New Company Ids",
+      "type": "array"
+    },
+    "old_company_id": {
+      "title": "Old Company Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "old_company_id",
+    "new_company_ids",
+    "kind",
+    "decision_id",
+    "at"
+  ],
+  "title": "EntityRedirectPayload",
+  "type": "object"
+}

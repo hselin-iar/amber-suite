@@ -1,0 +1,88 @@
+{
+  "$defs": {
+    "ConflictRecord": {
+      "properties": {
+        "evidence_id": {
+          "title": "Evidence Id",
+          "type": "string"
+        },
+        "identifiers": {
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "title": "Identifiers",
+          "type": "array"
+        },
+        "legal_name": {
+          "title": "Legal Name",
+          "type": "string"
+        },
+        "record_ref": {
+          "title": "Record Ref",
+          "type": "string"
+        },
+        "source_id": {
+          "title": "Source Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source_id",
+        "record_ref",
+        "legal_name",
+        "identifiers",
+        "evidence_id"
+      ],
+      "title": "ConflictRecord",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "conflict_kind": {
+      "enum": [
+        "multiple_registry_records",
+        "legal_name_mismatch",
+        "number_mismatch"
+      ],
+      "title": "Conflict Kind",
+      "type": "string"
+    },
+    "lead_id": {
+      "title": "Lead Id",
+      "type": "string"
+    },
+    "need_key": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Need Key"
+    },
+    "records": {
+      "items": {
+        "$ref": "#/$defs/ConflictRecord"
+      },
+      "minItems": 2,
+      "title": "Records",
+      "type": "array"
+    },
+    "surface_name": {
+      "title": "Surface Name",
+      "type": "string"
+    }
+  },
+  "required": [
+    "lead_id",
+    "surface_name",
+    "records",
+    "conflict_kind"
+  ],
+  "title": "IdentityConflictPayload",
+  "type": "object"
+}
