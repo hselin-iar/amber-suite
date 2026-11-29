@@ -6,3 +6,19 @@ lead_time: []
 
 # C3 uses a synthetic snapshot fixture. Published sources require terms review.
 prequal: []
+
+# C4 verifies adapters with the synthetic fixture. Live terms are reviewed separately.
+vendor_discovery:
+  synthetic_vendor_discovery:
+    source_class: REGISTRY_IDENTITY
+    family: synthetic
+    rank: 1
+    valid_days: 30
+    confers: [identity, location]
+    terms_url: null
+    terms_checked_at: null
+    automation_allowed: false
+    storage_allowed: snapshot
+    benchmark_allowed: true
+    attribution: Hand-authored synthetic test fixture
+    offline_snapshot: true

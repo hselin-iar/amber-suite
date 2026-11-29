@@ -13,15 +13,15 @@ Each track owner updates only their own row, after every completed step and befo
 |-------|-------|--------------|----------------|--------|
 | A | Nilesh (Claude Code) | A6 Specialist shell and pipeline runner (SP3 needs A4 merged too) | A5 LLM gateway and local-safe schemas (PR from `feat/a-a5`). A3 merged (PR #11, SP2). A4 open (PR #10, awaiting Yash). Cloud model names in `config/models.yaml` are placeholders pending Nilesh | ACTIVE |
 | B | Yash (Claude Code) | B1 Compliance contract and pure layers | None | ACTIVE |
-| C | Arya (Codex) | C3 Pre-qualification pure layers | C2 Lead time pure layers (PRs #7 and #8 merged) | CHECKPOINT |
+| C | Arya (Codex) | C4 Vendor discovery pure layers | C3 Pre-qualification pure layers (PRs #13–#15 merged) | CHECKPOINT |
 
-PAUSED_AT (per mid-flight row): A: — · B: — · C: C3 M1 checkpoint awaits the contract merge.
+PAUSED_AT (per mid-flight row): A: — · B: — · C: C4 M1 checkpoint awaits contract review and merge.
 
-- Done (C3): Contract, policy configuration, pure rules, and synthetic registry checks are in the stacked review branches.
-- In flight (C3): Nilesh's M1 review of the identity prerequisite and the pre-qualification contract.
-- Next (C3): Run schema generation and the full contract suite on main after the contract merge.
-- Open (C3): Sohan owns the unsigned policy thresholds and the state licence class mappings.
-- Files (C3): tasks/prequal.py, specialists/prequal, config/prequal, fixtures/prequal, and prequal tests.
+- Done (C4): Contract models, code maps, pure rules and offline registry checks are in the stacked branches.
+- In flight (C4): Contract PR #17 and the stacked domain review.
+- Next (C4): Regenerate schemas and run the contract suite on main after #17 merges.
+- Open (C4): Confirm proposed code maps, pinned real registry extracts and Track A's shared legal-suffix configuration.
+- Files (C4): tasks/vendor_discovery.py, specialists/vendor_discovery, config/vendor_discovery, fixtures/vendor_discovery, and vendor discovery tests.
 NEXT SYNC POINT DUE: SP2 Store and migrations (DOC4.md §4.1a): A3 built on `feat/a-a3`; published when that PR merges. B4/B6 and C6 wait for it. SP1 published 28 Nov (main 11b91f3).
 
 ## Load Order (follow exactly; do not load speculatively)
@@ -131,3 +131,4 @@ Append-only, one line each, written when learned: `[Track/Step] — what was dis
 - [A/A3] — SQLite keeps no tzinfo, so timestamps use `schema.UtcDateTime` (UTC in, aware UTC out, naive refused). Alembic's `migrations/` stays a plain directory (no `__init__`): the import-every-module gate cannot import `env.py`; the runner is `core/store/migrate.py`. The public-names contract forbids `amber.core.store.**` for specialists, so the company-write exception for `vendor_discovery.mint`/`.redirects` is listed in both contracts. Store-only `scope_id` columns on result/finding/evidence/open_item/human_decision; early cutoff needs `edge.invalidated_at` so a child that read the old document directly is never revived. CR-03 `equipment_subclass` not built (default per §4.5). — 2026-11-29
 
 - [C/C3] — VendorRef uses the vendor-discovery IdentityStatus prerequisite (PR #13). C3 contract PR #14 is stacked on it. The synthetic registry validates provenance and provides candidates without enabling live sources. — 2026-11-29
+- [C/C4] — VD-HO-1 validates against the merged C3 AssessVendorsTask, excluding inactive entities and preserving the three source finding links. Proposed code maps stay reviewable, and registry adapter tests use synthetic data. — 2026-11-29
