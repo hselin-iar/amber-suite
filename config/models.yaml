@@ -2,3 +2,79 @@
 # Append-only: one block per specialist; Track A merges (DOC3-overall §3.12 hot spot 3).
 # The private block and the `checker` entry change only through the SP10 smoke decision.
 # No API keys here.
+#
+# Format (loader: src/amber/core/llm/models.py, ModelsFile):
+#   capabilities.<provider>: {json_schema, tools, logprobs, vision, max_context, reasoning, basis}
+#   costs: [{model_id, currency, input_per_mtok, output_per_mtok, basis}]   # recorded in llm.call
+#   profiles.<profile>.<alias>: ModelEntry (DOC3-private_deployment §P.2.1) + family (CR-reviewer-01) + basis
+# A basis starting with "no_public_default" marks an unsigned placeholder: the gateway refuses to
+# call it (MODEL_UNAVAILABLE) until Nilesh fills the entry (DOC4 A5 "YOUR JOB").
+# reviewer must resolve to a different provider or family than strong in cloud (§3.7 invariant 4).
+
+version: 1
+
+capabilities:
+  byok:tbd_primary:
+    json_schema: true
+    tools: true
+    logprobs: false
+    vision: true
+    max_context: 128000
+    reasoning: false
+    basis: "no_public_default: placeholder until Nilesh picks the provider (DOC4 A5)"
+  byok:tbd_reviewer:
+    json_schema: true
+    tools: true
+    logprobs: false
+    vision: false
+    max_context: 128000
+    reasoning: false
+    basis: "no_public_default: placeholder until Nilesh picks the provider (DOC4 A5)"
+
+costs: []  # one row per chosen model_id, with Sohan's cost limits in mind (DOC4 A5)
+
+profiles:
+  # --- cloud (Track A, A5) -------------------------------------------------------------------
+  cloud:
+    small: &tbd_small
+      location: CLOUD
+      provider: byok:tbd_primary
+      base_url: https://tbd-primary.invalid/v1
+      api_key_env: AMBER_PRIMARY_API_KEY
+      model_id: TBD-small
+      family: null
+      ctx_tokens: 32000
+      licence: provider-terms (TBD)
+      decision_ref: pending-nilesh-a5
+      basis: "no_public_default: cloud model name pending Nilesh (DOC4 A5 YOUR JOB)"
+    mid: &tbd_mid
+      <<: *tbd_small
+      model_id: TBD-mid
+    strong: &tbd_strong
+      <<: *tbd_small
+      model_id: TBD-strong
+      ctx_tokens: 128000
+    reviewer: &tbd_reviewer
+      <<: *tbd_small
+      provider: byok:tbd_reviewer
+      base_url: https://tbd-reviewer.invalid/v1
+      api_key_env: AMBER_REVIEWER_API_KEY
+      model_id: TBD-reviewer
+      ctx_tokens: 128000
+    vlm: &tbd_vlm
+      <<: *tbd_small
+      model_id: TBD-vlm
+  # checker: no entry here; it changes only through the SP10 smoke decision (config/AGENTS.md).
+
+  # --- hybrid (Track A, A5) ------------------------------------------------------------------
+  # DOC2-overall §2 profiles: cloud for public/internal (redacted) data, local for confidential.
+  # Local entries need a weights_sha256 from the SP10 model pick (A13); until then every alias is
+  # the cloud entry and the egress guard (A12, PD-3/PD-18) keeps confidential data off it.
+  hybrid:
+    small: *tbd_small
+    mid: *tbd_mid
+    strong: *tbd_strong
+    reviewer: *tbd_reviewer
+    vlm: *tbd_vlm
+
+  # --- private: A13's block after SP10 (DOC4 A5 targets) -------------------------------------

@@ -1,3 +1,12 @@
 # Weights and dataset licence registry (DOC3-overall §3.1, CR-overall-03).
 # A dataset is committable only if its entry here says so. No GPL/AGPL, no LiteLLM.
 # Append-only: one block per specialist; Track A merges.
+
+# --- core/llm (Track A, A5): runtime packages, not datasets or weights -------------------------
+packages:
+  - {name: openai, licence: Apache-2.0, use: "core/llm adapter (the only model SDK, DOC3-overall §3.7)"}
+  - {name: httpx, licence: BSD-3-Clause, use: "HTTP client behind get_http_client"}
+  - {name: httpx2, licence: BSD-3-Clause, use: "transitive: openai SDK transport"}
+  - {name: httpcore2, licence: BSD-3-Clause, use: "transitive: openai SDK transport"}
+  - {name: truststore, licence: MIT, use: "transitive: openai SDK TLS"}
+  - {name: jsonschema, licence: MIT, use: "core/llm local_safe post-validation"}
