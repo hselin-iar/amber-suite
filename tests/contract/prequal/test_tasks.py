@@ -49,9 +49,14 @@ def test_assess_vendors_strict_identity_and_unique_company() -> None:
             AssessVendorsTask.model_validate({**data, "vendors": vendors})
 
 
-def test_golden_assess_vendors_task() -> None:
+def test_golden_tasks() -> None:
     from amber.core.contract.tasks.prequal import AssessVendorsTask
 
-    path = Path(__file__).resolve().parents[3] / "fixtures/prequal/assess_vendors.task.json"
-    task = AssessVendorsTask.model_validate_json(path.read_text(encoding="utf-8"))
-    assert AssessVendorsTask.model_validate_json(task.model_dump_json()) == task
+    root = Path(__file__).resolve().parents[3] / "fixtures/prequal"
+    for name, model in (
+        ("assess_vendors", AssessVendorsTask),
+        ("build_criteria_set", BuildCriteriaSetTask),
+        ("check_expiry", CheckExpiryTask),
+    ):
+        task = model.model_validate_json((root / f"{name}.task.json").read_text(encoding="utf-8"))
+        assert model.model_validate_json(task.model_dump_json()) == task
