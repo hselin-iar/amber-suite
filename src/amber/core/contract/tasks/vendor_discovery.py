@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import Field, field_validator, model_validator
 
@@ -446,7 +446,7 @@ class ConflictRecord(OpenModel):
     source_id: str
     record_ref: str
     legal_name: str
-    identifiers: list[dict]
+    identifiers: list[dict[str, Any]]
     evidence_id: str
 
 
