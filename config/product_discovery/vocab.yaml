@@ -1,0 +1,42 @@
+{
+  "class_terms": {
+    "generator_diesel": "diesel generator",
+    "ups_static": "static UPS",
+    "switchboard": "switchboard",
+    "switchgear_lv": "low voltage switchgear",
+    "switchgear_mv": "medium voltage switchgear",
+    "chiller": "chiller",
+    "transformer_dry": "dry type transformer",
+    "ats": "automatic transfer switch",
+    "crah": "computer room air handler"
+  },
+  "features": [
+    "real_power",
+    "voltage",
+    "frequency",
+    "emissions_certification",
+    "transient_load_acceptance",
+    "fuel",
+    "nfpa110_level",
+    "apparent_power",
+    "topology",
+    "input_voltage",
+    "output_voltage",
+    "runtime",
+    "redundancy",
+    "certification",
+    "bus_ampacity",
+    "short_circuit_rating",
+    "construction_standard",
+    "drawout",
+    "arc_resistance",
+    "interrupting_rating",
+    "bil",
+    "continuous_current",
+    "capacity",
+    "full_load_efficiency",
+    "part_load_efficiency",
+    "refrigerant",
+    "cooling_type"
+  ]
+}

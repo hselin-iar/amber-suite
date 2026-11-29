@@ -22,3 +22,23 @@ vendor_discovery:
     benchmark_allowed: true
     attribution: Hand-authored synthetic test fixture
     offline_snapshot: true
+
+# Product discovery terms default to disabled until reviewed.
+product_discovery:
+  maker_domains:
+    generator_diesel: []
+    ups_static: []
+    switchgear_lv: []
+    switchboard: []
+    switchgear_mv: []
+    ats: []
+    chiller: []
+    crah: []
+    transformer_dry: []
+    other: []
+  sources:
+    energystar_ups: {terms_url: null, terms_checked_at: null, automation_allowed: false, storage_allowed: snapshot, benchmark_allowed: false, attribution: ENERGY STAR}
+    brave_search: {terms_url: null, terms_checked_at: null, automation_allowed: false, storage_allowed: transient, benchmark_allowed: false, attribution: Brave}
+    ul_product_iq: {terms_url: null, terms_checked_at: null, automation_allowed: false, storage_allowed: none, benchmark_allowed: false, attribution: UL Product iQ}
+    ahri_directory: {terms_url: null, terms_checked_at: null, automation_allowed: false, storage_allowed: none, benchmark_allowed: false, attribution: AHRI Directory}
+    etim: {terms_url: null, terms_checked_at: null, automation_allowed: false, storage_allowed: none, benchmark_allowed: false, attribution: ETIM}
