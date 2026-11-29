@@ -1,0 +1,64 @@
+{
+  "properties": {
+    "hit_url": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Hit Url"
+    },
+    "product_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Product Id"
+    },
+    "requirement_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Requirement Id"
+    },
+    "rule_id": {
+      "enum": [
+        "A1-H6",
+        "PD-S2",
+        "PD-S6"
+      ],
+      "title": "Rule Id",
+      "type": "string"
+    },
+    "source_id": {
+      "title": "Source Id",
+      "type": "string"
+    },
+    "what": {
+      "title": "What",
+      "type": "string"
+    }
+  },
+  "required": [
+    "source_id",
+    "what",
+    "rule_id"
+  ],
+  "title": "HumanLookupRequiredPayload",
+  "type": "object"
+}

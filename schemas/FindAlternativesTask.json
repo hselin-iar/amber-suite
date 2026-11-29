@@ -1,0 +1,473 @@
+{
+  "$defs": {
+    "Constraints": {
+      "additionalProperties": false,
+      "properties": {
+        "destination_region": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Region"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "max_footprint_mm": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FootprintMm"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "max_weight_kg": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Weight Kg"
+        },
+        "needed_by_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Needed By Date"
+        },
+        "quantity": {
+          "minimum": 1,
+          "title": "Quantity",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "quantity"
+      ],
+      "title": "Constraints",
+      "type": "object"
+    },
+    "EvidenceTier": {
+      "description": "`evidence.tier` (§2.13).\n\nCR-bid_leveling-04, compliance-03, reviewer-02, private_deployment-02 (merged).",
+      "enum": [
+        "document_text",
+        "document_table",
+        "document_ocr",
+        "document_vlm",
+        "certificate",
+        "test_report",
+        "registry",
+        "manufacturer_web",
+        "distributor_web",
+        "claim_only",
+        "computed",
+        "human",
+        "system_log",
+        "system_config",
+        "host_capture"
+      ],
+      "title": "EvidenceTier",
+      "type": "string"
+    },
+    "FootprintMm": {
+      "additionalProperties": false,
+      "properties": {
+        "h": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "H"
+        },
+        "l": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "L"
+        },
+        "w": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "W"
+        }
+      },
+      "required": [
+        "l",
+        "w",
+        "h"
+      ],
+      "title": "FootprintMm",
+      "type": "object"
+    },
+    "Region": {
+      "additionalProperties": false,
+      "description": "Every region field everywhere (§2.15 A). Free text is never accepted.",
+      "properties": {
+        "country": {
+          "pattern": "^[A-Z]{2}$",
+          "title": "Country",
+          "type": "string"
+        },
+        "iso_3166_2": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Z]{2}-[A-Z0-9]{1,3}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Iso 3166 2"
+        },
+        "postal_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Postal Code"
+        }
+      },
+      "required": [
+        "country"
+      ],
+      "title": "Region",
+      "type": "object"
+    },
+    "SearchOptions": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude_makers": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 20,
+          "title": "Exclude Makers",
+          "type": "array"
+        },
+        "include_makers": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 20,
+          "title": "Include Makers",
+          "type": "array"
+        },
+        "max_candidates": {
+          "default": 5,
+          "maximum": 10,
+          "minimum": 1,
+          "title": "Max Candidates",
+          "type": "integer"
+        },
+        "source_tiers_allowed": {
+          "items": {
+            "$ref": "#/$defs/EvidenceTier"
+          },
+          "title": "Source Tiers Allowed",
+          "type": "array"
+        }
+      },
+      "title": "SearchOptions",
+      "type": "object"
+    },
+    "SpecRef": {
+      "additionalProperties": false,
+      "properties": {
+        "articles": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 40,
+          "title": "Articles",
+          "type": "array"
+        },
+        "document_id": {
+          "title": "Document Id",
+          "type": "string"
+        },
+        "section": {
+          "pattern": "^\\d{2} \\d{2} \\d{2}(\\.\\d{2})?$",
+          "title": "Section",
+          "type": "string"
+        }
+      },
+      "required": [
+        "document_id",
+        "section"
+      ],
+      "title": "SpecRef",
+      "type": "object"
+    },
+    "SpecifiedProduct": {
+      "additionalProperties": false,
+      "properties": {
+        "datasheet_document_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Datasheet Document Id"
+        },
+        "maker_text": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Maker Text",
+          "type": "string"
+        },
+        "model_text": {
+          "maxLength": 120,
+          "minLength": 1,
+          "title": "Model Text",
+          "type": "string"
+        },
+        "variant_text": {
+          "anyOf": [
+            {
+              "maxLength": 120,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Variant Text"
+        }
+      },
+      "required": [
+        "maker_text",
+        "model_text"
+      ],
+      "title": "SpecifiedProduct",
+      "type": "object"
+    },
+    "SubstitutionContext": {
+      "additionalProperties": false,
+      "properties": {
+        "clause_document_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Clause Document Id"
+        },
+        "owner_rules_profile": {
+          "anyOf": [
+            {
+              "maxLength": 80,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Owner Rules Profile"
+        },
+        "phase": {
+          "enum": [
+            "BIDDING",
+            "POST_AWARD"
+          ],
+          "title": "Phase",
+          "type": "string"
+        }
+      },
+      "required": [
+        "phase"
+      ],
+      "title": "SubstitutionContext",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "constraints": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Constraints"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "division01_document_ids": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 10,
+      "title": "Division01 Document Ids",
+      "type": "array"
+    },
+    "equipment_class": {
+      "enum": [
+        "generator_diesel",
+        "ups_static",
+        "switchgear_lv",
+        "switchboard",
+        "switchgear_mv",
+        "ats",
+        "chiller",
+        "crah",
+        "transformer_dry",
+        "other"
+      ],
+      "title": "Equipment Class",
+      "type": "string"
+    },
+    "item_id": {
+      "title": "Item Id",
+      "type": "string"
+    },
+    "origin_finding_ids": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 50,
+      "title": "Origin Finding Ids",
+      "type": "array"
+    },
+    "reason": {
+      "enum": [
+        "LATE",
+        "UNAVAILABLE",
+        "DISCONTINUED",
+        "DEVIATION_FOUND",
+        "SCHEDULE_MITIGATION",
+        "COST_REVIEW"
+      ],
+      "title": "Reason",
+      "type": "string"
+    },
+    "requested_followups": {
+      "items": {
+        "enum": [
+          "LEAD_TIME",
+          "SUPPLIERS"
+        ],
+        "type": "string"
+      },
+      "title": "Requested Followups",
+      "type": "array"
+    },
+    "requirement_set_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Requirement Set Id"
+    },
+    "search": {
+      "$ref": "#/$defs/SearchOptions"
+    },
+    "spec_ref": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SpecRef"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "specified_product": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SpecifiedProduct"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "substitution_context": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SubstitutionContext"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "unmet_requirement_ids": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 100,
+      "title": "Unmet Requirement Ids",
+      "type": "array"
+    }
+  },
+  "required": [
+    "item_id",
+    "equipment_class",
+    "reason"
+  ],
+  "title": "FindAlternativesTask",
+  "type": "object"
+}
