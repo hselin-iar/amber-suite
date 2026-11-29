@@ -234,7 +234,7 @@ class AssessVendorsTask(StrictModel):
     criteria_set_hash: Sha256
     vendors: list[VendorRef] = Field(min_length=1, max_length=25)
     as_of_date: date | None = None
-    milestones: list[Milestone] = Field(default_factory=list, max_length=10)
+    milestones: list[Milestone] = Field(default_factory=list[Milestone], max_length=10)
     registry_checks: RegistryChecks = RegistryChecks()
     candidate_floor: int | None = Field(default=None, ge=0, le=10)
     candidate_region: Region | None = None
