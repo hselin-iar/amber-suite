@@ -1,0 +1,13 @@
+{
+  "requirement_set_id": "RS-SR-3-1",
+  "submittal_id": "SUBMITTAL-SR-3-1",
+  "submittal_revision": "rev A",
+  "submittal_document_ids": ["DOC-SR-3-1"],
+  "offered_items": [
+    {
+      "item_id": "ITEM-SR-3-1",
+      "quantity": 1
+    }
+  ],
+  "long_lead": true
+}

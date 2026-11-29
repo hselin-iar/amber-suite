@@ -1,0 +1,9 @@
+{
+  "candidate_document_ids": ["WEB-00000000000000000000000000"],
+  "requirement_set_id": "RS-PD-1",
+  "item_id": "ITEM-PD-1",
+  "product_id": "PRODUCT-PD-1",
+  "product_version": "1",
+  "origin": "discovery_candidate",
+  "caller_finding_ids": []
+}
