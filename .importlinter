@@ -79,3 +79,19 @@ forbidden_modules =
     amber.core.coordinator.**
     amber.core.events.**
     amber.core.fetch.**
+
+
+# C2 pure calculations do not depend on rule outcomes or integration adapters.
+[importlinter:contract:lead_time-layers]
+name = lead-time domain does not import rules or integration layers
+type = forbidden
+allow_indirect_imports = True
+source_modules =
+    amber.specialists.lead_time.domain
+forbidden_modules =
+    amber.specialists.lead_time.rules
+    amber.specialists.lead_time.cli
+    amber.core.store
+    amber.core.fetch
+    amber.core.llm
+    amber.core.ingest

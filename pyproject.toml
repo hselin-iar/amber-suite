@@ -6,6 +6,7 @@ readme = "AGENTS.md"
 requires-python = ">=3.12,<3.13"
 # Runtime dependencies are added by the step that first needs them (DOC4 A2 onward).
 dependencies = [
+    "holidays>=0.109",
     "protego>=0.3",
     "pydantic>=2.9,<3",
     "pyyaml>=6.0",
@@ -21,6 +22,7 @@ dev = [
     "hypothesis>=6.120",
     "import-linter>=2.1",
     "pytest-asyncio>=0.24",
+    "scoringrules>=0.12.0",
 ]
 
 [build-system]

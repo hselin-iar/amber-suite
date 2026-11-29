@@ -1,0 +1,46 @@
+subclasses:
+  padmount_transformer:
+    unit: MVA
+    bands: [{label: 0-5MVA, lower: 0, upper: 5, basis: Terrapin per DOC2-LT S.6}]
+  substation_transformer:
+    unit: MVA
+    bands: [{label: 5-50MVA, lower: 5, upper: 50, basis: Terrapin per DOC2-LT S.6}]
+  gsu_transformer:
+    unit: MVA
+    bands: [{label: '>50MVA', lower: 50, basis: Terrapin and WoodMac per DOC2-LT S.6}]
+  power_transformer:
+    unit: MVA
+    bands: [{label: '>=100MVA', lower: 100, basis: NLR per DOC2-LT S.6}]
+  mv_switchgear_metal_enclosed:
+    voltage: true
+    bands: [{label: 5-15kV, lower: 5, upper: 15, basis: Terrapin per DOC2-LT S.6}]
+  mv_switchgear_metal_clad:
+    voltage: true
+    bands:
+      - {label: 15-27kV, lower: 15, upper: 27, basis: Terrapin per DOC2-LT S.6}
+      - {label: 38kV, lower: 38, upper: 38, basis: Terrapin per DOC2-LT S.6}
+      - {label: '>38kV', lower: 38, basis: Terrapin per DOC2-LT S.6}
+  generator_diesel:
+    unit: MW
+    bands:
+      - {label: '<1MW', upper: 1, upper_inclusive: false, basis: Energy Solutions per DOC2-LT S.6}
+      - {label: 1-1.5MW, lower: 1, upper: 1.5, upper_inclusive: false, basis: DOC2-LT S.6 provisional band}
+      - {label: 1.5-3MW, lower: 1.5, upper: 3, basis: Terrapin per DOC2-LT S.6}
+      - {label: '>3MW', lower: 3, basis: Terrapin per DOC2-LT S.6}
+  ups_static: &ups
+    unit: kVA
+    bands:
+      - {label: 500-1500kVA, lower: 500, upper: 1500, basis: Terrapin per DOC2-LT S.6}
+      - {label: '>=2000kVA', lower: 2000, basis: Terrapin per DOC2-LT S.6}
+  ups_modular: *ups
+  chiller_air_cooled:
+    unit: ton_refrigeration
+    bands:
+      - {label: '<300t', upper: 300, upper_inclusive: false, basis: Terrapin per DOC2-LT S.6}
+      - {label: 300-700t, lower: 300, upper: 700, basis: Terrapin per DOC2-LT S.6}
+      - {label: '>=1000t', lower: 1000, basis: Terrapin per DOC2-LT S.6}
+  chiller_water_cooled:
+    unit: ton_refrigeration
+    bands:
+      - {label: 1000-2000t, lower: 1000, upper: 2000, basis: Terrapin per DOC2-LT S.6}
+      - {label: '>2000t', lower: 2000, basis: Terrapin per DOC2-LT S.6}
