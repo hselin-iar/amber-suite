@@ -1,0 +1,12 @@
+version: vd-1.0.0
+vendor_discovery:
+  resolution.t_match: {value: 0.92, basis: team_default, source: DOC3 P.3.3 A3-C5}
+  resolution.t_near: {value: 0.80, basis: team_default, source: DOC3 P.3.3 A3-C5}
+  resolution.splink_band: {value: [0.5, 0.9], basis: team_default, source: DOC3 P.3.3 A3-C1}
+  radius.bands_km: {value: [50, 100, 200], basis: proposed, source: DOC3 P.3.3 A3-C7}
+  radius.k: {value: 3, basis: proposed, source: DOC3 P.3.3 A3-C3}
+  radius.step: {value: 1.5, basis: proposed, source: DOC3 P.3.3 A3-C3}
+  features.m: {value: 2, basis: proposed, source: DOC3 P.3.3 A3-C4}
+  stale.months: {value: 12, basis: proposed, source: DOC3 P.3.3 A3-C2}
+  keep.t_match: {value: 0.92, basis: team_default, source: DOC3 P.3.3 A3-H10}
+  egress.allow_fields: {value: [class_label, maker_name, trade_label, place, role_label], basis: team_default, source: DOC3 P.3.3 A3-H13}
