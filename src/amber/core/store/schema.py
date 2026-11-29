@@ -602,3 +602,5 @@ APPEND_ONLY_TABLES: tuple[str, ...] = ("human_decision", "egress_log")
 """Tables whose UPDATE and DELETE are aborted by triggers (baseline revision)."""
 
 # --- Specialist tables: one import line per specialist, merged by Track A (M2) -----------------
+
+from amber.core.store import schema_product_discovery  # noqa: E402, F401
