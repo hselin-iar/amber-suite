@@ -603,4 +603,17 @@ APPEND_ONLY_TABLES: tuple[str, ...] = ("human_decision", "egress_log")
 
 # --- Specialist tables: one import line per specialist, merged by Track A (M2) -----------------
 
+lt_quote_staging = Table(
+    "lt_quote_staging",
+    metadata,
+    Column("quote_id", String, primary_key=True),
+    Column("run_id", String, nullable=False),
+    Column("scope_id", String, nullable=False),
+    Column("document_id", String, nullable=False),
+    Column("record", JSON, nullable=False),
+    Column("verified", Boolean, nullable=False),
+    _ts("created_at"),
+    Index(None, "scope_id", "run_id"),
+)
+
 from amber.core.store import schema_product_discovery  # noqa: E402, F401  # pyright: ignore[reportUnusedImport]
