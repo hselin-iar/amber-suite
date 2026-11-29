@@ -1,0 +1,72 @@
+# Ingest thresholds and flags (DOC3-overall §3.3; DOC4 Track A step A4).
+# Shape: every entry is `{value: ..., basis: "..."}`. A bare value, or an empty basis, fails the
+# loader (src/amber/core/ingest/config.py). Engineering defaults are tuned on the synthetic
+# fixtures and the OOD router set; they are not accuracy claims.
+
+router:
+  min_text_chars:
+    value: 20
+    basis: "engineering default (A4): fewer visible text-layer characters than this sends the page to OCR (DOC3-overall §3.3 zero-text page)"
+  max_garbled_ratio:
+    value: 0.10
+    basis: "engineering default (A4): share of U+FFFD, private-use, control or (cid:N) characters above which the text layer is treated as garbled and the page goes to OCR"
+  docling_enabled:
+    value: false
+    basis: "DOC3-overall §3.15 / CR-overall-02: Docling is a TRIAL route, off until the A4 bake-off ADR (docs/adr/0002) is accepted"
+  vlm_enabled:
+    value: false
+    basis: "DOC3-overall §3.3: VLM page route is optional; off until a gateway `vlm` role exists"
+
+ocr:
+  dpi:
+    value: 300
+    basis: "DOC3-overall §3.3 Performance: page images rendered at 300 dpi for OCR"
+  min_confidence:
+    value: 0.60
+    basis: "engineering default (A4): mean Tesseract word confidence below this gives page_unreadable (DOC3-overall §3.3 error handling)"
+
+render:
+  ui_dpi:
+    value: 150
+    basis: "DOC3-overall §3.3 Performance: page images rendered at 150 dpi for the UI"
+
+hidden:
+  tiny_font_pt:
+    value: 2.0
+    basis: "engineering default (A4): glyphs smaller than 2 pt are unreadable in print and treated as hidden text"
+  white_tolerance:
+    value: 0.03
+    basis: "engineering default (A4): fill colour within 3% of white on every channel counts as white-on-white text (background assumed white)"
+
+layout:
+  line_tolerance_pt:
+    value: 3.0
+    basis: "engineering default (A4): words whose tops differ by at most 3 pt share a line (pdfplumber default y_tolerance)"
+  column_gap_pt:
+    value: 18.0
+    basis: "engineering default (A4): a horizontal gap of at least 18 pt between words is a column gutter (inter-word spaces at body sizes stay below 6 pt)"
+  borderless_min_rows:
+    value: 3
+    basis: "engineering default (A4): an aligned band needs 3 lines to be a borderless-table candidate"
+  borderless_min_cols:
+    value: 3
+    basis: "engineering default (A4): an aligned band needs 3 columns to be a borderless-table candidate (2 columns read as multi-column prose)"
+  band_max_line_spacing:
+    value: 2.0
+    basis: "engineering default (A4): a line joins a column band only if its top is within 2 line heights of the neighbouring band line (stops short lines above a column section being pulled in)"
+
+stitch:
+  x_align_tolerance_pt:
+    value: 2.0
+    basis: "engineering default (A4): column edges within 2 pt on consecutive pages count as the same table (DOC3-overall §3.3 stitcher)"
+
+price_tagging:
+  doc_types:
+    value: [bid, quote, owner_estimate]
+    basis: "DOC3-bid_leveling assumption Q-4: money tokens on bid-side documents are tagged price at ingest"
+
+# Read by core/verifier (lead); validated by the same basis rule, ignored by IngestConfig.
+verifier:
+  prose_min_token_set_ratio:
+    value: 90
+    basis: "engineering default (A4): rapidfuzz token_set_ratio floor for OCR/VLM prose in V2; numbers are always exact; tune on the dev split"
