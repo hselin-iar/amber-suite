@@ -1,0 +1,120 @@
+{
+  "properties": {
+    "benchmark_source": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Benchmark Source"
+    },
+    "benchmark_value": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Benchmark Value"
+    },
+    "company_id": {
+      "title": "Company Id",
+      "type": "string"
+    },
+    "criteria_set_id": {
+      "title": "Criteria Set Id",
+      "type": "string"
+    },
+    "criterion_id": {
+      "title": "Criterion Id",
+      "type": "string"
+    },
+    "metric": {
+      "enum": [
+        "trir",
+        "dart",
+        "emr_average",
+        "current_ratio",
+        "debt_to_equity",
+        "working_capital"
+      ],
+      "title": "Metric",
+      "type": "string"
+    },
+    "recomputed_value": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "title": "Recomputed Value"
+    },
+    "stated_value": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "title": "Stated Value"
+    },
+    "tolerance": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "title": "Tolerance"
+    },
+    "unit": {
+      "enum": [
+        "USD",
+        "ratio",
+        "rate_per_100_fte",
+        "mod_factor",
+        "date",
+        "days",
+        "enum"
+      ],
+      "title": "Unit",
+      "type": "string"
+    },
+    "years": {
+      "items": {
+        "type": "integer"
+      },
+      "title": "Years",
+      "type": "array"
+    }
+  },
+  "required": [
+    "criteria_set_id",
+    "company_id",
+    "criterion_id",
+    "metric",
+    "stated_value",
+    "recomputed_value",
+    "tolerance",
+    "unit"
+  ],
+  "title": "StatedVsRecomputedPayload",
+  "type": "object"
+}

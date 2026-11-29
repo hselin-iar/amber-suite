@@ -1,0 +1,10 @@
+{
+  "criteria_set_id": "SYN-CS-GEN-v1",
+  "criteria_set_hash": "sha256:synthetic",
+  "vendors": [
+    {
+      "company_id": "SYN-COMPANY-1",
+      "identity_status": "UNVERIFIED"
+    }
+  ]
+}
