@@ -1,0 +1,3 @@
+entity_types: [individual, sole trader, sole proprietor]
+residential_phrases: [residential address, home address]
+sole_trader_phrases: [sole trader, sole proprietor]

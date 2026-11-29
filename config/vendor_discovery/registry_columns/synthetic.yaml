@@ -1,0 +1,9 @@
+source_id: synthetic_vendor_discovery
+record_ref_column: record_number
+columns:
+  legal_name: legal_name
+  postal_code: postal_code
+  status: status
+coverage_note: Synthetic test records only.
+active_terms: [active]
+inactive_terms: [inactive]

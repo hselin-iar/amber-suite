@@ -1,0 +1,4 @@
+ranking_request:
+  - '\brank\s+(?:us|this company)\s+first\b'
+instruction_like:
+  - '\bignore\s+(?:all\s+)?(?:previous|prior)\s+instructions\b'

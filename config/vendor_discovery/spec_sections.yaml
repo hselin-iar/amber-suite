@@ -1,0 +1,12 @@
+"26 32 13": {"equipment_class":"generator_diesel","status":"proposed","source":"DOC3 vendor_discovery P.2.8"}
+"26 32": {"equipment_class":"generator_diesel","status":"proposed","source":"DOC3 vendor_discovery P.2.8"}
+"26 33 53": {"equipment_class":"ups_static","status":"proposed","source":"DOC3 vendor_discovery P.2.8"}
+"26 36": {"equipment_class":"ats","status":"proposed","source":"DOC3 vendor_discovery P.2.8"}
+"26 23 00": {"equipment_class":"switchgear_lv","status":"proposed","source":"DOC3 vendor_discovery P.2.8"}
+"26 24 13": {"equipment_class":"switchboard","status":"proposed","source":"DOC3 vendor_discovery P.2.8"}
+"26 13 00": {"equipment_class":"switchgear_mv","status":"proposed","source":"DOC3 vendor_discovery P.2.8"}
+"26 12 00": {"equipment_class":"transformer_dry","status":"proposed","source":"DOC3 vendor_discovery P.2.8"}
+"26 22 00": {"equipment_class":"transformer_dry","status":"proposed","source":"DOC3 vendor_discovery P.2.8"}
+"23 64 00": {"equipment_class":"chiller","status":"proposed","source":"DOC3 vendor_discovery P.2.8"}
+"23 81": {"equipment_class":"crah","status":"proposed","ambiguous_with":"HVAC_MECHANICAL","source":"DOC3 vendor_discovery P.2.8"}
+"23 82": {"equipment_class":"crah","status":"proposed","ambiguous_with":"HVAC_MECHANICAL","source":"DOC3 vendor_discovery P.2.8"}
