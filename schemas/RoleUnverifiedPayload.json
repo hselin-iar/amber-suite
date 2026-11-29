@@ -1,0 +1,69 @@
+{
+  "$defs": {
+    "Role": {
+      "enum": [
+        "MANUFACTURER",
+        "AUTHORIZED_DISTRIBUTOR",
+        "DISTRIBUTOR_UNVERIFIED",
+        "STOCKING_DISTRIBUTOR",
+        "MANUFACTURER_REP",
+        "FABRICATOR",
+        "INSTALLER",
+        "SUBCONTRACTOR",
+        "SERVICE_PROVIDER",
+        "UNKNOWN"
+      ],
+      "title": "Role",
+      "type": "string"
+    }
+  },
+  "properties": {
+    "claim_source_id": {
+      "title": "Claim Source Id",
+      "type": "string"
+    },
+    "claimed_role": {
+      "$ref": "#/$defs/Role"
+    },
+    "company_id": {
+      "title": "Company Id",
+      "type": "string"
+    },
+    "maker_company_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Maker Company Id"
+    },
+    "maker_list_checked": {
+      "title": "Maker List Checked",
+      "type": "boolean"
+    },
+    "need_key": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Need Key"
+    }
+  },
+  "required": [
+    "company_id",
+    "claimed_role",
+    "claim_source_id",
+    "maker_list_checked"
+  ],
+  "title": "RoleUnverifiedPayload",
+  "type": "object"
+}

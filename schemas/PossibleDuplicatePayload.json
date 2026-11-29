@@ -1,0 +1,102 @@
+{
+  "$defs": {
+    "PairMember": {
+      "properties": {
+        "display_name": {
+          "title": "Display Name",
+          "type": "string"
+        },
+        "entity_id": {
+          "title": "Entity Id",
+          "type": "string"
+        },
+        "entity_kind": {
+          "enum": [
+            "company",
+            "lead"
+          ],
+          "title": "Entity Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "entity_id",
+        "entity_kind",
+        "display_name"
+      ],
+      "title": "PairMember",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "a": {
+      "$ref": "#/$defs/PairMember"
+    },
+    "b": {
+      "$ref": "#/$defs/PairMember"
+    },
+    "band": {
+      "enum": [
+        "near_band",
+        "uncorroborated",
+        "splink_band"
+      ],
+      "title": "Band",
+      "type": "string"
+    },
+    "contradicting_fields": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Contradicting Fields",
+      "type": "array"
+    },
+    "name_match_score": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "title": "Name Match Score"
+    },
+    "shared_fields": {
+      "items": {
+        "enum": [
+          "postal_code",
+          "street",
+          "domain",
+          "phone"
+        ],
+        "type": "string"
+      },
+      "title": "Shared Fields",
+      "type": "array"
+    },
+    "splink_probability": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Splink Probability"
+    }
+  },
+  "required": [
+    "a",
+    "b",
+    "name_match_score",
+    "band"
+  ],
+  "title": "PossibleDuplicatePayload",
+  "type": "object"
+}

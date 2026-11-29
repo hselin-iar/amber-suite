@@ -1,0 +1,51 @@
+{
+  "schema_version": "1.0.0",
+  "request_id": "REQ-SYN-VD-3",
+  "correlation_id": "COR-SYN-VD-3",
+  "result_id": "R-SYN-VD-3",
+  "specialist": {
+    "id": "vendor_discovery",
+    "version": "0.1.0"
+  },
+  "created_at": "2026-11-29T00:00:00Z",
+  "as_of": "2026-11-29",
+  "valid_until": null,
+  "status": "abstained",
+  "summary": "No offline snapshot was supplied for the synthetic request.",
+  "findings": [],
+  "evidence": [],
+  "handoff_requests": [],
+  "open_items": [],
+  "assumptions": [],
+  "depends_on": [],
+  "checks_run": [],
+  "errors": [
+    {
+      "code": "OFFLINE_NO_SNAPSHOT",
+      "message": "No offline snapshot is available.",
+      "retryable": false
+    }
+  ],
+  "model_runtime": null,
+  "review": {
+    "reviewer_role": null,
+    "status": "NOT_REQUIRED"
+  },
+  "run": {
+    "egress_log_ref": null,
+    "cost_estimate": null,
+    "weights_sha256": null,
+    "capability_downgrade": false,
+    "reviewer_same_family": false,
+    "run_id": "RUN-SYN-VD-3",
+    "mode": "pipeline",
+    "budget_used": {
+      "tools": 0,
+      "tokens": 0
+    },
+    "duration_ms": 1,
+    "profile_hash": "sha256:synthetic",
+    "prompt_version": "synthetic",
+    "rule_pack_version": "vd-1.0.0"
+  }
+}
