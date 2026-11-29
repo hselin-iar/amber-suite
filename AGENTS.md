@@ -13,9 +13,15 @@ Each track owner updates only their own row, after every completed step and befo
 |-------|-------|--------------|----------------|--------|
 | A | Nilesh (Claude Code) | A6 Specialist shell and pipeline runner (SP3 needs A4 merged too) | A5 LLM gateway and local-safe schemas (PR from `feat/a-a5`). A3 merged (PR #11, SP2). A4 open (PR #10, awaiting Yash). Cloud model names in `config/models.yaml` are placeholders pending Nilesh | ACTIVE |
 | B | Yash (Claude Code) | B1 Compliance contract and pure layers | None | ACTIVE |
-| C | Arya (Codex) | C1 `core/fetch` and source policy | None | ACTIVE |
+| C | Arya (Codex) | C3 Pre-qualification pure layers | C2 Lead time pure layers (PRs #7 and #8 merged) | CHECKPOINT |
 
-PAUSED_AT (per mid-flight row): A: — · B: — · C: —
+PAUSED_AT (per mid-flight row): A: — · B: — · C: C3 M1 checkpoint awaits the contract merge.
+
+- Done (C3): Contract, policy configuration, pure rules, and synthetic registry checks are in the stacked review branches.
+- In flight (C3): Nilesh's M1 review of the identity prerequisite and the pre-qualification contract.
+- Next (C3): Run schema generation and the full contract suite on main after the contract merge.
+- Open (C3): Sohan owns the unsigned policy thresholds and the state licence class mappings.
+- Files (C3): tasks/prequal.py, specialists/prequal, config/prequal, fixtures/prequal, and prequal tests.
 NEXT SYNC POINT DUE: SP2 Store and migrations (DOC4.md §4.1a): A3 built on `feat/a-a3`; published when that PR merges. B4/B6 and C6 wait for it. SP1 published 28 Nov (main 11b91f3).
 
 ## Load Order (follow exactly; do not load speculatively)
@@ -123,3 +129,5 @@ Append-only, one line each, written when learned: `[Track/Step] — what was dis
 - [A/A5] — `openai` 3.x ships its own transport package (`httpx2`) and types `http_client` as `httpx2.AsyncClient`, but a plain `httpx.AsyncClient` works at runtime (probed with a MockTransport), so `get_http_client` stays httpx per DOC3-private §P.3.2 and the adapter casts. The SDK wraps transport exceptions in `APIConnectionError`; the adapter walks `__cause__` to recover `EgressBlocked` (EGRESS_DENIED) and `ReplayMismatch`. Replays sit at the HTTP layer under the egress stub, so a replay exercises the real SDK and gateway. local_safe must drop `not`/`if`/`then`/`else`/`unevaluated*` and turn `oneOf` into `anyOf`: relaxing inside them tightens the outer schema. `ModelEntry` (+`family`, `basis`) lives in `core/llm/models.py` until A12 creates `tasks/deployment.py`; `ports.LLMClient` left as is (B and C fakes use it). Cloud model names are `no_public_default` placeholders the gateway refuses to call; no `checker` or `private` entries (SP10). — 2026-11-29
 - [A/SP1] — CI is local-ci (`.local-ci/config`; GitHub Actions is blocked on billing): slim python image, steps call `.venv/bin/*`, `libatomic1` for pyright's Node, `.gitleaks.toml` allowlists deterministic IDs; the contract guard runs by hand with the PR's labels. #3 (C1) was merged by Track C before review, so main stays red on gates until #5. Stacked PRs merged with merge commits (#2, #4, #6) to keep the stacking intact. — 2026-11-28
 - [A/A3] — SQLite keeps no tzinfo, so timestamps use `schema.UtcDateTime` (UTC in, aware UTC out, naive refused). Alembic's `migrations/` stays a plain directory (no `__init__`): the import-every-module gate cannot import `env.py`; the runner is `core/store/migrate.py`. The public-names contract forbids `amber.core.store.**` for specialists, so the company-write exception for `vendor_discovery.mint`/`.redirects` is listed in both contracts. Store-only `scope_id` columns on result/finding/evidence/open_item/human_decision; early cutoff needs `edge.invalidated_at` so a child that read the old document directly is never revived. CR-03 `equipment_subclass` not built (default per §4.5). — 2026-11-29
+
+- [C/C3] — VendorRef uses the vendor-discovery IdentityStatus prerequisite (PR #13). C3 contract PR #14 is stacked on it. The synthetic registry validates provenance and provides candidates without enabling live sources. — 2026-11-29

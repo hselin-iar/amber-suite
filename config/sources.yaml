@@ -3,3 +3,6 @@
 
 # Source rows are added after source terms review and snapshot capture.
 lead_time: []
+
+# C3 uses a synthetic snapshot fixture. Published sources require terms review.
+prequal: []
