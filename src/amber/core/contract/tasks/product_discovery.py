@@ -717,7 +717,6 @@ __all__ = [
     "SpecifiedProductIdentityPayload",
     "StaleMakerDocumentPayload",
     "SubstitutionClausePayload",
-    "_Payload",
 ]
 
 

@@ -6693,8 +6693,3 @@ export interface VerifierResultPayload {
   repair_attempt: number;
   requirement_id?: string | null;
 }
-/**
- * This interface was referenced by `AmberContract`'s JSON-Schema
- * via the `definition` "_Payload".
- */
-export interface _Payload {}

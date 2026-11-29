@@ -141,8 +141,7 @@
     "VendorLeadUnrankedPayload": "sha256:371d66da52da9a06c683dba26bbd3468b6c98957c7050a2e52f181f999cce41d",
     "VendorRef": "sha256:8bdfeb0845f3610b0083be294e3441783dbd68c80e4740aaf73b2f80ab1b1f4c",
     "VendorScreenSummaryPayload": "sha256:409fc202330d59e9a85388b466a234be97f178e6a9f3f5d8c6e786dcfa3195d7",
-    "VerifierResultPayload": "sha256:9270129d3b6750f7a1de9ae0dec1f2773fc31809e1f0ab0daa11f12108b6fd3d",
-    "_Payload": "sha256:d0332a97bae686f7cc89579fc0c7dd21e9c5bea3a6f1f8d96a8cbd8578ac53d5"
+    "VerifierResultPayload": "sha256:9270129d3b6750f7a1de9ae0dec1f2773fc31809e1f0ab0daa11f12108b6fd3d"
   },
   "schema_version": "1.0.0"
 }
