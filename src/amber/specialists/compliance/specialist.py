@@ -35,12 +35,13 @@ from amber.core.ingest import load_ingest_config, scan_issues
 from amber.core.specialist import (
     BaseSpecialist,
     CorePlan,
+    CoreUnit,
     Phase,
     RunContext,
     ToolEntry,
     register_specialist,
 )
-from amber.core.store import ParentRef, Ref, ScopeGuard, Staleness
+from amber.core.store import ParentRef, Ref, ScopeGuard, Staleness, output_hash
 from amber.core.tools import ToolSet
 from amber.specialists.compliance.assemble import SEVERITY
 from amber.specialists.compliance.domain import config, dictionary, ids
@@ -57,6 +58,7 @@ from amber.specialists.compliance.models import (
 )
 from amber.specialists.compliance.pipeline import PIPELINES
 from amber.specialists.compliance.prompts import COMPLIANCE_PROMPTS
+from amber.specialists.compliance.rules import handoffs as compliance_handoffs
 from amber.specialists.compliance.rules.admissibility import apply_identity, apply_sc6, apply_sc12
 from amber.specialists.compliance.rules.ids import CHECK_STALE_SET
 from amber.specialists.compliance.rules.release import apply_sc7
@@ -260,6 +262,27 @@ class ComplianceRulePack:
                             )
                         )
 
+        # Re-evaluate handoffs after SC-7 downgrades and J6 judgment findings (§P.3.8).
+        rp_cfg = config.load_rulepack(RULEPACK_PATH)
+        rctx = RuleContext(
+            jurisdiction=dict(ctx.jurisdiction.values),
+            rulepack=rp_cfg,
+            access={"price_view": ctx.access.price_view},
+            size=ctx.size,
+            follow_up_parent=ctx.follow_up_parent,
+        )
+        post_ho, _, _ = compliance_handoffs.plan(
+            run_state,
+            findings=outcome.findings,
+            result_id=ctx.run_id,
+            rctx=rctx,
+        )
+        existing_reasons = {h.reason_code for h in outcome.handoff_requests}
+        for h in post_ho:
+            if h.reason_code not in existing_reasons:
+                outcome.handoff_requests.append(h)
+                existing_reasons.add(h.reason_code)
+
         # Evaluate SC-18 status decision alongside shell's own rules
         blocking_oi = any(item.blocking for item in outcome.open_items)
         status_floor: Any = (
@@ -286,6 +309,7 @@ class ComplianceSpecialist(BaseSpecialist):
 
     id: ClassVar[SpecialistId] = "spec_submittal_compliance"
     version: ClassVar[str] = "1.0.0"
+    max_parallel_units = 3
     tools: ClassVar[Mapping[str, ToolEntry]] = {
         "compliance.build_requirement_set": ToolEntry(
             task_model=BuildRequirementSetTask,
@@ -491,7 +515,7 @@ class ComplianceSpecialist(BaseSpecialist):
         return rset, reqs
 
     def plan_core(self, ctx: RunContext) -> CorePlan:
-        """Phases per tool/freshness; B4 uses `units=None` (R7, R8; B7 adds unit fan-out)."""
+        """Phases per tool/freshness; on Medium/Large fans out claims per supplier doc."""
         state = self._states.get(ctx.run_id)
         if ctx.tool == "compliance.build_requirement_set":
             return CorePlan(
@@ -507,6 +531,74 @@ class ComplianceSpecialist(BaseSpecialist):
             )
 
         needs_build = state.needs_build if state is not None else True
+        claims_share = Decimal("0.45") if needs_build else Decimal("0.90")
+
+        units: list[CoreUnit] | None = None
+        if state is not None and ctx.size in ("medium", "large"):
+            raw_docs = (
+                state.task.get("submittal_document_ids")
+                if state.tool == "compliance.check_submittal"
+                else state.task.get("candidate_document_ids")
+            )
+            supplier_docs = (
+                [str(d) for d in cast("list[Any]", raw_docs)] if isinstance(raw_docs, list) else []
+            )
+            build_docs: list[str] = []
+            for key in ("spec_document_ids", "drawing_document_ids", "addendum_document_ids"):
+                raw_bdocs = state.task.get(key)
+                if isinstance(raw_bdocs, list):
+                    build_docs.extend(str(d) for d in cast("list[Any]", raw_bdocs))
+            req_scopes: set[str] = set()
+            for bdoc in build_docs:
+                try:
+                    s = ctx.docs.document(bdoc).scope_id
+                    if s in ctx.scope_ids:
+                        req_scopes.add(s)
+                except Exception:
+                    continue
+            if state.persisted_requirement_set_scope and (
+                state.persisted_requirement_set_scope in ctx.scope_ids
+            ):
+                req_scopes.add(state.persisted_requirement_set_scope)
+
+            valid_supplier: list[tuple[str, str, int]] = []
+            for sdoc in supplier_docs:
+                try:
+                    drec = ctx.docs.document(sdoc)
+                    if drec.scope_id not in ctx.scope_ids:
+                        continue
+                    pages = max(1, int(ctx.docs.page_count(sdoc)))
+                    valid_supplier.append((sdoc, drec.scope_id, pages))
+                except Exception:
+                    continue
+
+            if valid_supplier:
+                total_pages = sum(p for _, _, p in valid_supplier)
+                units = []
+                for sdoc, dscope, pages in valid_supplier:
+                    share = claims_share * Decimal(pages) / Decimal(total_pages)
+                    units.append(
+                        CoreUnit(
+                            unit_id=sdoc,
+                            scope_ids=frozenset({dscope} | req_scopes),
+                            sub_budget=ctx.budget.child(share=share),
+                        )
+                    )
+
+        claims_phase = Phase(
+            name="claims",
+            toolset_phase="claims",
+            prompt_ids=["system", "extract_claim", "identity", "map_declaration"],
+            budget_share=claims_share,
+            per_unit=bool(units),
+        )
+        reread_phase = Phase(
+            name="reread",
+            toolset_phase="reread",
+            prompt_ids=["system", "targeted_reread"],
+            budget_share=Decimal("0.10"),
+            guard="must_check_without_claim",
+        )
         if needs_build:
             phases = [
                 Phase(
@@ -515,37 +607,12 @@ class ComplianceSpecialist(BaseSpecialist):
                     prompt_ids=["system", "atomize", "type_requirement", "addendum"],
                     budget_share=Decimal("0.45"),
                 ),
-                Phase(
-                    name="claims",
-                    toolset_phase="claims",
-                    prompt_ids=["system", "extract_claim", "identity", "map_declaration"],
-                    budget_share=Decimal("0.45"),
-                ),
-                Phase(
-                    name="reread",
-                    toolset_phase="reread",
-                    prompt_ids=["system", "targeted_reread"],
-                    budget_share=Decimal("0.10"),
-                    guard="must_check_without_claim",
-                ),
+                claims_phase,
+                reread_phase,
             ]
         else:
-            phases = [
-                Phase(
-                    name="claims",
-                    toolset_phase="claims",
-                    prompt_ids=["system", "extract_claim", "identity", "map_declaration"],
-                    budget_share=Decimal("0.90"),
-                ),
-                Phase(
-                    name="reread",
-                    toolset_phase="reread",
-                    prompt_ids=["system", "targeted_reread"],
-                    budget_share=Decimal("0.10"),
-                    guard="must_check_without_claim",
-                ),
-            ]
-        return CorePlan(phases=phases, units=None)
+            phases = [claims_phase, reread_phase]
+        return CorePlan(phases=phases, units=units)
 
     async def post_core(self, tool: str, outcome: CoreOutcome, ctx: RunContext) -> CoreOutcome:
         run_state: RunState = outcome.data
@@ -565,9 +632,16 @@ class ComplianceSpecialist(BaseSpecialist):
             if ev_id not in outcome.evidence and run_state.source_doc_hashes:
                 first_doc = next(iter(run_state.source_doc_hashes))
                 try:
+                    page_text = ctx.docs.page(first_doc, 1).text
+                    lines = [ln.strip() for ln in page_text.splitlines() if ln.strip()]
+                    quote = next(
+                        (ln for ln in lines if req.draft.term.casefold() in ln.casefold()),
+                        lines[0] if lines else req.draft.term,
+                    )
                     ev = ctx.docs.cite(
                         first_doc,
                         Locator(page=1, bbox=None),
+                        quote=quote,
                         claim_supported=f"requirement:{req.draft.parameter}",
                     )
                     outcome.evidence[ev_id] = ev.model_copy(update={"evidence_id": ev_id})
@@ -702,6 +776,102 @@ class ComplianceSpecialist(BaseSpecialist):
                         )
                     )
 
+        # Emit submittal_summary finding on check_submittal (§P.2.6 / §P.5 SC-HO-1 edge parent)
+        if tool == "compliance.check_submittal" and run_state.verdicts:
+            by_verdict: dict[Verdict, int] = {}
+            for ver in run_state.verdicts.values():
+                by_verdict[ver.verdict] = by_verdict.get(ver.verdict, 0) + 1
+            open_blocking = sum(1 for f in outcome.findings if f.severity == "blocking")
+            open_review = sum(1 for f in outcome.findings if f.severity == "review")
+            sub_ev_ids = sorted({eid for f in outcome.findings for eid in f.evidence_ids})
+            sub_id = str(run_state.task.get("submittal_id") or "")
+            summary_payload = (
+                PAYLOAD_BY_TYPE["submittal_summary"]
+                .model_validate(
+                    {
+                        "submittal_id": sub_id or None,
+                        "submittal_revision": run_state.task.get("submittal_revision"),
+                        "item_id": run_state.item_id,
+                        "open_blocking": open_blocking,
+                        "open_review": open_review,
+                        "by_verdict": by_verdict,
+                        "review_due_date": run_state.task.get("review_due_date"),
+                        "long_lead": bool(run_state.task.get("long_lead")),
+                        "result_id": ctx.run_id,
+                        "requirements_checked": len(run_state.verdicts),
+                        "requirements_unchecked": len(run_state.unchecked_requirement_ids),
+                    }
+                )
+                .model_dump(mode="json")
+            )
+            sum_sids = {"submittal_id": sub_id or (run_state.item_id or ctx.run_id)}
+            sum_fam = subject_family_for("submittal_summary", summary_payload)
+            if sub_ev_ids:
+                outcome.findings.append(
+                    Finding(
+                        finding_id=finding_id("submittal_summary", sum_sids, sub_ev_ids),
+                        subject_key=subject_key(sum_fam, sum_sids),
+                        type="submittal_summary",
+                        statement=(
+                            f"Submittal {sub_id or ctx.run_id}: checked {len(run_state.verdicts)} "
+                            f"requirement(s). Nothing is approved."
+                        ),
+                        severity="review" if (open_blocking or open_review) else "info",
+                        values=[],
+                        confidence=Confidence(
+                            band="low",
+                            value=None,
+                            kind="extraction",
+                            calibration="uncalibrated",
+                            method="compliance summary",
+                            interval=None,
+                        ),
+                        evidence_ids=sub_ev_ids,
+                        payload=summary_payload,
+                    )
+                )
+
+        # Plan outbound handoffs (SC-HO-1, SC-HO-2, SC-20 open item, REVIEW_REQUESTED §P.3.8)
+        rp_cfg = config.load_rulepack(RULEPACK_PATH)
+        rctx = RuleContext(
+            jurisdiction=dict(ctx.jurisdiction.values),
+            rulepack=rp_cfg,
+            access={"price_view": ctx.access.price_view},
+            size=ctx.size,
+            follow_up_parent=ctx.follow_up_parent,
+        )
+        planned_ho, ho_open_items, ho_checks = compliance_handoffs.plan(
+            run_state,
+            findings=outcome.findings,
+            result_id=ctx.run_id,
+            rctx=rctx,
+        )
+        outcome.handoff_requests.extend(planned_ho)
+        for chk in ho_checks:
+            outcome.checks_run.append(
+                CheckRun(
+                    check_id=chk.check_id,
+                    result=chk.result,
+                    location=chk.location,
+                    message=chk.message,
+                )
+            )
+        for oidx, oidraft in enumerate(ho_open_items):
+            outcome.open_items.append(
+                OpenItem(
+                    open_item_id="OI-" + digest26([ctx.run_id, oidraft.reason_code, str(oidx)]),
+                    reason_code=OpenItemReason(oidraft.reason_code),
+                    needed=oidraft.needed,
+                    from_role=oidraft.from_role,
+                    question=oidraft.question,
+                    answer_schema=oidraft.answer_schema,
+                    blocking=oidraft.blocking,
+                    deadline=None,
+                    finding_ids=oidraft.finding_ids,
+                    owner_role=oidraft.owner_role,
+                )
+            )
+
         # Persist to specialist store if a real StoreHandle is attached
         await self._persist_store(run_state, outcome, ctx)
         return outcome
@@ -756,12 +926,27 @@ class ComplianceSpecialist(BaseSpecialist):
         if run_state.declarations:
             await decl_repo.save_many(guard, wscope, ctx.run_id, run_state.declarations)
 
-        # Record staleness edges including kind="config" (R3, §P.5)
+        # Record granular staleness edges including kind="config" (R3, §P.5)
         try:
             staleness = ctx.store.repo(Staleness)
         except (AttributeError, TypeError, NotImplementedError):
             return
-        cfg_parents = [
+
+        req_findings: dict[str, Finding] = {}
+        verdict_findings: list[Finding] = []
+        package_findings: list[Finding] = []
+        summary_finding: Finding | None = None
+        for f in outcome.findings:
+            if f.type == "requirement_record" and "requirement_id" in f.payload:
+                req_findings[str(f.payload["requirement_id"])] = f
+            elif f.type.startswith("verdict_"):
+                verdict_findings.append(f)
+            elif f.type.startswith("package_"):
+                package_findings.append(f)
+            elif f.type == "submittal_summary":
+                summary_finding = f
+
+        build_cfg_parents = [
             ParentRef(
                 id="config/compliance/dictionary.yaml",
                 kind="config",
@@ -772,18 +957,128 @@ class ComplianceSpecialist(BaseSpecialist):
                 kind="config",
                 hash=run_state.must_check_hash,
             ),
+        ]
+        if run_state.precedence_rule and ctx.jurisdiction.id:
+            build_cfg_parents.append(
+                ParentRef(
+                    id=f"config/jurisdictions/{ctx.jurisdiction.id}.yaml",
+                    kind="config",
+                    hash=run_state.precedence_hash or ctx.jurisdiction.hash,
+                )
+            )
+
+        build_doc_ids: set[str] = set()
+        for k in ("spec_document_ids", "drawing_document_ids", "addendum_document_ids"):
+            raw_b = run_state.task.get(k)
+            if isinstance(raw_b, list):
+                build_doc_ids.update(str(d) for d in cast("list[Any]", raw_b))
+        for rid, rf in req_findings.items():
+            req_parents: list[ParentRef] = [*build_cfg_parents]
+            req_rec = run_state.requirements.get(rid)
+            ev_doc_id: str | None = (
+                str(outcome.evidence[req_rec.draft.span_evidence_id].document_id)
+                if req_rec and req_rec.draft.span_evidence_id in outcome.evidence
+                else None
+            )
+            doc_set: set[str] = set(build_doc_ids)
+            if ev_doc_id is not None:
+                doc_set.add(ev_doc_id)
+            for d in sorted(doc_set):
+                if d in run_state.source_doc_hashes:
+                    req_parents.append(
+                        ParentRef(id=d, kind="document", hash=run_state.source_doc_hashes[d])
+                    )
+            if req_parents:
+                await staleness.record_edges(
+                    child=Ref(id=rf.finding_id, kind="finding"),
+                    parents=req_parents,
+                )
+
+        # Requirement set row depends on build's requirement_record findings (§P.5)
+        if req_findings:
+            await staleness.record_edges(
+                child=Ref(id=rset_id, kind="requirement_set"),
+                parents=[
+                    ParentRef(id=rf.finding_id, kind="finding", hash=output_hash(rf))
+                    for rf in req_findings.values()
+                ],
+            )
+
+        verdict_cfg_parents = [
             ParentRef(
                 id="config/rulepacks/compliance.yaml",
                 kind="config",
                 hash=run_state.rule_pack_hash,
             ),
+            ParentRef(
+                id="config/compliance/standards_allowlist.yaml",
+                kind="config",
+                hash=run_state.standards_hash,
+            ),
+            ParentRef(
+                id="config/compliance/safety_categories.yaml",
+                kind="config",
+                hash=run_state.safety_categories_hash,
+            ),
         ]
-        for doc_id, doc_hash in run_state.source_doc_hashes.items():
-            cfg_parents.append(ParentRef(id=doc_id, kind="document", hash=doc_hash))
-        if cfg_parents and outcome.findings:
+        supplier_doc_ids: list[str] = []
+        for k in ("submittal_document_ids", "candidate_document_ids"):
+            raw_s = run_state.task.get(k)
+            if isinstance(raw_s, list):
+                supplier_doc_ids.extend(str(d) for d in cast("list[Any]", raw_s))
+        for vf in verdict_findings:
+            v_parents: list[ParentRef] = [*verdict_cfg_parents]
+            v_rid = str(vf.payload.get("requirement_id") or "")
+            if v_rid in req_findings:
+                rf = req_findings[v_rid]
+                v_parents.append(ParentRef(id=rf.finding_id, kind="finding", hash=output_hash(rf)))
+            elif v_rid in run_state.requirements:
+                # Requirement comes from a stored set; depend on spec docs/set if present
+                for d in sorted(build_doc_ids):
+                    if d in run_state.source_doc_hashes:
+                        v_parents.append(
+                            ParentRef(id=d, kind="document", hash=run_state.source_doc_hashes[d])
+                        )
+            # Every supplier doc cited/read for claims in this run
+            for d in sorted(set(supplier_doc_ids)):
+                if d in run_state.source_doc_hashes:
+                    v_parents.append(
+                        ParentRef(id=d, kind="document", hash=run_state.source_doc_hashes[d])
+                    )
+            if v_parents:
+                await staleness.record_edges(
+                    child=Ref(id=vf.finding_id, kind="finding"),
+                    parents=v_parents,
+                )
+
+        if summary_finding is not None:
+            sum_parents = [
+                ParentRef(id=f.finding_id, kind="finding", hash=output_hash(f))
+                for f in [*verdict_findings, *package_findings]
+            ]
+            if sum_parents:
+                await staleness.record_edges(
+                    child=Ref(id=summary_finding.finding_id, kind="finding"),
+                    parents=sum_parents,
+                )
+            for hr in outcome.handoff_requests:
+                if hr.reason_code == "SC-HO-1":
+                    await staleness.record_edges(
+                        child=Ref(id=f"H-{ctx.run_id}-SC-HO-1", kind="handoff"),
+                        parents=[
+                            ParentRef(
+                                id=summary_finding.finding_id,
+                                kind="finding",
+                                hash=output_hash(summary_finding),
+                            )
+                        ],
+                    )
+
+        # Keep result-level config edge for whole-run provenance
+        if outcome.findings:
             await staleness.record_edges(
                 child=Ref(id=ctx.run_id, kind="result"),
-                parents=cfg_parents,
+                parents=[*build_cfg_parents, *verdict_cfg_parents],
             )
 
     def assemble(self, tool: str, outcome: CoreOutcome, ctx: RunContext) -> Envelope:

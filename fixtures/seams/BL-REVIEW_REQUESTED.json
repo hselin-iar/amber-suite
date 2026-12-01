@@ -1,0 +1,21 @@
+{
+  "target_specialist": "reviewer_challenger",
+  "tool": "reviewer.review_findings",
+  "task": {
+    "round_no": 1,
+    "target_finding_ids": [
+      "F-BL-RNG-A",
+      "F-BL-RNG-B"
+    ],
+    "trigger_codes": [
+      "TR-6"
+    ],
+    "memo_lines": []
+  },
+  "reason_code": "REVIEW_REQUESTED",
+  "finding_ids": [
+    "F-BL-RNG-A",
+    "F-BL-RNG-B"
+  ],
+  "mode": "same_run"
+}

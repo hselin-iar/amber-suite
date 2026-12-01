@@ -9,8 +9,13 @@ from typing import Annotated, Any, Literal
 
 from pydantic import Field, ValidationError
 
-from amber.core.contract.base import DocumentId, FindingId, StrictModel
+from amber.core.contract.base import FindingId, StrictModel
 from amber.core.contract.envelope import Finding, HandoffRequest, OpenItem
+from amber.core.contract.tasks.compliance import (
+    CheckCandidateTask,
+    CheckSubmittalTask,
+    OfferedItem,
+)
 from amber.core.contract.tasks.lead_time import (
     CheckQuoteTask,
     EstimateLeadTimeTask,
@@ -44,6 +49,7 @@ __all__ = [
     "CheckCandidateTask",
     "CheckSubmittalTask",
     "HandoffPlanResult",
+    "OfferedItem",
     "ReviewFindingsTask",
     "build_review_request",
     "build_sr_ho_1",
@@ -57,32 +63,7 @@ __all__ = [
 ]
 
 
-# TODO(SP9): Replace local compliance/reviewer StrictModel copies after SP9 merges.
-class OfferedItemRef(StrictModel):
-    item_id: str
-    quantity: int | None = Field(default=None, ge=1)
-
-
-class CheckSubmittalTask(StrictModel):
-    """Restated compliance.check_submittal receiver schema (DOC3 §P.2.7)."""
-
-    submittal_id: str
-    submittal_revision: str = Field(min_length=1)
-    submittal_document_ids: Annotated[list[DocumentId], Field(min_length=1, max_length=20)]
-    requirement_set_id: str = Field(min_length=1)
-    offered_items: Annotated[list[OfferedItemRef], Field(min_length=1)]
-    long_lead: bool = True
-
-
-class CheckCandidateTask(StrictModel):
-    """Restated compliance.check_candidate receiver schema (DOC3 §P.2.7)."""
-
-    requirement_set_id: str = Field(min_length=1)
-    product_id: str | None = None
-    candidate_document_ids: Annotated[list[DocumentId], Field(min_length=1, max_length=10)]
-    origin: Literal["mitigation_candidate"] = "mitigation_candidate"
-
-
+# TODO(SP9): Replace local ReviewFindingsTask copy after A10 tasks/reviewer.py merges.
 class ReviewFindingsTask(StrictModel):
     """Restated reviewer.review_findings receiver schema (DOC3 §P.2.7)."""
 
@@ -285,7 +266,7 @@ def build_sr_ho_3(
             submittal_revision=register_row.revision,
             submittal_document_ids=list(submittal_document_ids),
             requirement_set_id=item.requirement_set_id or "",
-            offered_items=[OfferedItemRef(item_id=item.item_id, quantity=item.quantity)],
+            offered_items=[OfferedItem(item_id=item.item_id, quantity=item.quantity)],
             long_lead=bool(item.long_lead if item.long_lead is not None else True),
         )
     except ValidationError as exc:

@@ -1,0 +1,21 @@
+{
+  "target_specialist": "product_discovery",
+  "tool": "product_discovery.find_alternatives",
+  "task": {
+    "item_id": "ITM-GEN-1",
+    "equipment_class": "generator_diesel",
+    "requirement_set_id": "RS-SYN-1",
+    "reason": "DEVIATION_FOUND",
+    "unmet_requirement_ids": [
+      "REQ-263213-2.1-PWR-01"
+    ],
+    "origin_finding_ids": [
+      "F-SC-DEV-1"
+    ]
+  },
+  "reason_code": "SC-HO-2",
+  "finding_ids": [
+    "F-SC-DEV-1"
+  ],
+  "mode": "follow_up"
+}

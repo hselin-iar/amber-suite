@@ -33,6 +33,7 @@ from amber.core.specialist import (
     ToolEntry,
     register_specialist,
 )
+from amber.core.store import ParentRef, Ref, Staleness, output_hash
 from amber.core.tools import ToolSet
 from amber.specialists.schedule_risk.adapters.registry import ScheduleReaderRegistry
 from amber.specialists.schedule_risk.calcs import (
@@ -1185,6 +1186,7 @@ class ScheduleRiskSpecialist(BaseSpecialist):
             outcome.handoff_requests.extend(ho_plan.handoff_requests)
             outcome.open_items.extend(ho_plan.open_items)
 
+        await _record_sr_staleness(session, findings, ctx)
         return outcome
 
     def assemble(self, tool: str, outcome: CoreOutcome, ctx: RunContext) -> Envelope:
@@ -1234,3 +1236,77 @@ class ScheduleRiskSpecialist(BaseSpecialist):
                 "depends_on": deps,
             }
         )
+
+
+async def _record_sr_staleness(
+    session: ScheduleSession,
+    findings: list[Finding],
+    ctx: RunContext,
+) -> None:
+    """Record per-item and per-scenario Staleness edges when a real StoreHandle is attached."""
+    store_obj = cast("Any", getattr(ctx, "store", None))
+    if store_obj is None:
+        return
+    try:
+        st = store_obj.repo(Staleness)
+    except (AttributeError, TypeError, NotImplementedError):
+        return
+
+    model = session.primary_model()
+    doc_parents: list[ParentRef] = []
+    if model is not None:
+        doc_parents.append(
+            ParentRef(
+                id=model.document_id,
+                kind="document",
+                hash=model.document_version_hash,
+            )
+        )
+    rp_hash = ctx.rulepack.hash
+    dcma_hash = ctx.rulepack.hash
+    item_by_id = {it.item_id: it for it in session.items}
+    class_finding_by_item: dict[str, Finding] = {}
+    for f in findings:
+        if f.type == "delivery_risk_class" and isinstance(f.payload.get("item_id"), str):
+            class_finding_by_item[str(f.payload["item_id"])] = f
+
+    for f in findings:
+        parents: list[ParentRef] = [*doc_parents]
+        iid = f.payload.get("item_id")
+        if f.type == "scenario_result" and isinstance(iid, str):
+            if iid in class_finding_by_item:
+                cf = class_finding_by_item[iid]
+                parents.append(ParentRef(id=cf.finding_id, kind="finding", hash=output_hash(cf)))
+            it = item_by_id.get(iid)
+            if it and it.lead_time_result_id:
+                lt_views = session.lead_times.get(iid, ())
+                lt_hash = lt_views[0].result_id if lt_views else it.lead_time_result_id
+                parents.append(ParentRef(id=it.lead_time_result_id, kind="result", hash=lt_hash))
+        elif isinstance(iid, str) and iid in item_by_id:
+            it = item_by_id[iid]
+            if it.lead_time_result_id:
+                lt_views = session.lead_times.get(iid, ())
+                lt_hash = lt_views[0].result_id if lt_views else it.lead_time_result_id
+                parents.append(ParentRef(id=it.lead_time_result_id, kind="result", hash=lt_hash))
+            if it.compliance_result_id:
+                parents.append(
+                    ParentRef(
+                        id=it.compliance_result_id,
+                        kind="result",
+                        hash=it.compliance_result_id,
+                    )
+                )
+            parents.append(
+                ParentRef(id="config/rulepacks/schedule_risk.yaml", kind="config", hash=rp_hash)
+            )
+        else:
+            parents.append(
+                ParentRef(
+                    id="config/schedule_risk/dcma_pam_200_1.yaml",
+                    kind="config",
+                    hash=dcma_hash,
+                )
+            )
+
+        if parents:
+            await st.record_edges(child=Ref(id=f.finding_id, kind="finding"), parents=parents)

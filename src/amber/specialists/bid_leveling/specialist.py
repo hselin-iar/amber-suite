@@ -10,7 +10,7 @@ from typing import Any, ClassVar, cast
 from amber.core.agent import CoreOutcome, GateEffect, PipelineSpec
 from amber.core.contract import StrictModel
 from amber.core.contract.base import SpecialistId
-from amber.core.contract.envelope import DependsOn, Envelope, ErrorItem, OpenItem, Review
+from amber.core.contract.envelope import CheckRun, DependsOn, Envelope, ErrorItem, OpenItem, Review
 from amber.core.contract.evidence import Evidence
 from amber.core.contract.finding import Finding
 from amber.core.contract.registries import DataClass, ErrorCode, OpenItemReason
@@ -39,7 +39,9 @@ from amber.core.specialist import (
     ToolEntry,
     register_specialist,
 )
+from amber.core.store import CompanyRepo, ParentRef, Ref, Staleness, output_hash
 from amber.core.tools import ToolSet
+from amber.specialists.bid_leveling import handoffs as bl_handoffs
 from amber.specialists.bid_leveling import ids as bl_ids
 from amber.specialists.bid_leveling.adapters.ppi_snapshot import load_ppi_snapshot
 from amber.specialists.bid_leveling.calcs import (
@@ -69,6 +71,7 @@ from amber.specialists.bid_leveling.models import (
     LeveledRangeRec,
     PostCoreState,
     PpiSnapshot,
+    RuleEffect,
     ScreenOut,
     ValidityRec,
 )
@@ -666,6 +669,7 @@ class BidLevelingSpecialist(BaseSpecialist):
                 )
             )
             outcome.findings = findings
+            await _record_bl_staleness(session, findings, ctx)
             outcome.status = "complete"
             return outcome
 
@@ -717,6 +721,36 @@ class BidLevelingSpecialist(BaseSpecialist):
             return outcome
 
         # --- bid_leveling.level_bids assembly ---
+        # Consume CR-02 upstream_results[] and apply entity_resolved / redirects.
+        if session.upstream_results:
+            upstream_by_res: dict[str, list[Finding]] = {}
+            for uref in session.upstream_results:
+                if uref.result_id in upstream_by_res:
+                    continue
+                try:
+                    upstream_by_res[uref.result_id] = ctx.findings.for_result(uref.result_id)
+                except Exception:
+                    upstream_by_res[uref.result_id] = []
+            accepted_up, lb_checks = bl_handoffs.consume_upstream_results(session, upstream_by_res)
+            if lb_checks:
+                session.rule_effects.append(
+                    RuleEffect(rule_id="BL-LINKBACK", checks=tuple(lb_checks))
+                )
+            bl_handoffs.apply_entity_resolved(session, accepted_up)
+
+        store_obj = cast("Any", getattr(ctx, "store", None))
+        if store_obj is not None:
+            try:
+                company_repo = store_obj.repo(CompanyRepo)
+            except Exception:
+                company_repo = None
+            if company_repo is not None:
+                redir_checks = bl_handoffs.rebind_redirected_companies(session, company_repo)
+                if redir_checks:
+                    session.rule_effects.append(
+                        RuleEffect(rule_id="BL-COMPANY-REDIRECT", checks=tuple(redir_checks))
+                    )
+
         # Build per-bidder bundles -> adjustments, ranges, validity, escalation, screens
         raw_bundles: dict[str, BidderBundle] = {}
         active_lines = [bl for bl in session.baseline_lines.values() if bl.superseded_by is None]
@@ -941,6 +975,15 @@ class BidLevelingSpecialist(BaseSpecialist):
                 arith_result=arith_res,
                 arith_variant=arith_var,
                 two_version_refs=two_vers,
+                entity_unresolved=(
+                    {
+                        "bidder_id": bidder_id,
+                        "surface_name": session.identities[bidder_id].surface_name,
+                        "source_document_id": session.identities[bidder_id].source_document_id,
+                    }
+                    if bid.company_id is None and bidder_id in session.identities
+                    else None
+                ),
             )
 
         # Screens per bidder (BL-6 / BL-25)
@@ -1334,6 +1377,46 @@ class BidLevelingSpecialist(BaseSpecialist):
                         value_evidence_ids={},
                     )
                 )
+            if bundle.company_id is None and bidder_id in session.identities:
+                ident = session.identities[bidder_id]
+                ueids = list(ident.evidence_ids) or _cite_calc(
+                    "bl.code.v1", f"entity:{bidder_id}", ident.surface_name
+                )
+                findings.append(
+                    factory.build(
+                        "entity_unresolved",
+                        {
+                            "bidder_id": bidder_id,
+                            "surface_name": ident.surface_name,
+                            "address_text": ident.address_text,
+                            "postal_code": ident.postal_code,
+                            "country": ident.country,
+                            "domain": ident.domain,
+                            "phone_business": ident.phone_business,
+                            "identifiers": [
+                                {
+                                    "scheme": i.scheme,
+                                    "jurisdiction": i.jurisdiction,
+                                    "value": i.value,
+                                }
+                                for i in ident.identifiers
+                            ],
+                            "source_document_id": ident.source_document_id,
+                            "source_locator": {"page": max(1, ident.source_page), "bbox": None},
+                            "resolve_state": "requested",
+                        },
+                        evidence_ids=ueids,
+                        confidence=confidence_for(
+                            "entity_unresolved",
+                            gates_pass=True,
+                            agreement_ratio=Decimal("1.0"),
+                            repaired=False,
+                            ocr_low=False,
+                        ),
+                        severity="review",
+                        value_evidence_ids={},
+                    )
+                )
             for scr in bundle.screens:
                 if scr.skipped or not scr.fired:
                     continue
@@ -1413,8 +1496,6 @@ class BidLevelingSpecialist(BaseSpecialist):
         seen_oi: set[str] = {o.open_item_id for o in outcome.open_items}
         for eff in all_effs:
             for chk in eff.checks:
-                from amber.core.contract.envelope import CheckRun
-
                 outcome.checks_run.append(
                     CheckRun(
                         check_id=chk.check_id,
@@ -1468,9 +1549,44 @@ class BidLevelingSpecialist(BaseSpecialist):
                 )
             )
 
-        # Handoff planning is explicitly stubbed empty until Step B7 (DOC4 B6).
-        outcome.handoff_requests = []
+        handoff_plan = bl_handoffs.plan(
+            session,
+            findings,
+            pair_verdicts=post_state.pair_verdicts,
+            evidence_by_id=ev_map,
+        )
+        for chk in handoff_plan.checks_run:
+            outcome.checks_run.append(
+                CheckRun(
+                    check_id=chk.check_id,
+                    result=chk.result,
+                    location=chk.location,
+                    message=chk.message,
+                )
+            )
+        for oi_raw in handoff_plan.open_items:
+            rc = str(oi_raw["reason_code"])
+            oid = "OI-" + bl_ids.computation_id("oi", "1", oi_raw)[4:20]
+            if oid in seen_oi:
+                continue
+            seen_oi.add(oid)
+            outcome.open_items.append(
+                OpenItem(
+                    open_item_id=oid,
+                    reason_code=cast(OpenItemReason, rc),
+                    needed=str(oi_raw.get("bidder_id") or session.package_id),
+                    from_role=self.id,
+                    question=str(oi_raw["question"]),
+                    answer_schema={"note": "string"},
+                    blocking=bool(oi_raw["blocking"]),
+                    deadline=None,
+                    finding_ids=[str(oi_raw["finding_id"])] if oi_raw.get("finding_id") else [],
+                    owner_role=str(oi_raw["owner_role"]),
+                )
+            )
+        outcome.handoff_requests = handoff_plan.handoffs
         outcome.findings = findings
+        await _record_bl_staleness(session, findings, ctx)
         decided = decide_envelope_status(post_state.core, all_effs)
         if decided != "error":
             outcome.status = decided
@@ -1566,3 +1682,109 @@ def _load_snapshot_if_available(
     if snapshot_id is not None:
         return None, True
     return None, False
+
+
+async def _record_bl_staleness(
+    session: BidLevelingSession,
+    findings: list[Finding],
+    ctx: RunContext,
+) -> None:
+    """Record BL staleness edges from read docs, upstream findings, snapshots, and config."""
+    store_obj = cast("Any", getattr(ctx, "store", None))
+    if store_obj is None:
+        return
+    try:
+        st = store_obj.repo(Staleness)
+    except Exception:
+        return
+
+    doc_hashes: dict[str, str] = {}
+    all_doc_ids = list(session.scope_doc_ids)
+    for bid in session.bids_by_id.values():
+        all_doc_ids.extend(bid.document_ids)
+    for doc_id in dict.fromkeys(all_doc_ids):
+        try:
+            doc_rec = ctx.docs.document(doc_id)
+            doc_hashes[doc_id] = str(
+                getattr(doc_rec, "document_version_hash", None)
+                or getattr(doc_rec, "version_hash", "unknown")
+            )
+        except Exception:
+            doc_hashes[doc_id] = "unknown"
+
+    baseline_by_lid: dict[str, Finding] = {}
+    range_by_bid: dict[str, Finding] = {}
+    ordering_parents: list[Finding] = []
+    for f in findings:
+        if f.type == "baseline_line":
+            lid = f.payload.get("baseline_line_id")
+            if isinstance(lid, str):
+                baseline_by_lid[lid] = f
+        elif f.type == "leveled_range":
+            bid = f.payload.get("bidder_id")
+            if isinstance(bid, str):
+                range_by_bid[bid] = f
+            ordering_parents.append(f)
+        elif f.type == "commercial_risk":
+            ordering_parents.append(f)
+
+    for f in findings:
+        parents: list[ParentRef] = []
+        if f.type in ("baseline_line", "baseline_conflict", "document_currency"):
+            parents.extend(
+                ParentRef(id=d, kind="document", hash=doc_hashes.get(d, "unknown"))
+                for d in session.scope_doc_ids
+            )
+        elif f.type == "ordering_statement":
+            parents.extend(
+                ParentRef(id=p.finding_id, kind="finding", hash=output_hash(p))
+                for p in ordering_parents
+            )
+            parents.append(
+                ParentRef(id="config:jurisdiction", kind="config", hash=ctx.jurisdiction.hash)
+            )
+            parents.append(ParentRef(id="config:rulepack", kind="config", hash=ctx.rulepack.hash))
+        elif f.type == "price_screen":
+            bid = f.payload.get("bidder_id")
+            if isinstance(bid, str) and bid in range_by_bid:
+                rng_f = range_by_bid[bid]
+                parents.append(
+                    ParentRef(id=rng_f.finding_id, kind="finding", hash=output_hash(rng_f))
+                )
+        else:
+            bid = f.payload.get("bidder_id")
+            if isinstance(bid, str) and bid in session.bids_by_id:
+                for d in session.bids_by_id[bid].document_ids:
+                    parents.append(
+                        ParentRef(id=d, kind="document", hash=doc_hashes.get(d, "unknown"))
+                    )
+            lid = f.payload.get("baseline_line_id")
+            if isinstance(lid, str) and lid in baseline_by_lid:
+                bf = baseline_by_lid[lid]
+                parents.append(ParentRef(id=bf.finding_id, kind="finding", hash=output_hash(bf)))
+            parents.append(
+                ParentRef(
+                    id="config:taxonomy.yaml",
+                    kind="config",
+                    hash=session.cfg.config_hash,
+                )
+            )
+            if f.type == "commercial_risk" and session.snapshot is not None:
+                parents.append(
+                    ParentRef(
+                        id=f"snapshot:{session.snapshot.snapshot_id}",
+                        kind="snapshot",
+                        hash=session.snapshot.content_hash,
+                    )
+                )
+
+        if parents:
+            # Deduplicate while preserving deterministic order.
+            seen_p: set[tuple[str, str, str]] = set()
+            unique_parents: list[ParentRef] = []
+            for p in parents:
+                k = (p.id, p.kind, p.hash)
+                if k not in seen_p:
+                    seen_p.add(k)
+                    unique_parents.append(p)
+            await st.record_edges(Ref(id=f.finding_id, kind="finding"), unique_parents)

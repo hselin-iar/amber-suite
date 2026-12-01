@@ -1,0 +1,36 @@
+{
+  "target_specialist": "vendor_prequalification",
+  "tool": "prequal.assess_vendors",
+  "task": {
+    "criteria_set_id": "CS-SEAM",
+    "criteria_set_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "vendors": [
+      {
+        "company_id": "CMP-ALPHA",
+        "legal_name": "Acme Power Systems Inc",
+        "identifiers": {
+          "registry_refs": [],
+          "uei": "AB12CD34EF56"
+        },
+        "source_finding_ids": [
+          "F-BL-IN-1"
+        ],
+        "document_ids": [
+          "DOC-CRED-1"
+        ]
+      }
+    ],
+    "as_of_date": "2026-11-18",
+    "milestones": [],
+    "registry_checks": {
+      "enabled": [],
+      "mode": "snapshot"
+    },
+    "restrict_mode": "none"
+  },
+  "reason_code": "BL-HO-4",
+  "finding_ids": [
+    "F-BL-IN-1"
+  ],
+  "mode": "same_run"
+}
