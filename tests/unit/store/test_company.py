@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from sqlalchemy import Connection
 
 from amber.core.contract.decisions import HumanDecision
 from amber.core.contract.registries import DecisionKind
@@ -61,6 +62,65 @@ async def test_merge_and_split_redirects_resolve_to_live_ids(store: Store) -> No
         await w.redirect(
             old_company_id="C-3",
             new_company_ids=["C-1", "C-4"],
+            kind="merge",
+            decision_id=None,
+            at=T0,
+        )
+
+
+@pytest.mark.asyncio
+async def test_write_all_commits_company_writes_and_a_specialist_row_together(store: Store) -> None:
+    """DOC3-vendor_discovery §P.12: a merge and the decision cursor commit in one transaction."""
+    w, r = CompanyWriter(store), CompanyRepo(store)
+    for cid in ("C-1", "C-2"):
+        await w.mint(company_id=cid, legal_name=f"Acme {cid}", created_at=T0)
+    marks: list[str] = []
+
+    def cursor(conn: Connection) -> None:  # stands in for VdRepo's cursor-advance op
+        marks.append("cursor")
+
+    await w.write_all(
+        w.redirect_op(
+            old_company_id="C-2", new_company_ids=["C-1"], kind="merge", decision_id="D-1", at=T0
+        ),
+        w.add_alias_op(
+            company_id="C-1", alias="Acme Two", alias_kind="merged", source_evidence_id=None
+        ),
+        cursor,
+    )
+    assert r.resolve_id("C-2") == ["C-1"]
+    assert [a["alias"] for a in r.aliases("C-1")] == ["Acme Two"]
+    assert marks == ["cursor"]
+
+
+@pytest.mark.asyncio
+async def test_write_all_rolls_back_every_op_when_one_fails(store: Store) -> None:
+    w, r = CompanyWriter(store), CompanyRepo(store)
+    for cid in ("C-1", "C-2", "C-3"):
+        await w.mint(company_id=cid, legal_name=f"Acme {cid}", created_at=T0)
+
+    def failing_cursor(conn: Connection) -> None:
+        raise RuntimeError("cursor write failed")
+
+    with pytest.raises(RuntimeError):
+        await w.write_all(
+            w.redirect_op(
+                old_company_id="C-2",
+                new_company_ids=["C-1"],
+                kind="merge",
+                decision_id="D-1",
+                at=T0,
+            ),
+            w.mint_op(company_id="C-9", legal_name="Acme C-9", created_at=T0),
+            failing_cursor,
+        )
+    assert r.resolve_id("C-2") == ["C-2"]
+    assert r.get("C-9") is None
+
+    with pytest.raises(SchemaInvalid):  # a bad redirect is refused when the op is built
+        w.redirect_op(
+            old_company_id="C-3",
+            new_company_ids=["C-1", "C-2"],
             kind="merge",
             decision_id=None,
             at=T0,
