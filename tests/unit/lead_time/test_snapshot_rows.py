@@ -4,7 +4,6 @@ import pytest
 from sqlalchemy import inspect
 
 from amber.core.store import EvidenceRowRepo, open_store, sqlite_url
-from amber.core.store.schema import lt_quote_staging
 from amber.specialists.lead_time.adapters.snapshot_rows import load_snapshot_rows
 
 ROW = """{"row_id":"SYN-LT-ROW","source_id":"SYN-SOURCE","url":null,
@@ -25,7 +24,6 @@ async def test_snapshot_rows_validate_and_retry_on_wal(tmp_path: Path) -> None:
     fixture.write_text(ROW.replace("\n", " ") + "\n", encoding="utf-8")
     store = await open_store(sqlite_url(tmp_path / "amber.db"))
     try:
-        await store.write(lambda conn: lt_quote_staging.create(conn))
         repo = EvidenceRowRepo(store)
         assert await load_snapshot_rows(fixture, "SYN-LT-SNAPSHOT", repo) == 1
         assert await load_snapshot_rows(fixture, "SYN-LT-SNAPSHOT", repo) == 0
