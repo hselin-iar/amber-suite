@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0.0",
+  "request_id": "REQ-SYN-VD-2",
+  "correlation_id": "COR-SYN-VD-2",
+  "caller": "amber",
+  "project_id": "PRJ-SYN-VD",
+  "package_id": "PKG-SYN-VD",
+  "jurisdiction_profile_id": "us_federal_default",
+  "deployment_profile_id": "private",
+  "document_ids": [],
+  "task": {
+    "records": [
+      {
+        "surface_name": "Synthetic Company",
+        "source_ref": {
+          "url": "syn://fixture/company"
+        }
+      }
+    ]
+  }
+}

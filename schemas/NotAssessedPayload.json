@@ -1,0 +1,57 @@
+{
+  "$defs": {
+    "NotAssessedReason": {
+      "enum": [
+        "source_unavailable",
+        "egress_denied",
+        "offline_no_snapshot",
+        "snapshot_stale",
+        "terms_restricted",
+        "jurisdiction_restricted",
+        "budget_exhausted",
+        "restricted_mode",
+        "human_only",
+        "out_of_scope"
+      ],
+      "title": "NotAssessedReason",
+      "type": "string"
+    }
+  },
+  "properties": {
+    "company_id": {
+      "title": "Company Id",
+      "type": "string"
+    },
+    "criteria_set_id": {
+      "title": "Criteria Set Id",
+      "type": "string"
+    },
+    "criterion_id": {
+      "title": "Criterion Id",
+      "type": "string"
+    },
+    "not_assessed_reason": {
+      "$ref": "#/$defs/NotAssessedReason"
+    },
+    "registry_source_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Registry Source Id"
+    }
+  },
+  "required": [
+    "criteria_set_id",
+    "company_id",
+    "criterion_id",
+    "not_assessed_reason"
+  ],
+  "title": "NotAssessedPayload",
+  "type": "object"
+}

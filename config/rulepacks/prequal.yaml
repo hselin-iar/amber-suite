@@ -1,0 +1,21 @@
+version: pq-1.0.0
+settings:
+  lookback_years.disciplinary: {value: 5, basis: DOC3 prequal P.3.3 PQC-03}
+  lookback_years.osha: {value: 5, basis: DOC3 prequal P.3.3 PQC-10}
+  ocr_min_word_conf: {value: 0.85, basis: DOC3 prequal P.3.3 PQ-8}
+  max_repairs: {value: 2, basis: DOC3 prequal P.3.3 PQ-10}
+  open_item_lead_days: {value: 3, basis: DOC3 prequal P.3.3 PQ-15}
+  restricted_mode_page_fail_ratio: {value: 0.5, basis: DOC3 prequal P.3.3 PQ-20}
+  review.max_targets: {value: 40, basis: DOC3 prequal P.3.3 PQ-HO-1}
+  bands.pq5_emr_abs: {value: null, basis: no_public_default}
+  bands.pq5_trir_rel: {value: null, basis: no_public_default}
+  bands.pq5_dart_rel: {value: null, basis: no_public_default}
+  bands.pq5_ratio_rel: {value: null, basis: no_public_default}
+  tolerances.pq7_trir: {value: null, basis: no_public_default}
+  tolerances.pq7_dart: {value: null, basis: no_public_default}
+  tolerances.pq7_emr: {value: null, basis: no_public_default}
+  tolerances.pq7_financial: {value: null, basis: no_public_default}
+  emr.single_year_flag: {value: null, basis: no_public_default}
+  size_band.first: {value: 1000000, basis: DOC3 prequal P.3.2 size bands}
+  size_band.second: {value: 5000000, basis: DOC3 prequal P.3.2 size bands}
+  size_band.third: {value: 25000000, basis: DOC3 prequal P.3.2 size bands}

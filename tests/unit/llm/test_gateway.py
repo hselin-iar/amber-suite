@@ -1,0 +1,325 @@
+"""LLMGateway behaviour: role resolution, reviewer family rule, check/runtime (CR-01), two-step,
+repair budget, confidence never from model text, and the config loader (DOC3-overall §3.7)."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+from pydantic import BaseModel, ValidationError
+
+from amber.core.contract.registries import ErrorCode, RoleAlias
+from amber.core.llm import (
+    REVIEWER_SAME_FAMILY_CHECK_ID,
+    CheckOutcome,
+    LLMGateway,
+    ModelUnavailable,
+    ResolvedModel,
+    SchemaInvalid,
+    load_models,
+)
+from amber.core.llm.local_safe import lint
+from tests.fakes.checker import FakeChecker
+from tests.unit.llm.fake_openai import FakeOpenAIServer, Reply
+from tests.unit.llm.helpers import FakeCtx, cloud, local, make_gateway, models_file, standard_models
+
+REPO = Path(__file__).resolve().parents[3]
+MESSAGES = [{"role": "user", "content": "Door D1: 90 minute rating."}]
+SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {"door": {"type": "string"}, "minutes": {"type": "integer", "minimum": 0}},
+    "required": ["door", "minutes"],
+}
+
+
+# --- role resolution and runtime ----------------------------------------------------------------
+
+
+def test_runtime_resolves_alias_without_exposing_config() -> None:
+    gateway, _ = make_gateway(standard_models(), "cloud", FakeOpenAIServer())
+    assert gateway.runtime("reviewer") == ResolvedModel(
+        role=RoleAlias.REVIEWER,
+        location="CLOUD",
+        provider="byok:beta",
+        family="beta",
+        model_id="beta-reviewer-1",
+        version=None,
+    )
+    assert gateway.runtime(RoleAlias.CHECKER).family == "t5"
+
+
+def test_unknown_profile_is_rejected() -> None:
+    with pytest.raises(KeyError, match="nope"):
+        make_gateway(standard_models(), "nope", FakeOpenAIServer())
+
+
+@pytest.mark.asyncio
+async def test_alias_missing_from_profile_is_model_unavailable() -> None:
+    gateway, _ = make_gateway(standard_models(), "private", FakeOpenAIServer())
+    with pytest.raises(ModelUnavailable, match="vlm"):
+        await gateway.chat("vlm", MESSAGES, ctx=FakeCtx())
+    with pytest.raises(ModelUnavailable):
+        gateway.runtime("vlm")
+
+
+@pytest.mark.asyncio
+async def test_placeholder_entry_is_never_called() -> None:
+    models = models_file({"cloud": {"strong": cloud("strong", basis="no_public_default: pending")}})
+    server = FakeOpenAIServer()
+    gateway, _ = make_gateway(models, "cloud", server)
+    with pytest.raises(ModelUnavailable, match="placeholder"):
+        await gateway.chat("strong", MESSAGES, ctx=FakeCtx())
+    assert server.hosts == []
+
+
+@pytest.mark.asyncio
+async def test_chat_refuses_the_checker_alias() -> None:
+    gateway, _ = make_gateway(standard_models(), "cloud", FakeOpenAIServer())
+    with pytest.raises(ValueError, match="check"):
+        await gateway.chat("checker", MESSAGES, ctx=FakeCtx())
+
+
+# --- reviewer must differ from strong in cloud (§3.7 invariant 4) -------------------------------
+
+
+def test_reviewer_on_another_provider_is_not_same_family() -> None:
+    gateway, _ = make_gateway(standard_models(), "cloud", FakeOpenAIServer())
+    assert gateway.reviewer_same_family is False
+    assert gateway.checks_run() == []
+
+
+@pytest.mark.parametrize(
+    "reviewer",
+    [
+        cloud("reviewer", "byok:alpha", "alpha"),
+        cloud("reviewer", "byok:alpha", None),
+    ],
+    ids=["same-provider-same-family", "same-provider-unknown-family"],
+)
+def test_reviewer_same_provider_and_family_sets_flag_and_warning(reviewer: dict[str, Any]) -> None:
+    models = models_file({"cloud": {"strong": cloud("strong"), "reviewer": reviewer}})
+    gateway, _ = make_gateway(models, "cloud", FakeOpenAIServer())
+    assert gateway.reviewer_same_family is True
+    (check,) = gateway.checks_run()
+    assert check.check_id == REVIEWER_SAME_FAMILY_CHECK_ID
+    assert check.result == "fail"
+    assert check.message.startswith("warning:")
+
+
+def test_same_provider_but_different_family_is_allowed() -> None:
+    models = models_file(
+        {
+            "cloud": {
+                "strong": cloud("strong"),
+                "reviewer": cloud("reviewer", "byok:alpha", "alpha2"),
+            }
+        }
+    )
+    gateway, _ = make_gateway(models, "cloud", FakeOpenAIServer())
+    assert gateway.reviewer_same_family is False
+
+
+def test_private_profile_does_not_apply_the_cloud_rule() -> None:
+    gateway, _ = make_gateway(standard_models(), "private", FakeOpenAIServer())
+    assert gateway.reviewer_same_family is False
+
+
+# --- check (CR-DOC3-reviewer_challenger-01) ------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_check_calls_the_checker_service_through_egress() -> None:
+    checker = FakeChecker()
+    gateway, guard = make_gateway(standard_models(), "cloud", FakeOpenAIServer(), checker=checker)
+
+    outcome = await gateway.check(
+        "Door D1 90 minute rating", "Door D1: 90 minute rating", ctx=FakeCtx()
+    )
+
+    assert outcome == CheckOutcome(label="supported", score=1.0)
+    assert checker.requests == [
+        {"claim": "Door D1 90 minute rating", "evidence_text": "Door D1: 90 minute rating"}
+    ]
+    (intent,) = guard.intents
+    assert (intent.purpose, intent.call_kind, intent.destination) == (
+        "checker.check",
+        "model",
+        "checker:8081",
+    )
+    assert intent.role_alias == "checker"
+
+
+@pytest.mark.asyncio
+async def test_check_unsupported_claim() -> None:
+    gateway, _ = make_gateway(standard_models(), "cloud", FakeOpenAIServer())
+    outcome = await gateway.check(
+        "Door D1 is rated 120 minute", "Door D1: 90 minute rating", ctx=FakeCtx()
+    )
+    assert outcome.label == "unsupported"
+
+
+@pytest.mark.asyncio
+async def test_check_without_a_checker_entry_is_model_unavailable() -> None:
+    models = models_file({"cloud": {"strong": cloud("strong")}})
+    gateway, _ = make_gateway(models, "cloud", FakeOpenAIServer())
+    with pytest.raises(ModelUnavailable, match="checker"):
+        await gateway.check("x", "y", ctx=FakeCtx())
+
+
+# --- structured output: single step, two step, repair -------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_cloud_single_step_sends_the_full_schema_and_post_validates() -> None:
+    server = FakeOpenAIServer().script(Reply(content='{"door": "D1", "minutes": 90}'))
+    gateway, _ = make_gateway(standard_models(), "cloud", server)
+
+    result = await gateway.chat("strong", MESSAGES, response_schema=SCHEMA, ctx=FakeCtx())
+
+    (sent,) = server.requests
+    assert sent["response_format"]["json_schema"]["schema"] == SCHEMA
+    assert result.parsed == {"door": "D1", "minutes": 90}
+    assert result.two_step is False
+    assert result.repairs == 0
+
+
+@pytest.mark.asyncio
+async def test_local_defaults_to_two_step_with_a_local_safe_schema() -> None:
+    server = FakeOpenAIServer().script(
+        Reply(content="The door is D1 and it is rated for 90 minutes."),
+        Reply(content='{"door": "D1", "minutes": 90}'),
+    )
+    gateway, _ = make_gateway(standard_models(), "private", server)
+    nested = SCHEMA | {
+        "$defs": {"N": {"type": "number", "minimum": 0}},
+        "properties": SCHEMA["properties"] | {"w": {"$ref": "#/$defs/N"}},
+    }
+    ctx = FakeCtx()
+
+    result = await gateway.chat("strong", MESSAGES, response_schema=nested, ctx=ctx)
+
+    extract, fmt = server.requests
+    assert "response_format" not in extract
+    assert extract["messages"] == MESSAGES
+    schema_sent = fmt["response_format"]["json_schema"]["schema"]
+    assert lint(schema_sent) == []
+    assert fmt["chat_template_kwargs"] == {"enable_thinking": False}
+    assert "rated for 90 minutes" in json.dumps(fmt["messages"])
+    assert result.parsed == {"door": "D1", "minutes": 90}
+    assert result.two_step is True
+    assert len(result.call_ids) == 2
+    assert ctx.events.kinds() == ["llm.started", "llm.call", "llm.started", "llm.call"]
+
+
+@pytest.mark.asyncio
+async def test_one_repair_then_schema_invalid() -> None:
+    server = FakeOpenAIServer().script(
+        Reply(content='{"door": "D1"}'),
+        Reply(content='{"door": "D1", "minutes": -5}'),
+    )
+    gateway, _ = make_gateway(standard_models(), "cloud", server)
+
+    with pytest.raises(SchemaInvalid) as info:
+        await gateway.chat("strong", MESSAGES, response_schema=SCHEMA, ctx=FakeCtx())
+
+    assert info.value.code is ErrorCode.SCHEMA_INVALID
+    assert len(server.requests) == 2
+    repair_prompt = json.dumps(server.requests[1]["messages"])
+    assert "minutes" in repair_prompt
+
+
+@pytest.mark.asyncio
+async def test_a_repair_that_succeeds_is_counted() -> None:
+    server = FakeOpenAIServer().script(
+        Reply(content="not json"), Reply(content='{"door": "D1", "minutes": 1}')
+    )
+    gateway, _ = make_gateway(standard_models(), "cloud", server)
+    result = await gateway.chat("strong", MESSAGES, response_schema=SCHEMA, ctx=FakeCtx())
+    assert result.repairs == 1
+    assert result.parsed == {"door": "D1", "minutes": 1}
+
+
+class Door(BaseModel):
+    door: str
+    minutes: int
+
+
+@pytest.mark.asyncio
+async def test_pydantic_response_model_is_validated_and_named() -> None:
+    server = FakeOpenAIServer().script(Reply(content='{"door": "D1", "minutes": 90}'))
+    gateway, _ = make_gateway(standard_models(), "cloud", server)
+    ctx = FakeCtx()
+    result = await gateway.chat("strong", MESSAGES, response_schema=Door, ctx=ctx)
+    assert Door.model_validate(result.parsed) == Door(door="D1", minutes=90)
+    assert ctx.events.payloads("llm.call")[0].response_model == "Door"
+
+
+# --- confidence is never read from model text (§3.7 invariant 5) --------------------------------
+
+
+@pytest.mark.asyncio
+async def test_a_schema_asking_the_model_for_confidence_is_refused() -> None:
+    server = FakeOpenAIServer()
+    gateway, _ = make_gateway(standard_models(), "cloud", server)
+    schema = {
+        "type": "object",
+        "properties": {"answer": {"type": "string"}, "Confidence": {"type": "number"}},
+    }
+    with pytest.raises(SchemaInvalid, match="confidence"):
+        await gateway.chat("strong", MESSAGES, response_schema=schema, ctx=FakeCtx())
+    assert server.hosts == []
+
+
+@pytest.mark.asyncio
+async def test_confidence_words_in_model_text_do_not_reach_the_result() -> None:
+    server = FakeOpenAIServer().script(Reply(content="Confidence: 0.99. The answer is D1."))
+    gateway, _ = make_gateway(standard_models(), "cloud", server)
+    result = await gateway.chat("strong", MESSAGES, ctx=FakeCtx())
+    assert "confidence" not in result.model_dump()
+    assert result.parsed is None
+
+
+# --- config loader ------------------------------------------------------------------------------
+
+
+def test_every_entry_needs_a_basis() -> None:
+    entry = cloud("strong")
+    del entry["basis"]
+    with pytest.raises(ValidationError, match="basis"):
+        models_file({"cloud": {"strong": entry}})
+
+
+def test_local_entry_needs_weights_hash_and_no_key() -> None:
+    with pytest.raises(ValidationError, match="weights_sha256"):
+        models_file({"private": {"strong": local("strong", weights_sha256=None)}})
+    with pytest.raises(ValidationError, match="api_key_env"):
+        models_file({"private": {"strong": local("strong", api_key_env="X")}})
+
+
+def test_entry_provider_needs_a_capability_block() -> None:
+    with pytest.raises(ValidationError, match="byok:gamma"):
+        models_file({"cloud": {"strong": cloud("strong", "byok:gamma", "gamma")}})
+
+
+def test_cost_row_needs_a_basis() -> None:
+    with pytest.raises(ValidationError, match="basis"):
+        models_file(
+            {"cloud": {"strong": cloud("strong")}},
+            costs=[
+                {"model_id": "m", "currency": "USD", "input_per_mtok": "1", "output_per_mtok": "1"}
+            ],
+        )
+
+
+def test_repo_models_yaml_loads_with_cloud_and_hybrid_blocks() -> None:
+    models = load_models(REPO / "config" / "models.yaml")
+    assert {"cloud", "hybrid"} <= set(models.profiles)
+    assert "private" not in models.profiles  # A13's after SP10
+    for profile in ("cloud", "hybrid"):
+        aliases = set(models.profiles[profile])
+        assert {"small", "mid", "strong", "reviewer", "vlm"} <= aliases
+        assert "checker" not in aliases  # changes only through the SP10 smoke decision
+        gateway = LLMGateway(models, profile)
+        assert gateway.reviewer_same_family is False

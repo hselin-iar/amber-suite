@@ -1,0 +1,54 @@
+{
+  "properties": {
+    "after": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "title": "After",
+      "type": "object"
+    },
+    "before": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "title": "Before",
+      "type": "object"
+    },
+    "changed": {
+      "items": {
+        "enum": [
+          "status",
+          "name",
+          "address",
+          "redirect"
+        ],
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Changed",
+      "type": "array"
+    },
+    "company_id": {
+      "title": "Company Id",
+      "type": "string"
+    },
+    "record_ref": {
+      "title": "Record Ref",
+      "type": "string"
+    },
+    "registry_source_id": {
+      "title": "Registry Source Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "company_id",
+    "changed",
+    "before",
+    "after",
+    "registry_source_id",
+    "record_ref"
+  ],
+  "title": "EntityStatusChangedPayload",
+  "type": "object"
+}

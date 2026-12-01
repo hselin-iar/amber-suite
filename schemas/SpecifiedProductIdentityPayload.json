@@ -1,0 +1,165 @@
+{
+  "properties": {
+    "doc_revision_date": {
+      "anyOf": [
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Doc Revision Date"
+    },
+    "fetch_receipt_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Fetch Receipt Id"
+    },
+    "identity_status": {
+      "anyOf": [
+        {
+          "enum": [
+            "VERIFIED_USER_DOCUMENT",
+            "VERIFIED_MAKER_DOMAIN",
+            "VERIFIED_REGISTRY",
+            "FAMILY_ONLY",
+            "POSSIBLE_MATCH"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Identity Status"
+    },
+    "maker_domain": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Maker Domain"
+    },
+    "maker_text": {
+      "title": "Maker Text",
+      "type": "string"
+    },
+    "mention_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Mention Id"
+    },
+    "model_text": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Model Text"
+    },
+    "product_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Product Id"
+    },
+    "source_document_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Source Document Id"
+    },
+    "source_kind": {
+      "anyOf": [
+        {
+          "enum": [
+            "USER_DOCUMENT",
+            "MAKER_PAGE",
+            "REGISTRY"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Source Kind"
+    },
+    "unpinned_reason": {
+      "anyOf": [
+        {
+          "enum": [
+            "no_model_string",
+            "family_only",
+            "suffix_mismatch",
+            "no_source",
+            "ambiguous_variants"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Unpinned Reason"
+    },
+    "variant_text": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Variant Text"
+    }
+  },
+  "required": [
+    "maker_text"
+  ],
+  "title": "SpecifiedProductIdentityPayload",
+  "type": "object"
+}

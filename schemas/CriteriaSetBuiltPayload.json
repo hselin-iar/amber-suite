@@ -1,0 +1,204 @@
+{
+  "$defs": {
+    "CriterionTemplate": {
+      "enum": [
+        "licence_active_class",
+        "insurance_limit",
+        "insurance_dates",
+        "additional_insured",
+        "wc_active",
+        "bonding_single",
+        "bonding_aggregate",
+        "emr_band",
+        "emr_years_present",
+        "trir_vs_benchmark",
+        "dart_vs_benchmark",
+        "safety_trend",
+        "osha_citations",
+        "fin_ratio",
+        "fin_statement_type_age",
+        "exclusion_screen",
+        "disciplinary_screen",
+        "litigation_disclosure",
+        "experience_similar",
+        "references"
+      ],
+      "title": "CriterionTemplate",
+      "type": "string"
+    },
+    "DocClass": {
+      "enum": [
+        "licence_record",
+        "coi",
+        "wc_certificate",
+        "insurance_endorsement",
+        "surety_letter",
+        "emr_worksheet",
+        "emr_letter",
+        "emr_not_rated_letter",
+        "osha_300a",
+        "osha_300_log",
+        "financial_statement",
+        "questionnaire",
+        "reference_letter",
+        "registry_printout",
+        "marketing",
+        "other"
+      ],
+      "title": "DocClass",
+      "type": "string"
+    }
+  },
+  "properties": {
+    "alternatives": {
+      "items": {
+        "$ref": "#/$defs/DocClass"
+      },
+      "title": "Alternatives",
+      "type": "array"
+    },
+    "basis": {
+      "title": "Basis",
+      "type": "string"
+    },
+    "criteria_set_hash": {
+      "anyOf": [
+        {
+          "pattern": "^sha256:[0-9a-zA-Z_-]+$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Criteria Set Hash"
+    },
+    "criteria_set_id": {
+      "title": "Criteria Set Id",
+      "type": "string"
+    },
+    "criterion_id": {
+      "title": "Criterion Id",
+      "type": "string"
+    },
+    "hard": {
+      "title": "Hard",
+      "type": "boolean"
+    },
+    "info_only": {
+      "default": false,
+      "title": "Info Only",
+      "type": "boolean"
+    },
+    "operator": {
+      "enum": [
+        ">=",
+        "<=",
+        "==",
+        "in",
+        "not_expired_on",
+        "present"
+      ],
+      "title": "Operator",
+      "type": "string"
+    },
+    "parameter": {
+      "title": "Parameter",
+      "type": "string"
+    },
+    "pqc_id": {
+      "title": "Pqc Id",
+      "type": "string"
+    },
+    "required": {
+      "title": "Required",
+      "type": "boolean"
+    },
+    "source": {
+      "enum": [
+        "package",
+        "policy_profile",
+        "human_override"
+      ],
+      "title": "Source",
+      "type": "string"
+    },
+    "source_evidence_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Source Evidence Id"
+    },
+    "template": {
+      "$ref": "#/$defs/CriterionTemplate"
+    },
+    "threshold": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Threshold"
+    },
+    "unit": {
+      "enum": [
+        "USD",
+        "ratio",
+        "rate_per_100_fte",
+        "mod_factor",
+        "date",
+        "days",
+        "enum"
+      ],
+      "title": "Unit",
+      "type": "string"
+    },
+    "window_days": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Window Days"
+    }
+  },
+  "required": [
+    "criteria_set_id",
+    "criterion_id",
+    "template",
+    "pqc_id",
+    "parameter",
+    "operator",
+    "threshold",
+    "unit",
+    "hard",
+    "required",
+    "source",
+    "basis"
+  ],
+  "title": "CriteriaSetBuiltPayload",
+  "type": "object"
+}

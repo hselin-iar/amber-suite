@@ -1,0 +1,281 @@
+{
+  "$defs": {
+    "OfferedValue": {
+      "properties": {
+        "condition": {
+          "$ref": "#/$defs/PdCondition"
+        },
+        "doc_revision_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Doc Revision Date"
+        },
+        "document_id": {
+          "title": "Document Id",
+          "type": "string"
+        },
+        "evidence_id": {
+          "title": "Evidence Id",
+          "type": "string"
+        },
+        "original_string": {
+          "title": "Original String",
+          "type": "string"
+        },
+        "unit_ucum": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unit Ucum"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Value"
+        }
+      },
+      "required": [
+        "value",
+        "original_string",
+        "evidence_id",
+        "document_id"
+      ],
+      "title": "OfferedValue",
+      "type": "object"
+    },
+    "PdCondition": {
+      "properties": {
+        "altitude_m": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Altitude M"
+        },
+        "ambient_c": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ambient C"
+        },
+        "frequency_hz": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Frequency Hz"
+        },
+        "load_pct": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Load Pct"
+        },
+        "measurement": {
+          "anyOf": [
+            {
+              "enum": [
+                "free_field",
+                "enclosure",
+                "sound_power",
+                "sound_pressure"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Measurement"
+        },
+        "pf": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pf"
+        },
+        "rating_class": {
+          "anyOf": [
+            {
+              "enum": [
+                "ISO_ESP",
+                "ISO_PRP",
+                "ISO_LTP",
+                "ISO_COP",
+                "ISO_DCP",
+                "EGSA_emergency_standby",
+                "EGSA_prime",
+                "EGSA_limited_running",
+                "EGSA_industrial"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rating Class"
+        },
+        "rating_conditions_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rating Conditions Ref"
+        },
+        "system_voltage_v": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "System Voltage V"
+        },
+        "test_standard": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Test Standard"
+        },
+        "weighting": {
+          "anyOf": [
+            {
+              "enum": [
+                "none",
+                "A"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Weighting"
+        }
+      },
+      "title": "PdCondition",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "kind": {
+      "enum": [
+        "VALUE",
+        "CONDITION"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "product_id": {
+      "title": "Product Id",
+      "type": "string"
+    },
+    "requirement_id": {
+      "title": "Requirement Id",
+      "type": "string"
+    },
+    "sides": {
+      "items": {
+        "$ref": "#/$defs/OfferedValue"
+      },
+      "minItems": 2,
+      "title": "Sides",
+      "type": "array"
+    }
+  },
+  "required": [
+    "requirement_id",
+    "product_id",
+    "kind",
+    "sides"
+  ],
+  "title": "PdEvidenceConflictPayload",
+  "type": "object"
+}

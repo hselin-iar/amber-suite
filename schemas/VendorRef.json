@@ -1,0 +1,193 @@
+{
+  "$defs": {
+    "IdentityStatus": {
+      "enum": [
+        "UNVERIFIED",
+        "REGISTRY_MATCHED",
+        "MULTI_SOURCE_CONFIRMED",
+        "CONFLICT"
+      ],
+      "title": "IdentityStatus",
+      "type": "string"
+    },
+    "RegistryRef": {
+      "additionalProperties": false,
+      "properties": {
+        "jurisdiction": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z]{2}(_[a-z0-9]{1,3})?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Jurisdiction"
+        },
+        "number": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Number",
+          "type": "string"
+        },
+        "scheme": {
+          "enum": [
+            "SOS",
+            "LICENCE",
+            "UEI",
+            "LEI",
+            "CAGE"
+          ],
+          "title": "Scheme",
+          "type": "string"
+        }
+      },
+      "required": [
+        "scheme",
+        "number"
+      ],
+      "title": "RegistryRef",
+      "type": "object"
+    },
+    "VendorIdentifiers": {
+      "additionalProperties": false,
+      "properties": {
+        "ein_last4": {
+          "anyOf": [
+            {
+              "pattern": "^\\d{4}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ein Last4"
+        },
+        "lei": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Z0-9]{20}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lei"
+        },
+        "registry_refs": {
+          "items": {
+            "$ref": "#/$defs/RegistryRef"
+          },
+          "maxItems": 20,
+          "title": "Registry Refs",
+          "type": "array"
+        },
+        "uei": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Z0-9]{12}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Uei"
+        }
+      },
+      "title": "VendorIdentifiers",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "company_id": {
+      "title": "Company Id",
+      "type": "string"
+    },
+    "document_ids": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 60,
+      "title": "Document Ids",
+      "type": "array"
+    },
+    "entity_status": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Entity Status"
+    },
+    "identifiers": {
+      "$ref": "#/$defs/VendorIdentifiers",
+      "default": {
+        "ein_last4": null,
+        "lei": null,
+        "registry_refs": [],
+        "uei": null
+      }
+    },
+    "identity_status": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/IdentityStatus"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "legal_form": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Legal Form"
+    },
+    "legal_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Legal Name"
+    },
+    "source_finding_ids": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 20,
+      "title": "Source Finding Ids",
+      "type": "array"
+    }
+  },
+  "required": [
+    "company_id"
+  ],
+  "title": "VendorRef",
+  "type": "object"
+}

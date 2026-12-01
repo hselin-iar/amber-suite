@@ -1,0 +1,38 @@
+{
+  "properties": {
+    "entity_id": {
+      "title": "Entity Id",
+      "type": "string"
+    },
+    "signal": {
+      "enum": [
+        "registry_entity_type",
+        "residential_phrase",
+        "sole_trader_phrase",
+        "poi_personal_fields"
+      ],
+      "title": "Signal",
+      "type": "string"
+    },
+    "withheld_fields": {
+      "items": {
+        "enum": [
+          "street",
+          "phone",
+          "email",
+          "personal_name"
+        ],
+        "type": "string"
+      },
+      "title": "Withheld Fields",
+      "type": "array"
+    }
+  },
+  "required": [
+    "entity_id",
+    "signal",
+    "withheld_fields"
+  ],
+  "title": "PrivacyRestrictedPayload",
+  "type": "object"
+}

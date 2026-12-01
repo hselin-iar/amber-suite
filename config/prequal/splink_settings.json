@@ -1,0 +1,18 @@
+{
+  "link_type": "link_only",
+  "comparisons": [
+    {
+      "output_column_name": "name_token_prefix",
+      "comparison_levels": [
+        {"sql_condition": "name_token_prefix_l IS NULL OR name_token_prefix_r IS NULL", "is_null_level": true},
+        {"sql_condition": "name_token_prefix_l = name_token_prefix_r", "m_probability": 0.5, "u_probability": 0.5},
+        {"sql_condition": "ELSE", "m_probability": 0.5, "u_probability": 0.5}
+      ]
+    }
+  ],
+  "blocking_rules_to_generate_predictions": [
+    "l.uei = r.uei",
+    "l.name_token_prefix = r.name_token_prefix"
+  ],
+  "retain_matching_columns": false
+}

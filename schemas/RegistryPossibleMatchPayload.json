@@ -1,0 +1,78 @@
+{
+  "properties": {
+    "company_id": {
+      "title": "Company Id",
+      "type": "string"
+    },
+    "coverage_note": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Coverage Note"
+    },
+    "criteria_set_id": {
+      "title": "Criteria Set Id",
+      "type": "string"
+    },
+    "identifier_agreement": {
+      "title": "Identifier Agreement",
+      "type": "boolean"
+    },
+    "match_basis": {
+      "enum": [
+        "identifier",
+        "name"
+      ],
+      "title": "Match Basis",
+      "type": "string"
+    },
+    "match_score": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "title": "Match Score"
+    },
+    "record_ref": {
+      "title": "Record Ref",
+      "type": "string"
+    },
+    "registry_source_id": {
+      "title": "Registry Source Id",
+      "type": "string"
+    },
+    "snapshot_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Snapshot Id"
+    }
+  },
+  "required": [
+    "criteria_set_id",
+    "company_id",
+    "registry_source_id",
+    "snapshot_id",
+    "record_ref",
+    "match_score",
+    "match_basis",
+    "identifier_agreement"
+  ],
+  "title": "RegistryPossibleMatchPayload",
+  "type": "object"
+}

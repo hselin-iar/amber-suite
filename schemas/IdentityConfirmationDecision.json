@@ -1,0 +1,119 @@
+{
+  "$defs": {
+    "PrequalRegistryRef": {
+      "additionalProperties": false,
+      "properties": {
+        "jurisdiction": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z]{2}(_[a-z0-9]{1,3})?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Jurisdiction"
+        },
+        "number": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Number",
+          "type": "string"
+        },
+        "scheme": {
+          "enum": [
+            "SOS",
+            "LICENCE",
+            "UEI",
+            "LEI",
+            "CAGE"
+          ],
+          "title": "Scheme",
+          "type": "string"
+        }
+      },
+      "required": [
+        "scheme",
+        "number"
+      ],
+      "title": "PrequalRegistryRef",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "action": {
+      "enum": [
+        "same",
+        "different",
+        "pick_record",
+        "supply_number",
+        "split"
+      ],
+      "title": "Action",
+      "type": "string"
+    },
+    "chosen_record_ref": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Chosen Record Ref"
+    },
+    "registry_ref": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PrequalRegistryRef"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "subject_ids": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 4,
+      "minItems": 1,
+      "title": "Subject Ids",
+      "type": "array"
+    },
+    "successor_groups": {
+      "items": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "title": "Successor Groups",
+      "type": "array"
+    },
+    "survivor_company_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Survivor Company Id"
+    }
+  },
+  "required": [
+    "action",
+    "subject_ids"
+  ],
+  "title": "IdentityConfirmationDecision",
+  "type": "object"
+}

@@ -1,0 +1,36 @@
+profile_id: prequal_default_us
+settings:
+  insurance.gl_each_occurrence_usd: {value: null, basis: no_public_default}
+  insurance.gl_aggregate_usd: {value: null, basis: no_public_default}
+  insurance.umbrella_usd: {value: null, basis: no_public_default}
+  insurance.el_each_accident_usd: {value: null, basis: no_public_default}
+  insurance.require_ai_endorsement: {value: null, basis: no_public_default}
+  bonding.single_multiple: {value: null, basis: no_public_default}
+  bonding.aggregate_rule: {value: null, basis: no_public_default}
+  bonding.letter_max_age_days: {value: null, basis: no_public_default}
+  bonding.min_surety_rating: {value: null, basis: no_public_default}
+  emr.band_met_max: {value: null, basis: no_public_default}
+  emr.band_flag_max: {value: null, basis: no_public_default}
+  emr.years_required: {value: null, basis: no_public_default}
+  emr.explain_at: {value: null, basis: no_public_default}
+  safety.benchmark_source: {value: null, basis: no_public_default}
+  safety.trend_years: {value: null, basis: no_public_default}
+  fin.current_ratio_min: {value: null, basis: no_public_default}
+  fin.de_max: {value: null, basis: no_public_default}
+  fin.statement_types: {value: null, basis: no_public_default}
+  fin.max_age_months: {value: null, basis: no_public_default}
+  experience.n_projects: {value: null, basis: no_public_default}
+  experience.min_value_usd: {value: null, basis: no_public_default}
+  bands.pq5_emr_abs: {value: null, basis: no_public_default}
+  bands.pq5_trir_rel: {value: null, basis: no_public_default}
+  bands.pq5_dart_rel: {value: null, basis: no_public_default}
+  bands.pq5_ratio_rel: {value: null, basis: no_public_default}
+  tolerances.pq7_trir: {value: null, basis: no_public_default}
+  tolerances.pq7_dart: {value: null, basis: no_public_default}
+  tolerances.pq7_emr: {value: null, basis: no_public_default}
+  tolerances.pq7_financial: {value: null, basis: no_public_default}
+  licence.min_years_held: {value: null, basis: no_public_default}
+  second_approver_limit_usd: {value: null, basis: no_public_default}
+  restricted_templates_by_state: {value: null, basis: no_public_default}
+  match.name_strong: {value: 0.92, basis: DOC3 prequal P.3.3 PQC-01}
+  match.name_possible: {value: 0.80, basis: DOC3 prequal P.3.3 PQC-04}

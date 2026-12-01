@@ -1,0 +1,37 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "checks": {
+      "items": {
+        "enum": [
+          "STATUS",
+          "NAME",
+          "ADDRESS",
+          "REDIRECT",
+          "ROLE_SOURCE",
+          "URL_LIVENESS"
+        ],
+        "type": "string"
+      },
+      "maxItems": 6,
+      "minItems": 1,
+      "title": "Checks",
+      "type": "array"
+    },
+    "company_ids": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 200,
+      "minItems": 1,
+      "title": "Company Ids",
+      "type": "array"
+    }
+  },
+  "required": [
+    "company_ids",
+    "checks"
+  ],
+  "title": "RecheckEntitiesTask",
+  "type": "object"
+}
