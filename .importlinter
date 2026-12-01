@@ -153,3 +153,15 @@ forbidden_modules =
     amber.core.ingest
     amber.core.verifier
     amber.core.wiring
+
+# DOC2 §2.9 / DOC4 A9: citation validity is checked by an independent re-extraction, so
+# eval.reextract shares no code with the runtime verifier, evidence or ingest layers.
+[importlinter:contract:reextract-independent]
+name = eval.reextract imports nothing from core.verifier, core.evidence or core.ingest
+type = forbidden
+source_modules =
+    amber.eval.reextract
+forbidden_modules =
+    amber.core.verifier
+    amber.core.evidence
+    amber.core.ingest

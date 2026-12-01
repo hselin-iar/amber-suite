@@ -1,0 +1,31 @@
+# Pre-registration (DOC2 §2.9, DOC1 F13 / bet E). Frozen by `python -m amber.eval prereg --freeze`
+# before the first sealed run (SP11); the hash in prereg.lock is committed. After freezing, any
+# change is a new `version` with a note, frozen again; never edit after seeing a result.
+# Tracks append their specialist metric rows and ablation decision rules before SP11.
+version: 1
+repeats: 3
+primary_split: sealed
+metrics:
+  - {name: fabricated_entities, specialist: "*", direction: zero, headline: true, target: 0,
+     basis: "DOC1 §1.5 dangerous-error headline: never invent a vendor, product, source or locator"}
+  - {name: unsupported_claims, specialist: "*", direction: zero, headline: true, target: 0,
+     basis: "DOC1 §1.5 differentiator A: unsupported-claim rate of 0 (independent re-extraction)"}
+  - {name: dangerous_errors, specialist: "*", direction: lower, headline: true,
+     basis: "DOC2 §2.9 dangerous-error headlines; each specialist names its own (DOC2 §S.10)"}
+  - {name: pass_hat_3, specialist: "*", direction: higher,
+     basis: "DOC2 §2.9 pass^3 (all three runs correct), Wilson 95% interval"}
+  - {name: field_accuracy, specialist: "*", direction: higher,
+     basis: "DOC2 §2.9 per-field scoring; omission is not hallucination"}
+ablations:
+  - {id: A0, priority: must, question: "Full system (reference)", decision_rule: "reference row",
+     basis: "DOC2 §2.9"}
+  - {id: A1, priority: must, question: "No verifier: do fabricated rows get through?",
+     decision_rule: "report the fabricated-row rate with A1 vs A0; the verifier stays regardless",
+     basis: "DOC1 §1.5 differentiator A"}
+  - {id: A2, priority: must, question: "No reviewer: effect on dangerous errors",
+     decision_rule: "if A2 shows no effect on false-compliant / false-recommendation rates, cut the reviewer (DOC1 F11)",
+     basis: "DOC1 F11 acceptance criteria"}
+  - {id: A9, priority: must, question: "Pipeline vs agentic over the same ToolSet",
+     decision_rule: "specialists that fail the OOD suite in agentic mode run in pipeline mode; report outcome, process and cost metrics",
+     basis: "DOC1 §1.5 differentiator B fallback"}
+notes: []
