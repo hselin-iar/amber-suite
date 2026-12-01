@@ -1,3 +1,4 @@
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
@@ -11,20 +12,24 @@ from amber.specialists.compliance.domain.addenda import (
     order,
 )
 from amber.specialists.compliance.domain.brackets import find
-from amber.specialists.compliance.domain.identity import (
-    compare as compare_identity,
-    normalize as normalize_identity,
-)
-from amber.specialists.compliance.domain.operators import compare
 from amber.specialists.compliance.domain.config import (
     content_hash,
     load_must_check,
     load_rulepack,
 )
 from amber.specialists.compliance.domain.dictionary import load, lookup
+from amber.specialists.compliance.domain.identity import (
+    compare as compare_identity,
+)
+from amber.specialists.compliance.domain.identity import (
+    normalize as normalize_identity,
+)
+from amber.specialists.compliance.domain.operators import compare
 from amber.specialists.compliance.domain.units import (
     QuantityKindMismatch,
     load_registry,
+)
+from amber.specialists.compliance.domain.units import (
     normalize as normalize_units,
 )
 from amber.specialists.compliance.models import (
@@ -35,7 +40,6 @@ from amber.specialists.compliance.models import (
 )
 from amber.specialists.compliance.rules import RULE_ORDER, build_rule_pack
 from amber.specialists.compliance.rules.conditions import condition_mismatch
-
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -65,7 +69,7 @@ def test_configured_genset_parameters_are_exact_lookup_only():
     assert lookup("rated kwx", "generator_diesel", entries) == []
 
 
-def test_dictionary_rejects_duplicate_normalized_synonyms(tmp_path):
+def test_dictionary_rejects_duplicate_normalized_synonyms(tmp_path: Path) -> None:
     path = tmp_path / "dictionary.yaml"
     path.write_text(
         """
@@ -147,7 +151,7 @@ def test_unit_registry_and_config_hash_are_deterministic():
 def test_addenda_order_rejects_duplicate_order_keys():
     entry = AddendumMeta(
         document_id="ADD-1",
-        issue_date="2026-01-01",
+        issue_date=date(2026, 1, 1),
         addendum_number=1,
     )
     duplicate = entry.model_copy(update={"document_id": "ADD-2"})

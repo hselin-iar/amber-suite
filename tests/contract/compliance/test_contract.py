@@ -1,23 +1,29 @@
 import json
-from pathlib import Path
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from decimal import Decimal
+from pathlib import Path
 from typing import get_args
 
 import pytest
 
+from amber.core.contract.base import OpenModel, StrictModel
+from amber.core.contract.evidence import Locator
+from amber.core.contract.finding import Value
+from amber.core.contract.ids import subject_key
+from amber.core.contract.shared_types import EquipmentClass
 from amber.core.contract.tasks.compliance import (
+    PAYLOAD_BY_TYPE,
+    BuildRequirementSetTask,
     CheckCandidateTask,
     CheckSubmittalTask,
     ComplianceFindingType,
-    BuildRequirementSetTask,
+    Condition,
     ExtractionRoute,
     MappingBasis,
     Measurement,
     Obligation,
     Operator,
     Origin,
-    PAYLOAD_BY_TYPE,
     Qualifier,
     RatingClass,
     RequirementStatus,
@@ -25,19 +31,16 @@ from amber.core.contract.tasks.compliance import (
     SupplierDocType,
     UpsMode,
     Verdict,
+    VerdictPayload,
     Weighting,
     subject_family_for,
 )
-from amber.specialists.compliance.assemble import ensure_one_finding_per_family_subject_type
-from amber.specialists.compliance.assemble import assemble_envelope
+from amber.specialists.compliance.assemble import (
+    assemble_envelope,
+    ensure_one_finding_per_family_subject_type,
+)
 from amber.specialists.compliance.domain.ids import subject_ids_for
 from amber.specialists.compliance.models import FindingDraft
-from amber.core.contract.base import OpenModel, StrictModel
-from amber.core.contract.evidence import Locator
-from amber.core.contract.finding import Value
-from amber.core.contract.ids import finding_id, result_id, subject_key
-from amber.core.contract.shared_types import EquipmentClass
-
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -80,7 +83,8 @@ def test_payload_by_type_complete():
     finding_types = set(get_args(ComplianceFindingType))
     assert set(PAYLOAD_BY_TYPE) == finding_types
     assert all(hasattr(model, "to_values") for model in PAYLOAD_BY_TYPE.values())
-    payload = PAYLOAD_BY_TYPE["verdict_compliant"](
+    assert PAYLOAD_BY_TYPE["verdict_compliant"] is VerdictPayload
+    payload = VerdictPayload(
         offered_key="SUB-1|ITEM-1",
         pair_key="PK-1",
         requirement_id="REQ-1",
@@ -90,7 +94,7 @@ def test_payload_by_type_complete():
         operator="ge",
         required_value=Decimal("100"),
         required_unit="kW",
-        required_condition={},
+        required_condition=Condition(),
         verdict="compliant",
         safety_class=False,
         must_check=False,
@@ -98,7 +102,9 @@ def test_payload_by_type_complete():
         reason="test",
     )
     values = payload.to_values({"required_value": ["E-1"]})
-    assert any(value.field == "required_value" and value.evidence_ids == ["E-1"] for value in values)
+    assert any(
+        value.field == "required_value" and value.evidence_ids == ["E-1"] for value in values
+    )
 
 
 def test_inbound_seams():
@@ -110,9 +116,7 @@ def test_inbound_seams():
     )
     for folder, filename, model in cases:
         data = json.loads(
-            (ROOT / "fixtures" / "compliance" / folder / filename).read_text(
-                encoding="utf-8"
-            )
+            (ROOT / "fixtures" / "compliance" / folder / filename).read_text(encoding="utf-8")
         )
         model.model_validate(data)
 
@@ -139,6 +143,7 @@ def test_product_ref_is_a_document_locator():
 
     task = CheckCandidateTask.model_validate(data)
 
+    assert task.product_ref is not None
     assert task.product_ref.document_id == "DOC-PRODUCT"
     assert task.product_ref.locator.page == 2
 
@@ -151,7 +156,7 @@ def test_subject_key_outcome_free():
     subject_pairs = {
         (
             subject_family_for(type_name, common),
-            tuple(subject_ids_for(type_name, common)),
+            tuple(sorted(subject_ids_for(type_name, common).items())),
             subject_key(
                 subject_family_for(type_name, common),
                 subject_ids_for(type_name, common),
@@ -162,14 +167,17 @@ def test_subject_key_outcome_free():
     assert len(subject_pairs) == 1
     family, ids, key = next(iter(subject_pairs))
     assert family == "requirement_offered_pair"
-    assert ids == (common["requirement_id"], common["offered_key"])
+    assert dict(ids) == {
+        "requirement_id": common["requirement_id"],
+        "offered_key": common["offered_key"],
+    }
     assert key.startswith("SK-")
 
 
 def test_one_finding_per_family_subject_type():
     finding = {
         "family": "requirement_offered_pair",
-        "subject_ids": ["REQ-1", "offer-1"],
+        "subject_ids": {"requirement_id": "REQ-1", "offered_key": "offer-1"},
         "type": "verdict_compliant",
     }
     with pytest.raises(ValueError, match="duplicate"):
@@ -245,10 +253,8 @@ def test_fixture_envelope_validates_l7():
             "decision_ref": None,
         },
         errors=[],
-        created_at=datetime(2026, 11, 28, tzinfo=timezone.utc),
+        created_at=datetime(2026, 11, 28, tzinfo=UTC),
     )
     assert envelope.model_validate(envelope.model_dump(mode="python")) == envelope
     assert envelope.findings[0].confidence.kind == "judgment"
-    assert {item["kind"] for item in envelope.model_dump(mode="python")["depends_on"]} == {
-        "config"
-    }
+    assert {item["kind"] for item in envelope.model_dump(mode="python")["depends_on"]} == {"config"}

@@ -1,13 +1,11 @@
-from pathlib import Path
 import re
 from decimal import Decimal
-from typing import Literal
+from pathlib import Path
+from typing import Any, Literal, cast
 
 import yaml
-from pydantic import Field
 
-from amber.core.contract.tasks.compliance import EquipmentClass
-from amber.core.contract.tasks.compliance import StrictModel
+from amber.core.contract import EquipmentClass, StrictModel
 
 
 class DictionaryEntry(StrictModel):
@@ -23,7 +21,9 @@ class DictionaryEntry(StrictModel):
     equipment_classes: list[EquipmentClass] | Literal["all"]
 
 
-def lookup(term: str, equipment_class: EquipmentClass, entries: list[DictionaryEntry]) -> list[DictionaryEntry]:
+def lookup(
+    term: str, equipment_class: EquipmentClass, entries: list[DictionaryEntry]
+) -> list[DictionaryEntry]:
     normalized = _normalize(term)
     matches = [
         entry
@@ -44,11 +44,17 @@ def lookup(term: str, equipment_class: EquipmentClass, entries: list[DictionaryE
 def load(path: str | Path) -> tuple[list[DictionaryEntry], str]:
     raw = Path(path).read_text(encoding="utf-8")
     document = yaml.safe_load(raw)
-    if not isinstance(document, dict) or not isinstance(document.get("entries"), list):
+    if not isinstance(document, dict):
         raise ValueError("compliance dictionary must contain an entries list")
-    entries = []
-    for raw_entry in document["entries"]:
-        entry = dict(raw_entry)
+    doc = cast(dict[str, Any], document)
+    raw_entries = doc.get("entries")
+    if not isinstance(raw_entries, list):
+        raise ValueError("compliance dictionary must contain an entries list")
+    entries: list[DictionaryEntry] = []
+    for raw_entry in cast(list[Any], raw_entries):
+        if not isinstance(raw_entry, dict):
+            raise ValueError("each compliance dictionary entry must be a mapping")
+        entry = dict(cast(dict[str, Any], raw_entry))
         basis = entry.pop("basis", None)
         if not basis:
             raise ValueError("each compliance dictionary entry requires a basis")
@@ -72,7 +78,7 @@ def load(path: str | Path) -> tuple[list[DictionaryEntry], str]:
                     f"duplicate synonym across parameters: {left.parameter} and "
                     f"{right.parameter}: {duplicate[0]}"
                 )
-    version = str(document.get("version", "")).strip()
+    version = str(doc.get("version", "")).strip()
     if not version:
         raise ValueError("compliance dictionary version is required")
     return entries, version
@@ -82,9 +88,7 @@ def _applies(entry: DictionaryEntry, equipment_class: EquipmentClass) -> bool:
     return entry.equipment_classes == "all" or equipment_class in entry.equipment_classes
 
 
-def _equipment_classes_overlap(
-    left: DictionaryEntry, right: DictionaryEntry
-) -> bool:
+def _equipment_classes_overlap(left: DictionaryEntry, right: DictionaryEntry) -> bool:
     if left.equipment_classes == "all" or right.equipment_classes == "all":
         return True
     return bool(set(left.equipment_classes) & set(right.equipment_classes))

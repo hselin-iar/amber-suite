@@ -4,7 +4,7 @@ from amber.specialists.compliance.rules.ids import SC_3
 
 
 def apply_sc3_requirements(requirements: list[RequirementRecord]) -> RuleEffect:
-    findings = []
+    findings: list[FindingDraft] = []
     for group in conflicts(requirements):
         requirement_ids = sorted(record.requirement_id for record in group)
         findings.append(
@@ -20,9 +20,7 @@ def apply_sc3_requirements(requirements: list[RequirementRecord]) -> RuleEffect:
                     "rfi_finding_id": None,
                 },
                 severity="blocking" if any(record.safety_class for record in group) else "review",
-                evidence_ids=[
-                    record.draft.span_evidence_id for record in group
-                ],
+                evidence_ids=[record.draft.span_evidence_id for record in group],
                 statement_template_id="requirement_conflict",
             )
         )

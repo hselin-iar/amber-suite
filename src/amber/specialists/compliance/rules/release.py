@@ -1,23 +1,24 @@
 from decimal import Decimal
 
+from amber.core.contract.tasks.compliance import Verdict
 from amber.specialists.compliance.models import CheckRun, RuleEffect
-from amber.specialists.compliance.rules.ids import SC_7, SC_14
+from amber.specialists.compliance.rules.ids import SC_7
 from amber.specialists.compliance.rules.verdict import is_downgrade
 
 
 def apply_sc7(
-    verdicts: dict[str, str],
+    verdicts: dict[str, Verdict],
     requirement_evidence: dict[str, list[str]],
     claim_evidence: dict[str, list[str]],
     verified_evidence_ids: set[str],
 ) -> RuleEffect:
-    overrides = {}
-    failures = []
+    overrides: dict[str, Verdict] = {}
+    failures: list[str] = []
     for pair, verdict in verdicts.items():
         required_ids = requirement_evidence.get(pair, [])
         claim_ids = claim_evidence.get(pair, [])
         if not required_ids or not all(item in verified_evidence_ids for item in required_ids):
-            candidate = "missing_evidence"
+            candidate: Verdict = "missing_evidence"
         elif verdict != "missing_evidence" and (
             not claim_ids or not all(item in verified_evidence_ids for item in claim_ids)
         ):
@@ -63,13 +64,7 @@ def apply_sc14(
     if not verified_all:
         band = "low"
     else:
-        band = (
-            "high"
-            if agreement >= 1
-            else "medium"
-            if agreement >= agreement_min
-            else "low"
-        )
+        band = "high" if agreement >= 1 else "medium" if agreement >= agreement_min else "low"
     if tier in ("document_ocr", "document_vlm") or qualifier in ("typical", "approx"):
         band = _min_band(band, "medium")
     if judgment and capability_downgrade:

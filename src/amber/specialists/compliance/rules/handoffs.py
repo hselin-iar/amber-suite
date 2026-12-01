@@ -1,9 +1,9 @@
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import Field
 
+from amber.core.contract import EquipmentClass, FindingId, StrictModel
 from amber.core.contract.envelope import HandoffRequest
-from amber.core.contract.tasks.compliance import EquipmentClass, FindingId, StrictModel
 from amber.specialists.compliance.rules.ids import REVIEW_REQUESTED, SC_HO_1, SC_HO_2
 
 
@@ -31,7 +31,7 @@ class ReviewRequestTask(StrictModel):
     trigger_codes: list[Literal["TR-6"]] = Field(default_factory=lambda: ["TR-6"])
 
 
-def build_sc_ho1(items: list[dict], finding_ids: list[str]) -> HandoffRequest:
+def build_sc_ho1(items: list[dict[str, Any]], finding_ids: list[str]) -> HandoffRequest:
     payload = ScHo1Task.model_validate({"items": items}).model_dump(mode="json")
     return HandoffRequest(
         target_specialist="schedule_delivery_risk",

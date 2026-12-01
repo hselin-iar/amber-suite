@@ -1,6 +1,7 @@
 from datetime import date
+from typing import Any, get_args
 
-from amber.core.contract.tasks.compliance import SubmittalSummaryPayload
+from amber.core.contract.tasks.compliance import SubmittalSummaryPayload, Verdict
 from amber.specialists.compliance.models import FindingDraft, RuleEffect
 from amber.specialists.compliance.rules.ids import SC_17
 
@@ -9,12 +10,12 @@ def apply_sc17(
     *,
     submittal_id: str,
     revision: str,
-    required_sd_items: list[dict],
+    required_sd_items: list[dict[str, Any]],
     present_sd_codes: set[str],
     contractor_review_found: bool,
     deviation_statement_found: bool,
 ) -> RuleEffect:
-    findings = []
+    findings: list[FindingDraft] = []
     for requirement in required_sd_items:
         sd_code = requirement["sd_code"]
         if sd_code in present_sd_codes:
@@ -75,7 +76,7 @@ def summarize(
     submittal_revision: str | None,
     item_id: str | None,
     verdicts: list[str],
-    open_items: list[dict],
+    open_items: list[dict[str, Any]],
     review_due_date: date | None,
     long_lead: bool,
     result_id: str,
@@ -84,17 +85,7 @@ def summarize(
 ) -> SubmittalSummaryPayload:
     if requirements_checked < 0 or requirements_unchecked < 0:
         raise ValueError("requirement counts cannot be negative")
-    counts = {
-        verdict: verdicts.count(verdict)
-        for verdict in (
-            "compliant",
-            "deviation_declared",
-            "deviation_undisclosed",
-            "missing_evidence",
-            "conflicting_evidence",
-            "cannot_assess",
-        )
-    }
+    counts: dict[Verdict, int] = {verdict: verdicts.count(verdict) for verdict in get_args(Verdict)}
     return SubmittalSummaryPayload(
         submittal_id=submittal_id,
         submittal_revision=submittal_revision,

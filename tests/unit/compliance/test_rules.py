@@ -1,26 +1,29 @@
+from decimal import Decimal
+from typing import get_args
+
 import pytest
 
-from amber.specialists.compliance.models import RuleEffect
-from amber.specialists.compliance.models import ClaimDraft, ClaimRecord, Identity, RuleContext, RunState
+from amber.core.contract.tasks.compliance import Verdict
+from amber.specialists.compliance.models import (
+    ClaimDraft,
+    ClaimRecord,
+    Identity,
+    RuleContext,
+    RuleEffect,
+    RunState,
+)
 from amber.specialists.compliance.rules.admissibility import apply_identity, apply_sc6
 from amber.specialists.compliance.rules.release import apply_sc7
 from amber.specialists.compliance.rules.verdict import is_downgrade, validate_effect
 
 
 def test_rules_only_downgrade():
-    verdicts = {
-        "compliant",
-        "deviation_declared",
-        "deviation_undisclosed",
-        "missing_evidence",
-        "conflicting_evidence",
-        "cannot_assess",
-    }
+    verdicts: tuple[Verdict, ...] = get_args(Verdict)
     terminal = {"missing_evidence", "cannot_assess"}
     for original in verdicts:
         for candidate in verdicts:
             assert is_downgrade(original, candidate) == (
-                original == candidate or original not in terminal and candidate in terminal
+                original == candidate or (original not in terminal and candidate in terminal)
             )
 
     claim = ClaimRecord(
@@ -40,7 +43,7 @@ def test_rules_only_downgrade():
         admissible=True,
         inadmissible_reason=None,
         extraction_route="text",
-        agreement=1,
+        agreement=Decimal("1"),
         normalized_value=None,
         canonical_unit=None,
         unverified=False,
@@ -69,7 +72,7 @@ def test_rules_only_downgrade():
 
 
 def test_j6_identity_mismatch_emits_blocking_finding():
-    claims = {}
+    claims: dict[str, ClaimRecord] = {}
     for claim_id, document_id, model in (
         ("CL-1", "DOC-1", "MODEL-A"),
         ("CL-2", "DOC-2", "MODEL-A"),
@@ -91,7 +94,7 @@ def test_j6_identity_mismatch_emits_blocking_finding():
             admissible=True,
             inadmissible_reason=None,
             extraction_route="text",
-            agreement=1,
+            agreement=Decimal("1"),
             normalized_value=None,
             canonical_unit="kW",
             unverified=False,
@@ -129,7 +132,7 @@ def test_j6_rejects_out_of_range_threshold_without_claims():
 
 
 def test_j6_mismatch_includes_all_document_claim_evidence():
-    claims = {}
+    claims: dict[str, ClaimRecord] = {}
     for claim_id, document_id, model in (
         ("CL-1", "DOC-1", "MODEL-A"),
         ("CL-2", "DOC-1", "MODEL-A"),
@@ -152,7 +155,7 @@ def test_j6_mismatch_includes_all_document_claim_evidence():
             admissible=True,
             inadmissible_reason=None,
             extraction_route="text",
-            agreement=1,
+            agreement=Decimal("1"),
             normalized_value=None,
             canonical_unit="kW",
             unverified=False,
@@ -177,7 +180,7 @@ def test_j6_mismatch_includes_all_document_claim_evidence():
 
 
 def test_j6_does_not_raise_for_multiple_identities_within_one_document():
-    claims = {}
+    claims: dict[str, ClaimRecord] = {}
     for claim_id, model in (
         ("CL-1", "MODEL-A"),
         ("CL-2", "MODEL-B"),
@@ -198,7 +201,7 @@ def test_j6_does_not_raise_for_multiple_identities_within_one_document():
             admissible=True,
             inadmissible_reason=None,
             extraction_route="text",
-            agreement=1,
+            agreement=Decimal("1"),
             normalized_value=None,
             canonical_unit="kW",
             unverified=False,

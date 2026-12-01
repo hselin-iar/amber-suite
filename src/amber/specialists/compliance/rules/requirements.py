@@ -11,7 +11,7 @@ from amber.specialists.compliance.rules.ids import SC_15, SC_19
 def apply_sc19(
     requirements: list[RequirementRecord], evidence_quotes: dict[str, str]
 ) -> RuleEffect:
-    findings = []
+    findings: list[FindingDraft] = []
     for requirement in requirements:
         quote = evidence_quotes.get(requirement.draft.span_evidence_id)
         if quote is None:
@@ -43,6 +43,7 @@ def apply_sc15(
     must_check_parameters: list[str],
     requirements: list[RequirementRecord],
 ) -> RuleEffect:
+    del requirement_set_id
     present = {
         requirement.draft.parameter
         for requirement in requirements
@@ -68,9 +69,7 @@ def apply_sc15(
     return RuleEffect(rule_id=SC_15, finding_drafts=findings)
 
 
-def apply_sc18(
-    unchecked_requirement_ids: set[str], *, budget_exhausted: bool
-) -> RuleEffect:
+def apply_sc18(unchecked_requirement_ids: set[str], *, budget_exhausted: bool) -> RuleEffect:
     if not budget_exhausted and not unchecked_requirement_ids:
         return RuleEffect(rule_id="SC-18")
     open_items = [

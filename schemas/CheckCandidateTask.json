@@ -1,0 +1,287 @@
+{
+  "$defs": {
+    "DocRef": {
+      "additionalProperties": false,
+      "properties": {
+        "document_id": {
+          "title": "Document Id",
+          "type": "string"
+        },
+        "locator": {
+          "$ref": "#/$defs/Locator"
+        }
+      },
+      "required": [
+        "document_id",
+        "locator"
+      ],
+      "title": "DocRef",
+      "type": "object"
+    },
+    "Locator": {
+      "additionalProperties": false,
+      "properties": {
+        "bbox": {
+          "anyOf": [
+            {
+              "maxItems": 4,
+              "minItems": 4,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Bbox"
+        },
+        "char_span": {
+          "anyOf": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "integer"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Char Span"
+        },
+        "col": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Col"
+        },
+        "page": {
+          "minimum": 1,
+          "title": "Page",
+          "type": "integer"
+        },
+        "row": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Row"
+        },
+        "table_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Table Id"
+        }
+      },
+      "required": [
+        "page",
+        "bbox"
+      ],
+      "title": "Locator",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "addendum_document_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Addendum Document Ids",
+      "type": "array"
+    },
+    "bidder_scope_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Bidder Scope Id"
+    },
+    "caller_finding_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Caller Finding Ids",
+      "type": "array"
+    },
+    "candidate_document_ids": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Candidate Document Ids",
+      "type": "array"
+    },
+    "declared_deviation_refs": {
+      "items": {
+        "$ref": "#/$defs/DocRef"
+      },
+      "title": "Declared Deviation Refs",
+      "type": "array"
+    },
+    "drawing_document_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Drawing Document Ids",
+      "type": "array"
+    },
+    "equipment_class": {
+      "anyOf": [
+        {
+          "enum": [
+            "generator_diesel",
+            "ups_static",
+            "switchgear_lv",
+            "switchboard",
+            "switchgear_mv",
+            "ats",
+            "chiller",
+            "crah",
+            "transformer_dry",
+            "other"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Equipment Class"
+    },
+    "item_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Item Id"
+    },
+    "origin": {
+      "enum": [
+        "bid_alternate",
+        "discovery_candidate",
+        "mitigation_candidate",
+        "direct"
+      ],
+      "title": "Origin",
+      "type": "string"
+    },
+    "product_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Product Id"
+    },
+    "product_ref": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DocRef"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "product_version": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Product Version"
+    },
+    "requirement_set_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Requirement Set Id"
+    },
+    "spec_document_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Spec Document Ids",
+      "type": "array"
+    },
+    "spec_sections": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Spec Sections",
+      "type": "array"
+    }
+  },
+  "required": [
+    "candidate_document_ids",
+    "origin"
+  ],
+  "title": "CheckCandidateTask",
+  "type": "object"
+}

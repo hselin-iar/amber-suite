@@ -1,7 +1,6 @@
 from decimal import Decimal
 
-from amber.core.contract.tasks.compliance import Condition
-from amber.core.contract.tasks.compliance import StrictModel
+from amber.core.contract.tasks.compliance import Condition, StrictModel
 
 
 class DbLevel(StrictModel):

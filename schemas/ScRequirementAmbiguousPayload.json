@@ -1,0 +1,67 @@
+{
+  "properties": {
+    "cause": {
+      "enum": [
+        "blank",
+        "bracket_option",
+        "wording_table_conflict",
+        "must_check_absent",
+        "unmapped_parameter",
+        "rating_class_family"
+      ],
+      "title": "Cause",
+      "type": "string"
+    },
+    "parameter": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Parameter"
+    },
+    "requirement_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Requirement Id"
+    },
+    "rfi_finding_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Rfi Finding Id"
+    },
+    "rule_id": {
+      "enum": [
+        "SC-15",
+        "SC-19",
+        "SC-3"
+      ],
+      "title": "Rule Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "requirement_id",
+    "parameter",
+    "cause",
+    "rule_id"
+  ],
+  "title": "ScRequirementAmbiguousPayload",
+  "type": "object"
+}

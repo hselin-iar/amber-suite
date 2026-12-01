@@ -3,7 +3,7 @@ from pathlib import Path
 import yaml
 from pydantic import Field
 
-from amber.core.contract.tasks.compliance import StrictModel
+from amber.core.contract import StrictModel
 
 
 class StandardEntry(StrictModel):
@@ -19,7 +19,9 @@ class StandardAllowlist(StrictModel):
 
 
 def standard(
-    designation: str, entries: list[StandardEntry], spec_references: list[StandardEntry] | None = None
+    designation: str,
+    entries: list[StandardEntry],
+    spec_references: list[StandardEntry] | None = None,
 ) -> StandardEntry | None:
     normalized = _normalize(designation)
     for entry in [*(spec_references or []), *entries]:

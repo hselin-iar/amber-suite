@@ -1,9 +1,7 @@
 from datetime import date
 from typing import Literal
 
-from pydantic import Field
-
-from amber.core.contract.tasks.compliance import StrictModel
+from amber.core.contract import StrictModel
 from amber.specialists.compliance.models import AddendumOp, RequirementRecord
 
 
@@ -81,14 +79,13 @@ def apply(
             raise ValueError("add addendum requires new_draft")
         if operation.target_requirement_id is None:
             raise ValueError(
-                "add addendum requires a requirement ID resolved by the dictionary-backed requirements layer"
+                "add addendum requires a requirement ID resolved by the "
+                "dictionary-backed requirements layer"
             )
         if operation.target_requirement_id in updated:
             raise ValueError("add addendum requirement ID already exists")
         draft = operation.new_draft
-        requirement_set_id = next(
-            (record.requirement_set_id for record in updated.values()), None
-        )
+        requirement_set_id = next((record.requirement_set_id for record in updated.values()), None)
         if requirement_set_id is None:
             raise ValueError("cannot add the first requirement without a requirement set")
         template = next(

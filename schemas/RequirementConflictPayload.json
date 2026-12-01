@@ -1,0 +1,107 @@
+{
+  "properties": {
+    "parameter": {
+      "title": "Parameter",
+      "type": "string"
+    },
+    "precedence_rule": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Precedence Rule"
+    },
+    "requirement_ids": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 2,
+      "title": "Requirement Ids",
+      "type": "array"
+    },
+    "rfi_finding_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Rfi Finding Id"
+    },
+    "safety_class": {
+      "title": "Safety Class",
+      "type": "boolean"
+    },
+    "source_kinds": {
+      "items": {
+        "enum": [
+          "spec_part1",
+          "spec_part2",
+          "spec_part3",
+          "drawing_schedule",
+          "single_line",
+          "addendum",
+          "referenced_standard"
+        ],
+        "type": "string"
+      },
+      "title": "Source Kinds",
+      "type": "array"
+    },
+    "values": {
+      "items": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "string"
+          },
+          {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "title": "Values",
+      "type": "array"
+    }
+  },
+  "required": [
+    "requirement_ids",
+    "parameter",
+    "source_kinds",
+    "values",
+    "safety_class",
+    "precedence_rule"
+  ],
+  "title": "RequirementConflictPayload",
+  "type": "object"
+}

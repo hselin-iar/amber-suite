@@ -1,5 +1,6 @@
 import re
 from dataclasses import dataclass
+from typing import Any
 
 
 @dataclass(frozen=True)
@@ -28,11 +29,11 @@ _REFERENCE = re.compile(
 )
 
 
-def outline(pages: list[dict]) -> list[OutlineNode]:
+def outline(pages: list[dict[str, Any]]) -> list[OutlineNode]:
     nodes: list[OutlineNode] = []
     for page in pages:
-        page_number = page["page"]
-        for line in page["text"].splitlines():
+        page_number = int(page["page"])
+        for line in str(page["text"]).splitlines():
             part = _PART.match(line)
             article = _ARTICLE.match(line)
             if part:
@@ -43,7 +44,7 @@ def outline(pages: list[dict]) -> list[OutlineNode]:
 
 
 def parse_references(text: str) -> list[RefStd]:
-    references = []
+    references: list[RefStd] = []
     for match in _REFERENCE.finditer(text):
         references.append(
             RefStd(

@@ -1,3 +1,5 @@
+from typing import Any
+
 from amber.core.contract.tasks.compliance import (
     HiddenTextPayload,
     InjectionTextPayload,
@@ -7,9 +9,9 @@ from amber.specialists.compliance.rules.ids import SC_13
 
 
 def apply_sc13(
-    hidden_hits: list[dict], injection_hits: list[dict]
+    hidden_hits: list[dict[str, Any]], injection_hits: list[dict[str, Any]]
 ) -> RuleEffect:
-    findings = []
+    findings: list[FindingDraft] = []
     for hit in hidden_hits:
         payload = HiddenTextPayload.model_validate(hit).model_dump(mode="json")
         findings.append(

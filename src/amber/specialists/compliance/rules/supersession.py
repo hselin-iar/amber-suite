@@ -3,7 +3,8 @@ from typing import Literal
 
 from pydantic import Field
 
-from amber.core.contract.tasks.compliance import StrictModel
+from amber.core.contract import StrictModel
+from amber.core.contract.tasks.compliance import Verdict
 from amber.specialists.compliance.domain.addenda import AddendumDiff, AddendumMeta, apply, order
 from amber.specialists.compliance.models import (
     AddendumOp,
@@ -45,7 +46,9 @@ def superseded_documents(
     latest_addendum_date: date | None,
     as_of: date,
 ) -> dict[str, Literal["predates_addendum", "newer_revision_registered", "certificate_expired"]]:
-    result = {}
+    result: dict[
+        str, Literal["predates_addendum", "newer_revision_registered", "certificate_expired"]
+    ] = {}
     latest_revision: dict[str, int] = {}
     for document in documents:
         if document.revision_group and document.revision_number is not None:
@@ -74,15 +77,15 @@ def superseded_documents(
 def apply_sc1(
     missing_document_ids: set[str],
     affected_pairs: dict[str, list[str]],
-    verdicts: dict[str, str],
+    verdicts: dict[str, Verdict],
 ) -> RuleEffect:
     from amber.specialists.compliance.rules.verdict import is_downgrade
 
-    overrides = {}
-    items = []
+    overrides: dict[str, Verdict] = {}
+    items: list[OpenItemDraft] = []
     for document_id in sorted(missing_document_ids):
         for pair in affected_pairs.get(document_id, []):
-            candidate = "missing_evidence"
+            candidate: Verdict = "missing_evidence"
             original = verdicts[pair]
             if original in ("cannot_assess", "missing_evidence"):
                 continue
@@ -115,7 +118,7 @@ def apply_sc2(
         latest_addendum_date=latest_addendum_date,
         as_of=as_of,
     )
-    findings = []
+    findings: list[FindingDraft] = []
     for document in documents:
         cause = superseded.get(document.document_id)
         if cause is None:

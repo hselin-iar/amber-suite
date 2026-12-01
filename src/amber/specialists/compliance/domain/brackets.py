@@ -22,9 +22,9 @@ def find(quote: str) -> list[BracketHit]:
         kind: str | None = None
         if _BLANK.fullmatch(content):
             kind = "blank"
-        elif index + 1 < len(groups) and not quote[match.end() : groups[index + 1].start()].strip():
-            kind = "bracket_option"
-        elif index > 0 and not quote[groups[index - 1].end() : match.start()].strip():
+        elif (
+            index + 1 < len(groups) and not quote[match.end() : groups[index + 1].start()].strip()
+        ) or (index > 0 and not quote[groups[index - 1].end() : match.start()].strip()):
             kind = "bracket_option"
         if kind is not None:
             hits.append(BracketHit(match.group(0), match.start(), match.end(), kind))

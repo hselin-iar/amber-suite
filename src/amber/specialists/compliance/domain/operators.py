@@ -41,7 +41,7 @@ def compare(
     if op in ("text_judgment", "listed_to", "has_feature"):
         if op == "has_feature" and isinstance(required, str):
             offered_text = (
-                " ".join(offered) if isinstance(offered, list) else offered
+                " ".join(str(item) for item in offered) if isinstance(offered, list) else offered
             )
             if not isinstance(offered_text, str):
                 return _comparison(None, required, offered, None, f"{qty_kind}: requires judgment")
@@ -53,11 +53,19 @@ def compare(
     if offered_is_range and isinstance(offered, list):
         if not all(isinstance(value, Decimal) for value in offered):
             raise TypeError("offered range must contain Decimal values")
-        offered_value: Decimal | str = worst_end(offered, better)
+        offered_dec_range = [value for value in offered if isinstance(value, Decimal)]
+        offered_value: Decimal | str = worst_end(offered_dec_range, better)
     elif isinstance(offered, list):
-        offered_value = _range_or_set_value(offered, op, required, abs_tol)
-        if not isinstance(offered_value, (Decimal, str)):
-            return _comparison(offered_value, required, offered, None, f"{qty_kind}: set")
+        resolved = _range_or_set_value(offered, op, required, abs_tol)
+        if not isinstance(resolved, (Decimal, str)):
+            return _comparison(
+                resolved if isinstance(resolved, bool) else None,
+                required,
+                offered,
+                None,
+                f"{qty_kind}: set",
+            )
+        offered_value = resolved
     else:
         offered_value = offered
 
@@ -67,7 +75,7 @@ def compare(
         if not isinstance(offered_value, Decimal):
             return _comparison(None, required, offered_value, None, "range needs numeric values")
         lo, hi = required
-        if not all(isinstance(bound, Decimal) for bound in (lo, hi)):
+        if not isinstance(lo, Decimal) or not isinstance(hi, Decimal):
             raise TypeError("range bounds must be Decimal values")
         satisfied = lo <= offered_value <= hi
         margin = min(offered_value - lo, hi - offered_value)
@@ -89,8 +97,10 @@ def compare(
     if op not in operations:
         raise ValueError(f"unsupported operator: {op}")
     delta = offered_value - required
-    margin = abs_tol - abs(delta) if op in ("eq", "nominal_tol") else (
-        delta if op in ("ge", "gt") else -delta
+    margin = (
+        abs_tol - abs(delta)
+        if op in ("eq", "nominal_tol")
+        else (delta if op in ("ge", "gt") else -delta)
     )
     return _comparison(operations[op](), required, offered_value, margin, f"{qty_kind}: {op}")
 
@@ -101,11 +111,13 @@ def _range_or_set_value(
     required: RequiredValue,
     abs_tol: Decimal,
 ) -> object:
-    if len(offered) != 2 or not all(isinstance(value, Decimal) for value in offered):
+    del op, abs_tol
+    decimals = [value for value in offered if isinstance(value, Decimal)]
+    if len(offered) != 2 or len(decimals) != 2:
         raise TypeError("offered list must be a two-value numeric range")
     if not isinstance(required, Decimal):
         return None
-    lo, hi = offered
+    lo, hi = decimals
     if lo <= required <= hi:
         return required
     return lo if abs(lo - required) <= abs(hi - required) else hi
@@ -119,9 +131,7 @@ def _comparison(
     reason: str,
 ) -> Comparison:
     return Comparison(
-        computation_id=_computation_id(
-            [reason, required, offered, margin, satisfied]
-        ),
+        computation_id=_computation_id([reason, required, offered, margin, satisfied]),
         satisfied=satisfied,
         margin=margin,
         normalized_required=required if isinstance(required, Decimal) else None,
@@ -131,8 +141,6 @@ def _comparison(
 
 
 def _computation_id(value: object) -> str:
-    encoded = json.dumps(
-        value, sort_keys=True, separators=(",", ":"), default=str
-    ).encode()
+    encoded = json.dumps(value, sort_keys=True, separators=(",", ":"), default=str).encode()
     digest = base64.b32encode(hashlib.sha256(encoded).digest()).decode().lower()[:26]
     return f"cmp-{digest}"

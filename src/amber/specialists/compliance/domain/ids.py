@@ -2,7 +2,8 @@ import base64
 import hashlib
 import json
 import re
-from typing import Any
+from collections.abc import Mapping
+from typing import Any, cast
 
 
 def requirement_id(section: str, article: str, param_code: str, ordinal: int) -> str:
@@ -39,9 +40,7 @@ def declaration_id(evidence_id: str) -> str:
     return "DC-" + _digest(evidence_id)
 
 
-def offered_key(
-    tool: str, task: Any, item_id: str | None, candidate_lineage_ids: list[str]
-) -> str:
+def offered_key(tool: str, task: Any, item_id: str | None, candidate_lineage_ids: list[str]) -> str:
     if tool == "check_submittal":
         submittal_id = _field(task, "submittal_id")
         resolved_item = item_id or _field(task, "item_id")
@@ -66,54 +65,70 @@ def pair_key(requirement_id: str, offered_key: str) -> str:
     return "PK-" + _digest([requirement_id, offered_key])
 
 
-def subject_ids_for(type_: str, payload: dict) -> list[str]:
+def subject_ids_for(type_: str, payload: Mapping[str, Any]) -> dict[str, Any]:
     if type_ in ("requirement_record", "requirement_ambiguous"):
         requirement_id = payload.get("requirement_id")
         if requirement_id is not None:
-            return [requirement_id]
+            return {"requirement_id": str(requirement_id)}
         if type_ == "requirement_ambiguous":
-            return [payload["requirement_set_id"], payload["parameter"]]
+            return {
+                "requirement_set_id": str(payload["requirement_set_id"]),
+                "parameter": str(payload["parameter"]),
+            }
         raise ValueError("requirement_record requires requirement_id")
     if type_ == "requirement_conflict":
-        return sorted(payload["requirement_ids"])
+        return {"requirement_ids": sorted(str(item) for item in payload["requirement_ids"])}
     if type_.startswith("verdict_") or type_ == "routed_to_design_professional":
-        return [payload["requirement_id"], payload["offered_key"]]
+        return {
+            "requirement_id": str(payload["requirement_id"]),
+            "offered_key": str(payload["offered_key"]),
+        }
     if type_.startswith("package_"):
-        return [payload["submittal_id"], payload["check"], payload.get("sd_code") or ""]
+        return {
+            "submittal_id": str(payload["submittal_id"]),
+            "check": str(payload["check"]),
+            "sd_code": str(payload.get("sd_code") or ""),
+        }
     if type_ == "document_superseded":
-        return [payload["document_id"], payload["cause"]]
+        return {
+            "document_id": str(payload["document_id"]),
+            "cause": str(payload["cause"]),
+        }
     if type_ == "document_identity_mismatch":
-        return sorted(payload["document_ids"])
+        return {"document_ids": sorted(str(item) for item in payload["document_ids"])}
     if type_ in ("submittal_summary", "disposition_suggestion"):
         submittal_id = payload.get("submittal_id") or payload.get("_offered_key")
         if not submittal_id:
             raise ValueError(f"{type_} requires a submittal ID or internal offered key")
-        return [submittal_id]
+        return {"submittal_id": str(submittal_id)}
     if type_ == "suspicious_hidden_text":
-        return [
-            payload["document_id"],
-            str(payload["page"]),
-            payload["kind"],
-            str(payload.get("ordinal", 1)),
-        ]
+        return {
+            "document_id": str(payload["document_id"]),
+            "page": str(payload["page"]),
+            "kind": str(payload["kind"]),
+            "ordinal": str(payload.get("ordinal", 1)),
+        }
     if type_ == "injection_text_quoted":
-        return [
-            payload["document_id"],
-            str(payload["page"]),
-            payload["pattern_id"],
-            str(payload.get("ordinal", 1)),
-        ]
+        return {
+            "document_id": str(payload["document_id"]),
+            "page": str(payload["page"]),
+            "pattern_id": str(payload["pattern_id"]),
+            "ordinal": str(payload.get("ordinal", 1)),
+        }
     if type_ in ("rfi_draft", "supplier_question_draft"):
         subject_keys = payload.get("_about_subject_keys")
         if subject_keys is None:
             raise ValueError("question subject IDs require resolved about_finding subject keys")
-        return [payload["template_id"], *sorted(subject_keys)]
+        return {
+            "template_id": str(payload["template_id"]),
+            "about_subject_keys": sorted(str(item) for item in subject_keys),
+        }
     raise KeyError(f"no compliance subject-ID rule for finding type {type_!r}")
 
 
 def _field(source: Any, name: str) -> Any:
-    if isinstance(source, dict):
-        return source.get(name)
+    if isinstance(source, Mapping):
+        return cast(Mapping[str, Any], source).get(name)
     return getattr(source, name, None)
 
 

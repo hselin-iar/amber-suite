@@ -19,7 +19,6 @@ from amber.specialists.compliance.models import (
     VerdictResult,
 )
 
-
 _TERMINAL_DOWNGRADES = {"cannot_assess", "missing_evidence"}
 
 
@@ -39,8 +38,7 @@ def validate_effect(
             raise ValueError(f"rule {effect.rule_id} overrides an unknown pair {pair!r}")
         if not is_downgrade(original[pair], candidate):
             raise ValueError(
-                f"rule {effect.rule_id} may not raise verdict {original[pair]!r} "
-                f"to {candidate!r}"
+                f"rule {effect.rule_id} may not raise verdict {original[pair]!r} to {candidate!r}"
             )
     if original_severities is not None:
         severity_rank = {"info": 0, "review": 1, "blocking": 2}
@@ -54,8 +52,7 @@ def validate_effect(
                 raise ValueError("unknown severity")
             if severity_rank[candidate] < severity_rank[current]:
                 raise ValueError(
-                    f"rule {effect.rule_id} may not lower severity {current!r} "
-                    f"to {candidate!r}"
+                    f"rule {effect.rule_id} may not lower severity {current!r} to {candidate!r}"
                 )
 
 
@@ -64,10 +61,10 @@ def compute_pair(
     claims: list[ClaimRecord],
     decls: list[DeclarationDraft],
     dictionary: Any,
-    cfg: dict,
+    cfg: dict[str, Any],
 ) -> VerdictResult | None:
     offered = cfg.get("offered_key")
-    if not offered:
+    if not isinstance(offered, str) or not offered:
         raise ValueError("cfg.offered_key is required to compute a compliance pair")
     key = pair_key(req.requirement_id, offered)
     if req.status in ("deleted_by_addendum", "superseded_by_addendum"):
@@ -77,7 +74,9 @@ def compute_pair(
         or req.draft.parameter == "unmapped"
         or req.draft.operator == "text_judgment"
     ):
-        return _result(key, req, "cannot_assess", None, "requirement is not mechanically assessable")
+        return _result(
+            key, req, "cannot_assess", None, "requirement is not mechanically assessable"
+        )
     admissible = [
         claim
         for claim in claims
@@ -87,9 +86,7 @@ def compute_pair(
         return _result(key, req, "missing_evidence", None, "no admissible claim")
     if any(claim.draft.qualifier != "typical" for claim in admissible):
         admissible = [claim for claim in admissible if claim.draft.qualifier != "typical"]
-    outcomes = [
-        _single_claim_outcome(req, claim, dictionary, cfg) for claim in admissible
-    ]
+    outcomes = [_single_claim_outcome(req, claim, dictionary, cfg) for claim in admissible]
     newest_revision_claim_ids = cfg.get("newest_revision_claim_ids")
     if newest_revision_claim_ids is not None:
         outcomes = _drop_older_revisions(outcomes, set(newest_revision_claim_ids))
@@ -120,9 +117,9 @@ def compute_all(
     claims: list[ClaimRecord],
     declarations: list[DeclarationDraft],
     dictionary_by_parameter: dict[str, Any],
-    cfg: dict,
+    cfg: dict[str, Any],
 ) -> list[VerdictResult]:
-    results = []
+    results: list[VerdictResult] = []
     for requirement in requirements:
         requirement_cfg = dict(cfg)
         requirement_cfg["offered_key"] = cfg["offered_key"]
@@ -139,8 +136,9 @@ def compute_all(
 
 
 def _single_claim_outcome(
-    req: RequirementRecord, claim: ClaimRecord, dictionary: Any, cfg: dict
+    req: RequirementRecord, claim: ClaimRecord, dictionary: Any, cfg: dict[str, Any]
 ) -> tuple[str, ClaimRecord, Comparison]:
+    del cfg
     if dictionary is None:
         return "undecidable", claim, _comparison("parameter is not mapped")
     required_keys = set(dictionary.condition_keys)
@@ -165,7 +163,12 @@ def _single_claim_outcome(
     try:
         if bool(req.draft.unit) != bool(claim.draft.unit):
             return "undecidable", claim, _comparison("one side has no unit")
-        if req.draft.unit and claim.draft.unit and isinstance(required, Decimal) and isinstance(offered, Decimal):
+        if (
+            req.draft.unit
+            and claim.draft.unit
+            and isinstance(required, Decimal)
+            and isinstance(offered, Decimal)
+        ):
             required = normalize(
                 required,
                 req.draft.unit,
@@ -201,9 +204,7 @@ def _drop_older_revisions(
 ) -> list[tuple[str, ClaimRecord, Comparison]]:
     if not newest_revision_claim_ids:
         raise ValueError("newest revision claim IDs cannot be empty")
-    retained = [
-        outcome for outcome in outcomes if outcome[1].claim_id in newest_revision_claim_ids
-    ]
+    retained = [outcome for outcome in outcomes if outcome[1].claim_id in newest_revision_claim_ids]
     if not retained:
         raise ValueError("newest revision claim IDs do not identify a current claim")
     return retained
@@ -213,9 +214,9 @@ def _map_declaration(
     req: RequirementRecord, declarations: list[DeclarationDraft]
 ) -> DeclarationDraft | None:
     for declaration in declarations:
-        if (
-            req.requirement_id in declaration.requirement_ids
-            and declaration.mapping_basis in ("explicit_article_ref", "parameter_named")
+        if req.requirement_id in declaration.requirement_ids and declaration.mapping_basis in (
+            "explicit_article_ref",
+            "parameter_named",
         ):
             return declaration
     return None

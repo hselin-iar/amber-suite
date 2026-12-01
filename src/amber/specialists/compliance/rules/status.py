@@ -1,5 +1,4 @@
-from typing import Literal
-
+from typing import Any, Literal
 
 Status = Literal["complete", "partial", "abstained", "needs_human", "blocked", "error"]
 
@@ -10,10 +9,18 @@ def decide(
     budget_exhausted: bool,
     unchecked_requirement_ids: set[str],
     blocking_open_items: bool,
-    errors: list[dict],
+    errors: list[dict[str, Any]],
     findings_present: bool,
-) -> tuple[Status, dict]:
-    if status_floor not in (None, "complete", "partial", "abstained", "needs_human", "blocked", "error"):
+) -> tuple[Status, dict[str, Any]]:
+    if status_floor not in (
+        None,
+        "complete",
+        "partial",
+        "abstained",
+        "needs_human",
+        "blocked",
+        "error",
+    ):
         raise ValueError(f"unknown status floor: {status_floor!r}")
     if errors and any(not item.get("retryable", False) for item in errors):
         return "error", {
@@ -34,7 +41,7 @@ def decide(
         status = "complete"
     else:
         status = "abstained"
-    review = {
+    review: dict[str, Any] = {
         "status": "REQUIRED" if blocking_open_items else "NOT_REQUIRED",
         "reviewer_role": "submittal_reviewer" if blocking_open_items else None,
         "reason_codes": [],

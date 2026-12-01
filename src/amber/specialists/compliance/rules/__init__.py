@@ -3,7 +3,6 @@ from typing import Any
 
 from amber.specialists.compliance.rules.ids import RULE_IDS
 
-
 RULE_ORDER = RULE_IDS
 
 

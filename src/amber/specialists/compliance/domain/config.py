@@ -1,11 +1,12 @@
 import hashlib
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import yaml
 from pydantic import Field
 
-from amber.core.contract.tasks.compliance import StrictModel
+from amber.core.contract import StrictModel
 
 
 class MustCheckEntry(StrictModel):
@@ -22,7 +23,7 @@ class MustCheckConfig(StrictModel):
 
 class SafetyCategoryConfig(StrictModel):
     version: str
-    categories: list[dict] = Field(default_factory=list)
+    categories: list[dict[str, Any]] = Field(default_factory=list[dict[str, Any]])
 
 
 def load_must_check(path: str | Path) -> MustCheckConfig:
@@ -39,30 +40,34 @@ def load_safety_categories(path: str | Path) -> SafetyCategoryConfig:
 
 def load_rulepack(path: str | Path) -> dict[str, Any]:
     document = _load_yaml(path)
-    if not isinstance(document, dict) or not document.get("version"):
+    if not isinstance(document, dict):
         raise ValueError("rule pack requires a version")
-    values = list(_threshold_values(document))
+    typed_doc = cast(dict[str, Any], document)
+    if not typed_doc.get("version"):
+        raise ValueError("rule pack requires a version")
+    values = list(_threshold_values(typed_doc))
     if not values:
         raise ValueError("rule pack requires at least one basis-annotated value")
-    return document
+    return typed_doc
 
 
 def content_hash(path: str | Path) -> str:
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-def _threshold_values(value: Any):
+def _threshold_values(value: Any) -> Iterator[dict[str, Any]]:
     if isinstance(value, dict):
-        if "value" in value or "basis" in value or "tune" in value:
-            if "value" not in value or "basis" not in value:
+        typed = cast(dict[str, Any], value)
+        if "value" in typed or "basis" in typed or "tune" in typed:
+            if "value" not in typed or "basis" not in typed:
                 raise ValueError("rule pack values require value and basis")
-            _validate_basis(value["basis"], value["value"], value.get("tune"))
-            yield value
+            _validate_basis(str(typed["basis"]), typed["value"], typed.get("tune"))
+            yield typed
             return
-        for child in value.values():
+        for child in typed.values():
             yield from _threshold_values(child)
     elif isinstance(value, list):
-        for child in value:
+        for child in cast(list[Any], value):
             yield from _threshold_values(child)
 
 

@@ -26,7 +26,7 @@ _CONTACT = re.compile(
 
 
 def check(text: str) -> list[LintHit]:
-    hits = []
+    hits: list[LintHit] = []
     for code, pattern in (
         ("CG-2-FORBIDDEN", _FORBIDDEN),
         ("CG-2-CURRENCY", _CURRENCY),

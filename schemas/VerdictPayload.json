@@ -1,0 +1,631 @@
+{
+  "$defs": {
+    "Condition": {
+      "additionalProperties": false,
+      "properties": {
+        "altitude_m": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Altitude M"
+        },
+        "ambient_c": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ambient C"
+        },
+        "distance_m": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Distance M"
+        },
+        "duration": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Duration"
+        },
+        "end_voltage": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "End Voltage"
+        },
+        "frequency_hz": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Frequency Hz"
+        },
+        "load_pct": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Load Pct"
+        },
+        "measurement": {
+          "anyOf": [
+            {
+              "enum": [
+                "free_field",
+                "enclosure",
+                "sound_power",
+                "sound_pressure"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Measurement"
+        },
+        "mode": {
+          "anyOf": [
+            {
+              "enum": [
+                "double_conversion",
+                "eco",
+                "bypass"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mode"
+        },
+        "octave_band_hz": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Octave Band Hz"
+        },
+        "performance_class": {
+          "anyOf": [
+            {
+              "enum": [
+                "G1",
+                "G2",
+                "G3",
+                "G4"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Performance Class"
+        },
+        "power_factor": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Power Factor"
+        },
+        "rating_class": {
+          "anyOf": [
+            {
+              "enum": [
+                "ISO_ESP",
+                "ISO_PRP",
+                "ISO_LTP",
+                "ISO_COP",
+                "ISO_DCP",
+                "EGSA_emergency_standby",
+                "EGSA_prime",
+                "EGSA_limited_running",
+                "EGSA_industrial"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rating Class"
+        },
+        "temperature_c": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Temperature C"
+        },
+        "test_standard": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Test Standard"
+        },
+        "voltage_v": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Voltage V"
+        },
+        "weighting": {
+          "anyOf": [
+            {
+              "enum": [
+                "none",
+                "A"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Weighting"
+        }
+      },
+      "title": "Condition",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "computation_id": {
+      "title": "Computation Id",
+      "type": "string"
+    },
+    "declared_ref": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Declared Ref"
+    },
+    "evidence_rank": {
+      "anyOf": [
+        {
+          "maximum": 7,
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Evidence Rank"
+    },
+    "margin": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Margin"
+    },
+    "must_check": {
+      "title": "Must Check",
+      "type": "boolean"
+    },
+    "normalized_offered": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Normalized Offered"
+    },
+    "normalized_required": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Normalized Required"
+    },
+    "offered_condition": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Condition"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "offered_item_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Offered Item Id"
+    },
+    "offered_key": {
+      "title": "Offered Key",
+      "type": "string"
+    },
+    "offered_qualifier": {
+      "anyOf": [
+        {
+          "enum": [
+            "firm",
+            "typical",
+            "approx",
+            "max",
+            "min",
+            "nominal",
+            "unstated"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Offered Qualifier"
+    },
+    "offered_unit": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Offered Unit"
+    },
+    "offered_value": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Offered Value"
+    },
+    "operator": {
+      "enum": [
+        "ge",
+        "gt",
+        "le",
+        "lt",
+        "eq",
+        "range",
+        "nominal_tol",
+        "in_set",
+        "has_feature",
+        "listed_to",
+        "dimension_max",
+        "text_judgment"
+      ],
+      "title": "Operator",
+      "type": "string"
+    },
+    "origin": {
+      "anyOf": [
+        {
+          "enum": [
+            "bid_alternate",
+            "discovery_candidate",
+            "mitigation_candidate",
+            "direct"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Origin"
+    },
+    "pair_key": {
+      "title": "Pair Key",
+      "type": "string"
+    },
+    "parameter": {
+      "title": "Parameter",
+      "type": "string"
+    },
+    "precedence_rule": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Precedence Rule"
+    },
+    "product_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Product Id"
+    },
+    "reason": {
+      "title": "Reason",
+      "type": "string"
+    },
+    "required_condition": {
+      "$ref": "#/$defs/Condition"
+    },
+    "required_unit": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Required Unit"
+    },
+    "required_value": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Required Value"
+    },
+    "requirement_id": {
+      "title": "Requirement Id",
+      "type": "string"
+    },
+    "requirement_set_id": {
+      "title": "Requirement Set Id",
+      "type": "string"
+    },
+    "safety_class": {
+      "title": "Safety Class",
+      "type": "boolean"
+    },
+    "submittal_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Submittal Id"
+    },
+    "value_unverified": {
+      "default": false,
+      "title": "Value Unverified",
+      "type": "boolean"
+    },
+    "verdict": {
+      "enum": [
+        "compliant",
+        "deviation_declared",
+        "deviation_undisclosed",
+        "missing_evidence",
+        "conflicting_evidence",
+        "cannot_assess"
+      ],
+      "title": "Verdict",
+      "type": "string"
+    }
+  },
+  "required": [
+    "offered_key",
+    "pair_key",
+    "requirement_id",
+    "requirement_set_id",
+    "offered_item_id",
+    "parameter",
+    "operator",
+    "required_value",
+    "required_unit",
+    "required_condition",
+    "verdict",
+    "safety_class",
+    "must_check",
+    "computation_id",
+    "reason"
+  ],
+  "title": "VerdictPayload",
+  "type": "object"
+}

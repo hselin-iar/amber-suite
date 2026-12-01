@@ -1,12 +1,12 @@
 from amber.core.contract.tasks.compliance import Condition, Verdict
-from amber.specialists.compliance.models import RuleEffect
+from amber.specialists.compliance.models import CheckRun, RuleEffect
 from amber.specialists.compliance.rules.ids import SC_11
 
 
 def condition_mismatch(
     required: Condition, offered: Condition, required_keys: list[str]
 ) -> list[str]:
-    mismatches = []
+    mismatches: list[str] = []
     for key in required_keys:
         optional = key.endswith("?")
         field = key.removesuffix("?")
@@ -28,7 +28,7 @@ def apply_sc11(
     current_verdict: Verdict,
 ) -> RuleEffect:
     mismatches = condition_mismatch(required, offered, required_keys)
-    overrides = (
+    overrides: dict[str, Verdict] = (
         {pair_key: "cannot_assess"}
         if mismatches and current_verdict not in ("cannot_assess", "missing_evidence")
         else {}
@@ -37,11 +37,11 @@ def apply_sc11(
         rule_id=SC_11,
         verdict_overrides=overrides,
         checks=[
-            {
-                "check_id": SC_11,
-                "result": "fail" if mismatches else "pass",
-                "location": ",".join(mismatches) if mismatches else None,
-                "message": "Condition mismatch" if mismatches else "Conditions match",
-            }
+            CheckRun(
+                check_id=SC_11,
+                result="fail" if mismatches else "pass",
+                location=",".join(mismatches) if mismatches else None,
+                message="Condition mismatch" if mismatches else "Conditions match",
+            )
         ],
     )

@@ -14,9 +14,7 @@ def apply_sc8(claims: list[ClaimRecord], agreement_min: Decimal) -> list[ClaimRe
     ]
 
 
-def apply_sc16(
-    claims: list[ClaimRecord], failed_claim_ids: set[str]
-) -> list[ClaimRecord]:
+def apply_sc16(claims: list[ClaimRecord], failed_claim_ids: set[str]) -> list[ClaimRecord]:
     return [
         claim.model_copy(update={"unverified": True})
         if claim.claim_id in failed_claim_ids

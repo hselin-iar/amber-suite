@@ -1,11 +1,11 @@
+from typing import Any
+
 from amber.specialists.compliance.models import FindingDraft, RuleEffect
 from amber.specialists.compliance.rules.ids import SC_9
 
 
-def apply_sc9(
-    verdicts: list[dict], safety_categories: dict[str, str]
-) -> RuleEffect:
-    findings = []
+def apply_sc9(verdicts: list[dict[str, Any]], safety_categories: dict[str, str]) -> RuleEffect:
+    findings: list[FindingDraft] = []
     for verdict in verdicts:
         if not verdict.get("safety_class"):
             continue

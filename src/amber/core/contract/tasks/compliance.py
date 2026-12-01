@@ -1,8 +1,9 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import date
 from decimal import Decimal
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, cast
 
 from pydantic import Field, model_validator
 
@@ -17,6 +18,53 @@ from amber.core.contract.evidence import Locator
 from amber.core.contract.finding import Value
 from amber.core.contract.shared_types import EquipmentClass
 
+__all__ = [
+    "PAYLOAD_BY_TYPE",
+    "SUBJECT_FAMILY",
+    "VERDICT_TO_TYPE",
+    "BuildRequirementSetTask",
+    "CheckCandidateTask",
+    "CheckSubmittalTask",
+    "ComplianceFindingType",
+    "Condition",
+    "DispositionSuggestion",
+    "DispositionSuggestionPayload",
+    "DocRef",
+    "DocumentIdentityMismatchPayload",
+    "DocumentSupersededPayload",
+    "DraftQuestionPayload",
+    "ExtractionRoute",
+    "HiddenTextPayload",
+    "InjectionTextPayload",
+    "MappingBasis",
+    "Measurement",
+    "NonEmptyIds",
+    "Obligation",
+    "OfferedItem",
+    "Operator",
+    "Origin",
+    "PackageCheckPayload",
+    "PerformanceClass",
+    "Qualifier",
+    "RangeValue",
+    "RatingClass",
+    "RequiredValue",
+    "RequirementConflictPayload",
+    "RequirementRecordPayload",
+    "RequirementStatus",
+    "RoutedToDesignProfessionalPayload",
+    "ScRequirementAmbiguousPayload",
+    "Scalar",
+    "SourceKind",
+    "SubmittalSummaryPayload",
+    "SupplierDocType",
+    "UpsMode",
+    "Verdict",
+    "VerdictPayload",
+    "Weighting",
+    "subject_family_for",
+]
+
 
 NonEmptyIds = Annotated[list[DocumentId], Field(min_length=1)]
 
@@ -24,6 +72,7 @@ NonEmptyIds = Annotated[list[DocumentId], Field(min_length=1)]
 class DocRef(StrictModel):
     document_id: DocumentId
     locator: Locator
+
 
 Verdict = Literal[
     "compliant",
@@ -122,9 +171,7 @@ ComplianceFindingType = Literal[
     "disposition_suggestion",
 ]
 
-VERDICT_TO_TYPE: dict[str, str] = {
-    verdict: f"verdict_{verdict}" for verdict in Verdict.__args__
-}
+VERDICT_TO_TYPE: dict[str, str] = {verdict: f"verdict_{verdict}" for verdict in Verdict.__args__}
 
 
 class Condition(StrictModel):
@@ -147,9 +194,7 @@ class Condition(StrictModel):
     duration: str | None = None
 
     def keys_set(self) -> frozenset[str]:
-        return frozenset(
-            name for name, value in self.model_dump().items() if value is not None
-        )
+        return frozenset(name for name, value in self.model_dump().items() if value is not None)
 
 
 Scalar = Decimal | str
@@ -226,7 +271,7 @@ class CheckCandidateTask(_InlineBuildFields):
     product_version: str | None = None
     product_ref: DocRef | None = None
     bidder_scope_id: str | None = None
-    declared_deviation_refs: list[DocRef] = Field(default_factory=list)
+    declared_deviation_refs: list[DocRef] = Field(default_factory=lambda: list[DocRef]())
     origin: Origin
     caller_finding_ids: list[FindingId] = Field(default_factory=list)
 
@@ -239,7 +284,8 @@ class _Payload(OpenModel):
             if value is None:
                 return
             if isinstance(value, dict):
-                for child_name, child_value in value.items():
+                typed_dict = cast(dict[str, object], value)
+                for child_name, child_value in typed_dict.items():
                     append_values(f"{prefix}.{child_name}", child_value)
                 return
             if isinstance(value, (list, tuple)):
@@ -314,7 +360,7 @@ class VerdictPayload(_Payload):
     reason: str
 
 
-class RequirementAmbiguousPayload(_Payload):
+class ScRequirementAmbiguousPayload(_Payload):
     requirement_id: str | None
     parameter: str | None
     cause: Literal[
@@ -357,7 +403,7 @@ class DocumentSupersededPayload(_Payload):
 
 class DocumentIdentityMismatchPayload(_Payload):
     document_ids: Annotated[list[DocumentId], Field(min_length=2)]
-    identities: list[dict]
+    identities: list[dict[str, Any]]
     field_differing: Literal["maker", "model", "options", "serial"]
     similarity: Decimal
 
@@ -402,7 +448,7 @@ class InjectionTextPayload(_Payload):
 class DraftQuestionPayload(_Payload):
     audience: Literal["design_team", "supplier_via_human"]
     question: str
-    answer_schema: dict
+    answer_schema: dict[str, Any]
     about_finding_ids: list[FindingId]
     template_id: str
 
@@ -433,7 +479,7 @@ SUBJECT_FAMILY: dict[str, str] = {
 }
 
 
-def subject_family_for(type_: str, payload: dict) -> str:
+def subject_family_for(type_: str, payload: Mapping[str, Any]) -> str:
     if type_ == "requirement_ambiguous" and payload.get("requirement_id") is None:
         return "requirement_parameter"
     return SUBJECT_FAMILY[type_]
@@ -442,7 +488,7 @@ def subject_family_for(type_: str, payload: dict) -> str:
 PAYLOAD_BY_TYPE: dict[str, type[_Payload]] = {
     "requirement_record": RequirementRecordPayload,
     **{finding_type: VerdictPayload for finding_type in VERDICT_TO_TYPE.values()},
-    "requirement_ambiguous": RequirementAmbiguousPayload,
+    "requirement_ambiguous": ScRequirementAmbiguousPayload,
     "requirement_conflict": RequirementConflictPayload,
     "package_item_missing": PackageCheckPayload,
     "package_contractor_review_missing": PackageCheckPayload,

@@ -1,10 +1,13 @@
 from itertools import combinations
+from typing import Any, cast
 
-from amber.specialists.compliance.domain.identity import compare as compare_identity
 from amber.specialists.compliance.domain.extraction import rank_is_admissible
+from amber.specialists.compliance.domain.identity import compare as compare_identity
 from amber.specialists.compliance.models import (
+    CheckRun,
     ClaimRecord,
     FindingDraft,
+    Identity,
     RuleContext,
     RuleEffect,
     RunState,
@@ -15,11 +18,13 @@ from amber.specialists.compliance.rules.ids import SC_6, SC_12
 def apply_identity(state: RunState, ctx: RuleContext) -> RuleEffect:
     identity_config = ctx.rulepack.get("identity")
     ratio_config = (
-        identity_config.get("ratio_min")
+        cast(dict[str, Any], identity_config).get("ratio_min")
         if isinstance(identity_config, dict)
         else None
     )
-    ratio_min = ratio_config.get("value") if isinstance(ratio_config, dict) else None
+    ratio_min = (
+        cast(dict[str, Any], ratio_config).get("value") if isinstance(ratio_config, dict) else None
+    )
     if isinstance(ratio_min, bool) or not isinstance(ratio_min, int):
         raise ValueError("identity.ratio_min.value must be configured as an integer")
     if not 0 <= ratio_min <= 100:
@@ -32,9 +37,9 @@ def apply_identity(state: RunState, ctx: RuleContext) -> RuleEffect:
     ):
         claims_by_document.setdefault(claim.draft.document_id, []).append(claim)
 
-    identity_by_document = {}
+    identity_by_document: dict[str, tuple[Identity, list[ClaimRecord]]] = {}
     for document_id, claims in claims_by_document.items():
-        identities = []
+        identities: list[Identity] = []
         for claim in claims:
             if claim.draft.identity not in identities:
                 identities.append(claim.draft.identity)
@@ -45,23 +50,27 @@ def apply_identity(state: RunState, ctx: RuleContext) -> RuleEffect:
         identity_by_document[document_id] = (identities[0], claims)
 
     product_ref = state.task.get("product_ref")
-    anchor_document_id = (
-        product_ref.get("document_id")
+    raw_anchor = (
+        cast(dict[str, Any], product_ref).get("document_id")
         if isinstance(product_ref, dict)
         else getattr(product_ref, "document_id", None)
     )
+    anchor_document_id = str(raw_anchor) if raw_anchor is not None else None
     document_ids = sorted(identity_by_document)
-    pairs = (
-        [(anchor_document_id, document_id) for document_id in document_ids
-         if document_id != anchor_document_id]
-        if anchor_document_id in identity_by_document
+    pairs: list[tuple[str, str]] = (
+        [
+            (anchor_document_id, document_id)
+            for document_id in document_ids
+            if document_id != anchor_document_id
+        ]
+        if anchor_document_id is not None and anchor_document_id in identity_by_document
         else list(combinations(document_ids, 2))
     )
 
-    findings = []
+    findings: list[FindingDraft] = []
     for left_id, right_id in pairs:
-        left_identity, left_claims = identity_by_document[left_id]
-        right_identity, right_claims = identity_by_document[right_id]
+        left_identity, _left_claims = identity_by_document[left_id]
+        right_identity, _right_claims = identity_by_document[right_id]
         result = compare_identity(left_identity, right_identity, ratio_min=ratio_min)
         if result.result != "different":
             continue
@@ -107,36 +116,34 @@ def claim_is_admissible(claim: ClaimRecord) -> tuple[bool, str | None]:
 
 
 def apply_sc6(state: RunState, ctx: RuleContext) -> RuleEffect:
+    del ctx
     claims = list(state.claims.values())
-    rejected = [
-        claim.claim_id
-        for claim in claims
-        if not claim_is_admissible(claim)[0]
-    ]
+    rejected = [claim.claim_id for claim in claims if not claim_is_admissible(claim)[0]]
     return RuleEffect(
         rule_id=SC_6,
         checks=[
-            {
-                "check_id": SC_6,
-                "result": "fail" if rejected else "pass",
-                "location": ",".join(rejected) if rejected else None,
-                "message": "Claims without admissible evidence are withheld.",
-            }
+            CheckRun(
+                check_id=SC_6,
+                result="fail" if rejected else "pass",
+                location=",".join(rejected) if rejected else None,
+                message="Claims without admissible evidence are withheld.",
+            )
         ],
     )
 
 
 def apply_sc12(state: RunState, ctx: RuleContext) -> RuleEffect:
+    del ctx
     claims = list(state.claims.values())
     unpinned = [claim.claim_id for claim in claims if not claim.draft.identity.model]
     return RuleEffect(
         rule_id=SC_12,
         checks=[
-            {
-                "check_id": SC_12,
-                "result": "fail" if unpinned else "pass",
-                "location": ",".join(unpinned) if unpinned else None,
-                "message": "Claims without a pinned product identity need review.",
-            }
+            CheckRun(
+                check_id=SC_12,
+                result="fail" if unpinned else "pass",
+                location=",".join(unpinned) if unpinned else None,
+                message="Claims without a pinned product identity need review.",
+            )
         ],
     )

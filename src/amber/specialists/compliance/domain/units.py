@@ -102,9 +102,7 @@ def normalize(value: Decimal, unit: str, canonical: str, qty_kind: str) -> Decim
         )
     if source_kind == "temperature":
         celsius = (
-            (value - Decimal(32)) * Decimal(5) / Decimal(9)
-            if source_key in ("f", "°f")
-            else value
+            (value - Decimal(32)) * Decimal(5) / Decimal(9) if source_key in ("f", "°f") else value
         )
         return (
             celsius * Decimal(9) / Decimal(5) + Decimal(32)

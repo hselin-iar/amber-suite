@@ -1,14 +1,14 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import date, datetime
 from typing import Any
 
 from amber.core.contract.envelope import Envelope
-from amber.core.contract.ids import finding_id, result_id, subject_key
+from amber.core.contract.ids import canonical_json, finding_id, result_id, subject_key
 from amber.core.contract.tasks.compliance import PAYLOAD_BY_TYPE, subject_family_for
 from amber.specialists.compliance.domain.ids import subject_ids_for
 from amber.specialists.compliance.models import FindingDraft
-
 
 SEVERITY = {
     "verdict_deviation_undisclosed": "blocking",
@@ -29,13 +29,13 @@ STATEMENTS = {
 }
 
 
-def ensure_one_finding_per_family_subject_type(findings: list[dict]) -> None:
-    seen: set[tuple[str, tuple[str, ...], str]] = set()
+def ensure_one_finding_per_family_subject_type(findings: list[dict[str, Any]]) -> None:
+    seen: set[tuple[str, str, str]] = set()
     for finding in findings:
         key = (
-            finding["family"],
-            tuple(finding["subject_ids"]),
-            finding["type"],
+            str(finding["family"]),
+            canonical_json(finding["subject_ids"]),
+            str(finding["type"]),
         )
         if key in seen:
             raise ValueError(f"duplicate finding for family/subject/type: {key!r}")
@@ -47,11 +47,11 @@ def assemble_findings(
     *,
     evidence_for: dict[str, list[str]] | None = None,
     judgment_pair_keys: set[str] | None = None,
-) -> list[dict]:
+) -> list[dict[str, Any]]:
     evidence_for = evidence_for or {}
     judgment_pair_keys = judgment_pair_keys or set()
-    findings: list[dict] = []
-    identity_rows: list[dict] = []
+    findings: list[dict[str, Any]] = []
+    identity_rows: list[dict[str, Any]] = []
     for draft in drafts:
         payload_model = PAYLOAD_BY_TYPE[draft.type]
         payload = payload_model.model_validate(draft.payload)
@@ -59,18 +59,17 @@ def assemble_findings(
         family = subject_family_for(draft.type, payload_json)
         ids = subject_ids_for(draft.type, payload_json)
         ensure_one_finding_per_family_subject_type(
-            identity_rows + [{"family": family, "subject_ids": ids, "type": draft.type}]
+            [*identity_rows, {"family": family, "subject_ids": ids, "type": draft.type}]
         )
         identity_rows.append({"family": family, "subject_ids": ids, "type": draft.type})
-        value_rows = [
-            value.model_dump(mode="json")
-            for value in payload.to_values(evidence_for)
-        ]
+        value_rows = [value.model_dump(mode="json") for value in payload.to_values(evidence_for)]
         confidence_kind = (
             "judgment"
             if draft.type == "document_identity_mismatch"
-            or draft.type.startswith("verdict_")
-            and payload_json.get("pair_key") in judgment_pair_keys
+            or (
+                draft.type.startswith("verdict_")
+                and payload_json.get("pair_key") in judgment_pair_keys
+            )
             else "extraction"
         )
         findings.append(
@@ -105,26 +104,26 @@ def assemble_envelope(
     *,
     request_id: str,
     correlation_id: str,
-    specialist: dict,
+    specialist: dict[str, Any],
     status: str,
     summary: str,
     finding_drafts: list[FindingDraft],
     judgment_pair_keys: set[str] | None = None,
-    evidence: list[dict],
-    open_items: list[dict],
-    handoff_requests: list[dict],
-    assumptions: list[dict],
-    checks_run: list[dict],
-    depends_on: list[dict],
+    evidence: list[dict[str, Any]],
+    open_items: list[dict[str, Any]],
+    handoff_requests: list[dict[str, Any]],
+    assumptions: list[dict[str, Any]],
+    checks_run: list[dict[str, Any]],
+    depends_on: list[dict[str, Any]],
     dictionary_version: str,
     dictionary_hash: str,
     rule_pack_hash: str,
-    run: dict,
-    review: dict,
-    errors: list[dict],
+    run: dict[str, Any],
+    review: dict[str, Any],
+    errors: list[dict[str, Any]],
     as_of: date | None = None,
     valid_until: date | None = None,
-    model_runtime: dict | None = None,
+    model_runtime: dict[str, Any] | None = None,
     created_at: datetime,
 ) -> Envelope:
     findings = assemble_findings(
@@ -134,11 +133,11 @@ def assemble_envelope(
     config_edges = config_dependencies(
         dictionary_version=dictionary_version,
         dictionary_hash=dictionary_hash,
-        rule_pack_version=run["rule_pack_version"],
+        rule_pack_version=str(run["rule_pack_version"]),
         rule_pack_hash=rule_pack_hash,
     )
     existing_refs = {item["ref_id"] for item in depends_on if item.get("kind") == "config"}
-    merged_dependencies = [
+    merged_dependencies: list[Mapping[str, Any]] = [
         *depends_on,
         *(item for item in config_edges if item["ref_id"] not in existing_refs),
     ]
