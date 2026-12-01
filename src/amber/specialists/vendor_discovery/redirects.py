@@ -1,6 +1,23 @@
-"""Validate the company partition implied by a human split decision."""
+"""Apply planned company identity writes and validate split partitions."""
 
 from collections.abc import Collection, Sequence
+from datetime import datetime
+
+from amber.core.store import WriteOp
+from amber.core.store.repos.company_write import CompanyWriter
+from amber.specialists.vendor_discovery.repo import VdRepo
+
+
+async def apply_identity_decisions(
+    repo: VdRepo,
+    writer: CompanyWriter,
+    scope_id: str,
+    last_seq: int,
+    *company_ops: WriteOp[None],
+    at: datetime,
+) -> None:
+    """Commit a batch of planned company changes with its decision cursor."""
+    await writer.write_all(*company_ops, repo.advance_cursor_op(scope_id, last_seq, at=at))
 
 
 def validate_split(

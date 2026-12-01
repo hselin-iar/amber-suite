@@ -616,4 +616,7 @@ lt_quote_staging = Table(
     Index(None, "scope_id", "run_id"),
 )
 
-from amber.core.store import schema_product_discovery  # noqa: E402, F401  # pyright: ignore[reportUnusedImport]
+from amber.core.store import (  # noqa: E402
+    schema_product_discovery,  # noqa: F401  # pyright: ignore[reportUnusedImport]
+    schema_vendor_discovery,  # noqa: F401  # pyright: ignore[reportUnusedImport]
+)

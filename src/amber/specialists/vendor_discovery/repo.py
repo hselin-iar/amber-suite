@@ -8,7 +8,7 @@ from sqlalchemy.dialects.sqlite import insert
 
 from amber.core.contract import StrictModel
 from amber.core.contract.tasks.vendor_discovery import EntityRecord
-from amber.core.store import CompanyRepo, SchemaInvalid, ScopeGuard, Store
+from amber.core.store import CompanyRepo, SchemaInvalid, ScopeGuard, Store, WriteOp
 
 type IdKey = tuple[str, str, str]
 
@@ -228,7 +228,7 @@ class VdRepo:
             query = select(table.c.last_decision_seq).where(table.c.scope_id == scope_id)
             return int(conn.execute(query).scalar_one_or_none() or 0)
 
-    async def advance_cursor(self, scope_id: str, seq: int, *, at: datetime) -> None:
+    def advance_cursor_op(self, scope_id: str, seq: int, *, at: datetime) -> WriteOp[None]:
         self._guard.check_write(scope_id)
         if seq < 0:
             raise SchemaInvalid("A decision sequence cannot be negative")
@@ -239,7 +239,14 @@ class VdRepo:
             set_={"last_decision_seq": seq, "updated_at": at},
             where=table.c.last_decision_seq < seq,
         )
-        await self._store.write(lambda conn: conn.execute(statement))
+
+        def advance(conn: Connection) -> None:
+            conn.execute(statement)
+
+        return advance
+
+    async def advance_cursor(self, scope_id: str, seq: int, *, at: datetime) -> None:
+        await self._store.write(self.advance_cursor_op(scope_id, seq, at=at))
 
     def companies_for_identifiers(self, ids: Sequence[IdKey], *, scope_id: str) -> dict[IdKey, str]:
         self._guard.check(scope_id)
