@@ -1,0 +1,105 @@
+{
+  "$defs": {
+    "LinkStatus": {
+      "enum": [
+        "proposed",
+        "confirmed_by_caller",
+        "confirmed_by_human"
+      ],
+      "title": "LinkStatus",
+      "type": "string"
+    },
+    "RiskClass": {
+      "enum": [
+        "can_delay_finish",
+        "watch",
+        "no_impact_current_logic",
+        "cannot_determine"
+      ],
+      "title": "RiskClass",
+      "type": "string"
+    }
+  },
+  "properties": {
+    "decision_date": {
+      "anyOf": [
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Decision Date"
+    },
+    "decision_note": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Decision Note"
+    },
+    "held_class": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RiskClass"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "item_id": {
+      "title": "Item Id",
+      "type": "string"
+    },
+    "risk_class": {
+      "$ref": "#/$defs/RiskClass"
+    },
+    "rule_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Rule Ids",
+      "type": "array"
+    },
+    "weakest_link_status": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/LinkStatus"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "withheld_by": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Withheld By"
+    }
+  },
+  "required": [
+    "item_id",
+    "risk_class",
+    "rule_ids"
+  ],
+  "title": "DeliveryRiskClassPayload",
+  "type": "object"
+}

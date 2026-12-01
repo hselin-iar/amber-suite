@@ -34,6 +34,14 @@ packages:
   - {name: python-multipart, licence: Apache-2.0, use: "transitive: MCP SDK and FastAPI forms"}
   - {name: opentelemetry-api, licence: Apache-2.0, use: "transitive: MCP SDK tracing API (core/events/otel.py imports no OTel SDK)"}
 
+  # Schedule risk runtime dependencies (Track B, B2; MPXJ per DOC4.md §4.5 default pending Nilesh)
+  - {name: mpxj, licence: LGPL-2.0-or-later, use: "schedule_risk adapters/mpxj_reader.py and adapters/mpxj_scheduler.py (dynamically via JPype)"}
+  - {name: JPype1, licence: Apache-2.0, use: "schedule_risk adapters/jvm.py JVM bridge"}
+  - {name: temurin-jre, licence: GPL-2.0-with-CPE, use: "headless JRE runtime for MPXJ"}
+  - {name: networkx, licence: BSD-3-Clause, use: "schedule_risk domain/graph.py cycle detection"}
+  - {name: numpy, licence: BSD-3-Clause, use: "schedule_risk domain/sra.py and domain/calendars.py"}
+  - {name: scipy, licence: BSD-3-Clause, use: "schedule_risk domain/lognormal.py inverse normal CDF"}
+
 datasets:
   - {name: prequal_synthetic_registry, path: fixtures/prequal/synthetic_registry.csv, committable: true, provenance: "Hand-authored synthetic fixture"}
   - {name: vendor_discovery_synthetic_registry, path: fixtures/vendor_discovery/synthetic_registry.csv, committable: true, provenance: "Hand-authored synthetic fixture"}

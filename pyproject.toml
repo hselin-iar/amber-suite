@@ -33,6 +33,11 @@ dependencies = [
     "mcp>=2.3,<3",
     "fastapi>=0.165",
     "uvicorn>=0.55",
+    "mpxj>=14.0",
+    "JPype1>=1.5",
+    "networkx>=3.3",
+    "numpy>=2.0",
+    "scipy>=1.14",
 ]
 
 [dependency-groups]
@@ -84,3 +89,6 @@ venv = ".venv"
 testpaths = ["tests"]
 addopts = ["-ra", "--strict-markers", "--strict-config"]
 xfail_strict = true
+markers = [
+    "jvm: tests requiring a JVM and MPXJ",
+]

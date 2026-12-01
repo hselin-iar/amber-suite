@@ -1,0 +1,50 @@
+{
+  "$defs": {
+    "HealthStatus": {
+      "enum": [
+        "usable",
+        "restricted",
+        "unusable"
+      ],
+      "title": "HealthStatus",
+      "type": "string"
+    }
+  },
+  "properties": {
+    "data_date": {
+      "format": "date",
+      "title": "Data Date",
+      "type": "string"
+    },
+    "flagged_check_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Flagged Check Ids",
+      "type": "array"
+    },
+    "health_status": {
+      "$ref": "#/$defs/HealthStatus"
+    },
+    "restrict_reasons": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Restrict Reasons",
+      "type": "array"
+    },
+    "schedule_version_id": {
+      "title": "Schedule Version Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "health_status",
+    "flagged_check_ids",
+    "restrict_reasons",
+    "schedule_version_id",
+    "data_date"
+  ],
+  "title": "ScheduleHealthPayload",
+  "type": "object"
+}
