@@ -11,7 +11,7 @@ Each track owner updates only their own row, after every completed step and befo
 
 | TRACK | OWNER | CURRENT_STEP | LAST_COMPLETED | STATUS |
 |-------|-------|--------------|----------------|--------|
-| A | Nilesh (Claude Code) | A8 on `feat/a-a8` (from `feat/a-a7`), PR open. Done-when tests green; SP5 publishes when A8 merges. Decided 1 Dec: CR-02 `upstream_results` accepted (built), compliance CR-01 plan-fill declined (§4.5 default), `Request.caller` bound to the API key's caller. Nilesh still reads one SSE stream by hand. SP4 ready once A7 (#26) merges; SP3 needs A4 (#10) merged and Yash's first `BaseSpecialist` subclass | A7 Agent loop and unit runner (PR #26, open, stacked on #16). A6 PR #16 open. A5 merged (#12). A3 merged (#11, SP2). Cloud model names in `config/models.yaml` are placeholders pending Nilesh | ACTIVE |
+| A | Nilesh (Claude Code) | A9 Generator framework and eval harness (next; SP7 publishes when A9 merges). M2 chain extended for Track B (`c6_pq_store -> b6_bl_store -> b4_sc_store -> b5_sr_store`) on `feat/a-m2-trackb`. Decided 1 Dec: CR-02 `upstream_results` accepted (built), compliance CR-01 plan-fill declined (§4.5 default), `Request.caller` bound to the API key's caller. Cloud model names in `config/models.yaml` are placeholders pending Nilesh | A8 Coordinator, events and servers (#28, main 2b96acb). A7 (#26), A6 (#16), A4 (#10) merged 1 Dec: SP3, SP4, SP5 published | ACTIVE |
 | B | Yash (Claude Code) | B1 Compliance contract and pure layers | None | ACTIVE |
 | C | Arya (Codex) | C6 Store tables for the four specialists | C5 Product discovery pure layers (PRs #20–#22 merged) | BLOCKED |
 
@@ -22,7 +22,7 @@ PAUSED_AT (per mid-flight row): A: — · B: — · C: C6 product discovery is r
 - Next (C6): Run the store migration suite after Track A updates its baseline-only assertions.
 - Open (C6): Track A migration assertions, M2 order, and a transaction boundary for vendor company writes and the decision cursor.
 - Files (C6): core/store/schema_product_discovery.py, c6_pd_store.py, shared schema registration, product_discovery/repo.py, and test_repo.py.
-NEXT SYNC POINT DUE: SP2 Store and migrations (DOC4.md §4.1a): A3 built on `feat/a-a3`; published when that PR merges. B4/B6 and C6 wait for it. SP1 published 28 Nov (main 11b91f3).
+NEXT SYNC POINT DUE: SP7 Generator framework and eval harness (A9). SP3, SP4 and SP5 published 1 Dec (main 2b96acb); SP2 published 29 Nov; SP1 published 28 Nov (main 11b91f3).
 
 ## Load Order (follow exactly; do not load speculatively)
 

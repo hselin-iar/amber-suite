@@ -27,7 +27,16 @@ EXAMPLE_VERSIONS = Path(__file__).resolve().parent / "example" / "versions"
 # M2 revision order, set by Track A (DOC4 §4.1b M2): one revision per PR, each `down_revision`
 # is the one before it. A specialist PR adds only its own revision; landing one out of order,
 # or a revision not listed here, fails `test_one_baseline_revision_and_no_drift_from_schema`.
-M2_CHAIN = ["0001_baseline", "c6_pd_store", "c6_lt_store", "c6_vd_store", "c6_pq_store"]
+M2_CHAIN = [
+    "0001_baseline",
+    "c6_pd_store",
+    "c6_lt_store",
+    "c6_vd_store",
+    "c6_pq_store",
+    "b6_bl_store",
+    "b4_sc_store",
+    "b5_sr_store",
+]
 
 
 def _core_only(obj: Any, name: str | None, type_: str, *_: Any) -> bool:
