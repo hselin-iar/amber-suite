@@ -1,5 +1,5 @@
 # Amber Specialist Suite. Targets named in DOC4.md §4.3/§4.4.
-# Built: setup, test, gates, schemas, test-contract, test-integration, test-seams, demo, db-upgrade. Every other target exits non-zero until its step lands.
+# Built: setup, test, gates, schemas, test-contract, test-integration, test-seams, demo, db-upgrade, gen, eval, eval-sealed. Every other target exits non-zero until its step lands.
 
 SHELL := /bin/bash
 .SHELLFLAGS := -eu -o pipefail -c
@@ -40,12 +40,23 @@ test-integration:
 # Every fixtures/seams/*.json through the coordinator's handoff routing (A8; CHECKPOINT 3).
 test-seams:
 	$(RUN) pytest tests/integration/coordinator/test_seams.py -q
+# Eval (A9). `make eval SPLIT=dev [SPECIALIST=] [ABLATION=A9] [MODE=pipeline]`; TOY=1 runs the
+# framework self-test (toy family + toy specialist). The sealed split is refused here.
+SPLIT ?= dev
+MODE ?= agentic
+EVAL_SPLITS = $(if $(TOY),--splits config/eval/toy_splits.yaml --plugin tests.integration.eval.toy_plugin)
+EVAL_ARGS = --mode $(MODE) $(if $(SPECIALIST),--specialist $(SPECIALIST)) \
+            $(foreach a,$(ABLATION),--ablation $(a)) $(EVAL_SPLITS)
 eval:
-	$(call not_built,A9)
+	@if [ "$(SPLIT)" = "sealed" ]; then echo "make eval: the sealed split runs only through make eval-sealed" >&2; exit 2; fi
+	$(RUN) python -m amber.eval run --split $(SPLIT) $(EVAL_ARGS)
+# Sealed (after SP11): needs the explicit flag and the committed pre-registration hash.
 eval-sealed:
-	$(call not_built,A9)
+	@if [ -z "$(PREREG_HASH)" ]; then echo "make eval-sealed: set PREREG_HASH to the committed config/eval/prereg.lock hash" >&2; exit 2; fi
+	$(RUN) python -m amber.eval run --split sealed --i-know-this-is-sealed --prereg-hash $(PREREG_HASH) $(EVAL_ARGS)
+# Generate cases to disk: `make gen FAMILY=toy.rated_value SPLIT=dev SEEDS=0-5` (default: all families).
 gen:
-	$(call not_built,A9)
+	$(RUN) python -m amber.generator --family $(or $(FAMILY),all) --split $(SPLIT) --seeds $(or $(SEEDS),0-39) --out cases
 ui:
 	$(call not_built,A11)
 ui-e2e:

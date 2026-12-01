@@ -39,6 +39,18 @@ packages:
   - {name: babel, licence: BSD-3-Clause, use: "Strict locale/currency money parsing in bid_leveling/domain/money.py"}
   - {name: holidays, licence: MIT, use: "Business-day validity countdown in bid_leveling/domain/validity.py"}
 
+  # Generator renderers (Track A, A9): `gen` dependency group only, never in a runtime image
+  - {name: numpy, licence: BSD-3-Clause, use: "core/domain/stats bootstrap (direct dependency)"}
+  - {name: faker, licence: MIT, use: "generator/names.py SYN- names"}
+  - {name: typst, licence: Apache-2.0, use: "generator/render typst PDFs (specs, bids, datasheets)"}
+  - {name: docxtpl, licence: LGPL-2.1-only, use: "generator/render Word-origin documents (dynamic import, unmodified)"}
+  - {name: python-docx, licence: MIT, use: "transitive: docxtpl"}
+  - {name: augraphy, licence: MIT, use: "generator/render scan noise"}
+  - {name: opencv-python, licence: Apache-2.0, use: "transitive: augraphy"}
+  - {name: scikit-image, licence: BSD-3-Clause, use: "transitive: augraphy"}
+  - {name: numba, licence: BSD-2-Clause, use: "transitive: augraphy"}
+  - {name: reportlab, licence: BSD-3-Clause, use: "generator/render adversarial PDF layouts"}
+
 datasets:
   - {name: prequal_synthetic_registry, path: fixtures/prequal/synthetic_registry.csv, committable: true, provenance: "Hand-authored synthetic fixture"}
   - {name: vendor_discovery_synthetic_registry, path: fixtures/vendor_discovery/synthetic_registry.csv, committable: true, provenance: "Hand-authored synthetic fixture"}

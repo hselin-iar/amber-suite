@@ -1,0 +1,9 @@
+# Framework self-test splits (DOC4 A9): `make eval SPLIT=dev TOY=1`. Not a specialist eval.
+version: 1
+splits:
+  dev:
+    - {family: toy.rated_value, seeds: "0-5"}
+  adversarial: []
+  ood: []
+  sealed:
+    - {family: toy.rated_value, seeds: "100-102"}

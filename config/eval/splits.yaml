@@ -1,0 +1,10 @@
+# Eval splits (DOC3-overall §3.11). Each split = families x seeds; the generated case set is
+# locked by hash in splits.lock.json (`python -m amber.eval lock --split <s>`).
+# Tracks append their families under each split; the sealed split uses disjoint template
+# families or seeds and is read only by `make eval-sealed`.
+version: 1
+splits:
+  dev: []
+  adversarial: []
+  ood: []
+  sealed: []

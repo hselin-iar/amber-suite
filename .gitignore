@@ -20,3 +20,5 @@ data/
 
 # UI
 node_modules/
+/cases/
+/reports/eval/
