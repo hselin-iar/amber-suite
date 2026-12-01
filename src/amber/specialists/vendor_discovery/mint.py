@@ -3,10 +3,16 @@
 from base64 import b32encode
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from hashlib import sha256
 from typing import Literal
 
+from sqlalchemy import Connection
+
+from amber.core.contract import CheckRun
 from amber.core.contract.tasks.vendor_discovery import IdentityStatus
+from amber.core.store import CompanyRepo, Store
+from amber.core.store.repos.company_write import CompanyWriter
 
 type IdKey = tuple[str, str, str]
 
@@ -19,6 +25,17 @@ class MintPlan:
     create: bool
     add_identifiers: tuple[IdKey, ...]
     collision_extended: bool = False
+
+    @property
+    def collision_check(self) -> CheckRun | None:
+        if not self.collision_extended:
+            return None
+        return CheckRun(
+            check_id="VD-MINT-COLLISION",
+            result="pass",
+            location=self.company_id,
+            message="Extended the company ID after a collision.",
+        )
 
 
 @dataclass(frozen=True)
@@ -77,3 +94,60 @@ def plan_mint(
     if exists(long):
         return MintBlocked("id_collision")
     return MintPlan(long, True, ids, collision_extended=True)
+
+
+class CompanyMinter:
+    """Mint or reuse a company after its identifiers have been verified."""
+
+    def __init__(self, store: Store) -> None:
+        self._store = store
+        self._companies = CompanyRepo(store)
+
+    def _reserved(self, company_id: str) -> bool:
+        return self._companies.get(company_id) is not None or self._companies.resolve_id(
+            company_id
+        ) != [company_id]
+
+    async def mint_or_reuse(
+        self,
+        identity: IdentityStatus,
+        verified_ids: Sequence[IdKey],
+        *,
+        unresolved_match: bool,
+        legal_name: str,
+        source_id: str,
+        observed_at: datetime,
+        evidence_id: str | None = None,
+    ) -> MintPlan | MintBlocked:
+        # Plan on the writer queue so concurrent runs cannot both mint the same identifier.
+        def write(conn: Connection) -> MintPlan | MintBlocked:
+            plan = plan_mint(
+                identity,
+                verified_ids,
+                unresolved_match=unresolved_match,
+                lookup=lambda key: self._companies.by_identifier(*key),
+                resolve_id=self._companies.resolve_id,
+                exists=self._reserved,
+            )
+            if isinstance(plan, MintBlocked):
+                return plan
+            if plan.create:
+                CompanyWriter.mint_op(
+                    company_id=plan.company_id,
+                    legal_name=legal_name,
+                    created_at=observed_at,
+                    identity_status=identity.value,
+                )(conn)
+            for scheme, jurisdiction, value in plan.add_identifiers:
+                CompanyWriter.add_identifier_op(
+                    company_id=plan.company_id,
+                    scheme=scheme,
+                    jurisdiction=jurisdiction,
+                    value=value,
+                    source_id=source_id,
+                    observed_at=observed_at,
+                    evidence_id=evidence_id,
+                )(conn)
+            return plan
+
+        return await self._store.write(write)

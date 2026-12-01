@@ -3,7 +3,7 @@
 from collections.abc import Collection, Sequence
 from datetime import datetime
 
-from amber.core.store import WriteOp
+from amber.core.store import CompanyRepo, WriteOp
 from amber.core.store.repos.company_write import CompanyWriter
 from amber.specialists.vendor_discovery.repo import VdRepo
 
@@ -18,6 +18,18 @@ async def apply_identity_decisions(
 ) -> None:
     """Commit a batch of planned company changes with its decision cursor."""
     await writer.write_all(*company_ops, repo.advance_cursor_op(scope_id, last_seq, at=at))
+
+
+def resolve_excluded_companies(
+    companies: CompanyRepo, exclude_company_ids: Collection[str]
+) -> set[str]:
+    """Expand stale exclusions to their live survivors or split successors."""
+    return {
+        live
+        for company_id in set(exclude_company_ids)
+        for live in companies.resolve_id(company_id)
+        if companies.get(live) is not None
+    }
 
 
 def validate_split(

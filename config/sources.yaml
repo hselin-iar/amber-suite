@@ -2,7 +2,19 @@
 # Owner: Track C. Append-only: one block per specialist; Track A merges (DOC3-overall §3.12 hot spot 3).
 
 # Source rows are added after source terms review and snapshot capture.
-lead_time: []
+lead_time:
+  doe_oe_transformer_supply_2024:
+    publisher: U.S. Department of Energy, Office of Electricity
+    rank: R1
+    class_subclasses: [distribution_transformer]
+    url: https://www.energy.gov/oe/articles/doe-and-industry-team-keep-lights-america
+    original_source_key_hint: doe_oe_transformer_supply_2024
+    terms_url: https://www.energy.gov/web-policies
+    terms_checked_at: 2026-12-01
+    automation_allowed: false
+    storage_allowed: snapshot
+    benchmark_allowed: true
+    attribution: U.S. Department of Energy, Office of Electricity
 
 # C3 uses a synthetic snapshot fixture. Published sources require terms review.
 prequal: []
