@@ -1,0 +1,521 @@
+{
+  "$defs": {
+    "ConversionLine": {
+      "properties": {
+        "assumed_rule": {
+          "anyOf": [
+            {
+              "enum": [
+                "LT-03",
+                "LT-16",
+                "LT-19"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Assumed Rule"
+        },
+        "days_added": {
+          "title": "Days Added",
+          "type": "integer"
+        },
+        "from_end": {
+          "anyOf": [
+            {
+              "enum": [
+                "RFQ_ISSUED",
+                "QUOTE_RECEIVED",
+                "SUBMITTAL_APPROVED",
+                "PO_PLACED",
+                "RELEASED_TO_PRODUCTION",
+                "READY_TO_SHIP",
+                "SHIPPED",
+                "DELIVERED_TO_SITE",
+                "ACCEPTED"
+              ],
+              "type": "string"
+            },
+            {
+              "const": "UNKNOWN",
+              "type": "string"
+            }
+          ],
+          "title": "From End"
+        },
+        "from_start": {
+          "anyOf": [
+            {
+              "enum": [
+                "RFQ_ISSUED",
+                "QUOTE_RECEIVED",
+                "SUBMITTAL_APPROVED",
+                "PO_PLACED",
+                "RELEASED_TO_PRODUCTION",
+                "READY_TO_SHIP",
+                "SHIPPED",
+                "DELIVERED_TO_SITE",
+                "ACCEPTED"
+              ],
+              "type": "string"
+            },
+            {
+              "const": "UNKNOWN",
+              "type": "string"
+            }
+          ],
+          "title": "From Start"
+        },
+        "phrase_quote": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Phrase Quote"
+        },
+        "source_ref": {
+          "title": "Source Ref",
+          "type": "string"
+        },
+        "stage_codes": {
+          "items": {
+            "enum": [
+              "APPROVAL",
+              "RELEASE",
+              "FABRICATION",
+              "FACTORY_TEST",
+              "WITNESS_FAT",
+              "SHIPPING",
+              "CUSTOMS",
+              "DELIVERY",
+              "ACCEPTANCE"
+            ],
+            "type": "string"
+          },
+          "title": "Stage Codes",
+          "type": "array"
+        },
+        "to_end": {
+          "enum": [
+            "RFQ_ISSUED",
+            "QUOTE_RECEIVED",
+            "SUBMITTAL_APPROVED",
+            "PO_PLACED",
+            "RELEASED_TO_PRODUCTION",
+            "READY_TO_SHIP",
+            "SHIPPED",
+            "DELIVERED_TO_SITE",
+            "ACCEPTED"
+          ],
+          "title": "To End",
+          "type": "string"
+        },
+        "to_start": {
+          "enum": [
+            "RFQ_ISSUED",
+            "QUOTE_RECEIVED",
+            "SUBMITTAL_APPROVED",
+            "PO_PLACED",
+            "RELEASED_TO_PRODUCTION",
+            "READY_TO_SHIP",
+            "SHIPPED",
+            "DELIVERED_TO_SITE",
+            "ACCEPTED"
+          ],
+          "title": "To Start",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source_ref",
+        "phrase_quote",
+        "from_start",
+        "from_end",
+        "to_start",
+        "to_end",
+        "days_added",
+        "stage_codes"
+      ],
+      "title": "ConversionLine",
+      "type": "object"
+    },
+    "MilestonePair": {
+      "properties": {
+        "calendar": {
+          "enum": [
+            "CALENDAR_DAYS",
+            "WORKING_DAYS"
+          ],
+          "title": "Calendar",
+          "type": "string"
+        },
+        "calendar_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Calendar Id"
+        },
+        "end_event": {
+          "enum": [
+            "RFQ_ISSUED",
+            "QUOTE_RECEIVED",
+            "SUBMITTAL_APPROVED",
+            "PO_PLACED",
+            "RELEASED_TO_PRODUCTION",
+            "READY_TO_SHIP",
+            "SHIPPED",
+            "DELIVERED_TO_SITE",
+            "ACCEPTED"
+          ],
+          "title": "End Event",
+          "type": "string"
+        },
+        "start_event": {
+          "enum": [
+            "RFQ_ISSUED",
+            "QUOTE_RECEIVED",
+            "SUBMITTAL_APPROVED",
+            "PO_PLACED",
+            "RELEASED_TO_PRODUCTION",
+            "READY_TO_SHIP",
+            "SHIPPED",
+            "DELIVERED_TO_SITE",
+            "ACCEPTED"
+          ],
+          "title": "Start Event",
+          "type": "string"
+        }
+      },
+      "required": [
+        "start_event",
+        "end_event",
+        "calendar"
+      ],
+      "title": "MilestonePair",
+      "type": "object"
+    },
+    "RefById": {
+      "additionalProperties": false,
+      "description": "Exactly one of document_id / finding_id. Read by ID only.",
+      "properties": {
+        "document_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Document Id"
+        },
+        "finding_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Finding Id"
+        }
+      },
+      "title": "RefById",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "band_check": {
+      "enum": [
+        "below_p10",
+        "in_band",
+        "far_above",
+        "no_class_pool"
+      ],
+      "title": "Band Check",
+      "type": "string"
+    },
+    "class_p10_days": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Class P10 Days"
+    },
+    "class_p50_days": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Class P50 Days"
+    },
+    "class_p90_days": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Class P90 Days"
+    },
+    "clock_end_event": {
+      "anyOf": [
+        {
+          "enum": [
+            "RFQ_ISSUED",
+            "QUOTE_RECEIVED",
+            "SUBMITTAL_APPROVED",
+            "PO_PLACED",
+            "RELEASED_TO_PRODUCTION",
+            "READY_TO_SHIP",
+            "SHIPPED",
+            "DELIVERED_TO_SITE",
+            "ACCEPTED"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "UNKNOWN",
+          "type": "string"
+        }
+      ],
+      "title": "Clock End Event"
+    },
+    "clock_phrase_quote": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Clock Phrase Quote"
+    },
+    "clock_start_event": {
+      "anyOf": [
+        {
+          "enum": [
+            "RFQ_ISSUED",
+            "QUOTE_RECEIVED",
+            "SUBMITTAL_APPROVED",
+            "PO_PLACED",
+            "RELEASED_TO_PRODUCTION",
+            "READY_TO_SHIP",
+            "SHIPPED",
+            "DELIVERED_TO_SITE",
+            "ACCEPTED"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "UNKNOWN",
+          "type": "string"
+        }
+      ],
+      "title": "Clock Start Event"
+    },
+    "conversions": {
+      "items": {
+        "$ref": "#/$defs/ConversionLine"
+      },
+      "title": "Conversions",
+      "type": "array"
+    },
+    "day_type": {
+      "enum": [
+        "calendar",
+        "working",
+        "unstated"
+      ],
+      "title": "Day Type",
+      "type": "string"
+    },
+    "end_phrase_quote": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "End Phrase Quote"
+    },
+    "incoterm": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Incoterm"
+    },
+    "item_id": {
+      "title": "Item Id",
+      "type": "string"
+    },
+    "lead_time_unit": {
+      "enum": [
+        "days",
+        "weeks",
+        "months"
+      ],
+      "title": "Lead Time Unit",
+      "type": "string"
+    },
+    "lead_time_value": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "title": "Lead Time Value"
+    },
+    "milestone_pair": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/MilestonePair"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "missing_fields": {
+      "items": {
+        "enum": [
+          "validity",
+          "quantity",
+          "terms",
+          "clock_start"
+        ],
+        "type": "string"
+      },
+      "title": "Missing Fields",
+      "type": "array"
+    },
+    "normalized_days": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Normalized Days"
+    },
+    "quote_age_days": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Quote Age Days"
+    },
+    "quote_date": {
+      "anyOf": [
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Quote Date"
+    },
+    "quote_id": {
+      "title": "Quote Id",
+      "type": "string"
+    },
+    "quote_ref": {
+      "$ref": "#/$defs/RefById"
+    },
+    "stale": {
+      "title": "Stale",
+      "type": "boolean"
+    },
+    "treated_as_tier": {
+      "enum": [
+        "T1_QUOTE",
+        "T2_MAKER_ESTIMATE"
+      ],
+      "title": "Treated As Tier",
+      "type": "string"
+    },
+    "valid_until": {
+      "anyOf": [
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Valid Until"
+    }
+  },
+  "required": [
+    "item_id",
+    "quote_id",
+    "quote_ref",
+    "treated_as_tier",
+    "lead_time_value",
+    "lead_time_unit",
+    "day_type",
+    "clock_phrase_quote",
+    "end_phrase_quote",
+    "incoterm",
+    "clock_start_event",
+    "clock_end_event",
+    "normalized_days",
+    "milestone_pair",
+    "quote_date",
+    "valid_until",
+    "quote_age_days",
+    "stale",
+    "band_check"
+  ],
+  "title": "QuoteCheckPayload",
+  "type": "object"
+}

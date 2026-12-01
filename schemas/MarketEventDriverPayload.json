@@ -1,0 +1,42 @@
+{
+  "properties": {
+    "as_of": {
+      "anyOf": [
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "As Of"
+    },
+    "class_key": {
+      "title": "Class Key",
+      "type": "string"
+    },
+    "event_quote": {
+      "title": "Event Quote",
+      "type": "string"
+    },
+    "note": {
+      "const": "interval may be optimistic",
+      "default": "interval may be optimistic",
+      "title": "Note",
+      "type": "string"
+    },
+    "row_id": {
+      "title": "Row Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "class_key",
+    "row_id",
+    "event_quote",
+    "as_of"
+  ],
+  "title": "MarketEventDriverPayload",
+  "type": "object"
+}

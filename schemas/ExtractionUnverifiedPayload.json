@@ -1,0 +1,62 @@
+{
+  "properties": {
+    "company_id": {
+      "title": "Company Id",
+      "type": "string"
+    },
+    "criteria_set_id": {
+      "title": "Criteria Set Id",
+      "type": "string"
+    },
+    "criterion_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Criterion Id"
+    },
+    "document_id": {
+      "title": "Document Id",
+      "type": "string"
+    },
+    "field": {
+      "title": "Field",
+      "type": "string"
+    },
+    "page": {
+      "title": "Page",
+      "type": "integer"
+    },
+    "reason": {
+      "enum": [
+        "verifier_failed",
+        "ocr_low_confidence",
+        "handwriting",
+        "agreement_below_1",
+        "date_ambiguous"
+      ],
+      "title": "Reason",
+      "type": "string"
+    },
+    "repairs_attempted": {
+      "title": "Repairs Attempted",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "criteria_set_id",
+    "company_id",
+    "criterion_id",
+    "field",
+    "document_id",
+    "page",
+    "reason",
+    "repairs_attempted"
+  ],
+  "title": "ExtractionUnverifiedPayload",
+  "type": "object"
+}

@@ -1,0 +1,107 @@
+{
+  "$defs": {
+    "GateResultModel": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "enum": [
+            "PD-V1",
+            "PD-V2",
+            "PD-V3",
+            "PD-V4",
+            "PD-V5",
+            "PD-V6",
+            "PD-V7",
+            "PD-V8"
+          ],
+          "title": "Id",
+          "type": "string"
+        },
+        "passed": {
+          "title": "Passed",
+          "type": "boolean"
+        },
+        "reason": {
+          "maxLength": 300,
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "passed",
+        "reason"
+      ],
+      "title": "GateResultModel",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "candidate_ref": {
+      "title": "Candidate Ref",
+      "type": "string"
+    },
+    "fetch_receipt_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Fetch Receipt Id"
+    },
+    "gates": {
+      "items": {
+        "$ref": "#/$defs/GateResultModel"
+      },
+      "maxItems": 8,
+      "minItems": 8,
+      "title": "Gates",
+      "type": "array"
+    },
+    "identity_status": {
+      "anyOf": [
+        {
+          "enum": [
+            "VERIFIED_USER_DOCUMENT",
+            "VERIFIED_MAKER_DOMAIN",
+            "VERIFIED_REGISTRY",
+            "FAMILY_ONLY",
+            "POSSIBLE_MATCH"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Identity Status"
+    },
+    "maker_text_hash": {
+      "title": "Maker Text Hash",
+      "type": "string"
+    },
+    "model_text": {
+      "title": "Model Text",
+      "type": "string"
+    },
+    "released": {
+      "title": "Released",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "candidate_ref",
+    "maker_text_hash",
+    "model_text",
+    "fetch_receipt_id",
+    "gates",
+    "identity_status",
+    "released"
+  ],
+  "title": "CandidateVerificationPayload",
+  "type": "object"
+}

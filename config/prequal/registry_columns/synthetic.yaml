@@ -1,0 +1,6 @@
+source_id: synthetic
+record_ref_column: record_number
+columns:
+  identifier: uei
+  entity_name: legal_name
+coverage_note: Synthetic fixture only. No inference about real vendors.

@@ -1,0 +1,119 @@
+{
+  "$defs": {
+    "RowDrop": {
+      "properties": {
+        "detail": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Detail"
+        },
+        "reason": {
+          "enum": [
+            "figure_not_on_page",
+            "number_parse_mismatch",
+            "attribution_conflict",
+            "out_of_window",
+            "duplicate_of_original",
+            "draft_rank_not_pooled",
+            "quarantined_source",
+            "terms_denied",
+            "class_mismatch",
+            "uncited_figure"
+          ],
+          "title": "Reason",
+          "type": "string"
+        },
+        "ref": {
+          "title": "Ref",
+          "type": "string"
+        }
+      },
+      "required": [
+        "ref",
+        "reason"
+      ],
+      "title": "RowDrop",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "class_key": {
+      "title": "Class Key",
+      "type": "string"
+    },
+    "force_refetch_ignored": {
+      "default": false,
+      "title": "Force Refetch Ignored",
+      "type": "boolean"
+    },
+    "mode": {
+      "enum": [
+        "ONLINE",
+        "OFFLINE_SNAPSHOT"
+      ],
+      "title": "Mode",
+      "type": "string"
+    },
+    "rows_dropped": {
+      "items": {
+        "$ref": "#/$defs/RowDrop"
+      },
+      "title": "Rows Dropped",
+      "type": "array"
+    },
+    "rows_kept": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Rows Kept",
+      "type": "array"
+    },
+    "snapshot_age_days": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Snapshot Age Days"
+    },
+    "snapshot_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Snapshot Id"
+    },
+    "sources_attempted": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Sources Attempted",
+      "type": "array"
+    }
+  },
+  "required": [
+    "class_key",
+    "mode",
+    "snapshot_id",
+    "rows_kept",
+    "rows_dropped",
+    "sources_attempted"
+  ],
+  "title": "EvidenceRowSetPayload",
+  "type": "object"
+}

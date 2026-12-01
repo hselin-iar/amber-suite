@@ -1,0 +1,16 @@
+# Jurisdiction profile (DOC3-overall §3.6 `ctx.jurisdiction`; read through JurisdictionView).
+# Every leaf is {value, basis}; a leaf without a basis fails the loader (config/AGENTS.md).
+# The `bid_leveling` block (procurement_mode, severity_by_code) is authored by Track B and merged
+# by A (DOC3-bid_leveling §P.12); until it lands bid_leveling reads both from its rule pack (Q-3).
+id: us_federal_default
+version: 1
+settings:
+  document_precedence:
+    value:
+      order: [spec, drawings]
+      addenda_later_over_earlier: true
+      on_unset: cannot_assess
+    basis: "FAR 52.236-21(a) (specifications govern over drawings); DOC2-overall §2.13 CR compliance-02 (later addenda over earlier)"
+  compliance.allow_disposition_suggestion:
+    value: false
+    basis: "DOC3-spec_submittal_compliance §P.12: default false"

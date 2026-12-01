@@ -1,0 +1,94 @@
+{
+  "$defs": {
+    "GateResultModel": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "enum": [
+            "PD-V1",
+            "PD-V2",
+            "PD-V3",
+            "PD-V4",
+            "PD-V5",
+            "PD-V6",
+            "PD-V7",
+            "PD-V8"
+          ],
+          "title": "Id",
+          "type": "string"
+        },
+        "passed": {
+          "title": "Passed",
+          "type": "boolean"
+        },
+        "reason": {
+          "maxLength": 300,
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "passed",
+        "reason"
+      ],
+      "title": "GateResultModel",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "candidate_ref": {
+      "title": "Candidate Ref",
+      "type": "string"
+    },
+    "caught_fabrication": {
+      "title": "Caught Fabrication",
+      "type": "boolean"
+    },
+    "failed_gate_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Failed Gate Ids",
+      "type": "array"
+    },
+    "fetch_receipt_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Fetch Receipt Id"
+    },
+    "gates": {
+      "items": {
+        "$ref": "#/$defs/GateResultModel"
+      },
+      "title": "Gates",
+      "type": "array"
+    },
+    "maker_text_hash": {
+      "title": "Maker Text Hash",
+      "type": "string"
+    },
+    "model_text": {
+      "title": "Model Text",
+      "type": "string"
+    }
+  },
+  "required": [
+    "candidate_ref",
+    "maker_text_hash",
+    "model_text",
+    "gates",
+    "failed_gate_ids",
+    "caught_fabrication"
+  ],
+  "title": "CandidateRejectedTrace",
+  "type": "object"
+}

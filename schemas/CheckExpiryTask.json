@@ -1,0 +1,73 @@
+{
+  "$defs": {
+    "Milestone": {
+      "additionalProperties": false,
+      "properties": {
+        "date": {
+          "format": "date",
+          "title": "Date",
+          "type": "string"
+        },
+        "label": {
+          "enum": [
+            "bid_date",
+            "award_date",
+            "mobilisation",
+            "other"
+          ],
+          "title": "Label",
+          "type": "string"
+        },
+        "source_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Ref"
+        }
+      },
+      "required": [
+        "label",
+        "date"
+      ],
+      "title": "Milestone",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "as_of_date": {
+      "format": "date",
+      "title": "As Of Date",
+      "type": "string"
+    },
+    "milestones": {
+      "items": {
+        "$ref": "#/$defs/Milestone"
+      },
+      "maxItems": 10,
+      "title": "Milestones",
+      "type": "array"
+    },
+    "result_ids": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 50,
+      "minItems": 1,
+      "title": "Result Ids",
+      "type": "array"
+    }
+  },
+  "required": [
+    "result_ids",
+    "as_of_date"
+  ],
+  "title": "CheckExpiryTask",
+  "type": "object"
+}

@@ -1,0 +1,144 @@
+{
+  "$defs": {
+    "ScreenCounts": {
+      "properties": {
+        "conflicting": {
+          "default": 0,
+          "title": "Conflicting",
+          "type": "integer"
+        },
+        "flagged": {
+          "default": 0,
+          "title": "Flagged",
+          "type": "integer"
+        },
+        "met": {
+          "default": 0,
+          "title": "Met",
+          "type": "integer"
+        },
+        "not_assessed": {
+          "default": 0,
+          "title": "Not Assessed",
+          "type": "integer"
+        },
+        "not_met": {
+          "default": 0,
+          "title": "Not Met",
+          "type": "integer"
+        },
+        "stale": {
+          "default": 0,
+          "title": "Stale",
+          "type": "integer"
+        },
+        "unknown": {
+          "default": 0,
+          "title": "Unknown",
+          "type": "integer"
+        },
+        "unverified": {
+          "default": 0,
+          "title": "Unverified",
+          "type": "integer"
+        }
+      },
+      "title": "ScreenCounts",
+      "type": "object"
+    },
+    "ScreenResult": {
+      "enum": [
+        "criteria_met",
+        "flagged",
+        "criterion_failed",
+        "insufficient_evidence"
+      ],
+      "title": "ScreenResult",
+      "type": "string"
+    }
+  },
+  "properties": {
+    "company_id": {
+      "title": "Company Id",
+      "type": "string"
+    },
+    "counts": {
+      "$ref": "#/$defs/ScreenCounts"
+    },
+    "criteria_set_hash": {
+      "pattern": "^sha256:[0-9a-zA-Z_-]+$",
+      "title": "Criteria Set Hash",
+      "type": "string"
+    },
+    "criteria_set_id": {
+      "title": "Criteria Set Id",
+      "type": "string"
+    },
+    "criterion_result_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Criterion Result Ids",
+      "type": "array"
+    },
+    "missing_items": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Missing Items",
+      "type": "array"
+    },
+    "pending_human_checks": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Pending Human Checks",
+      "type": "array"
+    },
+    "restricted": {
+      "default": false,
+      "title": "Restricted",
+      "type": "boolean"
+    },
+    "screen_result": {
+      "$ref": "#/$defs/ScreenResult"
+    },
+    "valid_until": {
+      "anyOf": [
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Valid Until"
+    },
+    "weighted_score_display": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Weighted Score Display"
+    }
+  },
+  "required": [
+    "criteria_set_id",
+    "company_id",
+    "screen_result",
+    "counts",
+    "valid_until",
+    "criteria_set_hash"
+  ],
+  "title": "VendorScreenSummaryPayload",
+  "type": "object"
+}

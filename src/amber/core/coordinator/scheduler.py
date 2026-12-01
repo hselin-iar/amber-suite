@@ -1,0 +1,617 @@
+"""Runs a plan's nodes with asyncio, honouring depends_on, budgets and operator gates (§3.8).
+
+One `LiveRun` per coordinator run (a call, or a follow-up child run). The loop starts every node
+whose dependencies are done, unless the run is paused; when a node finishes it records the node
+envelope, routes the node's handoff requests (`handoffs.route`) and gates them:
+
+- gated (profile `handoff_gate: operator`, a Large run, or any follow-up): `handoff.requested`
+  and a pending gate, released by `approve_handoff` / stopped by `deny_handoff`;
+- otherwise: `handoff.scheduled` and a new node (same run) or a child run (follow-up, depth 1).
+
+Selective orchestration (DOC2-overall §2.4): a Small plan runs one specialist, a Medium plan at
+most three; a same-run handoff past that limit becomes an open item instead of a node.
+
+The run ends when nothing is running and nothing runnable is left. Gates still pending then make
+the package `needs_human` with one open item each: the operator decides, and re-calling the same
+request_id resumes from the node ledger with no completed node repeated (DOC1 F3).
+
+Budgets are per node: each node gets the run size's caps (DOC2 "<= 80 steps each" for Large);
+`set_budget` changes them for in-flight and later nodes.
+
+Every node is wrapped in the coordinator's own step (`step_name = "node:<tool>"`) with an
+idempotency key over (request_id, specialist, tool, completed task); its envelope is kept in the
+request's node ledger, so a re-call or a resume never runs a completed node twice.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import TYPE_CHECKING, Any, Literal, Protocol
+
+from amber.core.agent.budget import Budget, BudgetHandle
+from amber.core.agent.loop import pause_run as pause_agent_units
+from amber.core.contract.base import SpecialistId, Status, TaskSize
+from amber.core.contract.envelope import (
+    Access,
+    CheckRun,
+    Envelope,
+    ErrorItem,
+    HandoffRequest,
+    OpenItem,
+    Request,
+)
+from amber.core.contract.events import BudgetRemaining
+from amber.core.contract.ids import canonical_json, digest26
+from amber.core.contract.registries import ErrorCode, OpenItemReason
+from amber.core.coordinator.assemble import CoordinatorNotes
+from amber.core.coordinator.handoffs import (
+    AsOpenItem,
+    CompletionSources,
+    Dropped,
+    FollowUp,
+    HandoffLedger,
+    LedgerEntry,
+    SameRun,
+    Source,
+    complete_task,
+    route,
+)
+from amber.core.coordinator.plans import CycleRejected, Node, Plan
+from amber.core.errors import map_exception
+from amber.core.events.emit import Emitter
+from amber.core.events.reducer import NODE_STEP_PREFIX
+from amber.core.specialist import BaseSpecialist, EventHandle, ProfileView, RunContext
+from amber.core.store.ledger import StepKey
+from amber.core.wiring import RunEvents
+
+if TYPE_CHECKING:
+    from amber.core.coordinator.api import RunWiring
+
+__all__ = [
+    "MAX_SPECIALISTS",
+    "Gate",
+    "LiveRun",
+    "RequestMemory",
+    "Scheduler",
+    "error_item",
+    "gate_needed",
+]
+
+log = logging.getLogger(__name__)
+
+MAX_SPECIALISTS: Mapping[TaskSize, int | None] = {"small": 1, "medium": 3, "large": None}
+"""Specialists per plan by size. Basis: DOC2-overall §2.4 task sizing (Small: one specialist;
+Medium: 2-3 specialists; Large: full chain)."""
+
+
+# --- per-request memory (survives re-calls with the same request_id) ------------------------------
+
+
+@dataclass
+class RequestMemory:
+    ledger: HandoffLedger = field(default_factory=HandoffLedger)
+    nodes: dict[str, Envelope] = field(default_factory=lambda: {})
+    """node idempotency key -> envelope of the completed node."""
+    verdicts: dict[str, Literal["released", "denied"]] = field(default_factory=lambda: {})
+    """handoff id -> the operator's verdict."""
+    calls: int = 0
+
+
+# --- live run state -------------------------------------------------------------------------------
+
+
+@dataclass
+class Gate:
+    handoff_id: str
+    decision: SameRun | FollowUp
+    source_node: str
+    handoff: HandoffRequest
+    verdict: Literal["released", "denied"] | None = None
+
+
+@dataclass
+class LiveRun:
+    run_id: str
+    request: Request
+    access: Access
+    profile: ProfileView
+    size: TaskSize
+    caps: Budget
+    emitter: Emitter
+    memory: RequestMemory
+    depth: int = 0
+    parent_run_id: str | None = None
+    follow_up_parent: SpecialistId | None = None
+    root_request_id: str = ""
+    """The request the caller sent (a follow-up child's gates are resumed by re-calling it)."""
+    plan: Plan = field(default_factory=Plan)
+    follow_ups: dict[str, FollowUp] = field(default_factory=lambda: {})
+    """Node id -> the follow-up decision it runs as a child run."""
+    node_handoff: dict[str, str] = field(default_factory=lambda: {})
+    """node id -> handoff id that created it."""
+    started_nodes: set[str] = field(default_factory=lambda: set())
+    envelopes: dict[str, Envelope] = field(default_factory=lambda: {})
+    budgets: dict[str, BudgetHandle] = field(default_factory=lambda: {})
+    node_runs: dict[str, str] = field(default_factory=lambda: {})
+    gates: dict[str, Gate] = field(default_factory=lambda: {})
+    notes: CoordinatorNotes = field(default_factory=CoordinatorNotes)
+    resumed: asyncio.Event = field(default_factory=asyncio.Event)
+    wake: asyncio.Event = field(default_factory=asyncio.Event)
+    finished: bool = False
+    status: Status | None = None
+    started_at: datetime | None = None
+
+    def __post_init__(self) -> None:
+        self.resumed.set()
+
+    @property
+    def paused(self) -> bool:
+        return not self.resumed.is_set()
+
+
+def gate_needed(live: LiveRun, decision: SameRun | FollowUp) -> bool:
+    """Operator gate: the profile says so, the run is Large, or it is a follow-up (§2.14)."""
+    if live.profile.handoff_gate == "operator":
+        return True
+    return isinstance(decision, FollowUp) or live.size == "large"
+
+
+def _fingerprint(task: Mapping[str, Any]) -> str:
+    return digest26(canonical_json(dict(task)))
+
+
+def _remaining(handle: BudgetHandle) -> dict[str, Any]:
+    left = handle.remaining()
+    return BudgetRemaining(tools=left.tools, tokens=left.tokens, cost=left.cost).model_dump(
+        mode="json"
+    )
+
+
+class SpecialistFactory(Protocol):
+    def __call__(self, cls: type[BaseSpecialist], /) -> BaseSpecialist: ...
+
+
+# --- the scheduler --------------------------------------------------------------------------------
+
+
+class Scheduler:
+    """Executes one LiveRun to its end."""
+
+    def __init__(
+        self,
+        *,
+        registry: Mapping[str, type[BaseSpecialist]],
+        wiring: RunWiring,
+        completion: CompletionSources,
+        factory: SpecialistFactory,
+        guard_envelope: Callable[[Envelope, ProfileView], Envelope],
+        run_child: Callable[[LiveRun, Node, FollowUp], Any],
+    ) -> None:
+        self._registry = registry
+        self._wiring = wiring
+        self._completion = completion
+        self._factory = factory
+        self._guard = guard_envelope
+        self._run_child = run_child
+
+    # --- the loop ------------------------------------------------------------------------------
+
+    async def execute(self, live: LiveRun) -> None:
+        running: dict[str, asyncio.Task[Envelope]] = {}
+        try:
+            while True:
+                if not live.paused:
+                    self._release_gates(live)
+                    for node in self._ready(live):
+                        live.started_nodes.add(node.node_id)
+                        running[node.node_id] = asyncio.create_task(self._run_node(live, node))
+                if not running and not live.paused:
+                    break
+                live.wake.clear()
+                waiters: set[asyncio.Future[Any]] = set(running.values())
+                wake = asyncio.ensure_future(live.wake.wait())
+                waiters.add(wake)
+                done, _ = await asyncio.wait(waiters, return_when=asyncio.FIRST_COMPLETED)
+                if wake not in done:
+                    wake.cancel()
+                for node_id, task in list(running.items()):
+                    if task in done:
+                        del running[node_id]
+                        try:
+                            env = task.result()
+                        except Exception as exc:
+                            # A coordinator-side failure around one node: recorded, the rest of
+                            # the run goes on; nodes depending on it never start.
+                            live.notes.errors.append(error_item(exc))
+                            continue
+                        self._finish_node(live, node_id, env)
+        finally:
+            for task in running.values():
+                task.cancel()
+        self._close_gates(live)
+
+    def _ready(self, live: LiveRun) -> list[Node]:
+        out: list[Node] = []
+        for node in live.plan.order():
+            if node.node_id in live.started_nodes:
+                continue
+            if all(dep in live.envelopes for dep in node.depends_on):
+                out.append(node)
+        return out
+
+    # --- one node ------------------------------------------------------------------------------
+
+    async def _run_node(self, live: LiveRun, node: Node) -> Envelope:
+        cls = self._registry[node.specialist]
+        entry = cls.tools[node.tool]
+        task = complete_task(
+            node.task,
+            entry.task_model,
+            target=node.specialist,
+            ledger=live.memory.ledger,
+            sources=self._completion,
+        )
+        key = StepKey(
+            live.request.request_id,
+            node.specialist,
+            NODE_STEP_PREFIX + node.tool,
+            # The sender's task, not the completed one: completion grows as handoffs finish,
+            # and a re-call must not re-run a completed node for that (recompute is staleness).
+            _fingerprint(node.task),
+        ).idempotency_key
+        node_emitter = live.emitter.child(node_id=node.node_id, specialist=node.specialist)
+        step = {"step_name": NODE_STEP_PREFIX + node.tool, "idempotency_key": key, "attempt": 1}
+        done = live.memory.nodes.get(key)
+        if done is not None:
+            # Completed by an earlier call or before a pause: never run twice (F3).
+            node_emitter.emit(
+                "step.finished",
+                {
+                    **step,
+                    "budget_used": {"tools": 0, "tokens": 0},
+                    "budget_remaining": BudgetRemaining(
+                        tools=live.caps.tools, tokens=live.caps.tokens, cost=live.caps.cost
+                    ).model_dump(mode="json"),
+                    "status": done.status,
+                    "replayed": True,
+                },
+            )
+            return done
+        follow_up = live.follow_ups.get(node.node_id)
+        if follow_up is not None:
+            node_emitter.emit("step.started", step)
+            env = await self._run_child(live, node, follow_up)
+        else:
+            node_emitter.emit("step.started", step)
+            env = await self._run_specialist(live, node, task, node_emitter)
+        # A follow-up child keeps its own node ledger (its gates may be released later), so the
+        # parent never caches the child's package: a re-call re-enters the child, which replays.
+        if env.status != "error" and follow_up is None:
+            live.memory.nodes[key] = env
+        used = env.run.budget_used
+        node_emitter.emit(
+            "step.finished",
+            {
+                **step,
+                "budget_used": {
+                    "tools": int(used.get("tools", 0) or 0),
+                    "tokens": int(used.get("tokens", 0) or 0),
+                },
+                "budget_remaining": _remaining(live.budgets[node.node_id])
+                if node.node_id in live.budgets
+                else BudgetRemaining(
+                    tools=live.caps.tools, tokens=live.caps.tokens, cost=live.caps.cost
+                ).model_dump(mode="json"),
+                "status": env.status,
+            },
+        )
+        return env
+
+    async def _run_specialist(
+        self, live: LiveRun, node: Node, task: dict[str, Any], node_emitter: Emitter
+    ) -> Envelope:
+        cls = self._registry[node.specialist]
+        node_request = live.request.model_copy(update={"task": task, "access": live.access})
+        run_id = "RUN-" + digest26([live.run_id, node.node_id])
+        live.node_runs[node.node_id] = run_id
+
+        def changed(handle: BudgetHandle) -> None:
+            node_emitter.emit("budget.changed", {"budget_remaining": _remaining(handle)})
+
+        budget = BudgetHandle(live.caps, clock=self._wiring.clock, on_change=changed)
+        live.budgets[node.node_id] = budget
+        agent_emitter = node_emitter.child(node_id=node.node_id, actor="agent", span=run_id)
+        events: EventHandle = RunEvents(agent_emitter.context, agent_emitter.writer())
+        try:
+            scope_ids = self._wiring.scopes(node_request, live.access)
+            ctx: RunContext = self._wiring.context(
+                request=node_request,
+                specialist_id=node.specialist,
+                tool=node.tool,
+                size=live.size,
+                mode=self._wiring.mode(node.specialist, live.profile),
+                access=live.access,
+                scope_ids=scope_ids,
+                profile=live.profile,
+                run_id=run_id,
+                events=events,
+                budget=budget,
+                follow_up_parent=live.follow_up_parent,
+                depth=live.depth,
+            )
+            if live.paused:
+                pause_agent_units(run_id)
+            env = await self._factory(cls).run(node.tool, ctx.request, ctx)
+        finally:
+            live.budgets.pop(node.node_id, None)
+        return self._guard(env, live.profile)
+
+    # --- after a node --------------------------------------------------------------------------
+
+    def _finish_node(self, live: LiveRun, node_id: str, env: Envelope) -> None:
+        node = live.plan.nodes[node_id]
+        live.envelopes[node_id] = env
+        emitter = live.emitter.child(node_id=node_id, specialist=node.specialist)
+        hid = live.node_handoff.get(node_id)
+        if hid is not None:
+            entry = live.memory.ledger.get(hid)
+            if entry is not None and env.status != "error":
+                entry.state, entry.result_id = "done", env.result_id
+        for finding in env.findings:
+            emitter.emit(
+                "finding.emitted",
+                {
+                    "finding_id": finding.finding_id,
+                    "finding_ref": f"{env.result_id}#{finding.finding_id}",
+                    "producing_step_ids": [node_id],
+                    "evidence_ids": list(finding.evidence_ids),
+                },
+            )
+        for item in env.open_items:
+            self._emit_open_item(emitter, item)
+        source = Source(live.run_id, node_id, node.specialist, live.depth, env.result_id)
+        for handoff in env.handoff_requests:
+            self._handoff(live, source, handoff, emitter)
+
+    def _emit_open_item(self, emitter: Emitter, item: OpenItem) -> None:
+        emitter.emit(
+            "open_item.created",
+            {
+                "open_item_id": item.open_item_id,
+                "reason_code": item.reason_code,
+                "deadline": item.deadline,
+                "answer_schema": item.answer_schema,
+                "owner_role": item.owner_role,
+                "blocking": item.blocking,
+                "finding_ids": list(item.finding_ids),
+            },
+        )
+
+    def _handoff(
+        self, live: LiveRun, source: Source, handoff: HandoffRequest, emitter: Emitter
+    ) -> None:
+        decision = route(
+            handoff,
+            source=source,
+            registry=self._registry,
+            ledger=live.memory.ledger,
+            sources=self._completion,
+        )
+        entry = live.memory.ledger.record(
+            LedgerEntry(
+                handoff_id=decision.handoff_id,
+                source_specialist=source.specialist,
+                source_node=source.node_id,
+                reason_code=handoff.reason_code,
+                target=handoff.target_specialist,
+                tool=handoff.tool,
+                mode=handoff.mode,
+                caller_finding_ids=list(handoff.finding_ids),
+            )
+        )
+        payload = {
+            "target_specialist": handoff.target_specialist,
+            "tool": handoff.tool,
+            "reason_code": handoff.reason_code,
+            "mode": handoff.mode,
+        }
+        edge_id = "E-" + digest26([source.node_id, decision.handoff_id])
+        emitter.emit("handoff.requested", payload, edge_id=edge_id)
+        if isinstance(decision, Dropped):
+            entry.state = "dropped"
+            live.notes.checks.append(
+                CheckRun(
+                    check_id="HANDOFF_DROPPED",
+                    result="skipped",
+                    location=decision.handoff_id,
+                    message=decision.reason,
+                )
+            )
+            return
+        if isinstance(decision, AsOpenItem):
+            entry.state = "open_item"
+            live.notes.open_items.append(decision.open_item)
+            self._emit_open_item(emitter, decision.open_item)
+            return
+        if isinstance(decision, SameRun) and not self._fits_size(live, decision):
+            entry.state = "open_item"
+            item = _size_open_item(live, source, handoff, decision.handoff_id)
+            live.notes.open_items.append(item)
+            self._emit_open_item(emitter, item)
+            return
+        gate = Gate(decision.handoff_id, decision, source.node_id, handoff)
+        verdict = live.memory.verdicts.get(decision.handoff_id)
+        if verdict is None and not gate_needed(live, decision):
+            verdict = "released"
+        gate.verdict = verdict
+        live.gates[decision.handoff_id] = gate
+        if verdict is None:
+            entry.state = "pending"
+        live.wake.set()
+
+    def _fits_size(self, live: LiveRun, decision: SameRun) -> bool:
+        limit = MAX_SPECIALISTS[live.size]
+        if limit is None:
+            return True
+        specialists = {n.specialist for n in live.plan.nodes.values()}
+        return decision.node.specialist in specialists or len(specialists) < limit
+
+    # --- gates ---------------------------------------------------------------------------------
+
+    def _release_gates(self, live: LiveRun) -> None:
+        for gate in list(live.gates.values()):
+            if gate.verdict is None:
+                continue
+            del live.gates[gate.handoff_id]
+            self._apply_gate(live, gate)
+
+    def _apply_gate(self, live: LiveRun, gate: Gate) -> None:
+        source_node = live.plan.nodes[gate.source_node]
+        emitter = live.emitter.child(node_id=gate.source_node, specialist=source_node.specialist)
+        entry = live.memory.ledger.get(gate.handoff_id)
+        payload = {
+            "target_specialist": gate.handoff.target_specialist,
+            "tool": gate.handoff.tool,
+            "reason_code": gate.handoff.reason_code,
+            "mode": gate.handoff.mode,
+        }
+        edge_id = "E-" + digest26([gate.source_node, gate.handoff_id])
+        if gate.verdict == "denied":
+            if entry is not None:
+                entry.state = "denied"
+            emitter.emit("handoff.denied", payload, edge_id=edge_id)
+            live.notes.checks.append(
+                CheckRun(
+                    check_id="HANDOFF_DENIED",
+                    result="skipped",
+                    location=gate.handoff_id,
+                    message=f"{ErrorCode.OPERATOR_DENIED}: operator denied "
+                    f"{gate.handoff.target_specialist}.{gate.handoff.tool}",
+                )
+            )
+            return
+        decision = gate.decision
+        if isinstance(decision, SameRun):
+            node, kind = decision.node, "handoff"
+        else:
+            node = Node(
+                "N-" + digest26([gate.handoff_id, "follow_up"]),
+                decision.target,
+                decision.tool,
+                decision.task,
+            )
+            kind = "follow_up"
+        try:
+            live.plan.add(node, parent=gate.source_node, kind=kind)
+        except CycleRejected as exc:
+            if entry is not None:
+                entry.state = "open_item"
+            source = Source(live.run_id, gate.source_node, source_node.specialist, live.depth, "")
+            item = _open_item(live, source, gate.handoff, gate.handoff_id, str(exc))
+            live.notes.open_items.append(item)
+            live.notes.checks.append(
+                CheckRun(
+                    check_id=str(ErrorCode.CYCLE_REJECTED),
+                    result="fail",
+                    location=gate.handoff_id,
+                    message=str(exc),
+                )
+            )
+            self._emit_open_item(emitter, item)
+            return
+        if isinstance(decision, FollowUp):
+            live.follow_ups[node.node_id] = decision
+        live.node_handoff[node.node_id] = gate.handoff_id
+        if entry is not None:
+            entry.state = "scheduled"
+        emitter.emit("handoff.scheduled", payload, edge_id=edge_id)
+        self.plan_event(live)
+
+    def _close_gates(self, live: LiveRun) -> None:
+        """Gates still pending at the end: one open item each; the package is needs_human."""
+        for gate in live.gates.values():
+            if gate.verdict is not None:
+                continue
+            live.notes.pending_gates += 1
+            node = live.plan.nodes[gate.source_node]
+            emitter = live.emitter.child(node_id=gate.source_node, specialist=node.specialist)
+            item = OpenItem(
+                open_item_id="OI-" + digest26([gate.handoff_id, "gate"]),
+                reason_code=OpenItemReason.POLICY_DECISION_NEEDED,
+                needed=f"operator decision on handoff {gate.handoff_id}",
+                from_role=node.specialist,
+                question=(
+                    f"{node.specialist} asks {gate.handoff.target_specialist} "
+                    f"({gate.handoff.tool}, {gate.handoff.reason_code}, {gate.handoff.mode}). "
+                    f"approve_handoff or deny_handoff {gate.handoff_id}, then re-call "
+                    f"request {live.root_request_id or live.request.request_id}."
+                ),
+                answer_schema={"enum": ["approve_handoff", "deny_handoff"]},
+                blocking=False,
+                deadline=None,
+                finding_ids=list(gate.handoff.finding_ids),
+                owner_role="operator",
+            )
+            live.notes.open_items.append(item)
+            self._emit_open_item(emitter, item)
+
+    # --- plan event ----------------------------------------------------------------------------
+
+    def plan_event(self, live: LiveRun) -> None:
+        caps = live.caps.as_dict()
+        live.emitter.emit(
+            "run.planned",
+            {
+                "nodes": [n.event(caps).model_dump(mode="json") for n in live.plan.nodes.values()],
+                "edges": [
+                    e.event().model_dump(mode="json", by_alias=True) for e in live.plan.edges
+                ],
+                "size": live.size,
+                "budgets": {live.size: caps},
+            },
+        )
+
+
+def _open_item(
+    live: LiveRun, source: Source, handoff: HandoffRequest, hid: str, needed: str
+) -> OpenItem:
+    return OpenItem(
+        open_item_id="OI-" + digest26([hid, needed]),
+        reason_code=OpenItemReason.EVIDENCE_INSUFFICIENT,
+        needed=needed,
+        from_role=source.specialist,
+        question=(
+            f"{source.specialist} asked {handoff.target_specialist} ({handoff.tool}); "
+            f"not scheduled: {needed}"
+        ),
+        answer_schema={"type": "object"},
+        blocking=False,
+        deadline=None,
+        finding_ids=list(handoff.finding_ids),
+        owner_role="operator",
+    )
+
+
+def _size_open_item(live: LiveRun, source: Source, handoff: HandoffRequest, hid: str) -> OpenItem:
+    limit = MAX_SPECIALISTS[live.size]
+    return _open_item(
+        live,
+        source,
+        handoff,
+        hid,
+        f"a {live.size} plan runs at most {limit} specialist(s); re-run with a larger size_hint",
+    )
+
+
+def error_item(exc: BaseException) -> ErrorItem:
+    mapping = map_exception(exc)
+    return ErrorItem(
+        code=mapping.code,
+        message=f"{type(exc).__name__}: {exc}"[:500],
+        field=mapping.field,
+        retryable=mapping.retryable,
+    )

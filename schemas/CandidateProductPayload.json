@@ -1,0 +1,204 @@
+{
+  "$defs": {
+    "ClassCode": {
+      "properties": {
+        "code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Code"
+        },
+        "system": {
+          "default": "NONE",
+          "enum": [
+            "ETIM",
+            "BSDD",
+            "NONE"
+          ],
+          "title": "System",
+          "type": "string"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Version"
+        }
+      },
+      "title": "ClassCode",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "check_status": {
+      "default": "DISCOVERED_UNCHECKED",
+      "enum": [
+        "DISCOVERED_UNCHECKED",
+        "COMPLIANCE_RESULT_LINKED"
+      ],
+      "title": "Check Status",
+      "type": "string"
+    },
+    "class_code": {
+      "$ref": "#/$defs/ClassCode"
+    },
+    "company_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Company Id"
+    },
+    "compliance_result_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Compliance Result Id"
+    },
+    "doc_revision_date": {
+      "anyOf": [
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Doc Revision Date"
+    },
+    "fetch_receipt_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Fetch Receipt Id"
+    },
+    "gate_report_ref": {
+      "title": "Gate Report Ref",
+      "type": "string"
+    },
+    "gtin": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Gtin"
+    },
+    "identity_status": {
+      "enum": [
+        "VERIFIED_USER_DOCUMENT",
+        "VERIFIED_MAKER_DOMAIN",
+        "VERIFIED_REGISTRY",
+        "FAMILY_ONLY",
+        "POSSIBLE_MATCH"
+      ],
+      "title": "Identity Status",
+      "type": "string"
+    },
+    "maker_domain": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Maker Domain"
+    },
+    "maker_entity_text": {
+      "title": "Maker Entity Text",
+      "type": "string"
+    },
+    "model": {
+      "title": "Model",
+      "type": "string"
+    },
+    "product_id": {
+      "title": "Product Id",
+      "type": "string"
+    },
+    "product_version": {
+      "title": "Product Version",
+      "type": "string"
+    },
+    "source_document_id": {
+      "title": "Source Document Id",
+      "type": "string"
+    },
+    "source_kind": {
+      "enum": [
+        "USER_DOCUMENT",
+        "MAKER_PAGE",
+        "REGISTRY"
+      ],
+      "title": "Source Kind",
+      "type": "string"
+    },
+    "variant": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Variant"
+    },
+    "verify_span_evidence_id": {
+      "title": "Verify Span Evidence Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "product_id",
+    "product_version",
+    "maker_entity_text",
+    "model",
+    "identity_status",
+    "verify_span_evidence_id",
+    "source_kind",
+    "source_document_id",
+    "gate_report_ref"
+  ],
+  "title": "CandidateProductPayload",
+  "type": "object"
+}

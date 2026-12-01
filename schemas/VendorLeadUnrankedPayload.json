@@ -1,0 +1,124 @@
+{
+  "$defs": {
+    "Role": {
+      "enum": [
+        "MANUFACTURER",
+        "AUTHORIZED_DISTRIBUTOR",
+        "DISTRIBUTOR_UNVERIFIED",
+        "STOCKING_DISTRIBUTOR",
+        "MANUFACTURER_REP",
+        "FABRICATOR",
+        "INSTALLER",
+        "SUBCONTRACTOR",
+        "SERVICE_PROVIDER",
+        "UNKNOWN"
+      ],
+      "title": "Role",
+      "type": "string"
+    },
+    "RoleBasis": {
+      "enum": [
+        "MAKER_CHANNEL",
+        "REGISTRY_CLASS",
+        "PROJECT_LIST",
+        "DIRECTORY_LISTED",
+        "SELF_CLAIMED"
+      ],
+      "title": "RoleBasis",
+      "type": "string"
+    }
+  },
+  "properties": {
+    "claimed_role": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Role"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "fetch_receipt_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Fetch Receipt Ids",
+      "type": "array"
+    },
+    "identity_status": {
+      "const": "UNVERIFIED",
+      "default": "UNVERIFIED",
+      "title": "Identity Status",
+      "type": "string"
+    },
+    "lead_id": {
+      "title": "Lead Id",
+      "type": "string"
+    },
+    "legal_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Legal Name"
+    },
+    "need_key": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Need Key"
+    },
+    "reason": {
+      "enum": [
+        "no_registry_match",
+        "directory_only",
+        "fewer_than_m_features",
+        "marketplace_listing"
+      ],
+      "title": "Reason",
+      "type": "string"
+    },
+    "role_basis": {
+      "$ref": "#/$defs/RoleBasis"
+    },
+    "rule_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Rule Ids",
+      "type": "array"
+    },
+    "source_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Source Ids",
+      "type": "array"
+    },
+    "surface_name": {
+      "title": "Surface Name",
+      "type": "string"
+    }
+  },
+  "required": [
+    "lead_id",
+    "surface_name",
+    "role_basis",
+    "reason"
+  ],
+  "title": "VendorLeadUnrankedPayload",
+  "type": "object"
+}

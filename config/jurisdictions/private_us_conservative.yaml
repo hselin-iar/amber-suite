@@ -1,0 +1,16 @@
+# Jurisdiction profile (DOC3-overall §3.6 `ctx.jurisdiction`; read through JurisdictionView).
+# Every leaf is {value, basis}; a leaf without a basis fails the loader (config/AGENTS.md).
+# The `bid_leveling` block (procurement_mode, severity_by_code) is authored by Track B and merged
+# by A (DOC3-bid_leveling §P.12); until it lands bid_leveling reads both from its rule pack (Q-3).
+id: private_us_conservative
+version: 1
+settings:
+  document_precedence:
+    value: null
+    basis: "DOC2-overall §2.13 CR compliance-02: unset for private_us_conservative (SC-3 then reports a conflict + RFI)"
+  compliance.allow_disposition_suggestion:
+    value: false
+    basis: "DOC3-spec_submittal_compliance §P.12: default false"
+  prequal.restricted_templates_by_state:
+    value: {us_va: [emr_band]}
+    basis: "Va. Code § 11-9.8; CR-prequal-06 (DOC2-overall §2.15; DOC3-vendor_prequalification §P.12)"

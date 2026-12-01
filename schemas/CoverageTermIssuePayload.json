@@ -1,0 +1,69 @@
+{
+  "properties": {
+    "agreement": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "title": "Agreement"
+    },
+    "company_id": {
+      "title": "Company Id",
+      "type": "string"
+    },
+    "criteria_set_id": {
+      "title": "Criteria Set Id",
+      "type": "string"
+    },
+    "criterion_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Criterion Id"
+    },
+    "issue": {
+      "enum": [
+        "exclusion",
+        "endorsement_missing",
+        "claims_made_trigger",
+        "additional_insured_unendorsed",
+        "per_project_aggregate_claimed",
+        "description_mismatch",
+        "other"
+      ],
+      "title": "Issue",
+      "type": "string"
+    },
+    "policy_line": {
+      "enum": [
+        "gl",
+        "auto",
+        "umbrella",
+        "excess",
+        "wc_el",
+        "other"
+      ],
+      "title": "Policy Line",
+      "type": "string"
+    }
+  },
+  "required": [
+    "criteria_set_id",
+    "company_id",
+    "criterion_id",
+    "issue",
+    "policy_line",
+    "agreement"
+  ],
+  "title": "CoverageTermIssuePayload",
+  "type": "object"
+}

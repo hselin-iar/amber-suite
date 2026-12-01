@@ -1,0 +1,48 @@
+- {"ucum":"W","pint_expr":"watt","kind":"real_power"}
+- {"ucum":"kW","pint_expr":"kilowatt","kind":"real_power"}
+- {"ucum":"MW","pint_expr":"megawatt","kind":"real_power"}
+- {"ucum":"V.A","pint_expr":"volt * ampere","kind":"apparent_power"}
+- {"ucum":"kV.A","pint_expr":"kilovolt * ampere","kind":"apparent_power"}
+- {"ucum":"MV.A","pint_expr":"megavolt * ampere","kind":"apparent_power"}
+- {"ucum":"V","pint_expr":"volt","kind":"voltage"}
+- {"ucum":"kV","pint_expr":"kilovolt","kind":"voltage"}
+- {"ucum":"mV","pint_expr":"millivolt","kind":"voltage"}
+- {"ucum":"A","pint_expr":"ampere","kind":"current"}
+- {"ucum":"kA","pint_expr":"kiloampere","kind":"current"}
+- {"ucum":"mA","pint_expr":"milliampere","kind":"current"}
+- {"ucum":"Hz","pint_expr":"hertz","kind":"frequency"}
+- {"ucum":"kHz","pint_expr":"kilohertz","kind":"frequency"}
+- {"ucum":"MHz","pint_expr":"megahertz","kind":"frequency"}
+- {"ucum":"mm","pint_expr":"millimeter","kind":"length"}
+- {"ucum":"cm","pint_expr":"centimeter","kind":"length"}
+- {"ucum":"m","pint_expr":"meter","kind":"length"}
+- {"ucum":"km","pint_expr":"kilometer","kind":"length"}
+- {"ucum":"[in_i]","pint_expr":"inch","kind":"length"}
+- {"ucum":"[ft_i]","pint_expr":"foot","kind":"length"}
+- {"ucum":"g","pint_expr":"gram","kind":"mass"}
+- {"ucum":"kg","pint_expr":"kilogram","kind":"mass"}
+- {"ucum":"t","pint_expr":"metric_ton","kind":"mass"}
+- {"ucum":"[lb_av]","pint_expr":"pound","kind":"mass"}
+- {"ucum":"s","pint_expr":"second","kind":"duration"}
+- {"ucum":"min","pint_expr":"minute","kind":"duration"}
+- {"ucum":"h","pint_expr":"hour","kind":"duration"}
+- {"ucum":"d","pint_expr":"day","kind":"duration"}
+- {"ucum":"wk","pint_expr":"week","kind":"duration"}
+- {"ucum":"Pa","pint_expr":"pascal","kind":"pressure"}
+- {"ucum":"kPa","pint_expr":"kilopascal","kind":"pressure"}
+- {"ucum":"MPa","pint_expr":"megapascal","kind":"pressure"}
+- {"ucum":"bar","pint_expr":"bar","kind":"pressure"}
+- {"ucum":"[psi]","pint_expr":"psi","kind":"pressure"}
+- {"ucum":"L","pint_expr":"liter","kind":"volume"}
+- {"ucum":"mL","pint_expr":"milliliter","kind":"volume"}
+- {"ucum":"m3","pint_expr":"meter ** 3","kind":"volume"}
+- {"ucum":"m/s","pint_expr":"meter / second","kind":"speed"}
+- {"ucum":"km/h","pint_expr":"kilometer / hour","kind":"speed"}
+- {"ucum":"1","pint_expr":"dimensionless","kind":"ratio"}
+- {"ucum":"%","pint_expr":"percent","kind":"ratio"}
+- {"ucum":"Cel","pint_expr":"degC","kind":"temperature"}
+- {"ucum":"[degF]","pint_expr":"degF","kind":"temperature"}
+- {"ucum":"dB","pint_expr":"decibel","kind":"acoustic"}
+- {"ucum":"m3/h","pint_expr":"meter ** 3 / hour","kind":"volume_flow"}
+- {"ucum":"L/s","pint_expr":"liter / second","kind":"volume_flow"}
+- {"ucum":"dB{A}","pint_expr":"decibel","kind":"acoustic_a_weighted"}

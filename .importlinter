@@ -79,3 +79,77 @@ forbidden_modules =
     amber.core.coordinator.**
     amber.core.events.**
     amber.core.fetch.**
+# The company-write-access exception (A3; DOC3-vendor_discovery §P.12).
+ignore_imports =
+    amber.specialists.vendor_discovery.mint -> amber.core.store.repos.company_write
+    amber.specialists.vendor_discovery.redirects -> amber.core.store.repos.company_write
+unmatched_ignore_imports_alerting = none
+
+
+# C2 pure calculations do not depend on rule outcomes or integration adapters.
+[importlinter:contract:lead_time-layers]
+name = lead-time domain does not import rules or integration layers
+type = forbidden
+allow_indirect_imports = True
+source_modules =
+    amber.specialists.lead_time.domain
+forbidden_modules =
+    amber.specialists.lead_time.rules
+    amber.specialists.lead_time.cli
+    amber.core.store
+    amber.core.fetch
+    amber.core.llm
+    amber.core.ingest
+
+# DOC3-vendor_discovery §P.12 Company write-access contract (A3): only vendor_discovery's
+# mint and redirects import the CompanyRepo write methods; everyone else reads via CompanyRepo.
+[importlinter:contract:company-write-access]
+name = only vendor_discovery mint and redirects import CompanyRepo write methods
+type = forbidden
+source_modules =
+    amber.specialists
+    amber.deployment
+    amber.servers
+    amber.generator
+    amber.eval
+    amber.core.agent
+    amber.core.coordinator
+    amber.core.domain
+    amber.core.evidence
+    amber.core.events
+    amber.core.fetch
+    amber.core.ingest
+    amber.core.llm
+    amber.core.tools
+    amber.core.verifier
+    amber.core.specialist
+    amber.core.wiring
+forbidden_modules =
+    amber.core.store.repos.company_write
+ignore_imports =
+    amber.specialists.vendor_discovery.mint -> amber.core.store.repos.company_write
+    amber.specialists.vendor_discovery.redirects -> amber.core.store.repos.company_write
+unmatched_ignore_imports_alerting = none
+
+# DOC3-overall §3.10 rule: servers hold no domain logic. A handler validates, calls the
+# coordinator and serialises, so servers import only the contract, the coordinator, the events
+# package and their own modules; never a specialist, the domain layer or a runtime internal (A8).
+[importlinter:contract:servers-no-domain-logic]
+name = servers import the contract, coordinator and events only (no domain logic)
+type = forbidden
+allow_indirect_imports = True
+source_modules =
+    amber.servers
+forbidden_modules =
+    amber.specialists
+    amber.deployment
+    amber.core.domain
+    amber.core.agent
+    amber.core.tools
+    amber.core.store
+    amber.core.llm
+    amber.core.fetch
+    amber.core.evidence
+    amber.core.ingest
+    amber.core.verifier
+    amber.core.wiring

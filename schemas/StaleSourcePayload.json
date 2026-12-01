@@ -1,0 +1,65 @@
+{
+  "properties": {
+    "action": {
+      "enum": [
+        "refetched_unchanged",
+        "refetched_changed",
+        "label_only"
+      ],
+      "title": "Action",
+      "type": "string"
+    },
+    "age_days": {
+      "title": "Age Days",
+      "type": "integer"
+    },
+    "content_hash": {
+      "pattern": "^sha256:[0-9a-zA-Z_-]+$",
+      "title": "Content Hash",
+      "type": "string"
+    },
+    "document_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Document Id"
+    },
+    "source_id": {
+      "title": "Source Id",
+      "type": "string"
+    },
+    "url": {
+      "anyOf": [
+        {
+          "maxLength": 2048,
+          "pattern": "^(https?|syn)://\\S+$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Url"
+    },
+    "window_days": {
+      "title": "Window Days",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "source_id",
+    "age_days",
+    "window_days",
+    "action",
+    "content_hash"
+  ],
+  "title": "StaleSourcePayload",
+  "type": "object"
+}

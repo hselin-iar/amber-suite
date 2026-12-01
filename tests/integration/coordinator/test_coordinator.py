@@ -1,0 +1,503 @@
+"""The coordinator end to end on toy specialists (DOC4 A8 done-when; DOC3-overall §3.8).
+
+Covers: a direct run, the follow-up depth rule (depth 2 refused as an open item), handoff gates
+and re-call resume by request_id (F3), selective orchestration by size, a runtime call-graph
+cycle, the controls (pause/resume with no repeated step, deny_handoff, set_budget cap,
+idempotency by command_id, roles, switch_profile), and `access` set by the coordinator only.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from collections import Counter
+
+from amber.core.contract.envelope import Access, Envelope
+from amber.core.coordinator import ControlCommand, Coordinator
+from amber.core.events import MemoryEventLog
+from tests.integration.coordinator.harness import (
+    OPERATOR,
+    ToyWiring,
+    coordinator,
+    handoff,
+    kinds,
+    profile,
+    request,
+    tool_of,
+    toy,
+)
+
+OP = ("operator",)
+
+
+def run(coord: Coordinator, specialist: str, **kw: object) -> Envelope:
+    return asyncio.run(
+        coord.run(request(**kw), access=OPERATOR, specialist=specialist, tool=tool_of(specialist))  # type: ignore[arg-type]
+    )
+
+
+def node_steps(log: MemoryEventLog, run_id: str) -> Counter[str]:
+    return Counter(
+        e.payload["idempotency_key"] for e in log.list(run_id) if e.kind == "step.started"
+    )
+
+
+def pending_handoff(env: Envelope) -> str:
+    (item,) = [o for o in env.open_items if o.reason_code == "POLICY_DECISION_NEEDED"]
+    return item.needed.rsplit(" ", 1)[-1]
+
+
+# --- a direct run ---------------------------------------------------------------------------------
+
+
+def test_a_direct_tool_call_runs_one_node_and_streams_events() -> None:
+    bl = toy("bid_leveling")
+    coord, log = coordinator(bl)
+    env = run(coord, "bid_leveling")
+    assert env.status == "complete", env.errors
+    assert env.specialist.id == "bid_leveling"
+    assert [f.type for f in env.findings] == ["toy_value"]
+    assert env.handoff_requests == []
+    seen = kinds(log, env.run.run_id)
+    assert seen[:2] == ["run.planned", "run.started"]
+    assert seen[-1] == "run.finished"
+    assert "finding.emitted" in seen
+    state = coord.state(env.run.run_id)
+    assert state["status"] == "complete"
+    (node,) = state["nodes"].values()
+    assert node["status"] == "complete"
+    assert node["steps_finished"] == 4  # list, read, cite, claim
+    assert coord.result(env.result_id) == env
+
+
+def test_the_coordinator_sets_access_whatever_the_caller_sent() -> None:
+    bl = toy("bid_leveling")
+    coord, _ = coordinator(bl)
+    forged = Access(roles=["admin"], price_view=True)
+    env = run(coord, "bid_leveling", access=forged)
+    assert env.status == "complete"
+    (ctx,) = bl.contexts
+    assert ctx.access == OPERATOR
+    assert ctx.request.access == OPERATOR
+    assert ctx.depth == 0
+    assert ctx.follow_up_parent is None
+
+
+def test_a_request_for_another_profile_is_blocked() -> None:
+    coord, _ = coordinator(toy("bid_leveling"))
+    env = run(coord, "bid_leveling", deployment_profile_id="private")
+    assert env.status == "blocked"
+    assert env.errors[0].code == "POLICY_BLOCKED"
+
+
+# --- follow-ups and depth -------------------------------------------------------------------------
+
+
+def test_follow_up_child_run_and_depth_two_refused() -> None:
+    """compliance -> product_discovery as a follow-up (operator-gated); inside the child,
+    product_discovery asks for another follow-up: refused as an open item (R10)."""
+    pd = toy(
+        "product_discovery",
+        handoffs=[handoff("lead_time_prediction", mode="follow_up", reason="PD-HO-3")],
+    )
+    lt = toy("lead_time_prediction")
+    comp = toy(
+        "spec_submittal_compliance",
+        handoffs=[handoff("product_discovery", mode="follow_up", reason="SC-HO-2")],
+    )
+    coord, log = coordinator(comp, pd, lt)
+
+    first = run(coord, "spec_submittal_compliance")
+    assert first.status == "needs_human"  # every follow-up is operator-gated
+    hid = pending_handoff(first)
+    assert pd.contexts == []
+
+    result = asyncio.run(
+        coord.control(
+            ControlCommand(command_id="C-1", command="approve_handoff", args={"handoff_id": hid}),
+            actor="human:op",
+            roles=OP,
+        )
+    )
+    assert result.state == "applied"
+
+    second = run(coord, "spec_submittal_compliance")
+    # the compliance node is not repeated
+    assert len(comp.contexts) == 1
+    (child,) = pd.contexts
+    assert child.depth == 1
+    assert child.follow_up_parent == "spec_submittal_compliance"
+    assert child.request.caller == "spec_submittal_compliance"
+    assert child.request.correlation_id != "COR-1"
+    assert child.request.request_id != "REQ-1"
+    # depth 2 refused: lead_time never ran; an open item names the refusal
+    assert lt.contexts == []
+    refused = [o for o in second.open_items if "depth 2" in o.needed]
+    assert len(refused) == 1
+    assert refused[0].from_role == "product_discovery"
+    assert second.status == "complete"
+    # the child run has its own stream, linked to the parent
+    child_runs = {e.run_id for e in log.all() if e.parent_run_id == second.run.run_id}
+    assert len(child_runs) == 1
+    (child_run,) = child_runs
+    assert kinds(log, child_run)[-1] == "run.finished"
+
+
+# --- gates, deny, re-call -------------------------------------------------------------------------
+
+
+def test_deny_handoff_stops_it() -> None:
+    lt = toy("lead_time_prediction")
+    bl = toy("bid_leveling", handoffs=[handoff("lead_time_prediction", reason="BL-HO-2")])
+    coord, log = coordinator(bl, lt)
+    first = run(coord, "bid_leveling", size_hint="large")  # Large: gated
+    hid = pending_handoff(first)
+    denied = asyncio.run(
+        coord.control(
+            ControlCommand(command_id="C-D", command="deny_handoff", args={"handoff_id": hid}),
+            actor="human:op",
+            roles=OP,
+        )
+    )
+    assert denied.state == "applied"
+    second = run(coord, "bid_leveling", size_hint="large")
+    assert lt.contexts == []
+    assert len(bl.contexts) == 1
+    assert second.status == "complete"
+    assert any(c.check_id == "HANDOFF_DENIED" for c in second.checks_run)
+    assert "handoff.denied" in kinds(log, second.run.run_id)
+    # a second verdict on the same handoff is refused
+    again = asyncio.run(
+        coord.control(
+            ControlCommand(command_id="C-A", command="approve_handoff", args={"handoff_id": hid}),
+            actor="human:op",
+            roles=OP,
+        )
+    )
+    assert again.state == "rejected"
+
+
+def test_auto_gate_schedules_same_run_handoffs_on_medium() -> None:
+    lt = toy("lead_time_prediction")
+    bl = toy("bid_leveling", handoffs=[handoff("lead_time_prediction", reason="BL-HO-2")])
+    coord, _ = coordinator(bl, lt)
+    env = run(coord, "bid_leveling", size_hint="medium")
+    assert env.status == "complete"
+    assert len(lt.contexts) == 1
+    assert env.summary.startswith("2 specialist run(s)")
+    assert len(env.findings) == 1  # both toys cite the same page: one finding, deduplicated
+    state = coord.state(env.run.run_id)
+    assert [e["kind"] for e in state["edges"]] == ["handoff"]
+    assert {h["state"] for h in state["handoffs"].values()} == {"scheduled"}
+
+
+def test_small_plans_run_one_specialist() -> None:
+    lt = toy("lead_time_prediction")
+    bl = toy("bid_leveling", handoffs=[handoff("lead_time_prediction", reason="BL-HO-2")])
+    coord, _ = coordinator(bl, lt)
+    env = run(coord, "bid_leveling", size_hint="small")
+    assert lt.contexts == []
+    assert any("at most 1 specialist" in o.needed for o in env.open_items)
+
+
+def test_a_runtime_call_graph_cycle_becomes_an_open_item() -> None:
+    lt = toy(
+        "lead_time_prediction", handoffs=[handoff("bid_leveling", reason="LT-HO-1", label="back")]
+    )
+    bl = toy("bid_leveling", handoffs=[handoff("lead_time_prediction", reason="BL-HO-2")])
+    coord, _ = coordinator(bl, lt)
+    env = run(coord, "bid_leveling", size_hint="medium")
+    assert len(bl.contexts) == 1
+    assert len(lt.contexts) == 1
+    assert any(c.check_id == "CYCLE_REJECTED" and c.result == "fail" for c in env.checks_run)
+    assert any("cycle" in o.needed for o in env.open_items)
+
+
+def test_a_leaf_handoff_is_dropped_and_logged() -> None:
+    rv = toy("reviewer_challenger", handoffs=[handoff("bid_leveling", reason="RV-HO-1")])
+    bl = toy("bid_leveling")
+    coord, _ = coordinator(rv, bl)
+    env = run(coord, "reviewer_challenger", size_hint="medium")
+    assert bl.contexts == []
+    assert any(c.check_id == "HANDOFF_DROPPED" for c in env.checks_run)
+
+
+# --- controls -------------------------------------------------------------------------------------
+
+
+async def _paused_run() -> tuple[Coordinator, MemoryEventLog, Envelope, list[str], type]:
+    hold = asyncio.Event()
+    lt = toy("lead_time_prediction")
+    bl = toy(
+        "bid_leveling", handoffs=[handoff("lead_time_prediction", reason="BL-HO-2")], hold=hold
+    )
+    coord, log = coordinator(bl, lt)
+    task = asyncio.create_task(
+        coord.run(
+            request(size_hint="medium"),
+            access=OPERATOR,
+            specialist="bid_leveling",
+            tool=tool_of("bid_leveling"),
+        )
+    )
+    await bl.in_flight.wait()
+    (run_id,) = [
+        r for r in log.events if r.startswith("RUN-") and log.events[r][0].parent_run_id is None
+    ]
+    paused = await coord.control(
+        ControlCommand(command_id="P-1", command="pause_run", run_id=run_id),
+        actor="human:op",
+        roles=OP,
+    )
+    assert paused.state == "applied"
+    hold.set()  # the in-flight node finishes while paused
+    for _ in range(50):
+        await asyncio.sleep(0)
+    observed: list[str] = []
+    # paused: bid_leveling finished, lead_time has not started
+    assert len(bl.contexts) == 1
+    assert lt.contexts == []
+    observed.append("held while paused")
+    resumed = await coord.control(
+        ControlCommand(command_id="R-1", command="resume_run", run_id=run_id),
+        actor="human:op",
+        roles=OP,
+    )
+    assert resumed.state == "applied"
+    env = await task
+    assert len(lt.contexts) == 1
+    return coord, log, env, observed, bl
+
+
+def test_pause_and_resume_without_repeated_steps() -> None:
+    coord, log, env, observed, _ = asyncio.run(_paused_run())
+    assert observed == ["held while paused"]
+    assert env.status == "complete"
+    steps = node_steps(log, env.run.run_id)
+    assert steps
+    assert max(steps.values()) == 1, steps
+    seen = kinds(log, env.run.run_id)
+    assert seen.index("run.paused") < seen.index("run.resumed")
+    state = coord.state(env.run.run_id)
+    assert state["paused"] is False
+    assert {c["state"] for c in state["controls"].values()} == {"applied"}
+
+
+def test_set_budget_is_capped_at_the_profile_maximum() -> None:
+    async def scenario() -> None:
+        hold = asyncio.Event()
+        bl = toy("bid_leveling", hold=hold)
+        coord, log = coordinator(bl)
+        task = asyncio.create_task(
+            coord.run(
+                request(size_hint="medium"),
+                access=OPERATOR,
+                specialist="bid_leveling",
+                tool=tool_of("bid_leveling"),
+            )
+        )
+        await bl.in_flight.wait()
+        (run_id,) = list(log.events)
+        result = await coord.control(
+            ControlCommand(
+                command_id="B-1",
+                command="set_budget",
+                run_id=run_id,
+                args={"tools": 500, "tokens": 5},
+            ),
+            actor="human:op",
+            roles=OP,
+        )
+        assert result.state == "applied"
+        assert result.detail == {"tools": 30, "tokens": 5, "capped": True}  # medium max is 30
+        (ctx,) = bl.contexts or [None]  # post_core has not run yet
+        assert ctx is None
+        live = coord.live(run_id)
+        assert live is not None
+        (handle,) = live.budgets.values()
+        assert handle.caps.tools == 30
+        assert handle.caps.tokens == 5
+        hold.set()
+        env = await task
+        assert "budget.changed" in kinds(log, env.run.run_id)
+        lower = await coord.control(
+            ControlCommand(
+                command_id="B-2", command="set_budget", run_id=run_id, args={"tools": 3}
+            ),
+            actor="human:op",
+            roles=OP,
+        )
+        assert lower.state == "rejected"  # the run has finished
+
+    asyncio.run(scenario())
+
+
+def test_controls_are_idempotent_by_command_id_and_need_the_operator_role() -> None:
+    async def scenario() -> None:
+        hold = asyncio.Event()
+        bl = toy("bid_leveling", hold=hold)
+        coord, log = coordinator(bl)
+        task = asyncio.create_task(
+            coord.run(
+                request(), access=OPERATOR, specialist="bid_leveling", tool=tool_of("bid_leveling")
+            )
+        )
+        await bl.in_flight.wait()
+        (run_id,) = list(log.events)
+        cmd = ControlCommand(command_id="P-9", command="pause_run", run_id=run_id)
+        first = await coord.control(cmd, actor="human:op", roles=OP)
+        before = len(log.list(run_id))
+        again = await coord.control(cmd, actor="human:op", roles=OP)
+        assert again == first
+        assert len(log.list(run_id)) == before  # no new event
+        viewer = await coord.control(
+            ControlCommand(command_id="R-9", command="resume_run", run_id=run_id),
+            actor="human:v",
+            roles=("viewer",),
+        )
+        assert viewer.state == "rejected"
+        assert "operator" in (viewer.reason or "")
+        await coord.control(
+            ControlCommand(command_id="R-10", command="resume_run", run_id=run_id),
+            actor="human:op",
+            roles=OP,
+        )
+        hold.set()
+        await task
+
+    asyncio.run(scenario())
+
+
+def test_switch_profile_affects_new_runs_and_guards_leaving_private() -> None:
+    wiring = ToyWiring()
+    wiring.profiles["hybrid"] = profile(pid="hybrid", kind="hybrid")
+    coord, _ = coordinator(toy("bid_leveling"), wiring=wiring, active_profile="private")
+
+    def switch(cid: str, **args: str) -> str:
+        r = asyncio.run(
+            coord.control(
+                ControlCommand(command_id=cid, command="switch_profile", args=args),
+                actor="human:op",
+                roles=OP,
+            )
+        )
+        return r.state
+
+    assert switch("S-1", profile_id="cloud") == "rejected"  # typed confirmation missing
+    assert switch("S-2", profile_id="cloud", confirm="cloud") == "applied"
+    assert coord.active_profile == "cloud"
+    assert switch("S-3", profile_id="nope") == "rejected"
+    env = run(coord, "bid_leveling")
+    assert env.status == "complete"
+    assert env.run.profile_hash == "c" * 64
+
+
+# --- review fixes -----------------------------------------------------------------------------
+
+
+def test_concurrent_calls_with_one_request_id_run_each_node_once() -> None:
+    bl = toy("bid_leveling")
+    coord, _ = coordinator(bl)
+
+    async def both() -> list[Envelope]:
+        call = lambda: coord.run(  # noqa: E731
+            request(), access=OPERATOR, specialist="bid_leveling", tool=tool_of("bid_leveling")
+        )
+        return list(await asyncio.gather(call(), call()))
+
+    first, second = asyncio.run(both())
+    assert len(bl.contexts) == 1
+    assert first.status == second.status == "complete"
+
+
+def test_a_gated_handoff_inside_a_follow_up_child_resumes_on_re_call() -> None:
+    lt = toy("lead_time_prediction")
+    pd = toy(
+        "product_discovery",
+        handoffs=[handoff("lead_time_prediction", reason="PD-HO-3")],
+        size_default="medium",  # a Small child would refuse a second specialist outright
+    )
+    comp = toy(
+        "spec_submittal_compliance",
+        handoffs=[handoff("product_discovery", mode="follow_up", reason="SC-HO-2")],
+    )
+    wiring = ToyWiring()
+    wiring.profiles["cloud"] = profile(gate="operator")
+    coord, _ = coordinator(comp, pd, lt, wiring=wiring)
+
+    def approve(env: Envelope, cid: str) -> None:
+        hid = pending_handoff(env)
+        result = asyncio.run(
+            coord.control(
+                ControlCommand(command_id=cid, command="approve_handoff", args={"handoff_id": hid}),
+                actor="human:op",
+                roles=OP,
+            )
+        )
+        assert result.state == "applied"
+
+    first = run(coord, "spec_submittal_compliance")
+    approve(first, "A-1")
+    second = run(coord, "spec_submittal_compliance")
+    assert len(pd.contexts) == 1
+    assert lt.contexts == []
+    # the child's gate: the open item names the request the caller actually sent
+    (gate,) = [o for o in second.open_items if o.reason_code == "POLICY_DECISION_NEEDED"]
+    assert "request REQ-1" in gate.question
+    approve(second, "A-2")
+    third = run(coord, "spec_submittal_compliance")
+    assert len(lt.contexts) == 1
+    assert len(pd.contexts) == 1  # the child's completed node is replayed, not re-run
+    assert len(comp.contexts) == 1
+    assert third.status == "complete"
+
+
+def test_bad_set_budget_args_are_rejected_and_ids_cannot_be_squatted() -> None:
+    async def scenario() -> None:
+        hold = asyncio.Event()
+        bl = toy("bid_leveling", hold=hold)
+        coord, log = coordinator(bl)
+        task = asyncio.create_task(
+            coord.run(
+                request(), access=OPERATOR, specialist="bid_leveling", tool=tool_of("bid_leveling")
+            )
+        )
+        await bl.in_flight.wait()
+        (run_id,) = list(log.events)
+        bad = await coord.control(
+            ControlCommand(
+                command_id="B-X", command="set_budget", run_id=run_id, args={"tools": "many"}
+            ),
+            actor="human:op",
+            roles=OP,
+        )
+        assert bad.state == "rejected"
+        squat = ControlCommand(command_id="P-SQ", command="pause_run", run_id=run_id)
+        refused = await coord.control(squat, actor="caller:x", roles=("caller",))
+        assert refused.state == "rejected"
+        real = await coord.control(squat, actor="human:op", roles=OP)
+        assert real.state == "applied"
+        await coord.control(
+            ControlCommand(command_id="R-SQ", command="resume_run", run_id=run_id),
+            actor="human:op",
+            roles=OP,
+        )
+        hold.set()
+        await task
+        assert kinds(log, run_id).count("control.rejected") == 2
+
+    asyncio.run(scenario())
+
+
+def test_a_price_view_result_is_refused_to_a_reader_without_it() -> None:
+    import pytest
+
+    from amber.core.coordinator.api import ResultAccessDenied
+
+    coord, _ = coordinator(toy("bid_leveling"))
+    priced = Access(roles=["estimator"], price_view=True)
+    env = asyncio.run(
+        coord.run(request(), access=priced, specialist="bid_leveling", tool=tool_of("bid_leveling"))
+    )
+    assert coord.result(env.result_id, priced) == env
+    with pytest.raises(ResultAccessDenied):
+        coord.result(env.result_id, Access(roles=["viewer"], price_view=False))

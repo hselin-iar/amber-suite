@@ -1,0 +1,55 @@
+{
+  "properties": {
+    "checked_at": {
+      "format": "date-time",
+      "title": "Checked At",
+      "type": "string"
+    },
+    "error": {
+      "maxLength": 80,
+      "title": "Error",
+      "type": "string"
+    },
+    "evidence_id": {
+      "title": "Evidence Id",
+      "type": "string"
+    },
+    "fetch_receipt_id": {
+      "title": "Fetch Receipt Id",
+      "type": "string"
+    },
+    "http_status": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Http Status"
+    },
+    "stored_content_hash": {
+      "pattern": "^sha256:[0-9a-zA-Z_-]+$",
+      "title": "Stored Content Hash",
+      "type": "string"
+    },
+    "url": {
+      "maxLength": 2048,
+      "pattern": "^(https?|syn)://\\S+$",
+      "title": "Url",
+      "type": "string"
+    }
+  },
+  "required": [
+    "url",
+    "evidence_id",
+    "fetch_receipt_id",
+    "error",
+    "checked_at",
+    "stored_content_hash"
+  ],
+  "title": "UrlNotLivePayload",
+  "type": "object"
+}

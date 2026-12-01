@@ -1,0 +1,62 @@
+{
+  "$defs": {
+    "DocClass": {
+      "enum": [
+        "licence_record",
+        "coi",
+        "wc_certificate",
+        "insurance_endorsement",
+        "surety_letter",
+        "emr_worksheet",
+        "emr_letter",
+        "emr_not_rated_letter",
+        "osha_300a",
+        "osha_300_log",
+        "financial_statement",
+        "questionnaire",
+        "reference_letter",
+        "registry_printout",
+        "marketing",
+        "other"
+      ],
+      "title": "DocClass",
+      "type": "string"
+    }
+  },
+  "properties": {
+    "company_id": {
+      "title": "Company Id",
+      "type": "string"
+    },
+    "criteria_set_id": {
+      "title": "Criteria Set Id",
+      "type": "string"
+    },
+    "criterion_id": {
+      "title": "Criterion Id",
+      "type": "string"
+    },
+    "doc_class_needed": {
+      "$ref": "#/$defs/DocClass"
+    },
+    "reason": {
+      "enum": [
+        "absent",
+        "unreadable",
+        "quarantined",
+        "wrong_entity"
+      ],
+      "title": "Reason",
+      "type": "string"
+    }
+  },
+  "required": [
+    "criteria_set_id",
+    "company_id",
+    "criterion_id",
+    "doc_class_needed",
+    "reason"
+  ],
+  "title": "DocumentMissingPayload",
+  "type": "object"
+}

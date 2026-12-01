@@ -1,0 +1,8 @@
+start:
+  - {pattern: '\b(aro|after receipt of order|from (the )?(order|po)|order to receipt|between placing an order and receiving)\b', event: PO_PLACED, basis: DOC2-LT S.6 ARO and order-to-receipt}
+  - {pattern: '\b(after approved drawings|after drawing approval|from approval|released po with approved submittals)\b', event: SUBMITTAL_APPROVED, basis: DOC2-LT S.6 POWER and Terrapin}
+  - {pattern: '\b(release to manufacturing|after release|released for production)\b', event: RELEASED_TO_PRODUCTION, basis: DOC2-LT S.6 Schneider}
+end:
+  - {pattern: '\b(ist acceptance|commissioned|accepted)\b', event: ACCEPTED, basis: DOC2-LT S.6 Energy Solutions Intelligence}
+  - {pattern: '\b(dap|ddp|fob destination|to site|order to receipt|between placing an order and receiving)\b', event: DELIVERED_TO_SITE, basis: DOC2-LT S.6 destination and receipt}
+  - {pattern: '\b(ship|shipped|shipment|ex[ -]works|exw|fca factory|fob shipping point|fob origin)\b', event: SHIPPED, basis: DOC2-LT S.6 Eaton and ABB}

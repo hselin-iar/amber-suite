@@ -1,0 +1,41 @@
+{
+  "properties": {
+    "maker_a": {
+      "title": "Maker A",
+      "type": "string"
+    },
+    "maker_b": {
+      "title": "Maker B",
+      "type": "string"
+    },
+    "matching_requirement_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Matching Requirement Ids",
+      "type": "array"
+    },
+    "product_id_a": {
+      "title": "Product Id A",
+      "type": "string"
+    },
+    "product_id_b": {
+      "title": "Product Id B",
+      "type": "string"
+    },
+    "shared_model_family": {
+      "title": "Shared Model Family",
+      "type": "string"
+    }
+  },
+  "required": [
+    "product_id_a",
+    "product_id_b",
+    "maker_a",
+    "maker_b",
+    "shared_model_family",
+    "matching_requirement_ids"
+  ],
+  "title": "PossibleRebrandPayload",
+  "type": "object"
+}

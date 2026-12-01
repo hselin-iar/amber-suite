@@ -1,0 +1,1025 @@
+{
+  "$defs": {
+    "ConversionLine": {
+      "properties": {
+        "assumed_rule": {
+          "anyOf": [
+            {
+              "enum": [
+                "LT-03",
+                "LT-16",
+                "LT-19"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Assumed Rule"
+        },
+        "days_added": {
+          "title": "Days Added",
+          "type": "integer"
+        },
+        "from_end": {
+          "anyOf": [
+            {
+              "enum": [
+                "RFQ_ISSUED",
+                "QUOTE_RECEIVED",
+                "SUBMITTAL_APPROVED",
+                "PO_PLACED",
+                "RELEASED_TO_PRODUCTION",
+                "READY_TO_SHIP",
+                "SHIPPED",
+                "DELIVERED_TO_SITE",
+                "ACCEPTED"
+              ],
+              "type": "string"
+            },
+            {
+              "const": "UNKNOWN",
+              "type": "string"
+            }
+          ],
+          "title": "From End"
+        },
+        "from_start": {
+          "anyOf": [
+            {
+              "enum": [
+                "RFQ_ISSUED",
+                "QUOTE_RECEIVED",
+                "SUBMITTAL_APPROVED",
+                "PO_PLACED",
+                "RELEASED_TO_PRODUCTION",
+                "READY_TO_SHIP",
+                "SHIPPED",
+                "DELIVERED_TO_SITE",
+                "ACCEPTED"
+              ],
+              "type": "string"
+            },
+            {
+              "const": "UNKNOWN",
+              "type": "string"
+            }
+          ],
+          "title": "From Start"
+        },
+        "phrase_quote": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Phrase Quote"
+        },
+        "source_ref": {
+          "title": "Source Ref",
+          "type": "string"
+        },
+        "stage_codes": {
+          "items": {
+            "enum": [
+              "APPROVAL",
+              "RELEASE",
+              "FABRICATION",
+              "FACTORY_TEST",
+              "WITNESS_FAT",
+              "SHIPPING",
+              "CUSTOMS",
+              "DELIVERY",
+              "ACCEPTANCE"
+            ],
+            "type": "string"
+          },
+          "title": "Stage Codes",
+          "type": "array"
+        },
+        "to_end": {
+          "enum": [
+            "RFQ_ISSUED",
+            "QUOTE_RECEIVED",
+            "SUBMITTAL_APPROVED",
+            "PO_PLACED",
+            "RELEASED_TO_PRODUCTION",
+            "READY_TO_SHIP",
+            "SHIPPED",
+            "DELIVERED_TO_SITE",
+            "ACCEPTED"
+          ],
+          "title": "To End",
+          "type": "string"
+        },
+        "to_start": {
+          "enum": [
+            "RFQ_ISSUED",
+            "QUOTE_RECEIVED",
+            "SUBMITTAL_APPROVED",
+            "PO_PLACED",
+            "RELEASED_TO_PRODUCTION",
+            "READY_TO_SHIP",
+            "SHIPPED",
+            "DELIVERED_TO_SITE",
+            "ACCEPTED"
+          ],
+          "title": "To Start",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source_ref",
+        "phrase_quote",
+        "from_start",
+        "from_end",
+        "to_start",
+        "to_end",
+        "days_added",
+        "stage_codes"
+      ],
+      "title": "ConversionLine",
+      "type": "object"
+    },
+    "DriverLine": {
+      "properties": {
+        "config_key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Config Key"
+        },
+        "driver_id": {
+          "title": "Driver Id",
+          "type": "string"
+        },
+        "effect": {
+          "title": "Effect",
+          "type": "string"
+        },
+        "effect_days": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Effect Days"
+        },
+        "evidence_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence Ids",
+          "type": "array"
+        },
+        "kind": {
+          "enum": [
+            "size_upper_half",
+            "custom",
+            "import_shipping",
+            "witness_fat",
+            "tariff_note",
+            "market_event",
+            "stale_evidence",
+            "clock_assumed",
+            "quantity_above_basis",
+            "internal_inconsistency"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "driver_id",
+        "kind",
+        "effect",
+        "reason"
+      ],
+      "title": "DriverLine",
+      "type": "object"
+    },
+    "EvidenceConfidence": {
+      "properties": {
+        "band": {
+          "enum": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "title": "Band",
+          "type": "string"
+        },
+        "rubric_inputs": {
+          "$ref": "#/$defs/RubricInputs"
+        }
+      },
+      "required": [
+        "band",
+        "rubric_inputs"
+      ],
+      "title": "EvidenceConfidence",
+      "type": "object"
+    },
+    "EvidenceRowView": {
+      "description": "Console-facing copy of an EvidenceRow, carried in the estimate payload so the panel renders\nfrom the envelope only (DOC3-overall §3.11 UI rule). Capped at 50 per finding.",
+      "properties": {
+        "as_of_end": {
+          "format": "date",
+          "title": "As Of End",
+          "type": "string"
+        },
+        "clock_end_event": {
+          "anyOf": [
+            {
+              "enum": [
+                "RFQ_ISSUED",
+                "QUOTE_RECEIVED",
+                "SUBMITTAL_APPROVED",
+                "PO_PLACED",
+                "RELEASED_TO_PRODUCTION",
+                "READY_TO_SHIP",
+                "SHIPPED",
+                "DELIVERED_TO_SITE",
+                "ACCEPTED"
+              ],
+              "type": "string"
+            },
+            {
+              "const": "UNKNOWN",
+              "type": "string"
+            }
+          ],
+          "title": "Clock End Event"
+        },
+        "clock_start_event": {
+          "anyOf": [
+            {
+              "enum": [
+                "RFQ_ISSUED",
+                "QUOTE_RECEIVED",
+                "SUBMITTAL_APPROVED",
+                "PO_PLACED",
+                "RELEASED_TO_PRODUCTION",
+                "READY_TO_SHIP",
+                "SHIPPED",
+                "DELIVERED_TO_SITE",
+                "ACCEPTED"
+              ],
+              "type": "string"
+            },
+            {
+              "const": "UNKNOWN",
+              "type": "string"
+            }
+          ],
+          "title": "Clock Start Event"
+        },
+        "evidence_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Evidence Id"
+        },
+        "excluded_reason": {
+          "anyOf": [
+            {
+              "enum": [
+                "figure_not_on_page",
+                "number_parse_mismatch",
+                "attribution_conflict",
+                "out_of_window",
+                "duplicate_of_original",
+                "draft_rank_not_pooled",
+                "quarantined_source",
+                "terms_denied",
+                "class_mismatch",
+                "uncited_figure"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Excluded Reason"
+        },
+        "flags": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Flags",
+          "type": "array"
+        },
+        "high_weeks": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "High Weeks"
+        },
+        "included": {
+          "title": "Included",
+          "type": "boolean"
+        },
+        "low_weeks": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Low Weeks"
+        },
+        "normalized_high_days": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Normalized High Days"
+        },
+        "normalized_low_days": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Normalized Low Days"
+        },
+        "open_ended": {
+          "title": "Open Ended",
+          "type": "boolean"
+        },
+        "original_source_key": {
+          "title": "Original Source Key",
+          "type": "string"
+        },
+        "point_value": {
+          "title": "Point Value",
+          "type": "boolean"
+        },
+        "publisher": {
+          "title": "Publisher",
+          "type": "string"
+        },
+        "rank": {
+          "enum": [
+            "R1",
+            "R2",
+            "M",
+            "R3",
+            "R4",
+            "D",
+            "Q",
+            "X"
+          ],
+          "title": "Rank",
+          "type": "string"
+        },
+        "row_id": {
+          "title": "Row Id",
+          "type": "string"
+        },
+        "tier": {
+          "enum": [
+            "T1_QUOTE",
+            "T2_MAKER_ESTIMATE",
+            "T3_HISTORY",
+            "T4A_REFERENCE_ROW",
+            "T4B_MARKET_EVENT",
+            "T5_PREDICTION",
+            "X_EXPERT"
+          ],
+          "title": "Tier",
+          "type": "string"
+        }
+      },
+      "required": [
+        "row_id",
+        "evidence_id",
+        "rank",
+        "tier",
+        "low_weeks",
+        "high_weeks",
+        "point_value",
+        "open_ended",
+        "as_of_end",
+        "publisher",
+        "original_source_key",
+        "clock_start_event",
+        "clock_end_event",
+        "included"
+      ],
+      "title": "EvidenceRowView",
+      "type": "object"
+    },
+    "MilestonePair": {
+      "properties": {
+        "calendar": {
+          "enum": [
+            "CALENDAR_DAYS",
+            "WORKING_DAYS"
+          ],
+          "title": "Calendar",
+          "type": "string"
+        },
+        "calendar_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Calendar Id"
+        },
+        "end_event": {
+          "enum": [
+            "RFQ_ISSUED",
+            "QUOTE_RECEIVED",
+            "SUBMITTAL_APPROVED",
+            "PO_PLACED",
+            "RELEASED_TO_PRODUCTION",
+            "READY_TO_SHIP",
+            "SHIPPED",
+            "DELIVERED_TO_SITE",
+            "ACCEPTED"
+          ],
+          "title": "End Event",
+          "type": "string"
+        },
+        "start_event": {
+          "enum": [
+            "RFQ_ISSUED",
+            "QUOTE_RECEIVED",
+            "SUBMITTAL_APPROVED",
+            "PO_PLACED",
+            "RELEASED_TO_PRODUCTION",
+            "READY_TO_SHIP",
+            "SHIPPED",
+            "DELIVERED_TO_SITE",
+            "ACCEPTED"
+          ],
+          "title": "Start Event",
+          "type": "string"
+        }
+      },
+      "required": [
+        "start_event",
+        "end_event",
+        "calendar"
+      ],
+      "title": "MilestonePair",
+      "type": "object"
+    },
+    "PoolCandidates": {
+      "properties": {
+        "linear_pool": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Quantiles"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "quantile_average": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Quantiles"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "PoolCandidates",
+      "type": "object"
+    },
+    "Quantiles": {
+      "properties": {
+        "p10": {
+          "title": "P10",
+          "type": "integer"
+        },
+        "p50": {
+          "title": "P50",
+          "type": "integer"
+        },
+        "p80": {
+          "title": "P80",
+          "type": "integer"
+        },
+        "p90": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "P90"
+        }
+      },
+      "required": [
+        "p10",
+        "p50",
+        "p80"
+      ],
+      "title": "Quantiles",
+      "type": "object"
+    },
+    "RubricInputs": {
+      "properties": {
+        "agreeing_in_window_rows": {
+          "title": "Agreeing In Window Rows",
+          "type": "integer"
+        },
+        "caps_applied": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Caps Applied",
+          "type": "array"
+        },
+        "clock_stated": {
+          "title": "Clock Stated",
+          "type": "boolean"
+        },
+        "expert_only": {
+          "title": "Expert Only",
+          "type": "boolean"
+        },
+        "extended_window_used": {
+          "title": "Extended Window Used",
+          "type": "boolean"
+        },
+        "independent_sources": {
+          "title": "Independent Sources",
+          "type": "integer"
+        },
+        "newest_evidence_age_days": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Newest Evidence Age Days"
+        },
+        "point_value_only": {
+          "title": "Point Value Only",
+          "type": "boolean"
+        },
+        "quote_complete": {
+          "title": "Quote Complete",
+          "type": "boolean"
+        },
+        "r4_only": {
+          "title": "R4 Only",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "quote_complete",
+        "independent_sources",
+        "agreeing_in_window_rows",
+        "newest_evidence_age_days",
+        "clock_stated",
+        "r4_only",
+        "expert_only",
+        "extended_window_used",
+        "point_value_only"
+      ],
+      "title": "RubricInputs",
+      "type": "object"
+    },
+    "Stage": {
+      "properties": {
+        "p50_days": {
+          "title": "P50 Days",
+          "type": "integer"
+        },
+        "p80_days": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "P80 Days"
+        },
+        "source": {
+          "title": "Source",
+          "type": "string"
+        },
+        "stage": {
+          "enum": [
+            "APPROVAL",
+            "RELEASE",
+            "FABRICATION",
+            "FACTORY_TEST",
+            "WITNESS_FAT",
+            "SHIPPING",
+            "CUSTOMS",
+            "DELIVERY",
+            "ACCEPTANCE"
+          ],
+          "title": "Stage",
+          "type": "string"
+        }
+      },
+      "required": [
+        "stage",
+        "p50_days",
+        "source"
+      ],
+      "title": "Stage",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "as_of": {
+      "format": "date",
+      "title": "As Of",
+      "type": "string"
+    },
+    "baseline_b0_days": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Baseline B0 Days"
+    },
+    "calendar": {
+      "enum": [
+        "CALENDAR_DAYS",
+        "WORKING_DAYS"
+      ],
+      "title": "Calendar",
+      "type": "string"
+    },
+    "calendar_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Calendar Id"
+    },
+    "class_key": {
+      "title": "Class Key",
+      "type": "string"
+    },
+    "clock_end_event": {
+      "enum": [
+        "RFQ_ISSUED",
+        "QUOTE_RECEIVED",
+        "SUBMITTAL_APPROVED",
+        "PO_PLACED",
+        "RELEASED_TO_PRODUCTION",
+        "READY_TO_SHIP",
+        "SHIPPED",
+        "DELIVERED_TO_SITE",
+        "ACCEPTED"
+      ],
+      "title": "Clock End Event",
+      "type": "string"
+    },
+    "clock_start_event": {
+      "enum": [
+        "RFQ_ISSUED",
+        "QUOTE_RECEIVED",
+        "SUBMITTAL_APPROVED",
+        "PO_PLACED",
+        "RELEASED_TO_PRODUCTION",
+        "READY_TO_SHIP",
+        "SHIPPED",
+        "DELIVERED_TO_SITE",
+        "ACCEPTED"
+      ],
+      "title": "Clock Start Event",
+      "type": "string"
+    },
+    "commitment_status": {
+      "const": "prediction_not_commitment",
+      "default": "prediction_not_commitment",
+      "title": "Commitment Status",
+      "type": "string"
+    },
+    "conversions": {
+      "items": {
+        "$ref": "#/$defs/ConversionLine"
+      },
+      "title": "Conversions",
+      "type": "array"
+    },
+    "date_p50_if_start": {
+      "anyOf": [
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Date P50 If Start"
+    },
+    "date_p80_if_start": {
+      "anyOf": [
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Date P80 If Start"
+    },
+    "drivers": {
+      "items": {
+        "$ref": "#/$defs/DriverLine"
+      },
+      "title": "Drivers",
+      "type": "array"
+    },
+    "equipment_class": {
+      "enum": [
+        "generator_diesel",
+        "ups_static",
+        "switchgear_lv",
+        "switchboard",
+        "switchgear_mv",
+        "ats",
+        "chiller",
+        "crah",
+        "transformer_dry",
+        "other"
+      ],
+      "title": "Equipment Class",
+      "type": "string"
+    },
+    "equipment_subclass": {
+      "enum": [
+        "power_transformer",
+        "gsu_transformer",
+        "substation_transformer",
+        "padmount_transformer",
+        "distribution_transformer",
+        "dry_type_transformer",
+        "mv_switchgear_metal_enclosed",
+        "mv_switchgear_metal_clad",
+        "lv_switchgear",
+        "lv_switchboard",
+        "generator_diesel",
+        "generator_gas",
+        "ups_static",
+        "ups_modular",
+        "ups_rotary",
+        "ats",
+        "busway",
+        "chiller_air_cooled",
+        "chiller_water_cooled",
+        "crah",
+        "other"
+      ],
+      "title": "Equipment Subclass",
+      "type": "string"
+    },
+    "evidence_confidence": {
+      "$ref": "#/$defs/EvidenceConfidence"
+    },
+    "evidence_count_excluded": {
+      "title": "Evidence Count Excluded",
+      "type": "integer"
+    },
+    "evidence_count_used": {
+      "title": "Evidence Count Used",
+      "type": "integer"
+    },
+    "evidence_rows": {
+      "items": {
+        "$ref": "#/$defs/EvidenceRowView"
+      },
+      "maxItems": 50,
+      "title": "Evidence Rows",
+      "type": "array"
+    },
+    "item_id": {
+      "title": "Item Id",
+      "type": "string"
+    },
+    "lead_time_p50_weeks": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "title": "Lead Time P50 Weeks"
+    },
+    "lead_time_p80_weeks": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "title": "Lead Time P80 Weeks"
+    },
+    "method": {
+      "enum": [
+        "QUOTE_OVERRIDE",
+        "REFERENCE_POOL",
+        "EXPERT_POOL",
+        "QUOTE_ONLY",
+        "B1_QUOTE_RATIO",
+        "MODEL_M",
+        "B0_FALLBACK"
+      ],
+      "title": "Method",
+      "type": "string"
+    },
+    "milestone_pair": {
+      "$ref": "#/$defs/MilestonePair"
+    },
+    "needed_by_date": {
+      "anyOf": [
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Needed By Date"
+    },
+    "origin": {
+      "enum": [
+        "domestic",
+        "import",
+        "unknown"
+      ],
+      "title": "Origin",
+      "type": "string"
+    },
+    "origin_country": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Origin Country"
+    },
+    "p10_days": {
+      "title": "P10 Days",
+      "type": "integer"
+    },
+    "p50_days": {
+      "title": "P50 Days",
+      "type": "integer"
+    },
+    "p80_days": {
+      "title": "P80 Days",
+      "type": "integer"
+    },
+    "pool_candidates": {
+      "$ref": "#/$defs/PoolCandidates"
+    },
+    "pool_method": {
+      "enum": [
+        "linear_pool",
+        "quantile_average"
+      ],
+      "title": "Pool Method",
+      "type": "string"
+    },
+    "scenario_quote_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Scenario Quote Id"
+    },
+    "stages": {
+      "items": {
+        "$ref": "#/$defs/Stage"
+      },
+      "title": "Stages",
+      "type": "array"
+    },
+    "valid_until": {
+      "format": "date",
+      "title": "Valid Until",
+      "type": "string"
+    }
+  },
+  "required": [
+    "item_id",
+    "p10_days",
+    "p50_days",
+    "p80_days",
+    "milestone_pair",
+    "lead_time_p50_weeks",
+    "lead_time_p80_weeks",
+    "clock_start_event",
+    "clock_end_event",
+    "calendar",
+    "baseline_b0_days",
+    "method",
+    "pool_method",
+    "pool_candidates",
+    "class_key",
+    "equipment_class",
+    "equipment_subclass",
+    "origin",
+    "as_of",
+    "valid_until",
+    "evidence_count_used",
+    "evidence_count_excluded",
+    "stages",
+    "drivers",
+    "evidence_confidence"
+  ],
+  "title": "LeadTimeEstimatePayload",
+  "type": "object"
+}

@@ -1,0 +1,228 @@
+{
+  "$defs": {
+    "CriterionStatus": {
+      "enum": [
+        "met",
+        "flagged",
+        "not_met",
+        "unknown",
+        "conflicting",
+        "unverified",
+        "stale",
+        "not_assessed"
+      ],
+      "title": "CriterionStatus",
+      "type": "string"
+    },
+    "CriterionTemplate": {
+      "enum": [
+        "licence_active_class",
+        "insurance_limit",
+        "insurance_dates",
+        "additional_insured",
+        "wc_active",
+        "bonding_single",
+        "bonding_aggregate",
+        "emr_band",
+        "emr_years_present",
+        "trir_vs_benchmark",
+        "dart_vs_benchmark",
+        "safety_trend",
+        "osha_citations",
+        "fin_ratio",
+        "fin_statement_type_age",
+        "exclusion_screen",
+        "disciplinary_screen",
+        "litigation_disclosure",
+        "experience_similar",
+        "references"
+      ],
+      "title": "CriterionTemplate",
+      "type": "string"
+    },
+    "EvidenceRank": {
+      "enum": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "title": "EvidenceRank",
+      "type": "integer"
+    },
+    "NotAssessedReason": {
+      "enum": [
+        "source_unavailable",
+        "egress_denied",
+        "offline_no_snapshot",
+        "snapshot_stale",
+        "terms_restricted",
+        "jurisdiction_restricted",
+        "budget_exhausted",
+        "restricted_mode",
+        "human_only",
+        "out_of_scope"
+      ],
+      "title": "NotAssessedReason",
+      "type": "string"
+    }
+  },
+  "properties": {
+    "company_id": {
+      "title": "Company Id",
+      "type": "string"
+    },
+    "criteria_set_id": {
+      "title": "Criteria Set Id",
+      "type": "string"
+    },
+    "criterion_id": {
+      "title": "Criterion Id",
+      "type": "string"
+    },
+    "criterion_status": {
+      "$ref": "#/$defs/CriterionStatus"
+    },
+    "evidence_rank": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/EvidenceRank"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "expires_on": {
+      "anyOf": [
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Expires On"
+    },
+    "flags": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Flags",
+      "type": "array"
+    },
+    "hard": {
+      "title": "Hard",
+      "type": "boolean"
+    },
+    "not_assessed_reason": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/NotAssessedReason"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "observed_value": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Observed Value"
+    },
+    "operator": {
+      "enum": [
+        ">=",
+        "<=",
+        "==",
+        "in",
+        "not_expired_on",
+        "present"
+      ],
+      "title": "Operator",
+      "type": "string"
+    },
+    "pqc_id": {
+      "title": "Pqc Id",
+      "type": "string"
+    },
+    "required": {
+      "title": "Required",
+      "type": "boolean"
+    },
+    "rule_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Rule Ids",
+      "type": "array"
+    },
+    "template": {
+      "$ref": "#/$defs/CriterionTemplate"
+    },
+    "threshold": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Threshold"
+    },
+    "unit": {
+      "enum": [
+        "USD",
+        "ratio",
+        "rate_per_100_fte",
+        "mod_factor",
+        "date",
+        "days",
+        "enum"
+      ],
+      "title": "Unit",
+      "type": "string"
+    }
+  },
+  "required": [
+    "criteria_set_id",
+    "company_id",
+    "criterion_id",
+    "template",
+    "pqc_id",
+    "criterion_status",
+    "operator",
+    "unit",
+    "hard",
+    "required"
+  ],
+  "title": "CriterionResultPayload",
+  "type": "object"
+}

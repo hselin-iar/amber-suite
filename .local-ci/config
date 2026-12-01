@@ -28,7 +28,9 @@ job gates
     tests pytest
 
 job test
-  step tests: ./.venv/bin/pytest -q
+  # The A3 migration test runs `make db-upgrade` (`uv run ...`). ubuntu-latest with setup-uv has both;
+  # the slim image has neither, and only .venv survives the install container.
+  step tests: apt-get -qq update && apt-get -qq install -y --no-install-recommends make >/dev/null && pip install --quiet --retries 10 --root-user-action=ignore uv==0.12.17 && ./.venv/bin/pytest -q
     tests pytest
 
 scan gitleaks

@@ -9,6 +9,7 @@ No module opens a network socket except through `core/fetch` or `core/llm`. Two 
 
 from __future__ import annotations
 
+import asyncio
 import importlib
 import pkgutil
 import socket
@@ -17,7 +18,7 @@ from pathlib import Path
 import pytest
 
 import amber
-from tests.conftest import NetworkBlockedError
+from tests.conftest import NetworkBlockedError, allow_socketpair_connect
 from tests.gates._scan import AMBER_ROOT, find_imports, iter_python_files, rel
 
 HTTP_CLIENTS = (
@@ -97,3 +98,29 @@ def test_gate_allows_http_in_fetch_and_llm_but_llm_sdk_only_in_llm() -> None:
         "openai.OpenAI",
     ]
     assert raw_client_hits(PLANTED, llm) == []
+
+
+def _windows_like_socketpair() -> tuple[socket.socket, socket.socket]:
+    """What socket.socketpair() does on Windows: an AF_INET loopback listen plus connect."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
+        listener.bind(("127.0.0.1", 0))
+        listener.listen(1)
+        client = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        client.connect(listener.getsockname())
+        server, _ = listener.accept()
+    return server, client
+
+
+def test_socketpair_loopback_connect_is_allowed_only_inside_socketpair() -> None:
+    server, client = allow_socketpair_connect(_windows_like_socketpair)()
+    server.close()
+    client.close()
+    with pytest.raises(NetworkBlockedError):
+        _windows_like_socketpair()
+
+
+def test_asyncio_event_loop_starts_under_the_guard() -> None:
+    assert asyncio.run(asyncio.sleep(0, result="ok")) == "ok"
+    first, second = socket.socketpair()
+    first.close()
+    second.close()

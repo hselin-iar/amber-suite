@@ -1,0 +1,16 @@
+{
+  "equipment_class": "switchgear_mv",
+  "must_match": [
+    "voltage",
+    "bil",
+    "continuous_current",
+    "short_circuit_rating",
+    "construction_standard",
+    "arc_resistance"
+  ],
+  "condition_keys": [
+    "system_voltage_v"
+  ],
+  "basis": "no_public_default",
+  "source": "DOC2 product discovery S.6"
+}

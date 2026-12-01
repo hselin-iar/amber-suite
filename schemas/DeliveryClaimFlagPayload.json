@@ -1,0 +1,131 @@
+{
+  "properties": {
+    "basis_finding_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Basis Finding Id"
+    },
+    "basis_weeks": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Basis Weeks"
+    },
+    "delivery_clock_phrase": {
+      "anyOf": [
+        {
+          "enum": [
+            "ARO",
+            "after_approved_drawings",
+            "after_release",
+            "unspecified"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Delivery Clock Phrase"
+    },
+    "delivery_clock_start": {
+      "anyOf": [
+        {
+          "enum": [
+            "RFQ_ISSUED",
+            "QUOTE_RECEIVED",
+            "SUBMITTAL_APPROVED",
+            "PO_PLACED",
+            "RELEASED_TO_PRODUCTION",
+            "READY_TO_SHIP",
+            "SHIPPED",
+            "DELIVERED_TO_SITE",
+            "ACCEPTED"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "UNKNOWN",
+          "type": "string"
+        }
+      ],
+      "default": "UNKNOWN",
+      "title": "Delivery Clock Start"
+    },
+    "document_id": {
+      "title": "Document Id",
+      "type": "string"
+    },
+    "evidence_id": {
+      "title": "Evidence Id",
+      "type": "string"
+    },
+    "maker_delivery_weeks_high": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "title": "Maker Delivery Weeks High"
+    },
+    "maker_delivery_weeks_low": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "title": "Maker Delivery Weeks Low"
+    },
+    "product_id": {
+      "title": "Product Id",
+      "type": "string"
+    },
+    "shorter_pct": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Shorter Pct"
+    }
+  },
+  "required": [
+    "product_id",
+    "document_id",
+    "maker_delivery_weeks_low",
+    "maker_delivery_weeks_high",
+    "evidence_id"
+  ],
+  "title": "DeliveryClaimFlagPayload",
+  "type": "object"
+}

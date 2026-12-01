@@ -1,0 +1,64 @@
+{
+  "$defs": {
+    "SourceClass": {
+      "enum": [
+        "PROJECT_LIST",
+        "MAKER_CHANNEL",
+        "REGISTRY_IDENTITY",
+        "REGISTRY_FEDERAL",
+        "REGISTRY_LICENCE",
+        "AWARD_NOTICE",
+        "OPEN_POI_DATASET",
+        "TRADE_DIRECTORY",
+        "COMPANY_SITE",
+        "OPEN_WEB"
+      ],
+      "title": "SourceClass",
+      "type": "string"
+    }
+  },
+  "properties": {
+    "entity_id": {
+      "title": "Entity Id",
+      "type": "string"
+    },
+    "fetch_receipt_id": {
+      "title": "Fetch Receipt Id",
+      "type": "string"
+    },
+    "mention_kind": {
+      "enum": [
+        "news",
+        "notice",
+        "docket",
+        "other"
+      ],
+      "title": "Mention Kind",
+      "type": "string"
+    },
+    "source_class": {
+      "$ref": "#/$defs/SourceClass"
+    },
+    "url": {
+      "maxLength": 2048,
+      "pattern": "^(https?|syn)://\\S+$",
+      "title": "Url",
+      "type": "string"
+    },
+    "wording": {
+      "const": "possible",
+      "default": "possible",
+      "title": "Wording",
+      "type": "string"
+    }
+  },
+  "required": [
+    "entity_id",
+    "url",
+    "fetch_receipt_id",
+    "source_class",
+    "mention_kind"
+  ],
+  "title": "AdverseMentionUnverifiedPayload",
+  "type": "object"
+}

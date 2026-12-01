@@ -1,0 +1,6 @@
+default: linear_pool
+basis: DOC3-LT P.3.6 pre-dev choice
+method_by_family: {}
+decided_at: null
+dev_split_hash: null
+sha256: null

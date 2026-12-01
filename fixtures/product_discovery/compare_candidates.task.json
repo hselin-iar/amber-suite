@@ -1,0 +1,11 @@
+{
+  "item_id": "SYN-ITEM",
+  "equipment_class": "generator_diesel",
+  "requirement_set_id": "SYN-REQSET",
+  "reason": "UNAVAILABLE",
+  "candidates": [
+    {
+      "product_id": "SYN-PRODUCT"
+    }
+  ]
+}

@@ -1,0 +1,69 @@
+{
+  "properties": {
+    "age_months": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Age Months"
+    },
+    "doc_revision_date": {
+      "anyOf": [
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Doc Revision Date"
+    },
+    "document_id": {
+      "title": "Document Id",
+      "type": "string"
+    },
+    "product_id": {
+      "title": "Product Id",
+      "type": "string"
+    },
+    "proposed_by_model": {
+      "default": false,
+      "title": "Proposed By Model",
+      "type": "boolean"
+    },
+    "reason": {
+      "enum": [
+        "OLDER_THAN_WINDOW",
+        "SUPERSEDED"
+      ],
+      "title": "Reason",
+      "type": "string"
+    },
+    "superseded_by_document_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Superseded By Document Id"
+    }
+  },
+  "required": [
+    "product_id",
+    "document_id",
+    "reason"
+  ],
+  "title": "StaleMakerDocumentPayload",
+  "type": "object"
+}
