@@ -1,8 +1,10 @@
-"""A toy specialist over fake documents that exercises every shell hook (DOC4 A6).
+"""A toy specialist over fake documents that exercises every shell hook (DOC4 A6, A7).
 
 Two scopes, one document each. The pipeline lists documents, reads page 1 of the first one in the
 unit's scope, cites a quote and turns it into one finding. `ToySpecialist` keeps the default
 `plan_core`; `UnitToySpecialist` plans one unit per scope with the budgets the test asks for.
+In agentic mode (A7) the model picks the tool calls and the `claim` code step turns the verified
+pass-2 claims into findings; a recorded replay of the same calls gives the same envelope.
 """
 
 from __future__ import annotations
@@ -14,7 +16,9 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 from amber.core.agent.budget import Budget
+from amber.core.agent.loop import CLAIMS
 from amber.core.agent.pipeline import CoreOutcome, GateEffect, PipelineSpec, Step, UnitState
+from amber.core.agent.two_pass import AgentClaim
 from amber.core.contract.base import SCHEMA_VERSION, SpecialistId, StrictModel
 from amber.core.contract.envelope import Access, Envelope, Request
 from amber.core.contract.evidence import Evidence, Locator
@@ -147,13 +151,20 @@ class FakeResult:
 
 
 class FakeVerifier:
-    """V1-V4 stand-in: evidence verifies when it exists and carries a quote."""
+    """V1-V4 stand-in: evidence verifies when it exists and carries a quote, and (V3) a claimed
+    text value occurs in the quote."""
 
     def verify(
         self, evidence: Evidence, claim: Any = None, *, finding_id: str | None = None
     ) -> FakeResult:
-        ok = bool(evidence.quote)
-        return FakeResult(evidence.evidence_id, ok, "ok" if ok else "quote not found", {})
+        if not evidence.quote:
+            return FakeResult(evidence.evidence_id, False, "quote not found", {})
+        value = getattr(claim, "value", None)
+        if isinstance(value, str) and value not in evidence.quote:
+            reason = f"quote says {evidence.quote!r}, claim says {value!r}"
+            check = {"status": "fail", "reason": reason, "repairable": True}
+            return FakeResult(evidence.evidence_id, False, f"V3 failed: {reason}", {"V3": check})
+        return FakeResult(evidence.evidence_id, True, "ok", {})
 
     def verify_finding(
         self,
@@ -202,29 +213,36 @@ def _first_doc(state: UnitState) -> str:
     return listed.documents[0].document_id
 
 
-def _claim(ctx: RunContext, state: UnitState) -> str:
-    """Code step: one finding citing the evidence recorded by `cite`."""
-    ev: Evidence = state.observations["cite"]
-    record_evidence(ev)
+def _finding(ev: Evidence, value: str) -> Finding:
     doc = ev.document_id or ""
     subject = {"document_id": doc}
-    state.findings.append(
-        Finding(
-            finding_id=finding_id("toy_value", subject, [ev.evidence_id]),
-            subject_key=subject_key("toy", subject),
-            type="toy_value",
-            statement=f"{doc} states the rating",
-            severity="info",
-            values=[
-                Value(field="rating", value=ev.quote, status="ok", evidence_ids=[ev.evidence_id])
-            ],
-            confidence=Confidence(
-                band="high", kind="extraction", calibration="uncalibrated", method="toy.code"
-            ),
-            evidence_ids=[ev.evidence_id],
-        )
+    return Finding(
+        finding_id=finding_id("toy_value", subject, [ev.evidence_id]),
+        subject_key=subject_key("toy", subject),
+        type="toy_value",
+        statement=f"{doc} states the rating",
+        severity="info",
+        values=[Value(field="rating", value=value, status="ok", evidence_ids=[ev.evidence_id])],
+        confidence=Confidence(
+            band="high", kind="extraction", calibration="uncalibrated", method="toy.code"
+        ),
+        evidence_ids=[ev.evidence_id],
     )
-    return ev.evidence_id
+
+
+def _claim(ctx: RunContext, state: UnitState) -> list[str]:
+    """Code step: one finding per verified claim (agentic), or one citing the evidence recorded
+    by the `cite` step (pipeline)."""
+    if ctx.mode == "agentic":
+        claims: list[AgentClaim] = state.observations.get(CLAIMS, [])
+        for claim in claims:
+            ev = state.evidence[claim.evidence_ids[0]]
+            state.findings.append(_finding(ev, claim.value or ev.quote))
+        return [c.claim_id for c in claims]
+    ev: Evidence = state.observations["cite"]
+    record_evidence(ev)
+    state.findings.append(_finding(ev, ev.quote))
+    return [ev.evidence_id]
 
 
 PIPELINE = PipelineSpec(
@@ -374,9 +392,11 @@ def make_context(
     mode: str = "pipeline",
     texts: Mapping[str, tuple[str, str]] | None = None,
     max_parallel_units: int = 4,
+    llm: LLMGateway | None = None,
+    sink: FakeEventSink | None = None,
 ) -> Harness:
     clock = FakeClock()
-    sink = FakeEventSink()
+    sink = sink if sink is not None else FakeEventSink()
     blob_store = FakeBlobStore()
     scopes = frozenset({SCOPE_A, SCOPE_B})
     texts = texts or {
@@ -395,6 +415,7 @@ def make_context(
             span_id="SP-1",
             actor="agent",
             specialist=TOY_ID,
+            node_id="N-toy",
         ),
         sink_writer(sink),
     )
@@ -410,7 +431,7 @@ def make_context(
         jurisdiction=load_jurisdiction("private_us_conservative"),
         rulepack=load_rulepack("reviewer"),
         clock=clock,
-        llm=LLMGateway(load_models(CONFIG_ROOT / "models.yaml"), "cloud"),
+        llm=llm or LLMGateway(load_models(CONFIG_ROOT / "models.yaml"), "cloud"),
         docs=FakeDocs(scopes, texts),
         findings=NoFindings(),
         store=NoStore(),
