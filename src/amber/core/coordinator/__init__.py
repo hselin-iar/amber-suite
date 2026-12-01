@@ -1,3 +1,33 @@
 """Sizing, plans, scheduler, gates, follow-ups, controls (DOC3-overall §3.8)."""
 
-__all__: list[str] = []
+from amber.core.coordinator.api import (
+    Coordinator,
+    DeploymentHooks,
+    NoDeploymentHooks,
+    RunWiring,
+    ToolRef,
+    UnknownTarget,
+)
+from amber.core.coordinator.assemble import STATUS_PRECEDENCE, package_status
+from amber.core.coordinator.controls import ControlCommand, ControlResult
+from amber.core.coordinator.handoffs import LEAF_SPECIALISTS
+from amber.core.coordinator.plans import PLAN_TEMPLATES, CycleRejected, Plan
+from amber.core.coordinator.sizing import size
+
+__all__ = [
+    "LEAF_SPECIALISTS",
+    "PLAN_TEMPLATES",
+    "STATUS_PRECEDENCE",
+    "ControlCommand",
+    "ControlResult",
+    "Coordinator",
+    "CycleRejected",
+    "DeploymentHooks",
+    "NoDeploymentHooks",
+    "Plan",
+    "RunWiring",
+    "ToolRef",
+    "UnknownTarget",
+    "package_status",
+    "size",
+]

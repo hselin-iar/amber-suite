@@ -30,6 +30,9 @@ dependencies = [
     "warcio>=1.7",
     "ucumvert>=0.3.3",
     "rapidfuzz>=3.14.6",
+    "mcp>=2.3,<3",
+    "fastapi>=0.165",
+    "uvicorn>=0.55",
 ]
 
 [dependency-groups]

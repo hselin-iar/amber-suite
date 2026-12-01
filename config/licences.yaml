@@ -23,6 +23,17 @@ packages:
   - {name: pint, licence: BSD-3-Clause, use: "Typed unit conversion"}
   - {name: rapidfuzz, licence: MIT, use: "Maker name comparison"}
 
+  # Coordinator servers (Track A, A8)
+  - {name: mcp, licence: MIT, use: "MCP servers (servers/mcp_app.py, SDK v2)"}
+  - {name: fastapi, licence: MIT, use: "HTTP routes (servers/http_app.py)"}
+  - {name: starlette, licence: BSD-3-Clause, use: "transitive: FastAPI and MCP HTTP transports"}
+  - {name: uvicorn, licence: BSD-3-Clause, use: "ASGI server for the HTTP and MCP apps"}
+  - {name: sse-starlette, licence: BSD-3-Clause, use: "transitive: MCP SDK SSE transport"}
+  - {name: mcp-types, licence: MIT, use: "transitive: MCP SDK wire types"}
+  - {name: pyjwt, licence: MIT, use: "transitive: MCP SDK auth"}
+  - {name: python-multipart, licence: Apache-2.0, use: "transitive: MCP SDK and FastAPI forms"}
+  - {name: opentelemetry-api, licence: Apache-2.0, use: "transitive: MCP SDK tracing API (core/events/otel.py imports no OTel SDK)"}
+
 datasets:
   - {name: prequal_synthetic_registry, path: fixtures/prequal/synthetic_registry.csv, committable: true, provenance: "Hand-authored synthetic fixture"}
   - {name: vendor_discovery_synthetic_registry, path: fixtures/vendor_discovery/synthetic_registry.csv, committable: true, provenance: "Hand-authored synthetic fixture"}
