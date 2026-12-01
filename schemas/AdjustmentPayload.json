@@ -1,0 +1,145 @@
+{
+  "properties": {
+    "adds_scope": {
+      "default": true,
+      "title": "Adds Scope",
+      "type": "boolean"
+    },
+    "baseline_line_id": {
+      "title": "Baseline Line Id",
+      "type": "string"
+    },
+    "basis_evidence_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Basis Evidence Ids",
+      "type": "array"
+    },
+    "bidder_id": {
+      "title": "Bidder Id",
+      "type": "string"
+    },
+    "bucket": {
+      "enum": [
+        "stated",
+        "estimated",
+        "unpriced"
+      ],
+      "title": "Bucket",
+      "type": "string"
+    },
+    "computation_id": {
+      "title": "Computation Id",
+      "type": "string"
+    },
+    "currency": {
+      "title": "Currency",
+      "type": "string"
+    },
+    "decision_ref": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Decision Ref"
+    },
+    "high_amount": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "High Amount"
+    },
+    "low_amount": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Low Amount"
+    },
+    "package_id": {
+      "title": "Package Id",
+      "type": "string"
+    },
+    "plug_band_high_pct": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Plug Band High Pct"
+    },
+    "plug_band_low_pct": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Plug Band Low Pct"
+    },
+    "plug_basis": {
+      "anyOf": [
+        {
+          "enum": [
+            "P1_stated",
+            "P2_owner_estimate",
+            "P3_peer_priced",
+            "P4_human"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Plug Basis"
+    }
+  },
+  "required": [
+    "package_id",
+    "bidder_id",
+    "baseline_line_id",
+    "bucket",
+    "currency",
+    "computation_id"
+  ],
+  "title": "AdjustmentPayload",
+  "type": "object"
+}

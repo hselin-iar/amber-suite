@@ -1,0 +1,92 @@
+{
+  "properties": {
+    "baseline_line_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Baseline Line Id"
+    },
+    "benchmark_kind": {
+      "enum": [
+        "estimate",
+        "peer_mean",
+        "peer_median",
+        "peer_geomean"
+      ],
+      "title": "Benchmark Kind",
+      "type": "string"
+    },
+    "benchmark_n": {
+      "title": "Benchmark N",
+      "type": "integer"
+    },
+    "bidder_id": {
+      "title": "Bidder Id",
+      "type": "string"
+    },
+    "computation_id": {
+      "title": "Computation Id",
+      "type": "string"
+    },
+    "distance_pct": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "title": "Distance Pct"
+    },
+    "fired": {
+      "title": "Fired",
+      "type": "boolean"
+    },
+    "package_id": {
+      "title": "Package Id",
+      "type": "string"
+    },
+    "screen_id": {
+      "enum": [
+        "PS-WB-ABS",
+        "PS-WB-REL",
+        "PS-LINE-LOW",
+        "PS-LINE-HIGH",
+        "PS-UNBAL"
+      ],
+      "title": "Screen Id",
+      "type": "string"
+    },
+    "threshold": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "title": "Threshold"
+    }
+  },
+  "required": [
+    "package_id",
+    "bidder_id",
+    "screen_id",
+    "benchmark_kind",
+    "benchmark_n",
+    "distance_pct",
+    "threshold",
+    "fired",
+    "computation_id"
+  ],
+  "title": "PriceScreenPayload",
+  "type": "object"
+}

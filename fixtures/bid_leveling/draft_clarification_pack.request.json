@@ -1,0 +1,12 @@
+{
+  "leveling_result_id": "R-SYN-BL-01",
+  "bidder_ids": [
+    "BID-A",
+    "BID-B"
+  ],
+  "issue_finding_ids": [
+    "F-SYN-ISS-01"
+  ],
+  "language": "en",
+  "template_set_version": "bl-clarify-1.0"
+}

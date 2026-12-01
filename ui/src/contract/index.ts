@@ -317,6 +317,33 @@ export interface Access {
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "AddFields".
+ */
+export interface AddFields {
+  addenda?: number[];
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "AdjustmentPayload".
+ */
+export interface AdjustmentPayload {
+  adds_scope?: boolean;
+  baseline_line_id: string;
+  basis_evidence_ids?: string[];
+  bidder_id: string;
+  bucket: "stated" | "estimated" | "unpriced";
+  computation_id: string;
+  currency: string;
+  decision_ref?: string | null;
+  high_amount?: number | string | null;
+  low_amount?: number | string | null;
+  package_id: string;
+  plug_band_high_pct?: number | string | null;
+  plug_band_low_pct?: number | string | null;
+  plug_basis?: ("P1_stated" | "P2_owner_estimate" | "P3_peer_priced" | "P4_human") | null;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
  * via the `definition` "AdverseItemPayload".
  */
 export interface AdverseItemPayload {
@@ -344,12 +371,37 @@ export interface AdverseMentionUnverifiedPayload {
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "AltFields".
+ */
+export interface AltFields {
+  offered_model_ref?: {
+    [k: string]: unknown;
+  } | null;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
  * via the `definition` "ApprovalLag".
  */
 export interface ApprovalLag {
   p50: number;
   p80: number;
   source_finding_id?: string | null;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "ArithmeticConflictPayload".
+ */
+export interface ArithmeticConflictPayload {
+  bidder_id: string;
+  contradiction_evidence_ids?: string[];
+  currency: string;
+  difference_amount?: number | string | null;
+  lines_sum_amount?: number | string | null;
+  package_id: string;
+  stated_total_amount?: number | string | null;
+  tolerance_amount?: number | string | null;
+  variant: "total_vs_lines" | "two_versions" | "scope_contradiction";
+  version_refs?: string[];
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
@@ -832,6 +884,78 @@ export interface Assumption {
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "BaselineAddendum".
+ */
+export interface BaselineAddendum {
+  addendum_no: number;
+  document_id: string;
+  issued_date: string;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "BaselineConflictPayload".
+ */
+export interface BaselineConflictPayload {
+  baseline_id: string;
+  /**
+   * @minItems 1
+   */
+  baseline_line_ids: [string, ...string[]];
+  package_id: string;
+  /**
+   * @minItems 2
+   */
+  source_evidence_ids: [string, string, ...string[]];
+  variant: "spec_vs_drawing" | "spec_vs_rfq" | "addendum_vs_base" | "internal";
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "BaselineLinePayload".
+ */
+export interface BaselineLinePayload {
+  baseline_id: string;
+  baseline_line_id: string;
+  item_ids?: string[];
+  package_id: string;
+  quantity?: number | string | null;
+  required_by: "spec" | "rfq" | "drawing" | "addendum";
+  spec_ref: string;
+  superseded_by?: string | null;
+  taxonomy_family?:
+    | (
+        | "X-FRT"
+        | "X-OFL"
+        | "X-STO"
+        | "X-SU"
+        | "X-FAT"
+        | "X-FLD"
+        | "X-FUEL"
+        | "X-CX"
+        | "X-TRN"
+        | "X-SPR"
+        | "X-ACC"
+        | "X-WAR"
+        | "X-TAX"
+        | "C-ESC"
+        | "C-VAL"
+        | "C-PAY"
+        | "C-DEL"
+        | "C-LD"
+        | "C-LIA"
+        | "C-FM"
+        | "C-TTL"
+        | "C-TERMS"
+        | "Q-SUB"
+        | "Q-DEV"
+        | "Q-ADD"
+        | "Q-ALW"
+      )
+    | null;
+  text: string;
+  unit?: string | null;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
  * via the `definition` "BidDeliveryClaim".
  */
 export interface BidDeliveryClaim {
@@ -853,6 +977,93 @@ export interface BidDeliveryClaim {
   delivery_weeks_high: number | string;
   delivery_weeks_low: number | string;
   evidence_id: string;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "BidEntry".
+ */
+export interface BidEntry {
+  bid_date: string;
+  bidder_id: string;
+  company_id?: string | null;
+  currency: string;
+  /**
+   * @minItems 1
+   * @maxItems 60
+   */
+  document_ids: [string, ...string[]];
+  scope_id: string;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "BidIdentifier".
+ */
+export interface BidIdentifier {
+  jurisdiction?: string | null;
+  scheme: "SOS" | "UEI" | "LEI" | "LICENCE" | "SEC_CIK";
+  value: string;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "BidIntakePayload".
+ */
+export interface BidIntakePayload {
+  acknowledged_addenda?: number[];
+  bidder_id: string;
+  documents: DocIntake[];
+  intake_ok: boolean;
+  package_id: string;
+  price_form_complete: boolean | null;
+  problems?: (
+    "missing" | "unreadable" | "blank_price_form" | "unsigned" | "tcs_referenced_not_supplied" | "misleading_filename"
+  )[];
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "DocIntake".
+ */
+export interface DocIntake {
+  doc_kind:
+    | "price_form"
+    | "quote_letter"
+    | "qualification_letter"
+    | "terms_and_conditions"
+    | "datasheet"
+    | "certificate"
+    | "vendor_credential"
+    | "cover_letter"
+    | "other";
+  document_id: string;
+  has_price_evidence: boolean;
+  pages: number;
+  readable: boolean;
+  signed?: boolean | null;
+}
+/**
+ * Named BlInjectionTextPayload to avoid export collision with compliance.
+ *
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "BlInjectionTextPayload".
+ */
+export interface BlInjectionTextPayload {
+  bidder_id: string;
+  document_id: string;
+  locator: Locator;
+  package_id: string;
+  pattern_id: string;
+  quote: string;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "Locator".
+ */
+export interface Locator {
+  bbox: [unknown, unknown, unknown, unknown] | null;
+  char_span?: [unknown, unknown] | null;
+  col?: number | null;
+  page: number;
+  row?: number | null;
+  table_id?: string | null;
 }
 /**
  * Fires on set_budget (CR-overall-30).
@@ -1065,6 +1276,30 @@ export interface TradeScope {
     | [string, string, string, string, string, string, string, string]
     | [string, string, string, string, string, string, string, string, string]
     | [string, string, string, string, string, string, string, string, string, string];
+}
+/**
+ * Task input for `bid_leveling.build_scope_baseline`.
+ *
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "BuildScopeBaselineTask".
+ */
+export interface BuildScopeBaselineTask {
+  /**
+   * @maxItems 40
+   */
+  addenda_log?: BaselineAddendum[];
+  existing_baseline_id?: string | null;
+  /**
+   * @maxItems 50
+   */
+  item_ids?: string[];
+  owner_estimate_document_id?: string | null;
+  package_id: string;
+  /**
+   * @minItems 1
+   * @maxItems 60
+   */
+  scope_document_ids: [string, ...string[]];
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
@@ -1450,6 +1685,55 @@ export interface ClaimOnlyCertificationPayload {
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "ClarificationDraftPayload".
+ */
+export interface ClarificationDraftPayload {
+  bidder_id: string;
+  cg2_pass: boolean;
+  cg3_flag: boolean;
+  issue_finding_id: string;
+  package_id: string;
+  question_text: string;
+  rewrites_used: number;
+  status?: "draft" | "dropped_after_rewrite";
+  template_id: string;
+  template_set_version: string;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "CommercialRiskPayload".
+ */
+export interface CommercialRiskPayload {
+  bidder_id: string;
+  c_code: "C-ESC" | "C-PAY" | "C-LD" | "C-LIA" | "C-FM" | "C-TTL" | "C-TERMS" | "X-WAR" | "X-STO" | "X-TAX";
+  computation_id?: string | null;
+  escalation_index_series_id?: string | null;
+  exposure_basis?: ("computed" | "capped" | "class_default" | "proxy_series_human" | "unquantified") | null;
+  exposure_high_amount?: number | string | null;
+  exposure_horizon_months?: number | null;
+  exposure_low_amount?: number | string | null;
+  exposure_trend_amount?: number | string | null;
+  fields?: TermFields;
+  index_value_suspect?: boolean;
+  index_values_preliminary?: boolean;
+  package_id: string;
+  proxy?: boolean;
+  proxy_basket?:
+    | {
+        [k: string]: unknown;
+      }[]
+    | null;
+  severity_basis: string;
+  snapshot_id?: string | null;
+  term_ids?: string[];
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "TermFields".
+ */
+export interface TermFields {}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
  * via the `definition` "CompareCandidatesTask".
  */
 export interface CompareCandidatesTask {
@@ -1694,18 +1978,6 @@ export interface ContentQuarantinedPayload {
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
- * via the `definition` "Locator".
- */
-export interface Locator {
-  bbox: [unknown, unknown, unknown, unknown] | null;
-  char_span?: [unknown, unknown] | null;
-  col?: number | null;
-  page: number;
-  row?: number | null;
-  table_id?: string | null;
-}
-/**
- * This interface was referenced by `AmberContract`'s JSON-Schema
  * via the `definition` "ControlAppliedPayload".
  */
 export interface ControlAppliedPayload {
@@ -1920,6 +2192,39 @@ export interface DeliveryClaimFlagPayload {
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "DeliveryClaimPayload".
+ */
+export interface DeliveryClaimPayload {
+  bidder_id: string;
+  clock_phrase_evidence_id: string;
+  company_id?: string | null;
+  delivery_clock_end: "SHIPPED" | "DELIVERED_TO_SITE" | "UNKNOWN";
+  delivery_clock_phrase: "ARO" | "after_approved_drawings" | "after_release" | "unspecified";
+  delivery_clock_start:
+    | (
+        | "RFQ_ISSUED"
+        | "QUOTE_RECEIVED"
+        | "SUBMITTAL_APPROVED"
+        | "PO_PLACED"
+        | "RELEASED_TO_PRODUCTION"
+        | "READY_TO_SHIP"
+        | "SHIPPED"
+        | "DELIVERED_TO_SITE"
+        | "ACCEPTED"
+      )
+    | "UNKNOWN";
+  delivery_evidence_id: string;
+  delivery_firmness: "firm" | "estimate" | "subject_to_confirmation";
+  delivery_weeks_high: number | string;
+  delivery_weeks_low: number | string;
+  item_id: string;
+  package_id: string;
+  quantity: number;
+  quote_date?: string | null;
+  valid_until_date?: string | null;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
  * via the `definition` "DependsOn".
  */
 export interface DependsOn {
@@ -1942,6 +2247,19 @@ export interface DeploymentAuditCompletedPayload {}
  * via the `definition` "DeploymentPostureCheckedPayload".
  */
 export interface DeploymentPostureCheckedPayload {}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "DocumentCurrencyPayload".
+ */
+export interface DocumentCurrencyPayload {
+  addenda_acknowledged: number[];
+  addenda_issued: number[];
+  addenda_unlogged?: number[];
+  baseline_id: string;
+  bidder_id: string | null;
+  package_id: string;
+  status: "current" | "acknowledged_fewer" | "cites_unlogged" | "baseline_older" | "revision_unknown";
+}
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
  * via the `definition` "DocumentMissingPayload".
@@ -1975,6 +2293,31 @@ export interface DocumentStalePayload {
   expires_on: string | null;
   hard: boolean;
   window_days: number | null;
+}
+/**
+ * Task input for `bid_leveling.draft_clarification_pack`.
+ *
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "DraftClarificationPackTask".
+ */
+export interface DraftClarificationPackTask {
+  /**
+   * @minItems 1
+   * @maxItems 8
+   */
+  bidder_ids:
+    | [string]
+    | [string, string]
+    | [string, string, string]
+    | [string, string, string, string]
+    | [string, string, string, string, string]
+    | [string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string];
+  issue_finding_ids?: string[] | null;
+  language?: "en";
+  leveling_result_id: string;
+  template_set_version: string;
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
@@ -2154,6 +2497,24 @@ export interface EntityStatusChangedPayload {
   company_id: string;
   record_ref: string;
   registry_source_id: string;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "EntityUnresolvedPayload".
+ */
+export interface EntityUnresolvedPayload {
+  address_text?: string | null;
+  bidder_id: string;
+  country?: string | null;
+  domain?: string | null;
+  identifiers?: BidIdentifier[];
+  package_id: string;
+  phone_business?: string | null;
+  postal_code?: string | null;
+  resolve_state?: "requested" | "candidates" | "no_registry_record" | "conflict";
+  source_document_id: string;
+  source_locator: Locator;
+  surface_name: string;
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
@@ -2361,6 +2722,21 @@ export interface SpecialistRef {
     | "reviewer_challenger"
     | "private_deployment";
   version: string;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "EscFields".
+ */
+export interface EscFields {
+  base_month?: string | null;
+  cap_pct?: number | string | null;
+  cites_lme?: boolean;
+  current_month_rule?: "shipment_month" | "n_days_before_shipment" | "invoice_month" | "unstated";
+  fixed_share?: number | string | null;
+  floor_pct?: number | string | null;
+  index_named_text_ref?: string | null;
+  series_id?: string | null;
+  trigger?: string | null;
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
@@ -4175,6 +4551,53 @@ export interface InjectionTextFoundPayload {
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "IsolationCheckPayload".
+ */
+export interface IsolationCheckPayload {
+  bidder_id: string;
+  scope_ids_read: string[];
+  step_id: string;
+  violation: boolean;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "ItemSpec".
+ */
+export interface ItemSpec {
+  equipment_class:
+    | "generator_diesel"
+    | "ups_static"
+    | "switchgear_lv"
+    | "switchboard"
+    | "switchgear_mv"
+    | "ats"
+    | "chiller"
+    | "crah"
+    | "transformer_dry"
+    | "other";
+  item_id: string;
+  quantity: number;
+  rating: RatingSpec;
+  spec_section: string;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "RatingSpec".
+ */
+export interface RatingSpec {
+  unit: "kVA" | "MVA" | "kW" | "MW" | "ton_refrigeration" | "A";
+  value: number | string;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "LdFields".
+ */
+export interface LdFields {
+  cap_pct?: number | string | null;
+  present: boolean;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
  * via the `definition` "LeadTimeEstimatePayload".
  */
 export interface LeadTimeEstimatePayload {
@@ -4332,6 +4755,262 @@ export interface Stage {
     | "ACCEPTANCE";
 }
 /**
+ * Task input for `bid_leveling.level_bids`.
+ *
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "LevelBidsTask".
+ */
+export interface LevelBidsTask {
+  as_of?: string | null;
+  baseline_id?: string | null;
+  /**
+   * @minItems 1
+   * @maxItems 8
+   */
+  bids:
+    | [BidEntry]
+    | [BidEntry, BidEntry]
+    | [BidEntry, BidEntry, BidEntry]
+    | [BidEntry, BidEntry, BidEntry, BidEntry]
+    | [BidEntry, BidEntry, BidEntry, BidEntry, BidEntry]
+    | [BidEntry, BidEntry, BidEntry, BidEntry, BidEntry, BidEntry]
+    | [BidEntry, BidEntry, BidEntry, BidEntry, BidEntry, BidEntry, BidEntry]
+    | [BidEntry, BidEntry, BidEntry, BidEntry, BidEntry, BidEntry, BidEntry, BidEntry];
+  currency_basis: string;
+  expected_award_date?: string | null;
+  expected_shipment_month?: string | null;
+  fx_basis_document_id?: string | null;
+  index_snapshot_id?: string | null;
+  item: ItemSpec;
+  need_by_date?: NeedBy | null;
+  owner_estimate_class?: "class_1" | "class_2" | "class_3" | "class_4" | "class_5" | "unknown";
+  owner_estimate_document_id?: string | null;
+  package_id: string;
+  prequal_criteria_set_id?: string | null;
+  requested_outputs?: ("matrix" | "commercial_risk" | "screens" | "ordering" | "handoffs")[];
+  requirement_set_id?: string | null;
+  /**
+   * @maxItems 8
+   */
+  scenario_labels?:
+    | []
+    | [ScenarioLabel]
+    | [ScenarioLabel, ScenarioLabel]
+    | [ScenarioLabel, ScenarioLabel, ScenarioLabel]
+    | [ScenarioLabel, ScenarioLabel, ScenarioLabel, ScenarioLabel]
+    | [ScenarioLabel, ScenarioLabel, ScenarioLabel, ScenarioLabel, ScenarioLabel]
+    | [ScenarioLabel, ScenarioLabel, ScenarioLabel, ScenarioLabel, ScenarioLabel, ScenarioLabel]
+    | [ScenarioLabel, ScenarioLabel, ScenarioLabel, ScenarioLabel, ScenarioLabel, ScenarioLabel, ScenarioLabel]
+    | [
+        ScenarioLabel,
+        ScenarioLabel,
+        ScenarioLabel,
+        ScenarioLabel,
+        ScenarioLabel,
+        ScenarioLabel,
+        ScenarioLabel,
+        ScenarioLabel
+      ];
+  schedule_document_id?: string | null;
+  ship_to_region: Region;
+  /**
+   * @maxItems 40
+   */
+  upstream_results?: UpstreamResultRef[];
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "NeedBy".
+ */
+export interface NeedBy {
+  date: string;
+  evidence_id: string;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "ScenarioLabel".
+ */
+export interface ScenarioLabel {
+  bidder_id: string;
+  scenario_label: string;
+}
+/**
+ * Coordinator-completed reference to an upstream handoff result for recompute.
+ *
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "UpstreamResultRef".
+ */
+export interface UpstreamResultRef {
+  bidder_id?: string | null;
+  /**
+   * @maxItems 20
+   */
+  caller_finding_ids?:
+    | []
+    | [string]
+    | [string, string]
+    | [string, string, string]
+    | [string, string, string, string]
+    | [string, string, string, string, string]
+    | [string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string, string, string, string, string]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ];
+  reason_code: "BL-HO-1" | "BL-HO-2" | "BL-HO-3" | "BL-HO-4" | "BL-HO-5";
+  result_id: string;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "LeveledRangePayload".
+ */
+export interface LeveledRangePayload {
+  adjustment_finding_ids?: string[];
+  base_price_amount: number | string;
+  bidder_id: string;
+  bidder_state:
+    | "levelable"
+    | "provisional"
+    | "held_intake"
+    | "held_conflict"
+    | "held_compliance"
+    | "held_deviation"
+    | "held_validity"
+    | "held_injection";
+  computation_id: string;
+  currency: string;
+  estimated_adjustment_high_amount: number | string;
+  estimated_adjustment_low_amount: number | string;
+  holds?: ("BL-1" | "BL-2" | "BL-3" | "BL-4" | "BL-10" | "BL-12" | "BL-13" | "BL-14" | "BL-16" | "BL-18")[];
+  leveled_high_amount: number | string;
+  leveled_low_amount: number | string;
+  package_id: string;
+  range_open: boolean;
+  stated_adjustment_amount: number | string;
+  unpriced_line_count: number;
+}
+/**
  * This interface was referenced by `AmberContract`'s JSON-Schema
  * via the `definition` "LicenceRef".
  */
@@ -4342,6 +5021,23 @@ export interface LicenceRef {
   number: string;
   state: string;
   status_as_listed?: string | null;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "LineMappingPayload".
+ */
+export interface LineMappingPayload {
+  agreement: string;
+  baseline_line_id: string;
+  bid_line_ids?: string[];
+  bidder_id: string;
+  included_qty?: number | string | null;
+  mapping_status: "included" | "excluded" | "silent" | "conditional" | "alternate" | "priced_differently";
+  package_id: string;
+  qty_unit?: string | null;
+  required_qty?: number | string | null;
+  sweep_log_ref?: string | null;
+  term_ids?: string[];
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
@@ -4656,12 +5352,48 @@ export interface Options {
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "OrderingStatementPayload".
+ */
+export interface OrderingStatementPayload {
+  blocking_finding_ids?: string[];
+  conditions?: {
+    [k: string]: unknown;
+  }[];
+  driving_finding_ids?: string[];
+  ordering: "rank_conditional" | "too_close_to_call" | "cannot_rank" | "not_ready";
+  package_id: string;
+  pairs?: PairOrder[];
+  rank_robust_to_commercial?: boolean | null;
+  statement_priced?: string | null;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "PairOrder".
+ */
+export interface PairOrder {
+  higher_bidder_id: string;
+  lower_bidder_id: string;
+  reasons?: string[];
+  relation: "rank_conditional" | "too_close_to_call" | "cannot_rank";
+  separation_margin_amount?: number | string | null;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
  * via the `definition` "PairMember".
  */
 export interface PairMember {
   display_name: string;
   entity_id: string;
   entity_kind: "company" | "lead";
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "PayFields".
+ */
+export interface PayFields {
+  schedule?: {
+    [k: string]: unknown;
+  }[];
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
@@ -4742,6 +5474,18 @@ export interface PossibleDuplicatePayload {
   name_match_score: number | string;
   shared_fields?: ("postal_code" | "street" | "domain" | "phone")[];
   splink_probability?: number | string | null;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "PossibleMaterialDeviationPayload".
+ */
+export interface PossibleMaterialDeviationPayload {
+  bidder_id: string;
+  category: string;
+  package_id: string;
+  procurement_mode: "private" | "federal_sealed" | "federal_negotiated" | "mdb";
+  source_rule: "BL-4" | "BL-14";
+  term_ids: string[];
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
@@ -5389,12 +6133,39 @@ export interface PrequalVendorIdentifiers1 {
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "PriceScreenPayload".
+ */
+export interface PriceScreenPayload {
+  baseline_line_id?: string | null;
+  benchmark_kind: "estimate" | "peer_mean" | "peer_median" | "peer_geomean";
+  benchmark_n: number;
+  bidder_id: string;
+  computation_id: string;
+  distance_pct: number | string;
+  fired: boolean;
+  package_id: string;
+  screen_id: "PS-WB-ABS" | "PS-WB-REL" | "PS-LINE-LOW" | "PS-LINE-HIGH" | "PS-UNBAL";
+  threshold: number | string;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
  * via the `definition` "PrivacyRestrictedPayload".
  */
 export interface PrivacyRestrictedPayload {
   entity_id: string;
   signal: "registry_entity_type" | "residential_phrase" | "sole_trader_phrase" | "poi_personal_fields";
   withheld_fields: ("street" | "phone" | "email" | "personal_name")[];
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "QtyFields".
+ */
+export interface QtyFields {
+  included_qty?: number | string | null;
+  incoterm?: string | null;
+  named_place?: string | null;
+  qty_unit?: string | null;
+  required_qty?: number | string | null;
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
@@ -6304,6 +7075,53 @@ export interface SubstitutionClausePayload {
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "TermPayload".
+ */
+export interface TermPayload {
+  agreement: string;
+  bidder_id: string;
+  clause_id: string;
+  fields?: TermFields;
+  material?: boolean;
+  package_id: string;
+  polarity: "excluded" | "included" | "conditional" | "by_others" | "at_additional_cost";
+  severity_basis: string;
+  taxonomy_code:
+    | (
+        | "X-FRT"
+        | "X-OFL"
+        | "X-STO"
+        | "X-SU"
+        | "X-FAT"
+        | "X-FLD"
+        | "X-FUEL"
+        | "X-CX"
+        | "X-TRN"
+        | "X-SPR"
+        | "X-ACC"
+        | "X-WAR"
+        | "X-TAX"
+        | "C-ESC"
+        | "C-VAL"
+        | "C-PAY"
+        | "C-DEL"
+        | "C-LD"
+        | "C-LIA"
+        | "C-FM"
+        | "C-TTL"
+        | "C-TERMS"
+        | "Q-SUB"
+        | "Q-DEV"
+        | "Q-ADD"
+        | "Q-ALW"
+      )
+    | null;
+  taxonomy_status: "classified" | "unclassified";
+  term_id: string;
+  treatment: "adjust" | "risk" | "block" | "route";
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
  * via the `definition` "TermsRestrictedSourcePayload".
  */
 export interface TermsRestrictedSourcePayload {
@@ -6373,6 +7191,23 @@ export interface UrlNotLivePayload {
   http_status?: number | null;
   stored_content_hash: string;
   url: string;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "ValidityCountdownPayload".
+ */
+export interface ValidityCountdownPayload {
+  as_of: string;
+  bidder_id: string;
+  days_remaining_at_as_of: number | null;
+  days_remaining_at_award: number | null;
+  expected_award_date: string | null;
+  expired_at_award: boolean;
+  package_id: string;
+  valid_until_date: string | null;
+  validity_day_basis: "calendar" | "business" | "unstated";
+  validity_days: number | null;
+  warn: boolean;
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema

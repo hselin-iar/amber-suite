@@ -1,0 +1,56 @@
+{
+  "properties": {
+    "doc_kind": {
+      "enum": [
+        "price_form",
+        "quote_letter",
+        "qualification_letter",
+        "terms_and_conditions",
+        "datasheet",
+        "certificate",
+        "vendor_credential",
+        "cover_letter",
+        "other"
+      ],
+      "title": "Doc Kind",
+      "type": "string"
+    },
+    "document_id": {
+      "title": "Document Id",
+      "type": "string"
+    },
+    "has_price_evidence": {
+      "title": "Has Price Evidence",
+      "type": "boolean"
+    },
+    "pages": {
+      "title": "Pages",
+      "type": "integer"
+    },
+    "readable": {
+      "title": "Readable",
+      "type": "boolean"
+    },
+    "signed": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Signed"
+    }
+  },
+  "required": [
+    "document_id",
+    "doc_kind",
+    "pages",
+    "readable",
+    "has_price_evidence"
+  ],
+  "title": "DocIntake",
+  "type": "object"
+}

@@ -14,3 +14,37 @@ settings:
   compliance.allow_disposition_suggestion:
     value: false
     basis: "DOC3-spec_submittal_compliance §P.12: default false"
+  bid_leveling.procurement_mode:
+    value: federal_sealed
+    basis: "DOC3-bid_leveling §P.3.3 US federal sealed mode (FAR)"
+  bid_leveling.severity_by_code:
+    value:
+      C-ESC: blocking
+      C-TERMS: blocking
+      C-LD: blocking
+      PS-*: review
+      X-FRT: blocking
+      X-OFL: blocking
+      X-STO: review
+      X-SU: blocking
+      X-FAT: blocking
+      X-FLD: blocking
+      X-FUEL: review
+      X-CX: blocking
+      X-TRN: review
+      X-SPR: review
+      X-ACC: blocking
+      X-WAR: review
+      X-TAX: review
+      C-VAL: blocking
+      C-PAY: review
+      C-DEL: info
+      C-LIA: review
+      C-FM: review
+      C-TTL: review
+      Q-SUB: review
+      Q-DEV: blocking
+      Q-ADD: blocking
+      Q-ALW: info
+    basis: no_public_default
+    tune: on dev

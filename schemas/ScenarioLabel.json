@@ -1,0 +1,20 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "bidder_id": {
+      "title": "Bidder Id",
+      "type": "string"
+    },
+    "scenario_label": {
+      "pattern": "^[A-Za-z0-9_]{1,24}$",
+      "title": "Scenario Label",
+      "type": "string"
+    }
+  },
+  "required": [
+    "bidder_id",
+    "scenario_label"
+  ],
+  "title": "ScenarioLabel",
+  "type": "object"
+}

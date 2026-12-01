@@ -1,0 +1,38 @@
+version: bl-clarify-1.0
+templates:
+  line_silent:
+    template_id: tpl_line_silent
+    text: "Please confirm whether {line_ref} ({line_summary}) is included in your base proposal or excluded."
+    basis: DOC3-bid_leveling P.4 neutral CG-2 question template
+  exclusion:
+    template_id: tpl_exclusion
+    text: "Your proposal notes an exclusion for {clause_summary}; please provide an itemized adder if included."
+    basis: DOC3-bid_leveling P.4 neutral CG-2 question template
+  condition:
+    template_id: tpl_condition
+    text: "Please clarify the commercial condition noted on {clause_summary} and confirm applicable terms."
+    basis: DOC3-bid_leveling P.4 neutral CG-2 question template
+  qualification:
+    template_id: tpl_qualification
+    text: "Please provide technical documentation clarifying {clause_summary} against the project specification."
+    basis: DOC3-bid_leveling P.4 neutral CG-2 question template
+  validity:
+    template_id: tpl_validity
+    text: "Please confirm your proposal validity period and expiration date in calendar days."
+    basis: DOC3-bid_leveling P.4 neutral CG-2 question template
+  clock_phrase:
+    template_id: tpl_clock_phrase
+    text: "Please state the exact milestone event that starts your quoted {weeks_range} delivery clock."
+    basis: DOC3-bid_leveling P.4 neutral CG-2 question template
+  screen_outlier:
+    template_id: tpl_screen_outlier
+    text: "Please review your pricing breakdown for {line_ref} and confirm all specified scope is covered."
+    basis: DOC3-bid_leveling P.4 neutral CG-2 question template
+  arith_conflict:
+    template_id: tpl_arith_conflict
+    text: "Please reconcile the stated total with the sum of itemized schedule of values lines."
+    basis: DOC3-bid_leveling P.4 neutral CG-2 question template
+  tcs_missing:
+    template_id: tpl_tcs_missing
+    text: "Your proposal references standard terms and conditions that were not attached; please supply them."
+    basis: DOC3-bid_leveling P.4 neutral CG-2 question template

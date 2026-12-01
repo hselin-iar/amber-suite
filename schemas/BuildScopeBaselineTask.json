@@ -1,0 +1,93 @@
+{
+  "$defs": {
+    "BaselineAddendum": {
+      "additionalProperties": false,
+      "properties": {
+        "addendum_no": {
+          "minimum": 1,
+          "title": "Addendum No",
+          "type": "integer"
+        },
+        "document_id": {
+          "title": "Document Id",
+          "type": "string"
+        },
+        "issued_date": {
+          "format": "date",
+          "title": "Issued Date",
+          "type": "string"
+        }
+      },
+      "required": [
+        "addendum_no",
+        "document_id",
+        "issued_date"
+      ],
+      "title": "BaselineAddendum",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Task input for `bid_leveling.build_scope_baseline`.",
+  "properties": {
+    "addenda_log": {
+      "items": {
+        "$ref": "#/$defs/BaselineAddendum"
+      },
+      "maxItems": 40,
+      "title": "Addenda Log",
+      "type": "array"
+    },
+    "existing_baseline_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Existing Baseline Id"
+    },
+    "item_ids": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 50,
+      "title": "Item Ids",
+      "type": "array"
+    },
+    "owner_estimate_document_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Owner Estimate Document Id"
+    },
+    "package_id": {
+      "title": "Package Id",
+      "type": "string"
+    },
+    "scope_document_ids": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 60,
+      "minItems": 1,
+      "title": "Scope Document Ids",
+      "type": "array"
+    }
+  },
+  "required": [
+    "package_id",
+    "scope_document_ids"
+  ],
+  "title": "BuildScopeBaselineTask",
+  "type": "object"
+}

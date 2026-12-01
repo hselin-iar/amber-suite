@@ -1,0 +1,155 @@
+{
+  "properties": {
+    "bidder_id": {
+      "title": "Bidder Id",
+      "type": "string"
+    },
+    "clock_phrase_evidence_id": {
+      "title": "Clock Phrase Evidence Id",
+      "type": "string"
+    },
+    "company_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Company Id"
+    },
+    "delivery_clock_end": {
+      "enum": [
+        "SHIPPED",
+        "DELIVERED_TO_SITE",
+        "UNKNOWN"
+      ],
+      "title": "Delivery Clock End",
+      "type": "string"
+    },
+    "delivery_clock_phrase": {
+      "enum": [
+        "ARO",
+        "after_approved_drawings",
+        "after_release",
+        "unspecified"
+      ],
+      "title": "Delivery Clock Phrase",
+      "type": "string"
+    },
+    "delivery_clock_start": {
+      "anyOf": [
+        {
+          "enum": [
+            "RFQ_ISSUED",
+            "QUOTE_RECEIVED",
+            "SUBMITTAL_APPROVED",
+            "PO_PLACED",
+            "RELEASED_TO_PRODUCTION",
+            "READY_TO_SHIP",
+            "SHIPPED",
+            "DELIVERED_TO_SITE",
+            "ACCEPTED"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "UNKNOWN",
+          "type": "string"
+        }
+      ],
+      "title": "Delivery Clock Start"
+    },
+    "delivery_evidence_id": {
+      "title": "Delivery Evidence Id",
+      "type": "string"
+    },
+    "delivery_firmness": {
+      "enum": [
+        "firm",
+        "estimate",
+        "subject_to_confirmation"
+      ],
+      "title": "Delivery Firmness",
+      "type": "string"
+    },
+    "delivery_weeks_high": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "title": "Delivery Weeks High"
+    },
+    "delivery_weeks_low": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "title": "Delivery Weeks Low"
+    },
+    "item_id": {
+      "title": "Item Id",
+      "type": "string"
+    },
+    "package_id": {
+      "title": "Package Id",
+      "type": "string"
+    },
+    "quantity": {
+      "title": "Quantity",
+      "type": "integer"
+    },
+    "quote_date": {
+      "anyOf": [
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Quote Date"
+    },
+    "valid_until_date": {
+      "anyOf": [
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Valid Until Date"
+    }
+  },
+  "required": [
+    "package_id",
+    "bidder_id",
+    "item_id",
+    "quantity",
+    "delivery_weeks_low",
+    "delivery_weeks_high",
+    "delivery_clock_phrase",
+    "delivery_clock_start",
+    "delivery_clock_end",
+    "delivery_evidence_id",
+    "clock_phrase_evidence_id",
+    "delivery_firmness"
+  ],
+  "title": "DeliveryClaimPayload",
+  "type": "object"
+}

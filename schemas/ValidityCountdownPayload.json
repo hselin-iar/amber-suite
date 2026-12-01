@@ -1,0 +1,106 @@
+{
+  "properties": {
+    "as_of": {
+      "format": "date",
+      "title": "As Of",
+      "type": "string"
+    },
+    "bidder_id": {
+      "title": "Bidder Id",
+      "type": "string"
+    },
+    "days_remaining_at_as_of": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Days Remaining At As Of"
+    },
+    "days_remaining_at_award": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Days Remaining At Award"
+    },
+    "expected_award_date": {
+      "anyOf": [
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Expected Award Date"
+    },
+    "expired_at_award": {
+      "title": "Expired At Award",
+      "type": "boolean"
+    },
+    "package_id": {
+      "title": "Package Id",
+      "type": "string"
+    },
+    "valid_until_date": {
+      "anyOf": [
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Valid Until Date"
+    },
+    "validity_day_basis": {
+      "enum": [
+        "calendar",
+        "business",
+        "unstated"
+      ],
+      "title": "Validity Day Basis",
+      "type": "string"
+    },
+    "validity_days": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Validity Days"
+    },
+    "warn": {
+      "title": "Warn",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "package_id",
+    "bidder_id",
+    "valid_until_date",
+    "validity_days",
+    "validity_day_basis",
+    "days_remaining_at_as_of",
+    "days_remaining_at_award",
+    "expired_at_award",
+    "warn",
+    "as_of",
+    "expected_award_date"
+  ],
+  "title": "ValidityCountdownPayload",
+  "type": "object"
+}

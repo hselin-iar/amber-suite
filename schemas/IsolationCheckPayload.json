@@ -1,0 +1,31 @@
+{
+  "properties": {
+    "bidder_id": {
+      "title": "Bidder Id",
+      "type": "string"
+    },
+    "scope_ids_read": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Scope Ids Read",
+      "type": "array"
+    },
+    "step_id": {
+      "title": "Step Id",
+      "type": "string"
+    },
+    "violation": {
+      "title": "Violation",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "step_id",
+    "bidder_id",
+    "scope_ids_read",
+    "violation"
+  ],
+  "title": "IsolationCheckPayload",
+  "type": "object"
+}
