@@ -1,0 +1,65 @@
+{
+  "properties": {
+    "addenda_acknowledged": {
+      "items": {
+        "type": "integer"
+      },
+      "title": "Addenda Acknowledged",
+      "type": "array"
+    },
+    "addenda_issued": {
+      "items": {
+        "type": "integer"
+      },
+      "title": "Addenda Issued",
+      "type": "array"
+    },
+    "addenda_unlogged": {
+      "items": {
+        "type": "integer"
+      },
+      "title": "Addenda Unlogged",
+      "type": "array"
+    },
+    "baseline_id": {
+      "title": "Baseline Id",
+      "type": "string"
+    },
+    "bidder_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Bidder Id"
+    },
+    "package_id": {
+      "title": "Package Id",
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "current",
+        "acknowledged_fewer",
+        "cites_unlogged",
+        "baseline_older",
+        "revision_unknown"
+      ],
+      "title": "Status",
+      "type": "string"
+    }
+  },
+  "required": [
+    "package_id",
+    "baseline_id",
+    "bidder_id",
+    "addenda_issued",
+    "addenda_acknowledged",
+    "status"
+  ],
+  "title": "DocumentCurrencyPayload",
+  "type": "object"
+}

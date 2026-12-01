@@ -1,0 +1,37 @@
+{
+  "properties": {
+    "jurisdiction": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Jurisdiction"
+    },
+    "scheme": {
+      "enum": [
+        "SOS",
+        "UEI",
+        "LEI",
+        "LICENCE",
+        "SEC_CIK"
+      ],
+      "title": "Scheme",
+      "type": "string"
+    },
+    "value": {
+      "title": "Value",
+      "type": "string"
+    }
+  },
+  "required": [
+    "scheme",
+    "value"
+  ],
+  "title": "BidIdentifier",
+  "type": "object"
+}

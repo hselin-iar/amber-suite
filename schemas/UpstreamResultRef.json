@@ -1,0 +1,47 @@
+{
+  "additionalProperties": false,
+  "description": "Coordinator-completed reference to an upstream handoff result for recompute.",
+  "properties": {
+    "bidder_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Bidder Id"
+    },
+    "caller_finding_ids": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 20,
+      "title": "Caller Finding Ids",
+      "type": "array"
+    },
+    "reason_code": {
+      "enum": [
+        "BL-HO-1",
+        "BL-HO-2",
+        "BL-HO-3",
+        "BL-HO-4",
+        "BL-HO-5"
+      ],
+      "title": "Reason Code",
+      "type": "string"
+    },
+    "result_id": {
+      "title": "Result Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "reason_code",
+    "result_id"
+  ],
+  "title": "UpstreamResultRef",
+  "type": "object"
+}

@@ -1,0 +1,116 @@
+{
+  "properties": {
+    "base_month": {
+      "anyOf": [
+        {
+          "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Base Month"
+    },
+    "cap_pct": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Cap Pct"
+    },
+    "cites_lme": {
+      "default": false,
+      "title": "Cites Lme",
+      "type": "boolean"
+    },
+    "current_month_rule": {
+      "default": "unstated",
+      "enum": [
+        "shipment_month",
+        "n_days_before_shipment",
+        "invoice_month",
+        "unstated"
+      ],
+      "title": "Current Month Rule",
+      "type": "string"
+    },
+    "fixed_share": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Fixed Share"
+    },
+    "floor_pct": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Floor Pct"
+    },
+    "index_named_text_ref": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Index Named Text Ref"
+    },
+    "series_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Series Id"
+    },
+    "trigger": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Trigger"
+    }
+  },
+  "title": "EscFields",
+  "type": "object"
+}

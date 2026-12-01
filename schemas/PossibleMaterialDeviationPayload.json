@@ -1,0 +1,51 @@
+{
+  "properties": {
+    "bidder_id": {
+      "title": "Bidder Id",
+      "type": "string"
+    },
+    "category": {
+      "title": "Category",
+      "type": "string"
+    },
+    "package_id": {
+      "title": "Package Id",
+      "type": "string"
+    },
+    "procurement_mode": {
+      "enum": [
+        "private",
+        "federal_sealed",
+        "federal_negotiated",
+        "mdb"
+      ],
+      "title": "Procurement Mode",
+      "type": "string"
+    },
+    "source_rule": {
+      "enum": [
+        "BL-4",
+        "BL-14"
+      ],
+      "title": "Source Rule",
+      "type": "string"
+    },
+    "term_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Term Ids",
+      "type": "array"
+    }
+  },
+  "required": [
+    "package_id",
+    "bidder_id",
+    "source_rule",
+    "category",
+    "term_ids",
+    "procurement_mode"
+  ],
+  "title": "PossibleMaterialDeviationPayload",
+  "type": "object"
+}

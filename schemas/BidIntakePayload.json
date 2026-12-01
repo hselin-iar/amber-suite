@@ -1,0 +1,123 @@
+{
+  "$defs": {
+    "DocIntake": {
+      "properties": {
+        "doc_kind": {
+          "enum": [
+            "price_form",
+            "quote_letter",
+            "qualification_letter",
+            "terms_and_conditions",
+            "datasheet",
+            "certificate",
+            "vendor_credential",
+            "cover_letter",
+            "other"
+          ],
+          "title": "Doc Kind",
+          "type": "string"
+        },
+        "document_id": {
+          "title": "Document Id",
+          "type": "string"
+        },
+        "has_price_evidence": {
+          "title": "Has Price Evidence",
+          "type": "boolean"
+        },
+        "pages": {
+          "title": "Pages",
+          "type": "integer"
+        },
+        "readable": {
+          "title": "Readable",
+          "type": "boolean"
+        },
+        "signed": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Signed"
+        }
+      },
+      "required": [
+        "document_id",
+        "doc_kind",
+        "pages",
+        "readable",
+        "has_price_evidence"
+      ],
+      "title": "DocIntake",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "acknowledged_addenda": {
+      "items": {
+        "type": "integer"
+      },
+      "title": "Acknowledged Addenda",
+      "type": "array"
+    },
+    "bidder_id": {
+      "title": "Bidder Id",
+      "type": "string"
+    },
+    "documents": {
+      "items": {
+        "$ref": "#/$defs/DocIntake"
+      },
+      "title": "Documents",
+      "type": "array"
+    },
+    "intake_ok": {
+      "title": "Intake Ok",
+      "type": "boolean"
+    },
+    "package_id": {
+      "title": "Package Id",
+      "type": "string"
+    },
+    "price_form_complete": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Price Form Complete"
+    },
+    "problems": {
+      "items": {
+        "enum": [
+          "missing",
+          "unreadable",
+          "blank_price_form",
+          "unsigned",
+          "tcs_referenced_not_supplied",
+          "misleading_filename"
+        ],
+        "type": "string"
+      },
+      "title": "Problems",
+      "type": "array"
+    }
+  },
+  "required": [
+    "package_id",
+    "bidder_id",
+    "documents",
+    "price_form_complete",
+    "intake_ok"
+  ],
+  "title": "BidIntakePayload",
+  "type": "object"
+}

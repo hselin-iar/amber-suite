@@ -1,0 +1,1765 @@
+{
+  "as_of": "2026-11-18",
+  "content_hash": "sha256:5ef713b6356065f294bc2d715eac975c36d51b83994588181fb3de2ce1bdd1a0",
+  "series": {
+    "PCU333415333415": {
+      "base_period": "198212=100",
+      "exact_title": "Air-conditioning and refrigeration equipment (synthetic)",
+      "seasonal": "NSA",
+      "values": {
+        "2021-11": {
+          "preliminary": false,
+          "value": "275.5"
+        },
+        "2021-12": {
+          "preliminary": false,
+          "value": "276.0"
+        },
+        "2022-01": {
+          "preliminary": false,
+          "value": "276.5"
+        },
+        "2022-02": {
+          "preliminary": false,
+          "value": "277.0"
+        },
+        "2022-03": {
+          "preliminary": false,
+          "value": "277.5"
+        },
+        "2022-04": {
+          "preliminary": false,
+          "value": "278.0"
+        },
+        "2022-05": {
+          "preliminary": false,
+          "value": "278.5"
+        },
+        "2022-06": {
+          "preliminary": false,
+          "value": "279.0"
+        },
+        "2022-07": {
+          "preliminary": false,
+          "value": "279.5"
+        },
+        "2022-08": {
+          "preliminary": false,
+          "value": "280.0"
+        },
+        "2022-09": {
+          "preliminary": false,
+          "value": "280.5"
+        },
+        "2022-10": {
+          "preliminary": false,
+          "value": "281.0"
+        },
+        "2022-11": {
+          "preliminary": false,
+          "value": "281.5"
+        },
+        "2022-12": {
+          "preliminary": false,
+          "value": "282.0"
+        },
+        "2023-01": {
+          "preliminary": false,
+          "value": "282.5"
+        },
+        "2023-02": {
+          "preliminary": false,
+          "value": "283.0"
+        },
+        "2023-03": {
+          "preliminary": false,
+          "value": "283.5"
+        },
+        "2023-04": {
+          "preliminary": false,
+          "value": "284.0"
+        },
+        "2023-05": {
+          "preliminary": false,
+          "value": "284.5"
+        },
+        "2023-06": {
+          "preliminary": false,
+          "value": "285.0"
+        },
+        "2023-07": {
+          "preliminary": false,
+          "value": "285.5"
+        },
+        "2023-08": {
+          "preliminary": false,
+          "value": "286.0"
+        },
+        "2023-09": {
+          "preliminary": false,
+          "value": "286.5"
+        },
+        "2023-10": {
+          "preliminary": false,
+          "value": "287.0"
+        },
+        "2023-11": {
+          "preliminary": false,
+          "value": "287.5"
+        },
+        "2023-12": {
+          "preliminary": false,
+          "value": "288.0"
+        },
+        "2024-01": {
+          "preliminary": false,
+          "value": "288.5"
+        },
+        "2024-02": {
+          "preliminary": false,
+          "value": "289.0"
+        },
+        "2024-03": {
+          "preliminary": false,
+          "value": "289.5"
+        },
+        "2024-04": {
+          "preliminary": false,
+          "value": "290.0"
+        },
+        "2024-05": {
+          "preliminary": false,
+          "value": "290.5"
+        },
+        "2024-06": {
+          "preliminary": false,
+          "value": "291.0"
+        },
+        "2024-07": {
+          "preliminary": false,
+          "value": "291.5"
+        },
+        "2024-08": {
+          "preliminary": false,
+          "value": "292.0"
+        },
+        "2024-09": {
+          "preliminary": false,
+          "value": "292.5"
+        },
+        "2024-10": {
+          "preliminary": false,
+          "value": "293.0"
+        },
+        "2024-11": {
+          "preliminary": false,
+          "value": "293.5"
+        },
+        "2024-12": {
+          "preliminary": false,
+          "value": "294.0"
+        },
+        "2025-01": {
+          "preliminary": false,
+          "value": "294.5"
+        },
+        "2025-02": {
+          "preliminary": false,
+          "value": "295.0"
+        },
+        "2025-03": {
+          "preliminary": false,
+          "value": "295.5"
+        },
+        "2025-04": {
+          "preliminary": false,
+          "value": "296.0"
+        },
+        "2025-05": {
+          "preliminary": false,
+          "value": "296.5"
+        },
+        "2025-06": {
+          "preliminary": false,
+          "value": "297.0"
+        },
+        "2025-07": {
+          "preliminary": false,
+          "value": "297.5"
+        },
+        "2025-08": {
+          "preliminary": false,
+          "value": "298.0"
+        },
+        "2025-09": {
+          "preliminary": false,
+          "value": "298.5"
+        },
+        "2025-10": {
+          "preliminary": false,
+          "value": "299.0"
+        },
+        "2025-11": {
+          "preliminary": false,
+          "value": "300.1"
+        },
+        "2025-12": {
+          "preliminary": false,
+          "value": "301.2"
+        },
+        "2026-01": {
+          "preliminary": false,
+          "value": "302.3"
+        },
+        "2026-02": {
+          "preliminary": false,
+          "value": "303.4"
+        },
+        "2026-03": {
+          "preliminary": false,
+          "value": "304.5"
+        },
+        "2026-04": {
+          "preliminary": false,
+          "value": "305.6"
+        },
+        "2026-05": {
+          "preliminary": false,
+          "value": "306.7"
+        },
+        "2026-06": {
+          "preliminary": false,
+          "value": "307.8"
+        },
+        "2026-07": {
+          "preliminary": false,
+          "value": "308.9"
+        },
+        "2026-08": {
+          "preliminary": true,
+          "value": "310.0"
+        },
+        "2026-09": {
+          "preliminary": true,
+          "value": "311.1"
+        },
+        "2026-10": {
+          "preliminary": true,
+          "value": "312.2"
+        },
+        "2026-11": {
+          "preliminary": true,
+          "value": "313.3"
+        }
+      }
+    },
+    "PCU3353123353123": {
+      "base_period": "198306=100",
+      "exact_title": "Motors and generators / generator sets (synthetic)",
+      "seasonal": "NSA",
+      "values": {
+        "2021-11": {
+          "preliminary": false,
+          "value": "215.5"
+        },
+        "2021-12": {
+          "preliminary": false,
+          "value": "216.0"
+        },
+        "2022-01": {
+          "preliminary": false,
+          "value": "216.5"
+        },
+        "2022-02": {
+          "preliminary": false,
+          "value": "217.0"
+        },
+        "2022-03": {
+          "preliminary": false,
+          "value": "217.5"
+        },
+        "2022-04": {
+          "preliminary": false,
+          "value": "218.0"
+        },
+        "2022-05": {
+          "preliminary": false,
+          "value": "218.5"
+        },
+        "2022-06": {
+          "preliminary": false,
+          "value": "219.0"
+        },
+        "2022-07": {
+          "preliminary": false,
+          "value": "219.5"
+        },
+        "2022-08": {
+          "preliminary": false,
+          "value": "220.0"
+        },
+        "2022-09": {
+          "preliminary": false,
+          "value": "220.5"
+        },
+        "2022-10": {
+          "preliminary": false,
+          "value": "221.0"
+        },
+        "2022-11": {
+          "preliminary": false,
+          "value": "221.5"
+        },
+        "2022-12": {
+          "preliminary": false,
+          "value": "222.0"
+        },
+        "2023-01": {
+          "preliminary": false,
+          "value": "222.5"
+        },
+        "2023-02": {
+          "preliminary": false,
+          "value": "223.0"
+        },
+        "2023-03": {
+          "preliminary": false,
+          "value": "223.5"
+        },
+        "2023-04": {
+          "preliminary": false,
+          "value": "224.0"
+        },
+        "2023-05": {
+          "preliminary": false,
+          "value": "224.5"
+        },
+        "2023-06": {
+          "preliminary": false,
+          "value": "225.0"
+        },
+        "2023-07": {
+          "preliminary": false,
+          "value": "225.5"
+        },
+        "2023-08": {
+          "preliminary": false,
+          "value": "226.0"
+        },
+        "2023-09": {
+          "preliminary": false,
+          "value": "226.5"
+        },
+        "2023-10": {
+          "preliminary": false,
+          "value": "227.0"
+        },
+        "2023-11": {
+          "preliminary": false,
+          "value": "227.5"
+        },
+        "2023-12": {
+          "preliminary": false,
+          "value": "228.0"
+        },
+        "2024-01": {
+          "preliminary": false,
+          "value": "228.5"
+        },
+        "2024-02": {
+          "preliminary": false,
+          "value": "229.0"
+        },
+        "2024-03": {
+          "preliminary": false,
+          "value": "229.5"
+        },
+        "2024-04": {
+          "preliminary": false,
+          "value": "230.0"
+        },
+        "2024-05": {
+          "preliminary": false,
+          "value": "230.5"
+        },
+        "2024-06": {
+          "preliminary": false,
+          "value": "231.0"
+        },
+        "2024-07": {
+          "preliminary": false,
+          "value": "231.5"
+        },
+        "2024-08": {
+          "preliminary": false,
+          "value": "232.0"
+        },
+        "2024-09": {
+          "preliminary": false,
+          "value": "232.5"
+        },
+        "2024-10": {
+          "preliminary": false,
+          "value": "233.0"
+        },
+        "2024-11": {
+          "preliminary": false,
+          "value": "233.5"
+        },
+        "2024-12": {
+          "preliminary": false,
+          "value": "234.0"
+        },
+        "2025-01": {
+          "preliminary": false,
+          "value": "234.5"
+        },
+        "2025-02": {
+          "preliminary": false,
+          "value": "235.0"
+        },
+        "2025-03": {
+          "preliminary": false,
+          "value": "235.5"
+        },
+        "2025-04": {
+          "preliminary": false,
+          "value": "236.0"
+        },
+        "2025-05": {
+          "preliminary": false,
+          "value": "236.5"
+        },
+        "2025-06": {
+          "preliminary": false,
+          "value": "237.0"
+        },
+        "2025-07": {
+          "preliminary": false,
+          "value": "237.5"
+        },
+        "2025-08": {
+          "preliminary": false,
+          "value": "238.0"
+        },
+        "2025-09": {
+          "preliminary": false,
+          "value": "238.5"
+        },
+        "2025-10": {
+          "preliminary": false,
+          "value": "239.0"
+        },
+        "2025-11": {
+          "preliminary": false,
+          "value": "240.1"
+        },
+        "2025-12": {
+          "preliminary": false,
+          "value": "241.2"
+        },
+        "2026-01": {
+          "preliminary": false,
+          "value": "242.3"
+        },
+        "2026-02": {
+          "preliminary": false,
+          "value": "243.4"
+        },
+        "2026-03": {
+          "preliminary": false,
+          "value": "244.5"
+        },
+        "2026-04": {
+          "preliminary": false,
+          "value": "245.6"
+        },
+        "2026-05": {
+          "preliminary": false,
+          "value": "246.7"
+        },
+        "2026-06": {
+          "preliminary": false,
+          "value": "247.8"
+        },
+        "2026-07": {
+          "preliminary": false,
+          "value": "248.9"
+        },
+        "2026-08": {
+          "preliminary": true,
+          "value": "250.0"
+        },
+        "2026-09": {
+          "preliminary": true,
+          "value": "251.1"
+        },
+        "2026-10": {
+          "preliminary": true,
+          "value": "252.2"
+        },
+        "2026-11": {
+          "preliminary": true,
+          "value": "253.3"
+        }
+      }
+    },
+    "WPU102": {
+      "base_period": "1982=100",
+      "exact_title": "Nonferrous metals (synthetic carry test)",
+      "seasonal": "NSA",
+      "values": {
+        "2021-11": {
+          "preliminary": false,
+          "value": "290.5"
+        },
+        "2021-12": {
+          "preliminary": false,
+          "value": "291.0"
+        },
+        "2022-01": {
+          "preliminary": false,
+          "value": "291.5"
+        },
+        "2022-02": {
+          "preliminary": false,
+          "value": "292.0"
+        },
+        "2022-03": {
+          "preliminary": false,
+          "value": "292.5"
+        },
+        "2022-04": {
+          "preliminary": false,
+          "value": "293.0"
+        },
+        "2022-05": {
+          "preliminary": false,
+          "value": "293.5"
+        },
+        "2022-06": {
+          "preliminary": false,
+          "value": "294.0"
+        },
+        "2022-07": {
+          "preliminary": false,
+          "value": "294.5"
+        },
+        "2022-08": {
+          "preliminary": false,
+          "value": "295.0"
+        },
+        "2022-09": {
+          "preliminary": false,
+          "value": "295.5"
+        },
+        "2022-10": {
+          "preliminary": false,
+          "value": "296.0"
+        },
+        "2022-11": {
+          "preliminary": false,
+          "value": "296.5"
+        },
+        "2022-12": {
+          "preliminary": false,
+          "value": "297.0"
+        },
+        "2023-01": {
+          "preliminary": false,
+          "value": "297.5"
+        },
+        "2023-02": {
+          "preliminary": false,
+          "value": "298.0"
+        },
+        "2023-03": {
+          "preliminary": false,
+          "value": "298.5"
+        },
+        "2023-04": {
+          "preliminary": false,
+          "value": "299.0"
+        },
+        "2023-05": {
+          "preliminary": false,
+          "value": "299.5"
+        },
+        "2023-06": {
+          "preliminary": false,
+          "value": "300.0"
+        },
+        "2023-07": {
+          "preliminary": false,
+          "value": "300.5"
+        },
+        "2023-08": {
+          "preliminary": false,
+          "value": "301.0"
+        },
+        "2023-09": {
+          "preliminary": false,
+          "value": "301.5"
+        },
+        "2023-10": {
+          "preliminary": false,
+          "value": "302.0"
+        },
+        "2023-11": {
+          "preliminary": false,
+          "value": "302.5"
+        },
+        "2023-12": {
+          "preliminary": false,
+          "value": "303.0"
+        },
+        "2024-01": {
+          "preliminary": false,
+          "value": "303.5"
+        },
+        "2024-02": {
+          "preliminary": false,
+          "value": "304.0"
+        },
+        "2024-03": {
+          "preliminary": false,
+          "value": "304.5"
+        },
+        "2024-04": {
+          "preliminary": false,
+          "value": "305.0"
+        },
+        "2024-05": {
+          "preliminary": false,
+          "value": "305.5"
+        },
+        "2024-06": {
+          "preliminary": false,
+          "value": "306.0"
+        },
+        "2024-07": {
+          "preliminary": false,
+          "value": "306.5"
+        },
+        "2024-08": {
+          "preliminary": false,
+          "value": "307.0"
+        },
+        "2024-09": {
+          "preliminary": false,
+          "value": "307.5"
+        },
+        "2024-10": {
+          "preliminary": false,
+          "value": "308.0"
+        },
+        "2024-11": {
+          "preliminary": false,
+          "value": "308.5"
+        },
+        "2024-12": {
+          "preliminary": false,
+          "value": "309.0"
+        },
+        "2025-01": {
+          "preliminary": false,
+          "value": "309.5"
+        },
+        "2025-02": {
+          "preliminary": false,
+          "value": "310.0"
+        },
+        "2025-03": {
+          "preliminary": false,
+          "value": "310.5"
+        },
+        "2025-04": {
+          "preliminary": false,
+          "value": "311.0"
+        },
+        "2025-05": {
+          "preliminary": false,
+          "value": "311.5"
+        },
+        "2025-06": {
+          "preliminary": false,
+          "value": "312.0"
+        },
+        "2025-07": {
+          "preliminary": false,
+          "value": "312.5"
+        },
+        "2025-08": {
+          "preliminary": false,
+          "value": "313.0"
+        },
+        "2025-09": {
+          "preliminary": false,
+          "value": "313.5"
+        },
+        "2025-10": {
+          "preliminary": false,
+          "value": "314.0"
+        },
+        "2025-11": {
+          "preliminary": false,
+          "value": "315.1"
+        },
+        "2025-12": {
+          "preliminary": false,
+          "value": "316.2"
+        },
+        "2026-01": {
+          "preliminary": false,
+          "value": "317.3"
+        },
+        "2026-02": {
+          "preliminary": false,
+          "value": "318.4"
+        },
+        "2026-03": {
+          "preliminary": false,
+          "value": "319.5"
+        },
+        "2026-04": {
+          "preliminary": false,
+          "value": "320.6"
+        },
+        "2026-05": {
+          "preliminary": false,
+          "value": "321.7"
+        },
+        "2026-06": {
+          "preliminary": false,
+          "value": "322.8"
+        },
+        "2026-07": {
+          "preliminary": false,
+          "value": "323.9"
+        },
+        "2026-08": {
+          "preliminary": true,
+          "value": "325.0"
+        },
+        "2026-09": {
+          "preliminary": true,
+          "value": "326.1"
+        },
+        "2026-10": {
+          "preliminary": true,
+          "value": "327.2"
+        },
+        "2026-11": {
+          "preliminary": true,
+          "value": "327.2"
+        }
+      }
+    },
+    "WPU117": {
+      "base_period": "1982=100",
+      "exact_title": "Electrical machinery and equipment (synthetic)",
+      "seasonal": "NSA",
+      "values": {
+        "2021-11": {
+          "preliminary": false,
+          "value": "260.5"
+        },
+        "2021-12": {
+          "preliminary": false,
+          "value": "261.0"
+        },
+        "2022-01": {
+          "preliminary": false,
+          "value": "261.5"
+        },
+        "2022-02": {
+          "preliminary": false,
+          "value": "262.0"
+        },
+        "2022-03": {
+          "preliminary": false,
+          "value": "262.5"
+        },
+        "2022-04": {
+          "preliminary": false,
+          "value": "263.0"
+        },
+        "2022-05": {
+          "preliminary": false,
+          "value": "263.5"
+        },
+        "2022-06": {
+          "preliminary": false,
+          "value": "264.0"
+        },
+        "2022-07": {
+          "preliminary": false,
+          "value": "264.5"
+        },
+        "2022-08": {
+          "preliminary": false,
+          "value": "265.0"
+        },
+        "2022-09": {
+          "preliminary": false,
+          "value": "265.5"
+        },
+        "2022-10": {
+          "preliminary": false,
+          "value": "266.0"
+        },
+        "2022-11": {
+          "preliminary": false,
+          "value": "266.5"
+        },
+        "2022-12": {
+          "preliminary": false,
+          "value": "267.0"
+        },
+        "2023-01": {
+          "preliminary": false,
+          "value": "267.5"
+        },
+        "2023-02": {
+          "preliminary": false,
+          "value": "268.0"
+        },
+        "2023-03": {
+          "preliminary": false,
+          "value": "268.5"
+        },
+        "2023-04": {
+          "preliminary": false,
+          "value": "269.0"
+        },
+        "2023-05": {
+          "preliminary": false,
+          "value": "269.5"
+        },
+        "2023-06": {
+          "preliminary": false,
+          "value": "270.0"
+        },
+        "2023-07": {
+          "preliminary": false,
+          "value": "270.5"
+        },
+        "2023-08": {
+          "preliminary": false,
+          "value": "271.0"
+        },
+        "2023-09": {
+          "preliminary": false,
+          "value": "271.5"
+        },
+        "2023-10": {
+          "preliminary": false,
+          "value": "272.0"
+        },
+        "2023-11": {
+          "preliminary": false,
+          "value": "272.5"
+        },
+        "2023-12": {
+          "preliminary": false,
+          "value": "273.0"
+        },
+        "2024-01": {
+          "preliminary": false,
+          "value": "273.5"
+        },
+        "2024-02": {
+          "preliminary": false,
+          "value": "274.0"
+        },
+        "2024-03": {
+          "preliminary": false,
+          "value": "274.5"
+        },
+        "2024-04": {
+          "preliminary": false,
+          "value": "275.0"
+        },
+        "2024-05": {
+          "preliminary": false,
+          "value": "275.5"
+        },
+        "2024-06": {
+          "preliminary": false,
+          "value": "276.0"
+        },
+        "2024-07": {
+          "preliminary": false,
+          "value": "276.5"
+        },
+        "2024-08": {
+          "preliminary": false,
+          "value": "277.0"
+        },
+        "2024-09": {
+          "preliminary": false,
+          "value": "277.5"
+        },
+        "2024-10": {
+          "preliminary": false,
+          "value": "278.0"
+        },
+        "2024-11": {
+          "preliminary": false,
+          "value": "278.5"
+        },
+        "2024-12": {
+          "preliminary": false,
+          "value": "279.0"
+        },
+        "2025-01": {
+          "preliminary": false,
+          "value": "279.5"
+        },
+        "2025-02": {
+          "preliminary": false,
+          "value": "280.0"
+        },
+        "2025-03": {
+          "preliminary": false,
+          "value": "280.5"
+        },
+        "2025-04": {
+          "preliminary": false,
+          "value": "281.0"
+        },
+        "2025-05": {
+          "preliminary": false,
+          "value": "281.5"
+        },
+        "2025-06": {
+          "preliminary": false,
+          "value": "282.0"
+        },
+        "2025-07": {
+          "preliminary": false,
+          "value": "282.5"
+        },
+        "2025-08": {
+          "preliminary": false,
+          "value": "283.0"
+        },
+        "2025-09": {
+          "preliminary": false,
+          "value": "283.5"
+        },
+        "2025-10": {
+          "preliminary": false,
+          "value": "284.0"
+        },
+        "2025-11": {
+          "preliminary": false,
+          "value": "285.1"
+        },
+        "2025-12": {
+          "preliminary": false,
+          "value": "286.2"
+        },
+        "2026-01": {
+          "preliminary": false,
+          "value": "287.3"
+        },
+        "2026-02": {
+          "preliminary": false,
+          "value": "288.4"
+        },
+        "2026-03": {
+          "preliminary": false,
+          "value": "289.5"
+        },
+        "2026-04": {
+          "preliminary": false,
+          "value": "290.6"
+        },
+        "2026-05": {
+          "preliminary": false,
+          "value": "291.7"
+        },
+        "2026-06": {
+          "preliminary": false,
+          "value": "292.8"
+        },
+        "2026-07": {
+          "preliminary": false,
+          "value": "293.9"
+        },
+        "2026-08": {
+          "preliminary": true,
+          "value": "295.0"
+        },
+        "2026-09": {
+          "preliminary": true,
+          "value": "296.1"
+        },
+        "2026-10": {
+          "preliminary": true,
+          "value": "297.2"
+        },
+        "2026-11": {
+          "preliminary": true,
+          "value": "298.3"
+        }
+      }
+    },
+    "WPU1174": {
+      "base_period": "1982=100",
+      "exact_title": "Transformers and power regulators (synthetic)",
+      "seasonal": "NSA",
+      "values": {
+        "2021-11": {
+          "preliminary": false,
+          "value": "245.5"
+        },
+        "2021-12": {
+          "preliminary": false,
+          "value": "246.0"
+        },
+        "2022-01": {
+          "preliminary": false,
+          "value": "246.5"
+        },
+        "2022-02": {
+          "preliminary": false,
+          "value": "247.0"
+        },
+        "2022-03": {
+          "preliminary": false,
+          "value": "247.5"
+        },
+        "2022-04": {
+          "preliminary": false,
+          "value": "248.0"
+        },
+        "2022-05": {
+          "preliminary": false,
+          "value": "248.5"
+        },
+        "2022-06": {
+          "preliminary": false,
+          "value": "249.0"
+        },
+        "2022-07": {
+          "preliminary": false,
+          "value": "249.5"
+        },
+        "2022-08": {
+          "preliminary": false,
+          "value": "250.0"
+        },
+        "2022-09": {
+          "preliminary": false,
+          "value": "250.5"
+        },
+        "2022-10": {
+          "preliminary": false,
+          "value": "251.0"
+        },
+        "2022-11": {
+          "preliminary": false,
+          "value": "251.5"
+        },
+        "2022-12": {
+          "preliminary": false,
+          "value": "252.0"
+        },
+        "2023-01": {
+          "preliminary": false,
+          "value": "252.5"
+        },
+        "2023-02": {
+          "preliminary": false,
+          "value": "253.0"
+        },
+        "2023-03": {
+          "preliminary": false,
+          "value": "253.5"
+        },
+        "2023-04": {
+          "preliminary": false,
+          "value": "254.0"
+        },
+        "2023-05": {
+          "preliminary": false,
+          "value": "254.5"
+        },
+        "2023-06": {
+          "preliminary": false,
+          "value": "255.0"
+        },
+        "2023-07": {
+          "preliminary": false,
+          "value": "255.5"
+        },
+        "2023-08": {
+          "preliminary": false,
+          "value": "256.0"
+        },
+        "2023-09": {
+          "preliminary": false,
+          "value": "256.5"
+        },
+        "2023-10": {
+          "preliminary": false,
+          "value": "257.0"
+        },
+        "2023-11": {
+          "preliminary": false,
+          "value": "257.5"
+        },
+        "2023-12": {
+          "preliminary": false,
+          "value": "258.0"
+        },
+        "2024-01": {
+          "preliminary": false,
+          "value": "258.5"
+        },
+        "2024-02": {
+          "preliminary": false,
+          "value": "259.0"
+        },
+        "2024-03": {
+          "preliminary": false,
+          "value": "259.5"
+        },
+        "2024-04": {
+          "preliminary": false,
+          "value": "260.0"
+        },
+        "2024-05": {
+          "preliminary": false,
+          "value": "260.5"
+        },
+        "2024-06": {
+          "preliminary": false,
+          "value": "261.0"
+        },
+        "2024-07": {
+          "preliminary": false,
+          "value": "261.5"
+        },
+        "2024-08": {
+          "preliminary": false,
+          "value": "262.0"
+        },
+        "2024-09": {
+          "preliminary": false,
+          "value": "262.5"
+        },
+        "2024-10": {
+          "preliminary": false,
+          "value": "263.0"
+        },
+        "2024-11": {
+          "preliminary": false,
+          "value": "263.5"
+        },
+        "2024-12": {
+          "preliminary": false,
+          "value": "264.0"
+        },
+        "2025-01": {
+          "preliminary": false,
+          "value": "264.5"
+        },
+        "2025-02": {
+          "preliminary": false,
+          "value": "265.0"
+        },
+        "2025-03": {
+          "preliminary": false,
+          "value": "265.5"
+        },
+        "2025-04": {
+          "preliminary": false,
+          "value": "266.0"
+        },
+        "2025-05": {
+          "preliminary": false,
+          "value": "266.5"
+        },
+        "2025-06": {
+          "preliminary": false,
+          "value": "267.0"
+        },
+        "2025-07": {
+          "preliminary": false,
+          "value": "267.5"
+        },
+        "2025-08": {
+          "preliminary": false,
+          "value": "268.0"
+        },
+        "2025-09": {
+          "preliminary": false,
+          "value": "268.5"
+        },
+        "2025-10": {
+          "preliminary": false,
+          "value": "269.0"
+        },
+        "2025-11": {
+          "preliminary": false,
+          "value": "270.1"
+        },
+        "2025-12": {
+          "preliminary": false,
+          "value": "271.2"
+        },
+        "2026-01": {
+          "preliminary": false,
+          "value": "272.3"
+        },
+        "2026-02": {
+          "preliminary": false,
+          "value": "273.4"
+        },
+        "2026-03": {
+          "preliminary": false,
+          "value": "274.5"
+        },
+        "2026-04": {
+          "preliminary": false,
+          "value": "275.6"
+        },
+        "2026-05": {
+          "preliminary": false,
+          "value": "276.7"
+        },
+        "2026-06": {
+          "preliminary": false,
+          "value": "277.8"
+        },
+        "2026-07": {
+          "preliminary": false,
+          "value": "278.9"
+        },
+        "2026-08": {
+          "preliminary": true,
+          "value": "280.0"
+        },
+        "2026-09": {
+          "preliminary": true,
+          "value": "281.1"
+        },
+        "2026-10": {
+          "preliminary": true,
+          "value": "282.2"
+        },
+        "2026-11": {
+          "preliminary": true,
+          "value": "283.3"
+        }
+      }
+    },
+    "WPU1175": {
+      "base_period": "1982=100",
+      "exact_title": "Switchgear and switchboard apparatus (synthetic)",
+      "seasonal": "NSA",
+      "values": {
+        "2021-11": {
+          "preliminary": false,
+          "value": "230.5"
+        },
+        "2021-12": {
+          "preliminary": false,
+          "value": "231.0"
+        },
+        "2022-01": {
+          "preliminary": false,
+          "value": "231.5"
+        },
+        "2022-02": {
+          "preliminary": false,
+          "value": "232.0"
+        },
+        "2022-03": {
+          "preliminary": false,
+          "value": "232.5"
+        },
+        "2022-04": {
+          "preliminary": false,
+          "value": "233.0"
+        },
+        "2022-05": {
+          "preliminary": false,
+          "value": "233.5"
+        },
+        "2022-06": {
+          "preliminary": false,
+          "value": "234.0"
+        },
+        "2022-07": {
+          "preliminary": false,
+          "value": "234.5"
+        },
+        "2022-08": {
+          "preliminary": false,
+          "value": "235.0"
+        },
+        "2022-09": {
+          "preliminary": false,
+          "value": "235.5"
+        },
+        "2022-10": {
+          "preliminary": false,
+          "value": "236.0"
+        },
+        "2022-11": {
+          "preliminary": false,
+          "value": "236.5"
+        },
+        "2022-12": {
+          "preliminary": false,
+          "value": "237.0"
+        },
+        "2023-01": {
+          "preliminary": false,
+          "value": "237.5"
+        },
+        "2023-02": {
+          "preliminary": false,
+          "value": "238.0"
+        },
+        "2023-03": {
+          "preliminary": false,
+          "value": "238.5"
+        },
+        "2023-04": {
+          "preliminary": false,
+          "value": "239.0"
+        },
+        "2023-05": {
+          "preliminary": false,
+          "value": "239.5"
+        },
+        "2023-06": {
+          "preliminary": false,
+          "value": "240.0"
+        },
+        "2023-07": {
+          "preliminary": false,
+          "value": "240.5"
+        },
+        "2023-08": {
+          "preliminary": false,
+          "value": "241.0"
+        },
+        "2023-09": {
+          "preliminary": false,
+          "value": "241.5"
+        },
+        "2023-10": {
+          "preliminary": false,
+          "value": "242.0"
+        },
+        "2023-11": {
+          "preliminary": false,
+          "value": "242.5"
+        },
+        "2023-12": {
+          "preliminary": false,
+          "value": "243.0"
+        },
+        "2024-01": {
+          "preliminary": false,
+          "value": "243.5"
+        },
+        "2024-02": {
+          "preliminary": false,
+          "value": "244.0"
+        },
+        "2024-03": {
+          "preliminary": false,
+          "value": "244.5"
+        },
+        "2024-04": {
+          "preliminary": false,
+          "value": "245.0"
+        },
+        "2024-05": {
+          "preliminary": false,
+          "value": "245.5"
+        },
+        "2024-06": {
+          "preliminary": false,
+          "value": "246.0"
+        },
+        "2024-07": {
+          "preliminary": false,
+          "value": "246.5"
+        },
+        "2024-08": {
+          "preliminary": false,
+          "value": "247.0"
+        },
+        "2024-09": {
+          "preliminary": false,
+          "value": "247.5"
+        },
+        "2024-10": {
+          "preliminary": false,
+          "value": "248.0"
+        },
+        "2024-11": {
+          "preliminary": false,
+          "value": "248.5"
+        },
+        "2024-12": {
+          "preliminary": false,
+          "value": "249.0"
+        },
+        "2025-01": {
+          "preliminary": false,
+          "value": "249.5"
+        },
+        "2025-02": {
+          "preliminary": false,
+          "value": "250.0"
+        },
+        "2025-03": {
+          "preliminary": false,
+          "value": "250.5"
+        },
+        "2025-04": {
+          "preliminary": false,
+          "value": "251.0"
+        },
+        "2025-05": {
+          "preliminary": false,
+          "value": "251.5"
+        },
+        "2025-06": {
+          "preliminary": false,
+          "value": "252.0"
+        },
+        "2025-07": {
+          "preliminary": false,
+          "value": "252.5"
+        },
+        "2025-08": {
+          "preliminary": false,
+          "value": "253.0"
+        },
+        "2025-09": {
+          "preliminary": false,
+          "value": "253.5"
+        },
+        "2025-10": {
+          "preliminary": false,
+          "value": "254.0"
+        },
+        "2025-11": {
+          "preliminary": false,
+          "value": "255.1"
+        },
+        "2025-12": {
+          "preliminary": false,
+          "value": "256.2"
+        },
+        "2026-01": {
+          "preliminary": false,
+          "value": "257.3"
+        },
+        "2026-02": {
+          "preliminary": false,
+          "value": "258.4"
+        },
+        "2026-03": {
+          "preliminary": false,
+          "value": "259.5"
+        },
+        "2026-04": {
+          "preliminary": false,
+          "value": "260.6"
+        },
+        "2026-05": {
+          "preliminary": false,
+          "value": "261.7"
+        },
+        "2026-06": {
+          "preliminary": false,
+          "value": "262.8"
+        },
+        "2026-07": {
+          "preliminary": false,
+          "value": "263.9"
+        },
+        "2026-08": {
+          "preliminary": true,
+          "value": "265.0"
+        },
+        "2026-09": {
+          "preliminary": true,
+          "value": "266.1"
+        },
+        "2026-10": {
+          "preliminary": true,
+          "value": "267.2"
+        },
+        "2026-11": {
+          "preliminary": true,
+          "value": "268.3"
+        }
+      }
+    },
+    "WPU1194": {
+      "base_period": "1982=100",
+      "exact_title": "Internal combustion engines (synthetic)",
+      "seasonal": "NSA",
+      "values": {
+        "2021-11": {
+          "preliminary": false,
+          "value": "200.5"
+        },
+        "2021-12": {
+          "preliminary": false,
+          "value": "201.0"
+        },
+        "2022-01": {
+          "preliminary": false,
+          "value": "201.5"
+        },
+        "2022-02": {
+          "preliminary": false,
+          "value": "202.0"
+        },
+        "2022-03": {
+          "preliminary": false,
+          "value": "202.5"
+        },
+        "2022-04": {
+          "preliminary": false,
+          "value": "203.0"
+        },
+        "2022-05": {
+          "preliminary": false,
+          "value": "203.5"
+        },
+        "2022-06": {
+          "preliminary": false,
+          "value": "204.0"
+        },
+        "2022-07": {
+          "preliminary": false,
+          "value": "204.5"
+        },
+        "2022-08": {
+          "preliminary": false,
+          "value": "205.0"
+        },
+        "2022-09": {
+          "preliminary": false,
+          "value": "205.5"
+        },
+        "2022-10": {
+          "preliminary": false,
+          "value": "206.0"
+        },
+        "2022-11": {
+          "preliminary": false,
+          "value": "206.5"
+        },
+        "2022-12": {
+          "preliminary": false,
+          "value": "207.0"
+        },
+        "2023-01": {
+          "preliminary": false,
+          "value": "207.5"
+        },
+        "2023-02": {
+          "preliminary": false,
+          "value": "208.0"
+        },
+        "2023-03": {
+          "preliminary": false,
+          "value": "208.5"
+        },
+        "2023-04": {
+          "preliminary": false,
+          "value": "209.0"
+        },
+        "2023-05": {
+          "preliminary": false,
+          "value": "209.5"
+        },
+        "2023-06": {
+          "preliminary": false,
+          "value": "210.0"
+        },
+        "2023-07": {
+          "preliminary": false,
+          "value": "210.5"
+        },
+        "2023-08": {
+          "preliminary": false,
+          "value": "211.0"
+        },
+        "2023-09": {
+          "preliminary": false,
+          "value": "211.5"
+        },
+        "2023-10": {
+          "preliminary": false,
+          "value": "212.0"
+        },
+        "2023-11": {
+          "preliminary": false,
+          "value": "212.5"
+        },
+        "2023-12": {
+          "preliminary": false,
+          "value": "213.0"
+        },
+        "2024-01": {
+          "preliminary": false,
+          "value": "213.5"
+        },
+        "2024-02": {
+          "preliminary": false,
+          "value": "214.0"
+        },
+        "2024-03": {
+          "preliminary": false,
+          "value": "214.5"
+        },
+        "2024-04": {
+          "preliminary": false,
+          "value": "215.0"
+        },
+        "2024-05": {
+          "preliminary": false,
+          "value": "215.5"
+        },
+        "2024-06": {
+          "preliminary": false,
+          "value": "216.0"
+        },
+        "2024-07": {
+          "preliminary": false,
+          "value": "216.5"
+        },
+        "2024-08": {
+          "preliminary": false,
+          "value": "217.0"
+        },
+        "2024-09": {
+          "preliminary": false,
+          "value": "217.5"
+        },
+        "2024-10": {
+          "preliminary": false,
+          "value": "218.0"
+        },
+        "2024-11": {
+          "preliminary": false,
+          "value": "218.5"
+        },
+        "2024-12": {
+          "preliminary": false,
+          "value": "219.0"
+        },
+        "2025-01": {
+          "preliminary": false,
+          "value": "219.5"
+        },
+        "2025-02": {
+          "preliminary": false,
+          "value": "220.0"
+        },
+        "2025-03": {
+          "preliminary": false,
+          "value": "220.5"
+        },
+        "2025-04": {
+          "preliminary": false,
+          "value": "221.0"
+        },
+        "2025-05": {
+          "preliminary": false,
+          "value": "221.5"
+        },
+        "2025-06": {
+          "preliminary": false,
+          "value": "222.0"
+        },
+        "2025-07": {
+          "preliminary": false,
+          "value": "222.5"
+        },
+        "2025-08": {
+          "preliminary": false,
+          "value": "223.0"
+        },
+        "2025-09": {
+          "preliminary": false,
+          "value": "223.5"
+        },
+        "2025-10": {
+          "preliminary": false,
+          "value": "224.0"
+        },
+        "2025-11": {
+          "preliminary": false,
+          "value": "225.1"
+        },
+        "2025-12": {
+          "preliminary": false,
+          "value": "226.2"
+        },
+        "2026-01": {
+          "preliminary": false,
+          "value": "227.3"
+        },
+        "2026-02": {
+          "preliminary": false,
+          "value": "228.4"
+        },
+        "2026-03": {
+          "preliminary": false,
+          "value": "229.5"
+        },
+        "2026-04": {
+          "preliminary": false,
+          "value": "230.6"
+        },
+        "2026-05": {
+          "preliminary": false,
+          "value": "231.7"
+        },
+        "2026-06": {
+          "preliminary": false,
+          "value": "232.8"
+        },
+        "2026-07": {
+          "preliminary": false,
+          "value": "233.9"
+        },
+        "2026-08": {
+          "preliminary": true,
+          "value": "235.0"
+        },
+        "2026-09": {
+          "preliminary": true,
+          "value": "236.1"
+        },
+        "2026-10": {
+          "preliminary": true,
+          "value": "237.2"
+        },
+        "2026-11": {
+          "preliminary": true,
+          "value": "238.3"
+        }
+      }
+    }
+  },
+  "snapshot_id": "SYN-PPI-2026-11",
+  "source_id": "bls_ppi"
+}

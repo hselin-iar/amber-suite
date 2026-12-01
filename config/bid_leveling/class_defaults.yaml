@@ -1,0 +1,76 @@
+version: cls-def-1.0.0
+# Placeholders with `basis: no_public_default` pending Yash sign-off in B11 (DOC4-trackB.md B3).
+classes:
+  generator_diesel:
+    default_series_id: PCU3353123353123
+    proxy: true
+    basket:
+      - {series_id: WPU1194, weight: 0.50, basis: no_public_default, tune: on dev}
+      - {series_id: PCU3353123353123, weight: 0.30, basis: no_public_default, tune: on dev}
+      - {series_id: WPU1175, weight: 0.20, basis: no_public_default, tune: on dev}
+    basis: no_public_default
+    tune: on dev
+  ups_static:
+    default_series_id: WPU117
+    proxy: true
+    basket:
+      - {series_id: WPU117, weight: 1.0, basis: no_public_default, tune: on dev}
+    basis: no_public_default
+    tune: on dev
+  switchgear_lv:
+    default_series_id: WPU1175
+    proxy: false
+    basket:
+      - {series_id: WPU1175, weight: 1.0, basis: no_public_default, tune: on dev}
+    basis: no_public_default
+    tune: on dev
+  switchboard:
+    default_series_id: WPU1175
+    proxy: false
+    basket:
+      - {series_id: WPU1175, weight: 1.0, basis: no_public_default, tune: on dev}
+    basis: no_public_default
+    tune: on dev
+  switchgear_mv:
+    default_series_id: WPU1175
+    proxy: true
+    basket:
+      - {series_id: WPU1175, weight: 0.80, basis: no_public_default, tune: on dev}
+      - {series_id: WPU1174, weight: 0.20, basis: no_public_default, tune: on dev}
+    basis: no_public_default
+    tune: on dev
+  ats:
+    default_series_id: WPU1175
+    proxy: true
+    basket:
+      - {series_id: WPU1175, weight: 1.0, basis: no_public_default, tune: on dev}
+    basis: no_public_default
+    tune: on dev
+  chiller:
+    default_series_id: PCU333415333415
+    proxy: true
+    basket:
+      - {series_id: PCU333415333415, weight: 1.0, basis: no_public_default, tune: on dev}
+    basis: no_public_default
+    tune: on dev
+  crah:
+    default_series_id: PCU333415333415
+    proxy: true
+    basket:
+      - {series_id: PCU333415333415, weight: 1.0, basis: no_public_default, tune: on dev}
+    basis: no_public_default
+    tune: on dev
+  transformer_dry:
+    default_series_id: WPU1174
+    proxy: false
+    basket:
+      - {series_id: WPU1174, weight: 1.0, basis: no_public_default, tune: on dev}
+    basis: no_public_default
+    tune: on dev
+  other:
+    default_series_id: WPU117
+    proxy: true
+    basket:
+      - {series_id: WPU117, weight: 1.0, basis: no_public_default, tune: on dev}
+    basis: no_public_default
+    tune: on dev

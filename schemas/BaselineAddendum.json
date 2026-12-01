@@ -1,0 +1,26 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "addendum_no": {
+      "minimum": 1,
+      "title": "Addendum No",
+      "type": "integer"
+    },
+    "document_id": {
+      "title": "Document Id",
+      "type": "string"
+    },
+    "issued_date": {
+      "format": "date",
+      "title": "Issued Date",
+      "type": "string"
+    }
+  },
+  "required": [
+    "addendum_no",
+    "document_id",
+    "issued_date"
+  ],
+  "title": "BaselineAddendum",
+  "type": "object"
+}
