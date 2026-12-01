@@ -1,0 +1,30 @@
+WARC/1.0
+WARC-Record-ID: <urn:uuid:00000000-0000-4000-8000-0000000a4001>
+WARC-Date: 2026-11-28T00:00:00Z
+WARC-Type: response
+WARC-Target-URI: https://synthetic.example/widget-4000
+WARC-Payload-Digest: sha1:U65WM343SBRY3EWL43FCCEBWY24UBKKM
+WARC-Block-Digest: sha1:46DREB33J56UFFTGWK26P6ZHSGALIFTU
+Content-Type: application/http; msgtype=response
+Content-Length: 891
+
+HTTP/1.1 200 OK
+Content-Type: text/html; charset=utf-8
+
+<!doctype html>
+<html><head><meta charset="utf-8"><title>SYN-Widget 4000 datasheet</title></head>
+<body>
+<nav><a href="/">SYN-NAV-HOME</a> <a href="/products">SYN-NAV-PRODUCTS</a></nav>
+<article>
+<h1>SYN-Widget 4000 datasheet</h1>
+<p>The SYN-Widget 4000 operates at a maximum pressure of 1,234.50 kPa.</p>
+<p>The SYN-Widget 4000 is a synthetic test product used only by the Amber ingest fixtures. It has
+no real manufacturer, no real model number and no real price.</p>
+<p>Standard lead time is 12 weeks from a released purchase order, with a rated temperature range
+of −40 to 85 degrees Celsius and an enclosure rating that is stated here only for testing.</p>
+<p>Every value on this page is planted so the web ingest route can be checked byte for byte.</p>
+</article>
+<footer>SYN-FOOTER copyright notice</footer>
+</body></html>
+
+

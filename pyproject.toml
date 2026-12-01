@@ -22,6 +22,11 @@ dependencies = [
     "splink>=4,<5",
     "tldextract>=5.1",
     "usaddress>=0.5.16",
+    "pdfplumber>=0.11",
+    "pint>=0.24",
+    "pypdfium2>=4.30",
+    "pytesseract>=0.3.13",
+    "trafilatura>=1.8",
     "warcio>=1.7",
     "ucumvert>=0.3.3",
     "rapidfuzz>=3.14.6",
@@ -35,7 +40,12 @@ dev = [
     "hypothesis>=6.120",
     "import-linter>=2.1",
     "pytest-asyncio>=0.24",
+    "reportlab>=4.2",
     "scoringrules>=0.12.0",
+    "types-python-dateutil>=2.9.0.20261122",
+]
+docling = [
+    "docling>=2.15",
 ]
 
 [build-system]

@@ -1,0 +1,33 @@
+# Legal-form suffix table for company-name normalisation (DOC3-overall §3.1, CR-01).
+# Read by amber.core.domain.names. Takes precedence over cleanco: a trailing token sequence that
+# matches a row here is removed (and reported as the legal form) before cleanco is consulted.
+# `suffix` is already normalised: casefolded, punctuation removed (dots and apostrophes dropped,
+# other punctuation a space), single-spaced. `form` is the canonical legal form reported by
+# split_name. Every row needs a `basis`; a row without one fails the loader.
+# Bump `version` whenever a row changes: it is stored as `normaliser_version` on every split name.
+version: "1"
+suffixes:
+  - {suffix: "l l c", form: "llc", basis: "dotted spelling L.L.C. once dots are dropped and spaced; cleanco misses it"}
+  - {suffix: "llc", form: "llc", basis: "US limited liability company, state LLC acts"}
+  - {suffix: "l l p", form: "llp", basis: "dotted spelling L.L.P."}
+  - {suffix: "llp", form: "llp", basis: "US limited liability partnership"}
+  - {suffix: "l p", form: "lp", basis: "dotted spelling L.P."}
+  - {suffix: "lp", form: "lp", basis: "US limited partnership"}
+  - {suffix: "p c", form: "pc", basis: "dotted spelling P.C. (professional corporation)"}
+  - {suffix: "pc", form: "pc", basis: "US professional corporation"}
+  - {suffix: "pllc", form: "pllc", basis: "US professional limited liability company"}
+  - {suffix: "inc", form: "inc", basis: "US incorporated"}
+  - {suffix: "incorporated", form: "inc", basis: "long form of Inc"}
+  - {suffix: "corp", form: "corp", basis: "US corporation"}
+  - {suffix: "corporation", form: "corp", basis: "long form of Corp"}
+  - {suffix: "co", form: "co", basis: "US company abbreviation"}
+  - {suffix: "company", form: "co", basis: "long form of Co"}
+  - {suffix: "ltd", form: "ltd", basis: "UK, CA and AU limited"}
+  - {suffix: "limited", form: "ltd", basis: "long form of Ltd"}
+  - {suffix: "plc", form: "plc", basis: "UK public limited company"}
+  - {suffix: "gmbh", form: "gmbh", basis: "DE limited liability company"}
+  - {suffix: "ag", form: "ag", basis: "DE and CH stock company"}
+  - {suffix: "sa", form: "sa", basis: "FR, ES, CH societe anonyme"}
+  - {suffix: "srl", form: "srl", basis: "IT and RO limited liability company"}
+  - {suffix: "bv", form: "bv", basis: "NL private limited company"}
+  - {suffix: "ulc", form: "ulc", basis: "CA unlimited liability company"}
