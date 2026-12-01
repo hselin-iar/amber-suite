@@ -1,0 +1,255 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-02T00:00:00Z",
+  "title": "Design System: Amber Operator Console",
+  "extensions": {
+    "colorMeta": {
+      "rail": {
+        "role": "neutral",
+        "displayName": "Field-Book Cover",
+        "canonical": "#47321f",
+        "tonalRamp": [
+          "#2a1d11",
+          "#3a2918",
+          "#47321f",
+          "#5a4129",
+          "#7a5c3e",
+          "#a88a68",
+          "#d9c6a3",
+          "#f4ead6"
+        ]
+      },
+      "page": {
+        "role": "neutral",
+        "displayName": "Ruled Page",
+        "canonical": "#f3f6f1",
+        "tonalRamp": [
+          "#202624",
+          "#4a5652",
+          "#66726e",
+          "#93a19b",
+          "#c3cec7",
+          "#e8eee6",
+          "#f3f6f1",
+          "#fbfcfa"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Graphite",
+        "canonical": "#202624"
+      },
+      "rule": {
+        "role": "neutral",
+        "displayName": "Survey Ruling",
+        "canonical": "#c5d6da",
+        "tonalRamp": [
+          "#2f4a52",
+          "#47666f",
+          "#6a8b94",
+          "#93b0b8",
+          "#c5d6da",
+          "#dce7ea",
+          "#ebf2f4",
+          "#f6fafb"
+        ]
+      },
+      "station": {
+        "role": "secondary",
+        "displayName": "Vermilion Station",
+        "canonical": "#c2412a",
+        "tonalRamp": [
+          "#4a170e",
+          "#7a2618",
+          "#a4351f",
+          "#c2412a",
+          "#d9715e",
+          "#e8a395",
+          "#f1c9bf",
+          "#faece8"
+        ]
+      },
+      "act": {
+        "role": "primary",
+        "displayName": "Survey Blue Ink",
+        "canonical": "#1c5870",
+        "tonalRamp": [
+          "#0c2833",
+          "#154a5f",
+          "#1c5870",
+          "#3f7a91",
+          "#6e9eb1",
+          "#a6c6d2",
+          "#dcebf0",
+          "#f1f7f9"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Page h1 in the page head."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Section heads and graph node titles."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Ledgers, forms and prose; tabular numerals."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Uppercase ledger, trace and side-column headers."
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "Station ids, payloads, quotes only."
+      }
+    },
+    "shadows": [
+      {
+        "name": "pop",
+        "value": "0 6px 18px rgb(32 38 36 / 0.16), 0 1px 3px rgb(32 38 36 / 0.12)",
+        "purpose": "Command palette only."
+      },
+      {
+        "name": "node",
+        "value": "0 1px 2px rgb(32 38 36 / 0.08)",
+        "purpose": "Run-graph nodes only."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "All state transitions (150ms; 250ms for budget bars). Off under prefers-reduced-motion."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "stack-side",
+        "value": "1100px"
+      },
+      {
+        "name": "rail-to-topbar",
+        "value": "760px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Button",
+      "kind": "button",
+      "refersTo": "button",
+      "description": "Default command button, icon + label.",
+      "html": "<button class=\"ds-btn\"><svg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><rect x=\"14\" y=\"4\" width=\"4\" height=\"16\"/><rect x=\"6\" y=\"4\" width=\"4\" height=\"16\"/></svg> Pause</button>",
+      "css": ".ds-btn{font:inherit;font-size:var(--t-md);font-weight:600;display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:var(--radius);border:1px solid var(--rule-strong);background:var(--sheet);color:var(--ink);cursor:pointer;transition:background 150ms var(--ease),border-color 150ms var(--ease)}.ds-btn:hover{background:var(--sheet-2);border-color:var(--ink-3)}.ds-btn:active{transform:translateY(1px)}.ds-btn:focus-visible{outline:2px solid var(--act);outline-offset:2px}"
+    },
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one primary action in a row.",
+      "html": "<button class=\"ds-btn-primary\">Set budget</button>",
+      "css": ".ds-btn-primary{font:inherit;font-size:var(--t-md);font-weight:600;padding:6px 12px;border-radius:var(--radius);border:1px solid var(--act);background:var(--act);color:var(--act-ink);cursor:pointer}.ds-btn-primary:hover{background:#154a5f}.ds-btn-primary:focus-visible{outline:2px solid var(--act);outline-offset:2px}"
+    },
+    {
+      "name": "Disabled Button and Unserved Line",
+      "kind": "button",
+      "refersTo": "button-disabled",
+      "description": "Disabled is solid muted; an unserved command is a muted text line, not a button.",
+      "html": "<div><button class=\"ds-btn-disabled\" disabled>Resume</button><p class=\"ds-unserved\">Cancel and rerun: not served yet.</p></div>",
+      "css": ".ds-btn-disabled{font:inherit;font-weight:600;padding:6px 12px;border-radius:var(--radius);border:1px solid var(--rule);background:var(--sheet-2);color:var(--ink-3);cursor:not-allowed}.ds-unserved{font-size:var(--t-xs);color:var(--ink-3);margin:6px 0 0}"
+    },
+    {
+      "name": "Status Chip",
+      "kind": "chip",
+      "refersTo": "chip-warn",
+      "description": "Icon + word + tone; never colour alone.",
+      "html": "<span class=\"ds-chip\" data-tone=\"warn\"><svg width=\"13\" height=\"13\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.25\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M10 15V9M14 15V9\"/></svg>paused</span> <span class=\"ds-chip\" data-tone=\"ok\"><svg width=\"13\" height=\"13\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.25\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"m9 12 2 2 4-4\"/></svg>complete</span>",
+      "css": ".ds-chip{display:inline-flex;align-items:center;gap:4px;padding:1px 8px 1px 6px;border-radius:999px;font-size:var(--t-sm);font-weight:600;line-height:1.5;white-space:nowrap}.ds-chip[data-tone=ok]{background:var(--ok-soft);color:var(--ok)}.ds-chip[data-tone=warn]{background:var(--warn-soft);color:var(--warn)}.ds-chip[data-tone=bad]{background:var(--bad-soft);color:var(--bad)}"
+    },
+    {
+      "name": "Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Labelled field above a squared input.",
+      "html": "<label class=\"ds-field\">Tools left<input class=\"ds-input\" placeholder=\"40\"></label>",
+      "css": ".ds-field{display:grid;gap:4px;font-size:var(--t-sm);color:var(--ink-2)}.ds-input{font:inherit;font-size:var(--t-md);padding:6px 10px;border:1px solid var(--rule-strong);border-radius:var(--radius);background:var(--sheet);color:var(--ink)}.ds-input:focus-visible{outline:2px solid var(--act);outline-offset:0;border-color:var(--act)}"
+    },
+    {
+      "name": "Station Ledger",
+      "kind": "custom",
+      "refersTo": "ledger-header",
+      "description": "Signature: ids booked behind the double vermilion rule, readings to the right.",
+      "html": "<table class=\"ds-ledger\"><thead><tr><th class=\"ds-station\">Run</th><th>Status</th><th>Steps</th></tr></thead><tbody><tr><td class=\"ds-station\">RUN-7f2a</td><td>running</td><td>12</td></tr><tr><td class=\"ds-station\">RUN-31c9</td><td>needs you</td><td>40</td></tr></tbody></table>",
+      "css": ".ds-ledger{width:100%;border-collapse:collapse;font-size:var(--t-md);background:var(--sheet);font-variant-numeric:tabular-nums}.ds-ledger th{text-align:left;font-size:var(--t-xs);font-weight:600;color:var(--ink-2);text-transform:uppercase;letter-spacing:.04em;padding:8px 10px;border-bottom:1px solid var(--rule-strong);background-color:var(--sheet-2)}.ds-ledger td{padding:7px 10px;border-bottom:1px solid var(--rule)}.ds-ledger tbody tr:hover td{background:#eef4f0}.ds-station{font-family:var(--font-mono);font-size:var(--t-sm);padding-right:14px!important;background-image:linear-gradient(var(--station),var(--station)),linear-gradient(var(--station),var(--station));background-size:1px 100%,1px 100%;background-position:right 3px top,right 0 top;background-repeat:no-repeat}"
+    },
+    {
+      "name": "Cover Rail",
+      "kind": "nav",
+      "refersTo": "rail-link-active",
+      "description": "Field-book cover nav; current page cut out of the sheet; counts in vermilion.",
+      "html": "<nav class=\"ds-rail\"><a href=\"#\">Mission control</a><a href=\"#\" aria-current=\"page\">Needs you <span class=\"ds-count\">3</span></a><a href=\"#\">Audit</a></nav>",
+      "css": ".ds-rail{display:flex;flex-direction:column;gap:2px;background:var(--rail);padding:12px;width:228px}.ds-rail a{color:var(--rail-ink);text-decoration:none;display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:var(--radius);font-size:var(--t-md);transition:background 150ms var(--ease)}.ds-rail a:hover{background:var(--rail-2)}.ds-rail a[aria-current=page]{background:var(--sheet);color:var(--ink)}.ds-rail a:focus-visible{outline:2px solid var(--act);outline-offset:2px}.ds-count{margin-left:auto;font-family:var(--font-mono);font-size:var(--t-xs);padding:0 6px;border-radius:999px;background:var(--station);color:#fff}"
+    },
+    {
+      "name": "Side Column Section",
+      "kind": "custom",
+      "refersTo": "",
+      "description": "Ruled side section on a hairline, no card; budget bar shows what is left.",
+      "html": "<section class=\"ds-side\"><h3>Budget</h3><div class=\"ds-track\"><div class=\"ds-left\" style=\"width:62%\"></div></div><div class=\"ds-blabel\"><span>tools 25 left</span><span>cap 40</span></div></section>",
+      "css": ".ds-side{border-top:1px solid var(--rule-strong);padding:12px 0 8px;display:grid;gap:8px;width:320px}.ds-side h3{margin:0;font-size:var(--t-sm);text-transform:uppercase;letter-spacing:.05em;color:var(--ink-2)}.ds-track{height:6px;background:var(--sheet-2);border:1px solid var(--rule);border-radius:3px;overflow:hidden}.ds-left{height:100%;background:var(--act)}.ds-blabel{font-size:var(--t-xs);color:var(--ink-3);display:flex;justify-content:space-between}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Level Book",
+    "overview": "The console is a surveyor's field book open on a desk: a tan-brown cover rail on the left, a pale ruled page to the right, graphite ink, survey-blue ruling hairlines and one vermilion station rule. Every reading is booked against its station (an id) and closes on its source (a link to evidence or provenance). The supervisor reads a lot for a long time, so the page is dense, calm and ruled, not boxed.\n\nThe world is held to palette, ruling, density and the station rule. It never drifts into costume: no handwriting faces, paper textures or skeuomorphic stitching. It refuses the dark neon \"mission control\" dashboard and grey card grids.\n\nEverything renders offline on a private box: system font stacks only, no remote fonts, no CDN.",
+    "keyCharacteristics": [
+      "Fixed cover rail (228px) plus a ruled page; content in ledgers and one ruled side column.",
+      "Vermilion double rule behind every id column.",
+      "Status is always icon + word + tone, never colour alone.",
+      "Flat: hairlines carry structure; one shadow exists, for the floating command palette.",
+      "Tabular numerals everywhere; mono only for ids, payloads and quotes."
+    ],
+    "rules": [
+      {
+        "name": "The One Vermilion Rule",
+        "body": "Vermilion marks stations and what needs the supervisor now. It is never a button, a heading, a border on a box, or decoration.",
+        "section": "colors"
+      },
+      {
+        "name": "The Icon-And-Word Rule",
+        "body": "No status, tone or state is conveyed by colour alone. A chip carries a lucide icon (13px) and a word; stale adds a hatch.",
+        "section": "colors"
+      },
+      {
+        "name": "The System Face Rule",
+        "body": "Only the system sans and system mono stacks. No webfonts, no next/font, no remote font requests.",
+        "section": "typography"
+      },
+      {
+        "name": "The Tabular Rule",
+        "body": "`font-variant-numeric: tabular-nums` is set on body; numbers in ledgers right-align.",
+        "section": "typography"
+      }
+    ],
+    "dos": [
+      "Do book every id in a station column behind the double vermilion rule.",
+      "Do pair every status colour with an icon and a word.",
+      "Do keep the side column as ruled sections on hairlines.",
+      "Do render disabled controls solid and muted (sheet-2, ink-3).",
+      "Do show unserved commands as a muted text line with the reason.",
+      "Do use only the system font stacks and local assets."
+    ],
+    "donts": [
+      "Don't load remote fonts or anything from a CDN; the console runs with the network off.",
+      "Don't use cards or boxed tiles as structure; no grey card grids.",
+      "Don't use vermilion beyond the station rule, the rail count and the active bbox.",
+      "Don't fade disabled controls with opacity.",
+      "Don't drift into field-book costume: no handwriting, paper texture or stitching.",
+      "Don't go dark-neon \"mission control\"."
+    ]
+  }
+}

@@ -51,6 +51,35 @@ packages:
   - {name: numba, licence: BSD-2-Clause, use: "transitive: augraphy"}
   - {name: reportlab, licence: BSD-3-Clause, use: "generator/render adversarial PDF layouts"}
 
+  # Operator console (Track A, A11): npm packages in ui/package.json (exact versions in ui/package-lock.json)
+  - {name: next, licence: MIT, use: "ui: Next.js App Router (telemetry off: NEXT_TELEMETRY_DISABLED=1)"}
+  - {name: react, licence: MIT, use: "ui: React (with react-dom)"}
+  - {name: react-dom, licence: MIT, use: "ui: React DOM"}
+  - {name: zustand, licence: MIT, use: "ui/src/lib/sse.ts event store"}
+  - {name: "@tanstack/react-query", licence: MIT, use: "ui/src/lib/api.ts HTTP hooks"}
+  - {name: "@xyflow/react", licence: MIT, use: "ui RunGraph"}
+  - {name: elkjs, licence: EPL-2.0, use: "ui RunGraph layout; dual EPL-2.0 OR GPL-3.0-or-later, used under EPL-2.0 (CR-overall-34)"}
+  - {name: "@tanstack/react-virtual", licence: MIT, use: "ui TraceTimeline virtualisation"}
+  - {name: "@tanstack/react-table", licence: MIT, use: "ui LevelingGrid (v9)"}
+  - {name: react-pdf, licence: MIT, use: "ui EvidenceViewer"}
+  - {name: pdfjs-dist, licence: Apache-2.0, use: "transitive: react-pdf; worker, cMaps, fonts and wasm served from ui/public/pdfjs"}
+  - {name: "@rjsf/core", licence: Apache-2.0, use: "ui NeedsYouInbox forms from answer_schema (with @rjsf/utils)"}
+  - {name: "@rjsf/validator-ajv8", licence: Apache-2.0, use: "ui NeedsYouInbox answer validation"}
+  - {name: ajv, licence: MIT, use: "transitive: @rjsf/validator-ajv8"}
+  - {name: "@visx/scale", licence: MIT, use: "ui DeliveryBands (with @visx/shape, @visx/axis, @visx/group)"}
+  - {name: cmdk, licence: MIT, use: "ui CommandPalette"}
+  - {name: "@radix-ui/react-dialog", licence: MIT, use: "ui CommandPalette dialog (cmdk)"}
+  - {name: lucide-react, licence: ISC, use: "ui icons"}
+  - {name: caniuse-lite, licence: CC-BY-4.0, use: "transitive: next (browserslist data, build time)"}
+  - {name: "@img/sharp-libvips", licence: LGPL-3.0-or-later, use: "transitive optional: next image optimisation, unused (images.unoptimized), dynamically linked"}
+  - {name: vitest, licence: MIT, use: "ui dev: unit and reducer golden tests"}
+  - {name: "@testing-library/react", licence: MIT, use: "ui dev: component tests (with jest-dom, user-event)"}
+  - {name: jsdom, licence: MIT, use: "ui dev: test DOM"}
+  - {name: "@playwright/test", licence: Apache-2.0, use: "ui dev: Playwright flows (make ui-e2e)"}
+  - {name: eslint-config-next, licence: MIT, use: "ui dev: lint (with eslint)"}
+  - {name: typescript, licence: Apache-2.0, use: "ui dev: tsc --strict"}
+  - {name: lightningcss, licence: MPL-2.0, use: "transitive dev: Vite CSS in Vitest"}
+
 datasets:
   - {name: prequal_synthetic_registry, path: fixtures/prequal/synthetic_registry.csv, committable: true, provenance: "Hand-authored synthetic fixture"}
   - {name: vendor_discovery_synthetic_registry, path: fixtures/vendor_discovery/synthetic_registry.csv, committable: true, provenance: "Hand-authored synthetic fixture"}

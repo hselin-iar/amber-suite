@@ -1,0 +1,246 @@
+{
+ "as_of": "2026-11-28",
+ "assumptions": [],
+ "checks_run": [],
+ "correlation_id": "COR-1",
+ "created_at": "2026-11-28T12:00:00Z",
+ "depends_on": [
+  {
+   "content_hash": "sha-D-SYN-TABLE60",
+   "kind": "document",
+   "ref_id": "D-SYN-TABLE60",
+   "version": "1"
+  }
+ ],
+ "errors": [],
+ "evidence": [
+  {
+   "claim_supported": null,
+   "content_hash": "c-D-SYN-TABLE60",
+   "data_class": null,
+   "document_id": "D-SYN-TABLE60",
+   "document_version_hash": "sha-D-SYN-TABLE60",
+   "evidence_id": "E-VALHEVB3FDGEQGBZEEXMVIZBKP",
+   "fetch_receipt_id": null,
+   "locator": {
+    "bbox": [
+     54.0,
+     147.2,
+     484.1,
+     156.2
+    ],
+    "char_span": null,
+    "col": null,
+    "page": 1,
+    "row": 4,
+    "table_id": "T1"
+   },
+   "normalized": null,
+   "quote": "4 SYN-ITEM-004 4.148 692.16 7,628.12",
+   "retrieved_at": null,
+   "side": "bid",
+   "tier": "document_table",
+   "url": null,
+   "verified": true,
+   "verifier_log": {
+    "V1": "pass: quote found at locator",
+    "V2": "pass: exact text match",
+    "V3": "pass: numbers match",
+    "V4": "skipped: no unit",
+    "V5": "skipped: no checker reachable"
+   }
+  },
+  {
+   "claim_supported": null,
+   "content_hash": "c-D-SYN-TABLE60",
+   "data_class": null,
+   "document_id": "D-SYN-TABLE60",
+   "document_version_hash": "sha-D-SYN-TABLE60",
+   "evidence_id": "E-7AILP4L2AOUCH3TQQFSUD7S3VH",
+   "fetch_receipt_id": null,
+   "locator": {
+    "bbox": [
+     54.0,
+     207.2,
+     484.1,
+     216.2
+    ],
+    "char_span": null,
+    "col": null,
+    "page": 1,
+    "row": 7,
+    "table_id": "T1"
+   },
+   "normalized": null,
+   "quote": "7 SYN-ITEM-007 0.15 211.03 3,349.71",
+   "retrieved_at": null,
+   "side": "bid",
+   "tier": "document_table",
+   "url": null,
+   "verified": true,
+   "verifier_log": {
+    "V1": "pass: quote found at locator",
+    "V2": "pass: exact text match",
+    "V3": "pass: numbers match",
+    "V4": "skipped: no unit",
+    "V5": "skipped: no checker reachable"
+   }
+  }
+ ],
+ "findings": [
+  {
+   "check_status": null,
+   "confidence": {
+    "band": "high",
+    "calibration": "uncalibrated",
+    "interval": null,
+    "kind": "extraction",
+    "method": "toy.code",
+    "value": null
+   },
+   "dispute_state": "none",
+   "evidence_ids": [
+    "E-VALHEVB3FDGEQGBZEEXMVIZBKP"
+   ],
+   "finding_id": "F-ISWNPEFAQ4Q4LTHRSOSBYJB5TO",
+   "freshness": "fresh",
+   "payload": {},
+   "reviewer_role": null,
+   "severity": "info",
+   "statement": "Line 4 reads as printed (synthetic toy finding)",
+   "subject_key": "SK-VYH5ONHRTO6N7O5DZNZCFK6TT4",
+   "target_finding_ids": [],
+   "type": "toy_value",
+   "values": [
+    {
+     "as_of": null,
+     "evidence_ids": [
+      "E-VALHEVB3FDGEQGBZEEXMVIZBKP"
+     ],
+     "field": "line",
+     "status": "ok",
+     "unit": null,
+     "value": "4 SYN-ITEM-004 4.148 692.16 7,628.12"
+    }
+   ]
+  },
+  {
+   "check_status": null,
+   "confidence": {
+    "band": "high",
+    "calibration": "uncalibrated",
+    "interval": null,
+    "kind": "extraction",
+    "method": "toy.code",
+    "value": null
+   },
+   "dispute_state": "none",
+   "evidence_ids": [
+    "E-7AILP4L2AOUCH3TQQFSUD7S3VH"
+   ],
+   "finding_id": "F-PLFJ3LZ5YFKTLHZC53R6HPCOFI",
+   "freshness": "fresh",
+   "payload": {},
+   "reviewer_role": null,
+   "severity": "review",
+   "statement": "Line 7 quantity needs a human reading (synthetic)",
+   "subject_key": "SK-VCCXJM7IZIDIPXWRILQOGHNMBY",
+   "target_finding_ids": [],
+   "type": "toy_value",
+   "values": [
+    {
+     "as_of": null,
+     "evidence_ids": [
+      "E-7AILP4L2AOUCH3TQQFSUD7S3VH"
+     ],
+     "field": "line",
+     "status": "ok",
+     "unit": null,
+     "value": "7 SYN-ITEM-007 0.15 211.03 3,349.71"
+    }
+   ]
+  }
+ ],
+ "handoff_requests": [],
+ "model_runtime": null,
+ "next_cursor": null,
+ "open_items": [
+  {
+   "answer_schema": {
+    "properties": {
+     "note": {
+      "title": "Note for the record",
+      "type": "string"
+     },
+     "quantity_basis": {
+      "oneOf": [
+       {
+        "const": "as_printed",
+        "title": "As printed (0.15)"
+       },
+       {
+        "const": "from_amount",
+        "title": "Back out from the amount"
+       },
+       {
+        "const": "ask_bidder",
+        "title": "Ask the bidder"
+       }
+      ],
+      "title": "Quantity basis",
+      "type": "string"
+     }
+    },
+    "required": [
+     "quantity_basis"
+    ],
+    "title": "Which quantity should line 7 carry?",
+    "type": "object"
+   },
+   "blocking": true,
+   "deadline": "2026-12-04",
+   "finding_ids": [
+    "F-PLFJ3LZ5YFKTLHZC53R6HPCOFI"
+   ],
+   "from_role": "bid_leveling",
+   "needed": "the quantity basis for line 7",
+   "open_item_id": "OI-RVJLAJ7YSI7KW2UDQ4POQ5DGRZ",
+   "owner_role": "estimator",
+   "question": "Line 7 prints quantity 0.15. Which quantity should it carry?",
+   "reason_code": "VALUE_CONFLICT"
+  }
+ ],
+ "request_id": "REQ-1",
+ "result_id": "R-ZNQOWOEPVGQBKHFGIUBV77INBW",
+ "review": {
+  "decision_ref": null,
+  "reason_codes": [],
+  "reviewer_role": null,
+  "status": "NOT_REQUIRED"
+ },
+ "run": {
+  "budget_used": {
+   "tokens": 0,
+   "tools": 3
+  },
+  "capability_downgrade": false,
+  "cost_estimate": null,
+  "duration_ms": 0,
+  "egress_log_ref": null,
+  "mode": "pipeline",
+  "profile_hash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "prompt_version": "n/a",
+  "reviewer_same_family": false,
+  "rule_pack_version": "toy-1.0.0",
+  "run_id": "RUN-WWAW3F2DKNSNSQPCD56KSJ7FG2",
+  "weights_sha256": null
+ },
+ "schema_version": "1.0.0",
+ "specialist": {
+  "id": "bid_leveling",
+  "version": "0.0.1"
+ },
+ "status": "needs_human",
+ "summary": "Synthetic review run: 2 finding(s), 1 open item(s); status needs_human.",
+ "valid_until": null
+}
