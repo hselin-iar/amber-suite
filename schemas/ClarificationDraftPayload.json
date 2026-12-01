@@ -1,0 +1,63 @@
+{
+  "properties": {
+    "bidder_id": {
+      "title": "Bidder Id",
+      "type": "string"
+    },
+    "cg2_pass": {
+      "title": "Cg2 Pass",
+      "type": "boolean"
+    },
+    "cg3_flag": {
+      "title": "Cg3 Flag",
+      "type": "boolean"
+    },
+    "issue_finding_id": {
+      "title": "Issue Finding Id",
+      "type": "string"
+    },
+    "package_id": {
+      "title": "Package Id",
+      "type": "string"
+    },
+    "question_text": {
+      "maxLength": 500,
+      "title": "Question Text",
+      "type": "string"
+    },
+    "rewrites_used": {
+      "title": "Rewrites Used",
+      "type": "integer"
+    },
+    "status": {
+      "default": "draft",
+      "enum": [
+        "draft",
+        "dropped_after_rewrite"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "template_id": {
+      "title": "Template Id",
+      "type": "string"
+    },
+    "template_set_version": {
+      "title": "Template Set Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "package_id",
+    "bidder_id",
+    "issue_finding_id",
+    "template_id",
+    "template_set_version",
+    "question_text",
+    "cg2_pass",
+    "cg3_flag",
+    "rewrites_used"
+  ],
+  "title": "ClarificationDraftPayload",
+  "type": "object"
+}

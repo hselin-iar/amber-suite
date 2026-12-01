@@ -1,0 +1,129 @@
+{
+  "$defs": {
+    "PairOrder": {
+      "properties": {
+        "higher_bidder_id": {
+          "title": "Higher Bidder Id",
+          "type": "string"
+        },
+        "lower_bidder_id": {
+          "title": "Lower Bidder Id",
+          "type": "string"
+        },
+        "reasons": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Reasons",
+          "type": "array"
+        },
+        "relation": {
+          "enum": [
+            "rank_conditional",
+            "too_close_to_call",
+            "cannot_rank"
+          ],
+          "title": "Relation",
+          "type": "string"
+        },
+        "separation_margin_amount": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Separation Margin Amount"
+        }
+      },
+      "required": [
+        "lower_bidder_id",
+        "higher_bidder_id",
+        "relation"
+      ],
+      "title": "PairOrder",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "blocking_finding_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Blocking Finding Ids",
+      "type": "array"
+    },
+    "conditions": {
+      "items": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Conditions",
+      "type": "array"
+    },
+    "driving_finding_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Driving Finding Ids",
+      "type": "array"
+    },
+    "ordering": {
+      "enum": [
+        "rank_conditional",
+        "too_close_to_call",
+        "cannot_rank",
+        "not_ready"
+      ],
+      "title": "Ordering",
+      "type": "string"
+    },
+    "package_id": {
+      "title": "Package Id",
+      "type": "string"
+    },
+    "pairs": {
+      "items": {
+        "$ref": "#/$defs/PairOrder"
+      },
+      "title": "Pairs",
+      "type": "array"
+    },
+    "rank_robust_to_commercial": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Rank Robust To Commercial"
+    },
+    "statement_priced": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Statement Priced"
+    }
+  },
+  "required": [
+    "package_id",
+    "ordering"
+  ],
+  "title": "OrderingStatementPayload",
+  "type": "object"
+}

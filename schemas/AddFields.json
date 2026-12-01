@@ -1,0 +1,13 @@
+{
+  "properties": {
+    "addenda": {
+      "items": {
+        "type": "integer"
+      },
+      "title": "Addenda",
+      "type": "array"
+    }
+  },
+  "title": "AddFields",
+  "type": "object"
+}

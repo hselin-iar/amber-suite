@@ -34,6 +34,12 @@ packages:
   - {name: python-multipart, licence: Apache-2.0, use: "transitive: MCP SDK and FastAPI forms"}
   - {name: opentelemetry-api, licence: Apache-2.0, use: "transitive: MCP SDK tracing API (core/events/otel.py imports no OTel SDK)"}
 
+  # Bid leveling runtime dependencies (Track B, B3)
+  - {name: price-parser, licence: BSD-3-Clause, use: "Money/currency cross-check in bid_leveling/domain/money.py"}
+  - {name: babel, licence: BSD-3-Clause, use: "Strict locale/currency money parsing in bid_leveling/domain/money.py"}
+  - {name: holidays, licence: MIT, use: "Business-day validity countdown in bid_leveling/domain/validity.py"}
+
 datasets:
   - {name: prequal_synthetic_registry, path: fixtures/prequal/synthetic_registry.csv, committable: true, provenance: "Hand-authored synthetic fixture"}
   - {name: vendor_discovery_synthetic_registry, path: fixtures/vendor_discovery/synthetic_registry.csv, committable: true, provenance: "Hand-authored synthetic fixture"}
+  - {name: bid_leveling_synthetic_ppi_snapshot, path: data/snapshots/ppi/syn_ppi_2026_11.json, committable: true, provenance: "Hand-authored synthetic BLS PPI snapshot fixture"}

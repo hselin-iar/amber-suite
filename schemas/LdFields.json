@@ -1,0 +1,28 @@
+{
+  "properties": {
+    "cap_pct": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Cap Pct"
+    },
+    "present": {
+      "title": "Present",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "present"
+  ],
+  "title": "LdFields",
+  "type": "object"
+}

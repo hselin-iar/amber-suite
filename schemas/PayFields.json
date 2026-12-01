@@ -1,0 +1,14 @@
+{
+  "properties": {
+    "schedule": {
+      "items": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Schedule",
+      "type": "array"
+    }
+  },
+  "title": "PayFields",
+  "type": "object"
+}

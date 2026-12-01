@@ -54,3 +54,15 @@ product_discovery:
     ul_product_iq: {terms_url: null, terms_checked_at: null, automation_allowed: false, storage_allowed: none, benchmark_allowed: false, attribution: UL Product iQ}
     ahri_directory: {terms_url: null, terms_checked_at: null, automation_allowed: false, storage_allowed: none, benchmark_allowed: false, attribution: AHRI Directory}
     etim: {terms_url: null, terms_checked_at: null, automation_allowed: false, storage_allowed: none, benchmark_allowed: false, attribution: ETIM}
+
+# Bid leveling escalation snapshots (Track B + C shared append-only block)
+bid_leveling:
+  bls_ppi:
+    publisher: U.S. Bureau of Labor Statistics
+    url: https://api.bls.gov/publicAPI/v2/timeseries/data/
+    terms_url: https://www.bls.gov/bls/linksite.htm
+    terms_checked_at: 2026-12-01
+    automation_allowed: false
+    storage_allowed: snapshot
+    benchmark_allowed: true
+    attribution: U.S. Bureau of Labor Statistics

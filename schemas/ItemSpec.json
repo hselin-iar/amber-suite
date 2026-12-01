@@ -1,0 +1,84 @@
+{
+  "$defs": {
+    "RatingSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "unit": {
+          "enum": [
+            "kVA",
+            "MVA",
+            "kW",
+            "MW",
+            "ton_refrigeration",
+            "A"
+          ],
+          "title": "Unit",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Value"
+        }
+      },
+      "required": [
+        "value",
+        "unit"
+      ],
+      "title": "RatingSpec",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "equipment_class": {
+      "enum": [
+        "generator_diesel",
+        "ups_static",
+        "switchgear_lv",
+        "switchboard",
+        "switchgear_mv",
+        "ats",
+        "chiller",
+        "crah",
+        "transformer_dry",
+        "other"
+      ],
+      "title": "Equipment Class",
+      "type": "string"
+    },
+    "item_id": {
+      "title": "Item Id",
+      "type": "string"
+    },
+    "quantity": {
+      "minimum": 1,
+      "title": "Quantity",
+      "type": "integer"
+    },
+    "rating": {
+      "$ref": "#/$defs/RatingSpec"
+    },
+    "spec_section": {
+      "pattern": "^\\d{2} \\d{2} \\d{2}(\\.\\d{2})?$",
+      "title": "Spec Section",
+      "type": "string"
+    }
+  },
+  "required": [
+    "item_id",
+    "equipment_class",
+    "rating",
+    "quantity",
+    "spec_section"
+  ],
+  "title": "ItemSpec",
+  "type": "object"
+}

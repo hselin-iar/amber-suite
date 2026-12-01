@@ -1,0 +1,151 @@
+{
+  "properties": {
+    "adjustment_finding_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Adjustment Finding Ids",
+      "type": "array"
+    },
+    "base_price_amount": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "title": "Base Price Amount"
+    },
+    "bidder_id": {
+      "title": "Bidder Id",
+      "type": "string"
+    },
+    "bidder_state": {
+      "enum": [
+        "levelable",
+        "provisional",
+        "held_intake",
+        "held_conflict",
+        "held_compliance",
+        "held_deviation",
+        "held_validity",
+        "held_injection"
+      ],
+      "title": "Bidder State",
+      "type": "string"
+    },
+    "computation_id": {
+      "title": "Computation Id",
+      "type": "string"
+    },
+    "currency": {
+      "title": "Currency",
+      "type": "string"
+    },
+    "estimated_adjustment_high_amount": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "title": "Estimated Adjustment High Amount"
+    },
+    "estimated_adjustment_low_amount": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "title": "Estimated Adjustment Low Amount"
+    },
+    "holds": {
+      "items": {
+        "enum": [
+          "BL-1",
+          "BL-2",
+          "BL-3",
+          "BL-4",
+          "BL-10",
+          "BL-12",
+          "BL-13",
+          "BL-14",
+          "BL-16",
+          "BL-18"
+        ],
+        "type": "string"
+      },
+      "title": "Holds",
+      "type": "array"
+    },
+    "leveled_high_amount": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "title": "Leveled High Amount"
+    },
+    "leveled_low_amount": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "title": "Leveled Low Amount"
+    },
+    "package_id": {
+      "title": "Package Id",
+      "type": "string"
+    },
+    "range_open": {
+      "title": "Range Open",
+      "type": "boolean"
+    },
+    "stated_adjustment_amount": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "title": "Stated Adjustment Amount"
+    },
+    "unpriced_line_count": {
+      "title": "Unpriced Line Count",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "package_id",
+    "bidder_id",
+    "currency",
+    "bidder_state",
+    "base_price_amount",
+    "stated_adjustment_amount",
+    "estimated_adjustment_low_amount",
+    "estimated_adjustment_high_amount",
+    "unpriced_line_count",
+    "leveled_low_amount",
+    "leveled_high_amount",
+    "range_open",
+    "computation_id"
+  ],
+  "title": "LeveledRangePayload",
+  "type": "object"
+}

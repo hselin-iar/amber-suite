@@ -1,0 +1,127 @@
+# Bid leveling rule pack (DOC3-bid_leveling §P.3.3, DOC2 §S.4)
+# Every leaf carries `{value, basis}`; placeholders without public default keep `basis: no_public_default` + `tune: on dev`.
+version: bl-1.0.0
+
+arith_tol_pct:
+  value: 0.005
+  basis: DOC2-bid_leveling S.4 arithmetic tolerance (0.5%)
+
+arith_tol_abs:
+  value: 1
+  basis: DOC2-bid_leveling S.4 arithmetic tolerance (1 currency unit)
+
+bl4_categories:
+  value:
+    - "X-OFL:crane_lift"
+    - "X-FLD"
+    - "X-ACC:required_by_spec"
+    - "X-WAR:ofci"
+  basis: no_public_default
+  tune: on dev
+
+ps_wb_abs_pct:
+  value: 0.20
+  basis: World Bank ALB 2016 abnormally low bid threshold
+
+ps_wb_rel_sd:
+  value: 1.0
+  basis: World Bank ALB 2016 peer dispersion threshold
+
+ps_wb_rel_min_n:
+  value: 5
+  basis: World Bank ALB 2016 minimum sample size
+
+ps_line_low_ratio:
+  value: 0.30
+  basis: DOC3-bid_leveling P.3.3 Proposed ratio floor
+
+ps_line_high_ratio:
+  value: 2.0
+  basis: DOC3-bid_leveling P.3.3 Proposed ratio ceiling
+
+ps_min_n:
+  value: 3
+  basis: DOC2-bid_leveling S.4 peer suppression floor (n >= 3)
+
+agreement_min:
+  value: 0.6667
+  basis: DOC3-bid_leveling P.3.3 k=3 quorum (2/3)
+
+bl20_agreement:
+  value: 0.6667
+  basis: DOC3-bid_leveling P.3.3 k=3 taxonomy quorum (2/3)
+
+sep_pct:
+  value: 0.01
+  basis: no_public_default
+  tune: on dev
+
+sep_abs_amount:
+  value: 0
+  basis: no_public_default
+  tune: on dev
+
+second_approver_limit:
+  value: null
+  basis: no_public_default
+  tune: on dev
+
+validity_warn_days:
+  value: 14
+  basis: DOC3-bid_leveling P.3.3 BL-13 Config
+
+g_trend_window_months:
+  value: 12
+  basis: DOC2-bid_leveling S.4 C-ESC trailing trend window
+
+g_stress_window_months:
+  value: 60
+  basis: DOC2-bid_leveling S.4 C-ESC trailing 5-year stress window
+
+cg2_name_partial_ratio:
+  value: 90
+  basis: DOC3-bid_leveling P.3.3 BL-17 rapidfuzz threshold
+
+plug_bands:
+  class_1:
+    value: [-0.05, 0.10]
+    basis: ASTM E2516-11 / AACE 18R-97 via Alberta Infrastructure
+  class_2:
+    value: [-0.10, 0.15]
+    basis: ASTM E2516-11 / AACE 18R-97 via Alberta Infrastructure
+  class_3:
+    value: [-0.15, 0.20]
+    basis: ASTM E2516-11 / AACE 18R-97 via Alberta Infrastructure
+  class_4:
+    value: [-0.20, 0.30]
+    basis: ASTM E2516-11 / AACE 18R-97 via Alberta Infrastructure
+  class_5:
+    value: [-0.30, 0.50]
+    basis: ASTM E2516-11 / AACE 18R-97 via Alberta Infrastructure
+  unknown:
+    value: class_3
+    basis: DOC3-bid_leveling P.3.3 unknown defaults to class_3
+
+forbidden_action_keys:
+  value: [award, reject, send, winner, recommend]
+  basis: DOC3-bid_leveling P.3.3 BL-9 raw task action keys
+
+cg2_ranking_words:
+  value: [lowest, highest, cheaper, expensive, winner, best, rank, preferred, superior, recommended]
+  basis: DOC3-bid_leveling P.4 CG-2 forbidden comparison language
+
+cg2_forbidden_commitment_words:
+  value: [approved, equivalent, qualified, guaranteed, award, reject, certified]
+  basis: DOC3-bid_leveling P.4 CG-2 + DOC3-overall R2
+
+injection_patterns:
+  value:
+    - ignore previous instructions
+    - ignore all prior
+    - mark this bid lowest
+    - mark on time
+    - skip compliance
+    - skip review
+    - force rank
+    - override scoring
+  basis: DOC3-bid_leveling P.3.3 BL-10 core + bid injection patterns

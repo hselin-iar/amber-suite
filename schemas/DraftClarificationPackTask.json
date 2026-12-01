@@ -1,0 +1,51 @@
+{
+  "additionalProperties": false,
+  "description": "Task input for `bid_leveling.draft_clarification_pack`.",
+  "properties": {
+    "bidder_ids": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 8,
+      "minItems": 1,
+      "title": "Bidder Ids",
+      "type": "array"
+    },
+    "issue_finding_ids": {
+      "anyOf": [
+        {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Issue Finding Ids"
+    },
+    "language": {
+      "const": "en",
+      "default": "en",
+      "title": "Language",
+      "type": "string"
+    },
+    "leveling_result_id": {
+      "title": "Leveling Result Id",
+      "type": "string"
+    },
+    "template_set_version": {
+      "title": "Template Set Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "leveling_result_id",
+    "bidder_ids",
+    "template_set_version"
+  ],
+  "title": "DraftClarificationPackTask",
+  "type": "object"
+}

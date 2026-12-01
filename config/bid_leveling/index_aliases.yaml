@@ -1,0 +1,23 @@
+version: alias-1.0.0
+aliases:
+  wpu1174: {series_id: WPU1174, proxy: false, basis: BLS PPI Transformers and power regulators}
+  wpu1175: {series_id: WPU1175, proxy: false, basis: BLS PPI Switchgear and switchboard apparatus}
+  wpu117: {series_id: WPU117, proxy: true, basis: BLS PPI Electrical machinery and equipment group}
+  wpu1194: {series_id: WPU1194, proxy: false, basis: BLS PPI Internal combustion engines}
+  pcu3353123353123: {series_id: PCU3353123353123, proxy: false, basis: BLS PPI Motors and generators / generator sets}
+  pcu333415333415: {series_id: PCU333415333415, proxy: false, basis: BLS PPI Air-conditioning and commercial refrigeration}
+  wpu114: {series_id: WPU114, proxy: true, basis: BLS PPI General purpose machinery and equipment}
+  wpu101: {series_id: WPU101, proxy: true, basis: BLS PPI Iron and steel}
+  wpu102: {series_id: WPU102, proxy: true, basis: BLS PPI Nonferrous metals (incl copper and aluminum)}
+  switchgear: {series_id: WPU1175, proxy: false, basis: BLS PPI WPU1175 alias}
+  switchboard: {series_id: WPU1175, proxy: false, basis: BLS PPI WPU1175 alias}
+  transformer: {series_id: WPU1174, proxy: false, basis: BLS PPI WPU1174 alias}
+  transformers: {series_id: WPU1174, proxy: false, basis: BLS PPI WPU1174 alias}
+  electrical_equipment: {series_id: WPU117, proxy: true, basis: BLS PPI WPU117 group alias}
+  copper: {series_id: WPU102, proxy: true, basis: BLS PPI WPU102 nonferrous metals proxy}
+  steel: {series_id: WPU101, proxy: true, basis: BLS PPI WPU101 iron and steel proxy}
+  chiller: {series_id: PCU333415333415, proxy: false, basis: BLS PPI PCU333415333415 alias}
+  hvac_chiller: {series_id: PCU333415333415, proxy: false, basis: BLS PPI PCU333415333415 alias}
+  generator_sets: {series_id: PCU3353123353123, proxy: false, basis: BLS PPI PCU3353123353123 alias}
+  engines: {series_id: WPU1194, proxy: false, basis: BLS PPI WPU1194 alias}
+  ups: {series_id: WPU117, proxy: true, basis: BLS PPI WPU117 electrical machinery group proxy}
