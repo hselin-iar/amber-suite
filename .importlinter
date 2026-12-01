@@ -130,3 +130,26 @@ ignore_imports =
     amber.specialists.vendor_discovery.mint -> amber.core.store.repos.company_write
     amber.specialists.vendor_discovery.redirects -> amber.core.store.repos.company_write
 unmatched_ignore_imports_alerting = none
+
+# DOC3-overall §3.10 rule: servers hold no domain logic. A handler validates, calls the
+# coordinator and serialises, so servers import only the contract, the coordinator, the events
+# package and their own modules; never a specialist, the domain layer or a runtime internal (A8).
+[importlinter:contract:servers-no-domain-logic]
+name = servers import the contract, coordinator and events only (no domain logic)
+type = forbidden
+allow_indirect_imports = True
+source_modules =
+    amber.servers
+forbidden_modules =
+    amber.specialists
+    amber.deployment
+    amber.core.domain
+    amber.core.agent
+    amber.core.tools
+    amber.core.store
+    amber.core.llm
+    amber.core.fetch
+    amber.core.evidence
+    amber.core.ingest
+    amber.core.verifier
+    amber.core.wiring

@@ -1,5 +1,5 @@
 # Amber Specialist Suite. Targets named in DOC4.md §4.3/§4.4.
-# Built: setup, test, gates, schemas, test-contract, test-integration, db-upgrade. Every other target exits non-zero until its step lands.
+# Built: setup, test, gates, schemas, test-contract, test-integration, test-seams, demo, db-upgrade. Every other target exits non-zero until its step lands.
 
 SHELL := /bin/bash
 .SHELLFLAGS := -eu -o pipefail -c
@@ -37,8 +37,9 @@ test-contract:
 # `make test-integration SPECIALIST=compliance` narrows to tests/integration/<specialist>.
 test-integration:
 	$(RUN) pytest tests/integration$(if $(SPECIALIST),/$(SPECIALIST)) -q
+# Every fixtures/seams/*.json through the coordinator's handoff routing (A8; CHECKPOINT 3).
 test-seams:
-	$(call not_built,A6)
+	$(RUN) pytest tests/integration/coordinator/test_seams.py -q
 eval:
 	$(call not_built,A9)
 eval-sealed:
@@ -49,8 +50,10 @@ ui:
 	$(call not_built,A11)
 ui-e2e:
 	$(call not_built,A11)
+# A8: the coordinator on the toy chain with the Small-vs-Large comparison (A14 adds the hero
+# package). `uv run python -m tests.integration.coordinator.demo --serve` serves HTTP on :8765.
 demo:
-	$(call not_built,A14)
+	$(RUN) python -m tests.integration.coordinator.demo
 # Store migrations to head (A3). AMBER_DB_URL overrides the default sqlite:///data/amber.db.
 db-upgrade:
 	$(RUN) python -m amber.core.store.migrate upgrade

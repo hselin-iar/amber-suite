@@ -1,0 +1,1712 @@
+{
+ "events": [
+  {
+   "actor": "system",
+   "correlation_id": "COR-1",
+   "edge_id": null,
+   "event_id": "EV-VDB3UZQJGNLE6XHC3HBP6T5P6F",
+   "kind": "run.planned",
+   "node_id": null,
+   "parent_run_id": null,
+   "parent_span_id": null,
+   "payload": {
+    "budgets": {
+     "medium": {
+      "cost": null,
+      "tokens": 300000,
+      "tools": 30,
+      "wall_ms": 600000
+     }
+    },
+    "edges": [],
+    "nodes": [
+     {
+      "budget_max": {
+       "cost": null,
+       "tokens": 300000,
+       "tools": 30,
+       "wall_ms": 600000
+      },
+      "depends_on": [],
+      "node_id": "N-YK7JYI34RATG3CJ4VBKNIRYXNO",
+      "specialist": "bid_leveling",
+      "tool": "bid_leveling.read_value"
+     }
+    ],
+    "size": "medium"
+   },
+   "payload_hash": "a46a4ac0e735debaa47da577f3a813619bbc0ad0fdbb65cb01ffb8a0075e7bb3",
+   "request_id": "REQ-1",
+   "run_id": "RUN-FZQ4Y5MAXD36KU6EVHNFFNB6DP",
+   "scope_id": "S-A",
+   "seq": 1,
+   "span_id": "SP-KWSFV7ODVDUHMBYDX4UXBEWQX2",
+   "specialist": null,
+   "step_id": null,
+   "ts": "2026-11-28T12:00:00Z"
+  },
+  {
+   "actor": "system",
+   "correlation_id": "COR-1",
+   "edge_id": null,
+   "event_id": "EV-CO3MZOD32BKI3HRUNTFKROUMY5",
+   "kind": "run.started",
+   "node_id": null,
+   "parent_run_id": null,
+   "parent_span_id": null,
+   "payload": {
+    "deployment_profile_id": "cloud",
+    "mode": "pipeline",
+    "profile_hash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+   },
+   "payload_hash": "c5fc956f01a6696809988dffc629d4fa1c5e7abd20f850d7479c2ea80a0a43cc",
+   "request_id": "REQ-1",
+   "run_id": "RUN-FZQ4Y5MAXD36KU6EVHNFFNB6DP",
+   "scope_id": "S-A",
+   "seq": 2,
+   "span_id": "SP-KWSFV7ODVDUHMBYDX4UXBEWQX2",
+   "specialist": null,
+   "step_id": null,
+   "ts": "2026-11-28T12:00:00Z"
+  },
+  {
+   "actor": "system",
+   "correlation_id": "COR-1",
+   "edge_id": null,
+   "event_id": "EV-CJ3YAW2AC7MI4G5FU2G3DKSSGG",
+   "kind": "step.started",
+   "node_id": "N-YK7JYI34RATG3CJ4VBKNIRYXNO",
+   "parent_run_id": null,
+   "parent_span_id": "SP-KWSFV7ODVDUHMBYDX4UXBEWQX2",
+   "payload": {
+    "attempt": 1,
+    "idempotency_key": "STEP-QMNOYBPRS6GNALFRSIOQB64U3D",
+    "step_name": "node:bid_leveling.read_value"
+   },
+   "payload_hash": "5d4571239081cc19fce3fe8f6e660d43708ab10613396dac6cce22cad47c87b2",
+   "request_id": "REQ-1",
+   "run_id": "RUN-FZQ4Y5MAXD36KU6EVHNFFNB6DP",
+   "scope_id": "S-A",
+   "seq": 3,
+   "span_id": "SP-BYURZZ6TP4RNZ3CQAN6S7DDIC6",
+   "specialist": "bid_leveling",
+   "step_id": null,
+   "ts": "2026-11-28T12:00:00Z"
+  },
+  {
+   "actor": "agent",
+   "correlation_id": "COR-1",
+   "edge_id": null,
+   "event_id": "EV-5PNXP7RBNOTB46R6REIVXDWCQT",
+   "kind": "step.started",
+   "node_id": "N-YK7JYI34RATG3CJ4VBKNIRYXNO",
+   "parent_run_id": null,
+   "parent_span_id": "SP-BYURZZ6TP4RNZ3CQAN6S7DDIC6",
+   "payload": {
+    "attempt": 1,
+    "idempotency_key": "SK-N36PCW66KNGFBERGDPSPQNZGBZ",
+    "phase": "core",
+    "step_name": "list",
+    "unit_id": "run"
+   },
+   "payload_hash": "599cd0aad8c597f2041102f4f2827850343e357c224123d7e62f1aef056caa9c",
+   "request_id": "REQ-1",
+   "run_id": "RUN-FZQ4Y5MAXD36KU6EVHNFFNB6DP",
+   "scope_id": "S-A",
+   "seq": 4,
+   "span_id": "SP-4IJYA3HC7EFKJF6VYXQOLNEEZA",
+   "specialist": "bid_leveling",
+   "step_id": null,
+   "ts": "2026-11-28T12:00:00Z"
+  },
+  {
+   "actor": "agent",
+   "correlation_id": "COR-1",
+   "edge_id": null,
+   "event_id": "EV-DDWQUJEFQWLJ6RN5I5PWYGJWMR",
+   "kind": "tool.started",
+   "node_id": "N-YK7JYI34RATG3CJ4VBKNIRYXNO",
+   "parent_run_id": null,
+   "parent_span_id": "SP-BYURZZ6TP4RNZ3CQAN6S7DDIC6",
+   "payload": {
+    "call_id": "TC-6XBAI6ZFQ42Q4374BHVUQG5DFT",
+    "tool": "list_documents"
+   },
+   "payload_hash": "76e7cd41339c9764bd5e68f2191d16c5710affe760c42c8aaaf30f9252a3522f",
+   "request_id": "REQ-1",
+   "run_id": "RUN-FZQ4Y5MAXD36KU6EVHNFFNB6DP",
+   "scope_id": "S-A",
+   "seq": 5,
+   "span_id": "SP-4IJYA3HC7EFKJF6VYXQOLNEEZA",
+   "specialist": "bid_leveling",
+   "step_id": null,
+   "ts": "2026-11-28T12:00:00Z"
+  },
+  {
+   "actor": "agent",
+   "correlation_id": "COR-1",
+   "edge_id": null,
+   "event_id": "EV-SHEEXUUOXSV4EYDQ73XBX4BHW4",
+   "kind": "tool.call",
+   "node_id": "N-YK7JYI34RATG3CJ4VBKNIRYXNO",
+   "parent_run_id": null,
+   "parent_span_id": "SP-BYURZZ6TP4RNZ3CQAN6S7DDIC6",
+   "payload": {
+    "args": {},
+    "call_id": "TC-6XBAI6ZFQ42Q4374BHVUQG5DFT",
+    "duration_ms": 0,
+    "error": null,
+    "result_ref": "blob:S-A:ff8fda5ce5789745bc4705143003f50f6f211bd9694e2dcd64d19098890e9e85",
+    "result_summary": null,
+    "tool": "list_documents"
+   },
+   "payload_hash": "d8ad189c6c63b2ec194442537b1896e26b4081dc467934413fbc86679ff9edf2",
+   "request_id": "REQ-1",
+   "run_id": "RUN-FZQ4Y5MAXD36KU6EVHNFFNB6DP",
+   "scope_id": "S-A",
+   "seq": 6,
+   "span_id": "SP-4IJYA3HC7EFKJF6VYXQOLNEEZA",
+   "specialist": "bid_leveling",
+   "step_id": null,
+   "ts": "2026-11-28T12:00:00Z"
+  },
+  {
+   "actor": "agent",
+   "correlation_id": "COR-1",
+   "edge_id": null,
+   "event_id": "EV-32QSSAA3YWG23HB7D6EXLOSWCA",
+   "kind": "step.finished",
+   "node_id": "N-YK7JYI34RATG3CJ4VBKNIRYXNO",
+   "parent_run_id": null,
+   "parent_span_id": "SP-BYURZZ6TP4RNZ3CQAN6S7DDIC6",
+   "payload": {
+    "attempt": 1,
+    "budget_remaining": {
+     "cost": null,
+     "tokens": 300000,
+     "tools": 29
+    },
+    "budget_used": {
+     "tokens": 0,
+     "tools": 1
+    },
+    "idempotency_key": "SK-N36PCW66KNGFBERGDPSPQNZGBZ",
+    "phase": "core",
+    "step_name": "list",
+    "unit_id": "run"
+   },
+   "payload_hash": "73026b79981cf388cb4d101021e2737f1eb3bfaed4707f48f4ed4d6246217065",
+   "request_id": "REQ-1",
+   "run_id": "RUN-FZQ4Y5MAXD36KU6EVHNFFNB6DP",
+   "scope_id": "S-A",
+   "seq": 7,
+   "span_id": "SP-4IJYA3HC7EFKJF6VYXQOLNEEZA",
+   "specialist": "bid_leveling",
+   "step_id": null,
+   "ts": "2026-11-28T12:00:00Z"
+  },
+  {
+   "actor": "agent",
+   "correlation_id": "COR-1",
+   "edge_id": null,
+   "event_id": "EV-A67U3O4K65TRMLMOGXNSM6YVV2",
+   "kind": "step.started",
+   "node_id": "N-YK7JYI34RATG3CJ4VBKNIRYXNO",
+   "parent_run_id": null,
+   "parent_span_id": "SP-BYURZZ6TP4RNZ3CQAN6S7DDIC6",
+   "payload": {
+    "attempt": 1,
+    "idempotency_key": "SK-5BM7YVJQOGQZHIVJNLLBLZ4YA2",
+    "phase": "core",
+    "step_name": "read",
+    "unit_id": "run"
+   },
+   "payload_hash": "298227415a4aab927ab9c4368e29cf758c0ebec35da3b9ec8490b2d41ce3d24a",
+   "request_id": "REQ-1",
+   "run_id": "RUN-FZQ4Y5MAXD36KU6EVHNFFNB6DP",
+   "scope_id": "S-A",
+   "seq": 8,
+   "span_id": "SP-4IJYA3HC7EFKJF6VYXQOLNEEZA",
+   "specialist": "bid_leveling",
+   "step_id": null,
+   "ts": "2026-11-28T12:00:00Z"
+  },
+  {
+   "actor": "agent",
+   "correlation_id": "COR-1",
+   "edge_id": null,
+   "event_id": "EV-3IZU5K7UJDBUZUSHUHEWPDJTDX",
+   "kind": "tool.started",
+   "node_id": "N-YK7JYI34RATG3CJ4VBKNIRYXNO",
+   "parent_run_id": null,
+   "parent_span_id": "SP-BYURZZ6TP4RNZ3CQAN6S7DDIC6",
+   "payload": {
+    "call_id": "TC-4DYBIDICCUZVT7DLDJGCE3RHQF",
+    "tool": "read_page"
+   },
+   "payload_hash": "fe6a417c5d63e01becca745d2167e9db0dfff11aea397031ce8f1074604c95e1",
+   "request_id": "REQ-1",
+   "run_id": "RUN-FZQ4Y5MAXD36KU6EVHNFFNB6DP",
+   "scope_id": "S-A",
+   "seq": 9,
+   "span_id": "SP-4IJYA3HC7EFKJF6VYXQOLNEEZA",
+   "specialist": "bid_leveling",
+   "step_id": null,
+   "ts": "2026-11-28T12:00:00Z"
+  },
+  {
+   "actor": "agent",
+   "correlation_id": "COR-1",
+   "edge_id": null,
+   "event_id": "EV-4KL25ECS7QQL6YTYHWM5P7MXCD",
+   "kind": "tool.call",
+   "node_id": "N-YK7JYI34RATG3CJ4VBKNIRYXNO",
+   "parent_run_id": null,
+   "parent_span_id": "SP-BYURZZ6TP4RNZ3CQAN6S7DDIC6",
+   "payload": {
+    "args": {
+     "document_id": "D-A",
+     "page": 1
+    },
+    "call_id": "TC-4DYBIDICCUZVT7DLDJGCE3RHQF",
+    "duration_ms": 0,
+    "error": null,
+    "result_ref": "blob:S-A:00fe34ed48d11599a2a4b4441a8fe775ab5bad915673b0c381aa20b187502fd4",
+    "result_summary": null,
+    "tool": "read_page"
+   },
+   "payload_hash": "cf40372ab49548add4a05fe31accfe755cf6acc98ac93caf4d6b0fae46909596",
+   "request_id": "REQ-1",
+   "run_id": "RUN-FZQ4Y5MAXD36KU6EVHNFFNB6DP",
+   "scope_id": "S-A",
+   "seq": 10,
+   "span_id": "SP-4IJYA3HC7EFKJF6VYXQOLNEEZA",
+   "specialist": "bid_leveling",
+   "step_id": null,
+   "ts": "2026-11-28T12:00:00Z"
+  },
+  {
+   "actor": "agent",
+   "correlation_id": "COR-1",
+   "edge_id": null,
+   "event_id": "EV-5DE7H5UGXOSGQDVG2THD3QNF5W",
+   "kind": "step.finished",
+   "node_id": "N-YK7JYI34RATG3CJ4VBKNIRYXNO",
+   "parent_run_id": null,
+   "parent_span_id": "SP-BYURZZ6TP4RNZ3CQAN6S7DDIC6",
+   "payload": {
+    "attempt": 1,
+    "budget_remaining": {
+     "cost": null,
+     "tokens": 300000,
+     "tools": 28
+    },
+    "budget_used": {
+     "tokens": 0,
+     "tools": 1
+    },
+    "idempotency_key": "SK-5BM7YVJQOGQZHIVJNLLBLZ4YA2",
+    "phase": "core",
+    "step_name": "read",
+    "unit_id": "run"
+   },
+   "payload_hash": "5d05c126251653667c35ae000f90dfcc8528c9e7b7a8fffdd144b646af994cc5",
+   "request_id": "REQ-1",
+   "run_id": "RUN-FZQ4Y5MAXD36KU6EVHNFFNB6DP",
+   "scope_id": "S-A",
+   "seq": 11,
+   "span_id": "SP-4IJYA3HC7EFKJF6VYXQOLNEEZA",
+   "specialist": "bid_leveling",
+   "step_id": null,
+   "ts": "2026-11-28T12:00:00Z"
+  },
+  {
+   "actor": "agent",
+   "correlation_id": "COR-1",
+   "edge_id": null,
+   "event_id": "EV-2ZVGD27PWY6GB6IVOZIMQUJDCB",
+   "kind": "step.started",
+   "node_id": "N-YK7JYI34RATG3CJ4VBKNIRYXNO",
+   "parent_run_id": null,
+   "parent_span_id": "SP-BYURZZ6TP4RNZ3CQAN6S7DDIC6",
+   "payload": {
+    "attempt": 1,
+    "idempotency_key": "SK-CBFJ62NYPNB45TIZL3MQI7R6LO",
+    "phase": "core",
+    "step_name": "cite",
+    "unit_id": "run"
+   },
+   "payload_hash": "03bfb2b6e28583fe7fe5bcbd93a8396c316365d530ac794326677329dcf7bb69",
+   "request_id": "REQ-1",
+   "run_id": "RUN-FZQ4Y5MAXD36KU6EVHNFFNB6DP",
+   "scope_id": "S-A",
+   "seq": 12,
+   "span_id": "SP-4IJYA3HC7EFKJF6VYXQOLNEEZA",
+   "specialist": "bid_leveling",
+   "step_id": null,
+   "ts": "2026-11-28T12:00:00Z"
+  },
+  {
+   "actor": "agent",
+   "correlation_id": "COR-1",
+   "edge_id": null,
+   "event_id": "EV-PPI522UKTJTGDAMVDGHFEGMPLH",
+   "kind": "tool.started",
+   "node_id": "N-YK7JYI34RATG3CJ4VBKNIRYXNO",
+   "parent_run_id": null,
+   "parent_span_id": "SP-BYURZZ6TP4RNZ3CQAN6S7DDIC6",
+   "payload": {
+    "call_id": "TC-3YFF7EW5KJ5R6XDAT72IFDNGHQ",
+    "tool": "cite"
+   },
+   "payload_hash": "a24c14f5af1bd6bc0b825edb1481dd16e7b3b079430451c51e1d9bbc5febe228",
+   "request_id": "REQ-1",
+   "run_id": "RUN-FZQ4Y5MAXD36KU6EVHNFFNB6DP",
+   "scope_id": "S-A",
+   "seq": 13,
+   "span_id": "SP-4IJYA3HC7EFKJF6VYXQOLNEEZA",
+   "specialist": "bid_leveling",
+   "step_id": null,
+   "ts": "2026-11-28T12:00:00Z"
+  },
+  {
+   "actor": "agent",
+   "correlation_id": "COR-1",
+   "edge_id": null,
+   "event_id": "EV-AQK6FDK6XMCV2MQAZLFDXDRH4I",
+   "kind": "tool.call",
+   "node_id": "N-YK7JYI34RATG3CJ4VBKNIRYXNO",
+   "parent_run_id": null,
+   "parent_span_id": "SP-BYURZZ6TP4RNZ3CQAN6S7DDIC6",
+   "payload": {
+    "args": {
+     "claim_supported": null,
+     "document_id": "D-A",
+     "locator": {
+      "bbox": null,
+      "char_span": null,
+      "col": null,
+      "page": 1,
+      "row": null,
+      "table_id": null
+     },
+     "quote": "rated 480 V"
+    },
+    "call_id": "TC-3YFF7EW5KJ5R6XDAT72IFDNGHQ",
+    "duration_ms": 0,
+    "error": null,
+    "result_ref": "blob:S-A:810027cb42e4fb142dbb4be84e3a85c3d5b384a4e9f190860c43368b1d7d3b34",
+    "result_summary": null,
+    "tool": "cite"
+   },
+   "payload_hash": "3c785fbdf1d3fe49678645eed8ffbe853cafd4edce5aedd698ded561bf5b167e",
+   "request_id": "REQ-1",
+   "run_id": "RUN-FZQ4Y5MAXD36KU6EVHNFFNB6DP",
+   "scope_id": "S-A",
+   "seq": 14,
+   "span_id": "SP-4IJYA3HC7EFKJF6VYXQOLNEEZA",
+   "specialist": "bid_leveling",
+   "step_id": null,
+   "ts": "2026-11-28T12:00:00Z"
+  },
+  {
+   "actor": "agent",
+   "correlation_id": "COR-1",
+   "edge_id": null,
+   "event_id": "EV-YPGU3MYX64HO2NFLSVPZYNSS2P",
+   "kind": "step.finished",
+   "node_id": "N-YK7JYI34RATG3CJ4VBKNIRYXNO",
+   "parent_run_id": null,
+   "parent_span_id": "SP-BYURZZ6TP4RNZ3CQAN6S7DDIC6",
+   "payload": {
+    "attempt": 1,
+    "budget_remaining": {
+     "cost": null,
+     "tokens": 300000,
+     "tools": 27
+    },
+    "budget_used": {
+     "tokens": 0,
+     "tools": 1
+    },
+    "idempotency_key": "SK-CBFJ62NYPNB45TIZL3MQI7R6LO",
+    "phase": "core",
+    "step_name": "cite",
+    "unit_id": "run"
+   },
+   "payload_hash": "0b3e40eaef6f798a00fa2e827ba4f425c415ee734d89ca7f3254b09d185baef2",
+   "request_id": "REQ-1",
+   "run_id": "RUN-FZQ4Y5MAXD36KU6EVHNFFNB6DP",
+   "scope_id": "S-A",
+   "seq": 15,
+   "span_id": "SP-4IJYA3HC7EFKJF6VYXQOLNEEZA",
+   "specialist": "bid_leveling",
+   "step_id": null,
+   "ts": "2026-11-28T12:00:00Z"
+  },
+  {
+   "actor": "agent",
+   "correlation_id": "COR-1",
+   "edge_id": null,
+   "event_id": "EV-ZDNAWA5RIH423CFF3EQSNNPDAQ",
+   "kind": "step.started",
+   "node_id": "N-YK7JYI34RATG3CJ4VBKNIRYXNO",
+   "parent_run_id": null,
+   "parent_span_id": "SP-BYURZZ6TP4RNZ3CQAN6S7DDIC6",
+   "payload": {
+    "attempt": 1,
+    "idempotency_key": "SK-SJBHXTSL4IZU4FHU4PW4H43AUA",
+    "phase": "core",
+    "step_name": "claim",
+    "unit_id": "run"
+   },
+   "payload_hash": "fb70b50eed15f3b41422efb8d06ebacea1eb5663fda3f317d2e2201f4c0a8883",
+   "request_id": "REQ-1",
+   "run_id": "RUN-FZQ4Y5MAXD36KU6EVHNFFNB6DP",
+   "scope_id": "S-A",
+   "seq": 16,
+   "span_id": "SP-4IJYA3HC7EFKJF6VYXQOLNEEZA",
+   "specialist": "bid_leveling",
+   "step_id": null,
+   "ts": "2026-11-28T12:00:00Z"
+  },
+  {
+   "actor": "agent",
+   "correlation_id": "COR-1",
+   "edge_id": null,
+   "event_id": "EV-XJMKRYECV2LY2URQ2DU4AL66SQ",
+   "kind": "step.finished",
+   "node_id": "N-YK7JYI34RATG3CJ4VBKNIRYXNO",
+   "parent_run_id": null,
+   "parent_span_id": "SP-BYURZZ6TP4RNZ3CQAN6S7DDIC6",
+   "payload": {
+    "attempt": 1,
+    "budget_remaining": {
+     "cost": null,
+     "tokens": 300000,
+     "tools": 27
+    },
+    "budget_used": {
+     "tokens": 0,
+     "tools": 0
+    },
+    "idempotency_key": "SK-SJBHXTSL4IZU4FHU4PW4H43AUA",
+    "phase": "core",
+    "step_name": "claim",
+    "unit_id": "run"
+   },
+   "payload_hash": "de1e83035469c4a24fa00fc2cb2ba433b32cab34fed922532a17f2337ab92684",
+   "request_id": "REQ-1",
+   "run_id": "RUN-FZQ4Y5MAXD36KU6EVHNFFNB6DP",
+   "scope_id": "S-A",
+   "seq": 17,
+   "span_id": "SP-4IJYA3HC7EFKJF6VYXQOLNEEZA",
+   "specialist": "bid_leveling",
+   "step_id": null,
+   "ts": "2026-11-28T12:00:00Z"
+  },
+  {
+   "actor": "agent",
+   "correlation_id": "COR-1",
+   "edge_id": null,
+   "event_id": "EV-DIJ4M23XA3A63YWUK3U2FZZ5OJ",
+   "kind": "step.started",
+   "node_id": "N-YK7JYI34RATG3CJ4VBKNIRYXNO",
+   "parent_run_id": null,
+   "parent_span_id": "SP-BYURZZ6TP4RNZ3CQAN6S7DDIC6",
+   "payload": {
+    "attempt": 1,
+    "idempotency_key": "SK-VPEMG5YKF5ZWABJXFE6CSEIQTE",
+    "phase": "core",
+    "step_name": "hold",
+    "unit_id": "run"
+   },
+   "payload_hash": "02cbf09ae2914c97e4c02be79bed165afcb307791ae9bf9cc8fa08283aa4e85a",
+   "request_id": "REQ-1",
+   "run_id": "RUN-FZQ4Y5MAXD36KU6EVHNFFNB6DP",
+   "scope_id": "S-A",
+   "seq": 18,
+   "span_id": "SP-4IJYA3HC7EFKJF6VYXQOLNEEZA",
+   "specialist": "bid_leveling",
+   "step_id": null,
+   "ts": "2026-11-28T12:00:00Z"
+  },
+  {
+   "actor": "human:op",
+   "correlation_id": "COR-1",
+   "edge_id": null,
+   "event_id": "EV-NYQUKKC7MPWQ757OAO6ZCLFFC3",
+   "kind": "control.requested",
+   "node_id": null,
+   "parent_run_id": null,
+   "parent_span_id": "SP-KWSFV7ODVDUHMBYDX4UXBEWQX2",
+   "payload": {
+    "args": {},
+    "command": "pause_run",
+    "command_id": "P-1"
+   },
+   "payload_hash": "e3860cf18f804280b9851067552b42d018a2b37911719e6d0c8f561db516de68",
+   "request_id": "REQ-1",
+   "run_id": "RUN-FZQ4Y5MAXD36KU6EVHNFFNB6DP",
+   "scope_id": "S-A",
+   "seq": 19,
+   "span_id": "SP-VADQOK27UYKPS7MJWHONY77GSO",
+   "specialist": null,
+   "step_id": null,
+   "ts": "2026-11-28T12:00:00Z"
+  },
+  {
+   "actor": "system",
+   "correlation_id": "COR-1",
+   "edge_id": null,
+   "event_id": "EV-ZEPGN22ZD3GPJGGAVCMFORKBJV",
+   "kind": "run.paused",
+   "node_id": null,
+   "parent_run_id": null,
+   "parent_span_id": null,
+   "payload": {},
+   "payload_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "request_id": "REQ-1",
+   "run_id": "RUN-FZQ4Y5MAXD36KU6EVHNFFNB6DP",
+   "scope_id": "S-A",
+   "seq": 20,
+   "span_id": "SP-KWSFV7ODVDUHMBYDX4UXBEWQX2",
+   "specialist": null,
+   "step_id": null,
+   "ts": "2026-11-28T12:00:00Z"
+  },
+  {
+   "actor": "human:op",
+   "correlation_id": "COR-1",
+   "edge_id": null,
+   "event_id": "EV-5WNSD7KMY3WK6N5QHZL5VKTYF6",
+   "kind": "control.applied",
+   "node_id": null,
+   "parent_run_id": null,
+   "parent_span_id": "SP-KWSFV7ODVDUHMBYDX4UXBEWQX2",
+   "payload": {
+    "command": "pause_run",
+    "command_id": "P-1",
+    "detail": {
+     "changed": true,
+     "paused": true
+    }
+   },
+   "payload_hash": "7189b4dfe15c8aa25985946b00801e29029a9fd6f8b3f277ea875dd1d42b6851",
+   "request_id": "REQ-1",
+   "run_id": "RUN-FZQ4Y5MAXD36KU6EVHNFFNB6DP",
+   "scope_id": "S-A",
+   "seq": 21,
+   "span_id": "SP-VADQOK27UYKPS7MJWHONY77GSO",
+   "specialist": null,
+   "step_id": null,
+   "ts": "2026-11-28T12:00:00Z"
+  },
+  {
+   "actor": "human:op",
+   "correlation_id": "COR-1",
+   "edge_id": null,
+   "event_id": "EV-YEAZGLHUPBIQYDHNRKXYZQZYOA",
+   "kind": "control.requested",
+   "node_id": null,
+   "parent_run_id": null,
+   "parent_span_id": "SP-KWSFV7ODVDUHMBYDX4UXBEWQX2",
+   "payload": {
+    "args": {
+     "tokens": 500,
+     "tools": 99
+    },
+    "command": "set_budget",
+    "command_id": "B-1"
+   },
+   "payload_hash": "4a65217038d1636f32d1b658ae2c3be5906807cd6f7785a41b13758d8c2503e1",
+   "request_id": "REQ-1",
+   "run_id": "RUN-FZQ4Y5MAXD36KU6EVHNFFNB6DP",
+   "scope_id": "S-A",
+   "seq": 22,
+   "span_id": "SP-Q34TSOD4GBSAUO3ZXUP3AAGDK2",
+   "specialist": null,
+   "step_id": null,
+   "ts": "2026-11-28T12:00:00Z"
+  },
+  {
+   "actor": "system",
+   "correlation_id": "COR-1",
+   "edge_id": null,
+   "event_id": "EV-U2FWV3TONT6JXLGHIZWS3HR3WH",
+   "kind": "budget.changed",
+   "node_id": "N-YK7JYI34RATG3CJ4VBKNIRYXNO",
+   "parent_run_id": null,
+   "parent_span_id": "SP-KWSFV7ODVDUHMBYDX4UXBEWQX2",
+   "payload": {
+    "budget_remaining": {
+     "cost": null,
+     "tokens": 500,
+     "tools": 27
+    }
+   },
+   "payload_hash": "62442844c23111088ee7034f85baa209bfce8d7ad8d0cc6bdce0e6819a5d97f8",
+   "request_id": "REQ-1",
+   "run_id": "RUN-FZQ4Y5MAXD36KU6EVHNFFNB6DP",
+   "scope_id": "S-A",
+   "seq": 23,
+   "span_id": "SP-BYURZZ6TP4RNZ3CQAN6S7DDIC6",
+   "specialist": "bid_leveling",
+   "step_id": null,
+   "ts": "2026-11-28T12:00:00Z"
+  },
+  {
+   "actor": "human:op",
+   "correlation_id": "COR-1",
+   "edge_id": null,
+   "event_id": "EV-563TZEPTEXDBBSNB6KU2LQRW43",
+   "kind": "control.applied",
+   "node_id": null,
+   "parent_run_id": null,
+   "parent_span_id": "SP-KWSFV7ODVDUHMBYDX4UXBEWQX2",
+   "payload": {
+    "command": "set_budget",
+    "command_id": "B-1",
+    "detail": {
+     "capped": true,
+     "tokens": 500,
+     "tools": 30
+    }
+   },
+   "payload_hash": "959de88bf32670c09d412b8a7af5211abf0f44b7579664725012d1fd7cb5852d",
+   "request_id": "REQ-1",
+   "run_id": "RUN-FZQ4Y5MAXD36KU6EVHNFFNB6DP",
+   "scope_id": "S-A",
+   "seq": 24,
+   "span_id": "SP-Q34TSOD4GBSAUO3ZXUP3AAGDK2",
+   "specialist": null,
+   "step_id": null,
+   "ts": "2026-11-28T12:00:00Z"
+  },
+  {
+   "actor": "human:viewer",
+   "correlation_id": "COR-1",
+   "edge_id": null,
+   "event_id": "EV-WYCH76ROINN5LPKOXA3ZVEDLW3",
+   "kind": "control.requested",
+   "node_id": null,
+   "parent_run_id": null,
+   "parent_span_id": "SP-KWSFV7ODVDUHMBYDX4UXBEWQX2",
+   "payload": {
+    "args": {},
+    "command": "resume_run",
+    "command_id": "V-1"
+   },
+   "payload_hash": "ff743d81c56d944deead372faff133659a695ba764ffb82fd87e888fb5db6bd7",
+   "request_id": "REQ-1",
+   "run_id": "RUN-FZQ4Y5MAXD36KU6EVHNFFNB6DP",
+   "scope_id": "S-A",
+   "seq": 25,
+   "span_id": "SP-QHVQ3YGCXBPP3FPOAPR275VWEJ",
+   "specialist": null,
+   "step_id": null,
+   "ts": "2026-11-28T12:00:00Z"
+  },
+  {
+   "actor": "human:viewer",
+   "correlation_id": "COR-1",
+   "edge_id": null,
+   "event_id": "EV-UI46VLZG52XKGIEK6FOFLL73L3",
+   "kind": "control.rejected",
+   "node_id": null,
+   "parent_run_id": null,
+   "parent_span_id": "SP-KWSFV7ODVDUHMBYDX4UXBEWQX2",
+   "payload": {
+    "command": "resume_run",
+    "command_id": "V-1",
+    "reason": "resume_run needs the 'operator' role"
+   },
+   "payload_hash": "2c98dc7f90715cba1bd1dc4f7e01fab6741c151148974e913a64d4eee1615482",
+   "request_id": "REQ-1",
+   "run_id": "RUN-FZQ4Y5MAXD36KU6EVHNFFNB6DP",
+   "scope_id": "S-A",
+   "seq": 26,
+   "span_id": "SP-QHVQ3YGCXBPP3FPOAPR275VWEJ",
+   "specialist": null,
+   "step_id": null,
+   "ts": "2026-11-28T12:00:00Z"
+  },
+  {
+   "actor": "agent",
+   "correlation_id": "COR-1",
+   "edge_id": null,
+   "event_id": "EV-RMJ7KYHLEPTJ472RHVS7GULDBI",
+   "kind": "step.finished",
+   "node_id": "N-YK7JYI34RATG3CJ4VBKNIRYXNO",
+   "parent_run_id": null,
+   "parent_span_id": "SP-BYURZZ6TP4RNZ3CQAN6S7DDIC6",
+   "payload": {
+    "attempt": 1,
+    "budget_remaining": {
+     "cost": null,
+     "tokens": 500,
+     "tools": 27
+    },
+    "budget_used": {
+     "tokens": 0,
+     "tools": 0
+    },
+    "idempotency_key": "SK-VPEMG5YKF5ZWABJXFE6CSEIQTE",
+    "phase": "core",
+    "step_name": "hold",
+    "unit_id": "run"
+   },
+   "payload_hash": "df145ae4443ed418bc233c2314f0877bb305aa03518cbd1729885056db1bc6cf",
+   "request_id": "REQ-1",
+   "run_id": "RUN-FZQ4Y5MAXD36KU6EVHNFFNB6DP",
+   "scope_id": "S-A",
+   "seq": 27,
+   "span_id": "SP-4IJYA3HC7EFKJF6VYXQOLNEEZA",
+   "specialist": "bid_leveling",
+   "step_id": null,
+   "ts": "2026-11-28T12:00:00Z"
+  },
+  {
+   "actor": "agent",
+   "correlation_id": "COR-1",
+   "edge_id": null,
+   "event_id": "EV-7LB4DW567XV2WBJ557RMJ7MX3N",
+   "kind": "verifier.result",
+   "node_id": "N-YK7JYI34RATG3CJ4VBKNIRYXNO",
+   "parent_run_id": null,
+   "parent_span_id": "SP-BYURZZ6TP4RNZ3CQAN6S7DDIC6",
+   "payload": {
+    "checks": {},
+    "claim_id": "F-BS7PL2JH4D634OZVU6QPXRSKQQ:E-CUCTENSZQUNUVCWEZ5EILITOOS",
+    "evidence_id": "E-CUCTENSZQUNUVCWEZ5EILITOOS",
+    "finding_id": "F-BS7PL2JH4D634OZVU6QPXRSKQQ",
+    "repair_attempt": 0
+   },
+   "payload_hash": "418cc9bf4ac913676edbd83f643e7e8d12205fa968d718cbade7eca2ed7ed7e6",
+   "request_id": "REQ-1",
+   "run_id": "RUN-FZQ4Y5MAXD36KU6EVHNFFNB6DP",
+   "scope_id": "S-A",
+   "seq": 28,
+   "span_id": "SP-4IJYA3HC7EFKJF6VYXQOLNEEZA",
+   "specialist": "bid_leveling",
+   "step_id": null,
+   "ts": "2026-11-28T12:00:00Z"
+  },
+  {
+   "actor": "system",
+   "correlation_id": "COR-1",
+   "edge_id": null,
+   "event_id": "EV-BNE6E3SKFR765GQP2A6XBO6525",
+   "kind": "step.finished",
+   "node_id": "N-YK7JYI34RATG3CJ4VBKNIRYXNO",
+   "parent_run_id": null,
+   "parent_span_id": "SP-KWSFV7ODVDUHMBYDX4UXBEWQX2",
+   "payload": {
+    "attempt": 1,
+    "budget_remaining": {
+     "cost": null,
+     "tokens": 500,
+     "tools": 30
+    },
+    "budget_used": {
+     "tokens": 0,
+     "tools": 3
+    },
+    "idempotency_key": "STEP-QMNOYBPRS6GNALFRSIOQB64U3D",
+    "status": "complete",
+    "step_name": "node:bid_leveling.read_value"
+   },
+   "payload_hash": "68c94c6ed8eb4ae3679652bf8d9afb4508fde74c2d534c70de5a6b30936d545d",
+   "request_id": "REQ-1",
+   "run_id": "RUN-FZQ4Y5MAXD36KU6EVHNFFNB6DP",
+   "scope_id": "S-A",
+   "seq": 29,
+   "span_id": "SP-BYURZZ6TP4RNZ3CQAN6S7DDIC6",
+   "specialist": "bid_leveling",
+   "step_id": null,
+   "ts": "2026-11-28T12:00:00Z"
+  },
+  {
+   "actor": "system",
+   "correlation_id": "COR-1",
+   "edge_id": null,
+   "event_id": "EV-IELFLYP7PQTOC6KOF5U2DETF42",
+   "kind": "finding.emitted",
+   "node_id": "N-YK7JYI34RATG3CJ4VBKNIRYXNO",
+   "parent_run_id": null,
+   "parent_span_id": "SP-KWSFV7ODVDUHMBYDX4UXBEWQX2",
+   "payload": {
+    "evidence_ids": [
+     "E-CUCTENSZQUNUVCWEZ5EILITOOS"
+    ],
+    "finding_id": "F-BS7PL2JH4D634OZVU6QPXRSKQQ",
+    "finding_ref": "R-5ALLCS5D66Z7GNR7LYGXYVWXBJ#F-BS7PL2JH4D634OZVU6QPXRSKQQ",
+    "producing_step_ids": [
+     "N-YK7JYI34RATG3CJ4VBKNIRYXNO"
+    ]
+   },
+   "payload_hash": "b32fc6f91e332c99ca8943415241ab4d08630ef947e3665d8de848666929889d",
+   "request_id": "REQ-1",
+   "run_id": "RUN-FZQ4Y5MAXD36KU6EVHNFFNB6DP",
+   "scope_id": "S-A",
+   "seq": 30,
+   "span_id": "SP-BYURZZ6TP4RNZ3CQAN6S7DDIC6",
+   "specialist": "bid_leveling",
+   "step_id": null,
+   "ts": "2026-11-28T12:00:00Z"
+  },
+  {
+   "actor": "system",
+   "correlation_id": "COR-1",
+   "edge_id": "E-LLT3TN7RGH3FSFO4DUQWTM4V46",
+   "event_id": "EV-H25ZUGPK642Q3MEWEIOQUPKOT5",
+   "kind": "handoff.requested",
+   "node_id": "N-YK7JYI34RATG3CJ4VBKNIRYXNO",
+   "parent_run_id": null,
+   "parent_span_id": "SP-KWSFV7ODVDUHMBYDX4UXBEWQX2",
+   "payload": {
+    "mode": "same_run",
+    "reason_code": "BL-HO-2",
+    "target_specialist": "lead_time_prediction",
+    "tool": "lead_time.read_value"
+   },
+   "payload_hash": "7bdc699cdbddd9fb576c85d610a019b2a9d2704013f9ce65fe0c0cc7581cd141",
+   "request_id": "REQ-1",
+   "run_id": "RUN-FZQ4Y5MAXD36KU6EVHNFFNB6DP",
+   "scope_id": "S-A",
+   "seq": 31,
+   "span_id": "SP-BYURZZ6TP4RNZ3CQAN6S7DDIC6",
+   "specialist": "bid_leveling",
+   "step_id": null,
+   "ts": "2026-11-28T12:00:00Z"
+  },
+  {
+   "actor": "human:op",
+   "correlation_id": "COR-1",
+   "edge_id": null,
+   "event_id": "EV-IYYRBGXRV5P4DPASV5AYBCWAXL",
+   "kind": "control.requested",
+   "node_id": null,
+   "parent_run_id": null,
+   "parent_span_id": "SP-KWSFV7ODVDUHMBYDX4UXBEWQX2",
+   "payload": {
+    "args": {},
+    "command": "resume_run",
+    "command_id": "R-1"
+   },
+   "payload_hash": "910cfc3770f8a68c5fcf59e1ec4f836111112cebcaadfb7555bc46b3eade0270",
+   "request_id": "REQ-1",
+   "run_id": "RUN-FZQ4Y5MAXD36KU6EVHNFFNB6DP",
+   "scope_id": "S-A",
+   "seq": 32,
+   "span_id": "SP-WFVG5VOOZZJAHG3SEXFA4UQHI2",
+   "specialist": null,
+   "step_id": null,
+   "ts": "2026-11-28T12:00:00Z"
+  },
+  {
+   "actor": "system",
+   "correlation_id": "COR-1",
+   "edge_id": null,
+   "event_id": "EV-5HD5A3WYXZFQC7LUBPRY7B4KFW",
+   "kind": "run.resumed",
+   "node_id": null,
+   "parent_run_id": null,
+   "parent_span_id": null,
+   "payload": {},
+   "payload_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "request_id": "REQ-1",
+   "run_id": "RUN-FZQ4Y5MAXD36KU6EVHNFFNB6DP",
+   "scope_id": "S-A",
+   "seq": 33,
+   "span_id": "SP-KWSFV7ODVDUHMBYDX4UXBEWQX2",
+   "specialist": null,
+   "step_id": null,
+   "ts": "2026-11-28T12:00:00Z"
+  },
+  {
+   "actor": "human:op",
+   "correlation_id": "COR-1",
+   "edge_id": null,
+   "event_id": "EV-GPOZ3AN57Q4RAZPVYL3UKQX77M",
+   "kind": "control.applied",
+   "node_id": null,
+   "parent_run_id": null,
+   "parent_span_id": "SP-KWSFV7ODVDUHMBYDX4UXBEWQX2",
+   "payload": {
+    "command": "resume_run",
+    "command_id": "R-1",
+    "detail": {
+     "changed": true,
+     "paused": false
+    }
+   },
+   "payload_hash": "01e0fc1317e0ef8a970b7e64ee524e84442c39c253fac3766bae90cb5f3b9233",
+   "request_id": "REQ-1",
+   "run_id": "RUN-FZQ4Y5MAXD36KU6EVHNFFNB6DP",
+   "scope_id": "S-A",
+   "seq": 34,
+   "span_id": "SP-WFVG5VOOZZJAHG3SEXFA4UQHI2",
+   "specialist": null,
+   "step_id": null,
+   "ts": "2026-11-28T12:00:00Z"
+  },
+  {
+   "actor": "system",
+   "correlation_id": "COR-1",
+   "edge_id": "E-LLT3TN7RGH3FSFO4DUQWTM4V46",
+   "event_id": "EV-NE5RT2BHERRKQFB726MHMZPSKC",
+   "kind": "handoff.scheduled",
+   "node_id": "N-YK7JYI34RATG3CJ4VBKNIRYXNO",
+   "parent_run_id": null,
+   "parent_span_id": "SP-KWSFV7ODVDUHMBYDX4UXBEWQX2",
+   "payload": {
+    "mode": "same_run",
+    "reason_code": "BL-HO-2",
+    "target_specialist": "lead_time_prediction",
+    "tool": "lead_time.read_value"
+   },
+   "payload_hash": "7bdc699cdbddd9fb576c85d610a019b2a9d2704013f9ce65fe0c0cc7581cd141",
+   "request_id": "REQ-1",
+   "run_id": "RUN-FZQ4Y5MAXD36KU6EVHNFFNB6DP",
+   "scope_id": "S-A",
+   "seq": 35,
+   "span_id": "SP-BYURZZ6TP4RNZ3CQAN6S7DDIC6",
+   "specialist": "bid_leveling",
+   "step_id": null,
+   "ts": "2026-11-28T12:00:00Z"
+  },
+  {
+   "actor": "system",
+   "correlation_id": "COR-1",
+   "edge_id": null,
+   "event_id": "EV-UZFVYW3LTPD63KEEP4QVIUAPQL",
+   "kind": "run.planned",
+   "node_id": null,
+   "parent_run_id": null,
+   "parent_span_id": null,
+   "payload": {
+    "budgets": {
+     "medium": {
+      "cost": null,
+      "tokens": 500,
+      "tools": 30,
+      "wall_ms": 600000
+     }
+    },
+    "edges": [
+     {
+      "edge_id": "E-7CPS777RAQD34MS4NILV6NSEXT",
+      "from": "N-YK7JYI34RATG3CJ4VBKNIRYXNO",
+      "kind": "handoff",
+      "to": "N-PECQNQWENNQDXBIZ3CBEN3R25H"
+     }
+    ],
+    "nodes": [
+     {
+      "budget_max": {
+       "cost": null,
+       "tokens": 500,
+       "tools": 30,
+       "wall_ms": 600000
+      },
+      "depends_on": [],
+      "node_id": "N-YK7JYI34RATG3CJ4VBKNIRYXNO",
+      "specialist": "bid_leveling",
+      "tool": "bid_leveling.read_value"
+     },
+     {
+      "budget_max": {
+       "cost": null,
+       "tokens": 500,
+       "tools": 30,
+       "wall_ms": 600000
+      },
+      "depends_on": [
+       "N-YK7JYI34RATG3CJ4VBKNIRYXNO"
+      ],
+      "node_id": "N-PECQNQWENNQDXBIZ3CBEN3R25H",
+      "specialist": "lead_time_prediction",
+      "tool": "lead_time.read_value"
+     }
+    ],
+    "size": "medium"
+   },
+   "payload_hash": "4d6e079306defabffdfd3a5ca9e6d0d378e09f29774a59f1c3b7468f8c71b8f3",
+   "request_id": "REQ-1",
+   "run_id": "RUN-FZQ4Y5MAXD36KU6EVHNFFNB6DP",
+   "scope_id": "S-A",
+   "seq": 36,
+   "span_id": "SP-KWSFV7ODVDUHMBYDX4UXBEWQX2",
+   "specialist": null,
+   "step_id": null,
+   "ts": "2026-11-28T12:00:00Z"
+  },
+  {
+   "actor": "system",
+   "correlation_id": "COR-1",
+   "edge_id": null,
+   "event_id": "EV-WQYR3VZIWU54G4XOFLX5HU4CUT",
+   "kind": "step.started",
+   "node_id": "N-PECQNQWENNQDXBIZ3CBEN3R25H",
+   "parent_run_id": null,
+   "parent_span_id": "SP-KWSFV7ODVDUHMBYDX4UXBEWQX2",
+   "payload": {
+    "attempt": 1,
+    "idempotency_key": "STEP-P3WMP7ZOSDPWNJ4D4EYZK2HBQX",
+    "step_name": "node:lead_time.read_value"
+   },
+   "payload_hash": "5eead7079d7490998a17b5d1d41d38580b77fdd3779d39499d62da0d26cc1c15",
+   "request_id": "REQ-1",
+   "run_id": "RUN-FZQ4Y5MAXD36KU6EVHNFFNB6DP",
+   "scope_id": "S-A",
+   "seq": 37,
+   "span_id": "SP-BGCXJEIQMK2KFAECPG4NOHJ5OC",
+   "specialist": "lead_time_prediction",
+   "step_id": null,
+   "ts": "2026-11-28T12:00:00Z"
+  },
+  {
+   "actor": "agent",
+   "correlation_id": "COR-1",
+   "edge_id": null,
+   "event_id": "EV-EKFIA5UCIDIDWGM2A6C6VXKR6Q",
+   "kind": "step.started",
+   "node_id": "N-PECQNQWENNQDXBIZ3CBEN3R25H",
+   "parent_run_id": null,
+   "parent_span_id": "SP-BGCXJEIQMK2KFAECPG4NOHJ5OC",
+   "payload": {
+    "attempt": 1,
+    "idempotency_key": "SK-NW4WVG7WA564ZUYWTZZBAHQWUR",
+    "phase": "core",
+    "step_name": "list",
+    "unit_id": "run"
+   },
+   "payload_hash": "fd14daf107830e3779625324840ae751855cbe45e53aa429b9bb64c1b56c4de4",
+   "request_id": "REQ-1",
+   "run_id": "RUN-FZQ4Y5MAXD36KU6EVHNFFNB6DP",
+   "scope_id": "S-A",
+   "seq": 38,
+   "span_id": "SP-TS5QESVGJP6B5OTVB4T6DU6CIE",
+   "specialist": "lead_time_prediction",
+   "step_id": null,
+   "ts": "2026-11-28T12:00:00Z"
+  },
+  {
+   "actor": "agent",
+   "correlation_id": "COR-1",
+   "edge_id": null,
+   "event_id": "EV-EYFOFBHVSEEXGJHIWJISZPBEG6",
+   "kind": "tool.started",
+   "node_id": "N-PECQNQWENNQDXBIZ3CBEN3R25H",
+   "parent_run_id": null,
+   "parent_span_id": "SP-BGCXJEIQMK2KFAECPG4NOHJ5OC",
+   "payload": {
+    "call_id": "TC-C534UVQDR6XCJWIGYFPSV62I3G",
+    "tool": "list_documents"
+   },
+   "payload_hash": "475487ff824b8124d0efd47f1991ee1a5192a0b70abf78240450dfbb689c14d1",
+   "request_id": "REQ-1",
+   "run_id": "RUN-FZQ4Y5MAXD36KU6EVHNFFNB6DP",
+   "scope_id": "S-A",
+   "seq": 39,
+   "span_id": "SP-TS5QESVGJP6B5OTVB4T6DU6CIE",
+   "specialist": "lead_time_prediction",
+   "step_id": null,
+   "ts": "2026-11-28T12:00:00Z"
+  },
+  {
+   "actor": "agent",
+   "correlation_id": "COR-1",
+   "edge_id": null,
+   "event_id": "EV-UCFXV7VBE7ASDOWY45HNII75GC",
+   "kind": "tool.call",
+   "node_id": "N-PECQNQWENNQDXBIZ3CBEN3R25H",
+   "parent_run_id": null,
+   "parent_span_id": "SP-BGCXJEIQMK2KFAECPG4NOHJ5OC",
+   "payload": {
+    "args": {},
+    "call_id": "TC-C534UVQDR6XCJWIGYFPSV62I3G",
+    "duration_ms": 0,
+    "error": null,
+    "result_ref": "blob:S-A:ff8fda5ce5789745bc4705143003f50f6f211bd9694e2dcd64d19098890e9e85",
+    "result_summary": null,
+    "tool": "list_documents"
+   },
+   "payload_hash": "fa2da3bda9966cc37ed8a621a95f280b2bbdc7804d900d91c60f4ae01b0ed808",
+   "request_id": "REQ-1",
+   "run_id": "RUN-FZQ4Y5MAXD36KU6EVHNFFNB6DP",
+   "scope_id": "S-A",
+   "seq": 40,
+   "span_id": "SP-TS5QESVGJP6B5OTVB4T6DU6CIE",
+   "specialist": "lead_time_prediction",
+   "step_id": null,
+   "ts": "2026-11-28T12:00:00Z"
+  },
+  {
+   "actor": "agent",
+   "correlation_id": "COR-1",
+   "edge_id": null,
+   "event_id": "EV-D46CG25IAFXV7MJHTGCCAFVBUT",
+   "kind": "step.finished",
+   "node_id": "N-PECQNQWENNQDXBIZ3CBEN3R25H",
+   "parent_run_id": null,
+   "parent_span_id": "SP-BGCXJEIQMK2KFAECPG4NOHJ5OC",
+   "payload": {
+    "attempt": 1,
+    "budget_remaining": {
+     "cost": null,
+     "tokens": 500,
+     "tools": 29
+    },
+    "budget_used": {
+     "tokens": 0,
+     "tools": 1
+    },
+    "idempotency_key": "SK-NW4WVG7WA564ZUYWTZZBAHQWUR",
+    "phase": "core",
+    "step_name": "list",
+    "unit_id": "run"
+   },
+   "payload_hash": "6bf89e5e023ffe6303f8f538b9cf8eb663688414d5add40ff95c0b9f0522779e",
+   "request_id": "REQ-1",
+   "run_id": "RUN-FZQ4Y5MAXD36KU6EVHNFFNB6DP",
+   "scope_id": "S-A",
+   "seq": 41,
+   "span_id": "SP-TS5QESVGJP6B5OTVB4T6DU6CIE",
+   "specialist": "lead_time_prediction",
+   "step_id": null,
+   "ts": "2026-11-28T12:00:00Z"
+  },
+  {
+   "actor": "agent",
+   "correlation_id": "COR-1",
+   "edge_id": null,
+   "event_id": "EV-YRC6WGMYZ7YGERNCYN2OR3F3ZZ",
+   "kind": "step.started",
+   "node_id": "N-PECQNQWENNQDXBIZ3CBEN3R25H",
+   "parent_run_id": null,
+   "parent_span_id": "SP-BGCXJEIQMK2KFAECPG4NOHJ5OC",
+   "payload": {
+    "attempt": 1,
+    "idempotency_key": "SK-MWSHD4OMWLZGKT4WZ5PTXHM7EY",
+    "phase": "core",
+    "step_name": "read",
+    "unit_id": "run"
+   },
+   "payload_hash": "3ff713aad3f84d193d77c9056530ffdd1ac8e53d05e29da92eaf1cfd7323eaed",
+   "request_id": "REQ-1",
+   "run_id": "RUN-FZQ4Y5MAXD36KU6EVHNFFNB6DP",
+   "scope_id": "S-A",
+   "seq": 42,
+   "span_id": "SP-TS5QESVGJP6B5OTVB4T6DU6CIE",
+   "specialist": "lead_time_prediction",
+   "step_id": null,
+   "ts": "2026-11-28T12:00:00Z"
+  },
+  {
+   "actor": "agent",
+   "correlation_id": "COR-1",
+   "edge_id": null,
+   "event_id": "EV-KGZ74GWP7ZOU6TXAMVGTCYLI7U",
+   "kind": "tool.started",
+   "node_id": "N-PECQNQWENNQDXBIZ3CBEN3R25H",
+   "parent_run_id": null,
+   "parent_span_id": "SP-BGCXJEIQMK2KFAECPG4NOHJ5OC",
+   "payload": {
+    "call_id": "TC-VPZ33CVZMIAVSG7APBGCK5UMHM",
+    "tool": "read_page"
+   },
+   "payload_hash": "77586538e183824f7b5a0b4fc54c8e31502da25a7b856a8a3da9b9672da2ee1e",
+   "request_id": "REQ-1",
+   "run_id": "RUN-FZQ4Y5MAXD36KU6EVHNFFNB6DP",
+   "scope_id": "S-A",
+   "seq": 43,
+   "span_id": "SP-TS5QESVGJP6B5OTVB4T6DU6CIE",
+   "specialist": "lead_time_prediction",
+   "step_id": null,
+   "ts": "2026-11-28T12:00:00Z"
+  },
+  {
+   "actor": "agent",
+   "correlation_id": "COR-1",
+   "edge_id": null,
+   "event_id": "EV-ROMMOOL6WJJFSCYE35EXHBC73M",
+   "kind": "tool.call",
+   "node_id": "N-PECQNQWENNQDXBIZ3CBEN3R25H",
+   "parent_run_id": null,
+   "parent_span_id": "SP-BGCXJEIQMK2KFAECPG4NOHJ5OC",
+   "payload": {
+    "args": {
+     "document_id": "D-A",
+     "page": 1
+    },
+    "call_id": "TC-VPZ33CVZMIAVSG7APBGCK5UMHM",
+    "duration_ms": 0,
+    "error": null,
+    "result_ref": "blob:S-A:00fe34ed48d11599a2a4b4441a8fe775ab5bad915673b0c381aa20b187502fd4",
+    "result_summary": null,
+    "tool": "read_page"
+   },
+   "payload_hash": "584fc3734d7f43b5fc80ea0036ccf648ce93c396895a1ab3a2ec335435ad3257",
+   "request_id": "REQ-1",
+   "run_id": "RUN-FZQ4Y5MAXD36KU6EVHNFFNB6DP",
+   "scope_id": "S-A",
+   "seq": 44,
+   "span_id": "SP-TS5QESVGJP6B5OTVB4T6DU6CIE",
+   "specialist": "lead_time_prediction",
+   "step_id": null,
+   "ts": "2026-11-28T12:00:00Z"
+  },
+  {
+   "actor": "agent",
+   "correlation_id": "COR-1",
+   "edge_id": null,
+   "event_id": "EV-SSKN35RQRG4BQY6L7QDWCEXVBD",
+   "kind": "step.finished",
+   "node_id": "N-PECQNQWENNQDXBIZ3CBEN3R25H",
+   "parent_run_id": null,
+   "parent_span_id": "SP-BGCXJEIQMK2KFAECPG4NOHJ5OC",
+   "payload": {
+    "attempt": 1,
+    "budget_remaining": {
+     "cost": null,
+     "tokens": 500,
+     "tools": 28
+    },
+    "budget_used": {
+     "tokens": 0,
+     "tools": 1
+    },
+    "idempotency_key": "SK-MWSHD4OMWLZGKT4WZ5PTXHM7EY",
+    "phase": "core",
+    "step_name": "read",
+    "unit_id": "run"
+   },
+   "payload_hash": "85414d293b51a864dec115bc5f86bf4a64e247a6a51b0a88c36a413f30a66d34",
+   "request_id": "REQ-1",
+   "run_id": "RUN-FZQ4Y5MAXD36KU6EVHNFFNB6DP",
+   "scope_id": "S-A",
+   "seq": 45,
+   "span_id": "SP-TS5QESVGJP6B5OTVB4T6DU6CIE",
+   "specialist": "lead_time_prediction",
+   "step_id": null,
+   "ts": "2026-11-28T12:00:00Z"
+  },
+  {
+   "actor": "agent",
+   "correlation_id": "COR-1",
+   "edge_id": null,
+   "event_id": "EV-ZJBXDPJ27S6SGB6T65OOW2IWTX",
+   "kind": "step.started",
+   "node_id": "N-PECQNQWENNQDXBIZ3CBEN3R25H",
+   "parent_run_id": null,
+   "parent_span_id": "SP-BGCXJEIQMK2KFAECPG4NOHJ5OC",
+   "payload": {
+    "attempt": 1,
+    "idempotency_key": "SK-GUM3SOY5RWR4STHL3KC4NOLGLG",
+    "phase": "core",
+    "step_name": "cite",
+    "unit_id": "run"
+   },
+   "payload_hash": "0b7305578f56ed868263dff6aa546e6e81be2393249378335683204617dd99d9",
+   "request_id": "REQ-1",
+   "run_id": "RUN-FZQ4Y5MAXD36KU6EVHNFFNB6DP",
+   "scope_id": "S-A",
+   "seq": 46,
+   "span_id": "SP-TS5QESVGJP6B5OTVB4T6DU6CIE",
+   "specialist": "lead_time_prediction",
+   "step_id": null,
+   "ts": "2026-11-28T12:00:00Z"
+  },
+  {
+   "actor": "agent",
+   "correlation_id": "COR-1",
+   "edge_id": null,
+   "event_id": "EV-5V2JHUB7Y35A4VB67OFEVUFQM2",
+   "kind": "tool.started",
+   "node_id": "N-PECQNQWENNQDXBIZ3CBEN3R25H",
+   "parent_run_id": null,
+   "parent_span_id": "SP-BGCXJEIQMK2KFAECPG4NOHJ5OC",
+   "payload": {
+    "call_id": "TC-MDJHPFCPNJPXOKLZE4XZVBU7VL",
+    "tool": "cite"
+   },
+   "payload_hash": "f8f9cf34d308dab0f73639b3c5e35959d657e20373737e582bae70bab2756e1c",
+   "request_id": "REQ-1",
+   "run_id": "RUN-FZQ4Y5MAXD36KU6EVHNFFNB6DP",
+   "scope_id": "S-A",
+   "seq": 47,
+   "span_id": "SP-TS5QESVGJP6B5OTVB4T6DU6CIE",
+   "specialist": "lead_time_prediction",
+   "step_id": null,
+   "ts": "2026-11-28T12:00:00Z"
+  },
+  {
+   "actor": "agent",
+   "correlation_id": "COR-1",
+   "edge_id": null,
+   "event_id": "EV-CBK6S2VQP3XIZPNOPLTPEDBQ6V",
+   "kind": "tool.call",
+   "node_id": "N-PECQNQWENNQDXBIZ3CBEN3R25H",
+   "parent_run_id": null,
+   "parent_span_id": "SP-BGCXJEIQMK2KFAECPG4NOHJ5OC",
+   "payload": {
+    "args": {
+     "claim_supported": null,
+     "document_id": "D-A",
+     "locator": {
+      "bbox": null,
+      "char_span": null,
+      "col": null,
+      "page": 1,
+      "row": null,
+      "table_id": null
+     },
+     "quote": "rated 480 V"
+    },
+    "call_id": "TC-MDJHPFCPNJPXOKLZE4XZVBU7VL",
+    "duration_ms": 0,
+    "error": null,
+    "result_ref": "blob:S-A:810027cb42e4fb142dbb4be84e3a85c3d5b384a4e9f190860c43368b1d7d3b34",
+    "result_summary": null,
+    "tool": "cite"
+   },
+   "payload_hash": "ca1653652489a65e107b6c2e3967c6ea5a539cb181f2af9c940e64cc35355744",
+   "request_id": "REQ-1",
+   "run_id": "RUN-FZQ4Y5MAXD36KU6EVHNFFNB6DP",
+   "scope_id": "S-A",
+   "seq": 48,
+   "span_id": "SP-TS5QESVGJP6B5OTVB4T6DU6CIE",
+   "specialist": "lead_time_prediction",
+   "step_id": null,
+   "ts": "2026-11-28T12:00:00Z"
+  },
+  {
+   "actor": "agent",
+   "correlation_id": "COR-1",
+   "edge_id": null,
+   "event_id": "EV-APMT6IF23LRB5U6EBTZRLMZKGU",
+   "kind": "step.finished",
+   "node_id": "N-PECQNQWENNQDXBIZ3CBEN3R25H",
+   "parent_run_id": null,
+   "parent_span_id": "SP-BGCXJEIQMK2KFAECPG4NOHJ5OC",
+   "payload": {
+    "attempt": 1,
+    "budget_remaining": {
+     "cost": null,
+     "tokens": 500,
+     "tools": 27
+    },
+    "budget_used": {
+     "tokens": 0,
+     "tools": 1
+    },
+    "idempotency_key": "SK-GUM3SOY5RWR4STHL3KC4NOLGLG",
+    "phase": "core",
+    "step_name": "cite",
+    "unit_id": "run"
+   },
+   "payload_hash": "1d16b37fefdfc3fa613d9462e81053aa17479b754456ff8baff78cb29e4bcc03",
+   "request_id": "REQ-1",
+   "run_id": "RUN-FZQ4Y5MAXD36KU6EVHNFFNB6DP",
+   "scope_id": "S-A",
+   "seq": 49,
+   "span_id": "SP-TS5QESVGJP6B5OTVB4T6DU6CIE",
+   "specialist": "lead_time_prediction",
+   "step_id": null,
+   "ts": "2026-11-28T12:00:00Z"
+  },
+  {
+   "actor": "agent",
+   "correlation_id": "COR-1",
+   "edge_id": null,
+   "event_id": "EV-QPYK243K3HW3IDAB7LMYW4YKRE",
+   "kind": "step.started",
+   "node_id": "N-PECQNQWENNQDXBIZ3CBEN3R25H",
+   "parent_run_id": null,
+   "parent_span_id": "SP-BGCXJEIQMK2KFAECPG4NOHJ5OC",
+   "payload": {
+    "attempt": 1,
+    "idempotency_key": "SK-LUNMI2Z2XZLE4AKZ2TA5WKOL2W",
+    "phase": "core",
+    "step_name": "claim",
+    "unit_id": "run"
+   },
+   "payload_hash": "b50b982b9b3bdd2533422ae5507105292190d6ddd9b3c5db0d36beee0bb04b12",
+   "request_id": "REQ-1",
+   "run_id": "RUN-FZQ4Y5MAXD36KU6EVHNFFNB6DP",
+   "scope_id": "S-A",
+   "seq": 50,
+   "span_id": "SP-TS5QESVGJP6B5OTVB4T6DU6CIE",
+   "specialist": "lead_time_prediction",
+   "step_id": null,
+   "ts": "2026-11-28T12:00:00Z"
+  },
+  {
+   "actor": "agent",
+   "correlation_id": "COR-1",
+   "edge_id": null,
+   "event_id": "EV-FT4BBTMM6QUSMTGZQ5YWYCD43Y",
+   "kind": "step.finished",
+   "node_id": "N-PECQNQWENNQDXBIZ3CBEN3R25H",
+   "parent_run_id": null,
+   "parent_span_id": "SP-BGCXJEIQMK2KFAECPG4NOHJ5OC",
+   "payload": {
+    "attempt": 1,
+    "budget_remaining": {
+     "cost": null,
+     "tokens": 500,
+     "tools": 27
+    },
+    "budget_used": {
+     "tokens": 0,
+     "tools": 0
+    },
+    "idempotency_key": "SK-LUNMI2Z2XZLE4AKZ2TA5WKOL2W",
+    "phase": "core",
+    "step_name": "claim",
+    "unit_id": "run"
+   },
+   "payload_hash": "e8ec8c43bb3f0ab06b9b040b961cfca7996c12a7a44824f465ddc949e6c621ff",
+   "request_id": "REQ-1",
+   "run_id": "RUN-FZQ4Y5MAXD36KU6EVHNFFNB6DP",
+   "scope_id": "S-A",
+   "seq": 51,
+   "span_id": "SP-TS5QESVGJP6B5OTVB4T6DU6CIE",
+   "specialist": "lead_time_prediction",
+   "step_id": null,
+   "ts": "2026-11-28T12:00:00Z"
+  },
+  {
+   "actor": "agent",
+   "correlation_id": "COR-1",
+   "edge_id": null,
+   "event_id": "EV-5UAYQJDXZWVCXQHYTO6YJDZKDE",
+   "kind": "verifier.result",
+   "node_id": "N-PECQNQWENNQDXBIZ3CBEN3R25H",
+   "parent_run_id": null,
+   "parent_span_id": "SP-BGCXJEIQMK2KFAECPG4NOHJ5OC",
+   "payload": {
+    "checks": {},
+    "claim_id": "F-BS7PL2JH4D634OZVU6QPXRSKQQ:E-CUCTENSZQUNUVCWEZ5EILITOOS",
+    "evidence_id": "E-CUCTENSZQUNUVCWEZ5EILITOOS",
+    "finding_id": "F-BS7PL2JH4D634OZVU6QPXRSKQQ",
+    "repair_attempt": 0
+   },
+   "payload_hash": "418cc9bf4ac913676edbd83f643e7e8d12205fa968d718cbade7eca2ed7ed7e6",
+   "request_id": "REQ-1",
+   "run_id": "RUN-FZQ4Y5MAXD36KU6EVHNFFNB6DP",
+   "scope_id": "S-A",
+   "seq": 52,
+   "span_id": "SP-TS5QESVGJP6B5OTVB4T6DU6CIE",
+   "specialist": "lead_time_prediction",
+   "step_id": null,
+   "ts": "2026-11-28T12:00:00Z"
+  },
+  {
+   "actor": "system",
+   "correlation_id": "COR-1",
+   "edge_id": null,
+   "event_id": "EV-SJJHOLCW443LLWNPJBSX734G6X",
+   "kind": "step.finished",
+   "node_id": "N-PECQNQWENNQDXBIZ3CBEN3R25H",
+   "parent_run_id": null,
+   "parent_span_id": "SP-KWSFV7ODVDUHMBYDX4UXBEWQX2",
+   "payload": {
+    "attempt": 1,
+    "budget_remaining": {
+     "cost": null,
+     "tokens": 500,
+     "tools": 30
+    },
+    "budget_used": {
+     "tokens": 0,
+     "tools": 3
+    },
+    "idempotency_key": "STEP-P3WMP7ZOSDPWNJ4D4EYZK2HBQX",
+    "status": "complete",
+    "step_name": "node:lead_time.read_value"
+   },
+   "payload_hash": "789c4c8de3470f141e1cac3cad3b31fe7307b904f5c9abf5598ddc396da315e0",
+   "request_id": "REQ-1",
+   "run_id": "RUN-FZQ4Y5MAXD36KU6EVHNFFNB6DP",
+   "scope_id": "S-A",
+   "seq": 53,
+   "span_id": "SP-BGCXJEIQMK2KFAECPG4NOHJ5OC",
+   "specialist": "lead_time_prediction",
+   "step_id": null,
+   "ts": "2026-11-28T12:00:00Z"
+  },
+  {
+   "actor": "system",
+   "correlation_id": "COR-1",
+   "edge_id": null,
+   "event_id": "EV-CZITRQZHKZTN6E2G34BYLLTQUR",
+   "kind": "finding.emitted",
+   "node_id": "N-PECQNQWENNQDXBIZ3CBEN3R25H",
+   "parent_run_id": null,
+   "parent_span_id": "SP-KWSFV7ODVDUHMBYDX4UXBEWQX2",
+   "payload": {
+    "evidence_ids": [
+     "E-CUCTENSZQUNUVCWEZ5EILITOOS"
+    ],
+    "finding_id": "F-BS7PL2JH4D634OZVU6QPXRSKQQ",
+    "finding_ref": "R-KBCRNWXUK4PHVID4CT4IAZFTSN#F-BS7PL2JH4D634OZVU6QPXRSKQQ",
+    "producing_step_ids": [
+     "N-PECQNQWENNQDXBIZ3CBEN3R25H"
+    ]
+   },
+   "payload_hash": "97b582b77aa4339d0797bf2552c61287a6948ea8914caf0842d6533c57d88fc8",
+   "request_id": "REQ-1",
+   "run_id": "RUN-FZQ4Y5MAXD36KU6EVHNFFNB6DP",
+   "scope_id": "S-A",
+   "seq": 54,
+   "span_id": "SP-BGCXJEIQMK2KFAECPG4NOHJ5OC",
+   "specialist": "lead_time_prediction",
+   "step_id": null,
+   "ts": "2026-11-28T12:00:00Z"
+  },
+  {
+   "actor": "system",
+   "correlation_id": "COR-1",
+   "edge_id": null,
+   "event_id": "EV-AVQYILSIKEEJOCNUIXEPKMUWBR",
+   "kind": "run.finished",
+   "node_id": null,
+   "parent_run_id": null,
+   "parent_span_id": null,
+   "payload": {
+    "status": "complete"
+   },
+   "payload_hash": "a1e73038b20b14c8814f26b22e8107c1b410db346c6736eea60480137a09109b",
+   "request_id": "REQ-1",
+   "run_id": "RUN-FZQ4Y5MAXD36KU6EVHNFFNB6DP",
+   "scope_id": "S-A",
+   "seq": 55,
+   "span_id": "SP-KWSFV7ODVDUHMBYDX4UXBEWQX2",
+   "specialist": null,
+   "step_id": null,
+   "ts": "2026-11-28T12:00:00Z"
+  }
+ ],
+ "state": {
+  "budget_remaining": {
+   "cost": null,
+   "tokens": 500,
+   "tools": 30
+  },
+  "budgets": {
+   "medium": {
+    "cost": null,
+    "tokens": 500,
+    "tools": 30,
+    "wall_ms": 600000
+   }
+  },
+  "controls": {
+   "B-1": {
+    "command": "set_budget",
+    "reason": null,
+    "state": "applied"
+   },
+   "P-1": {
+    "command": "pause_run",
+    "reason": null,
+    "state": "applied"
+   },
+   "R-1": {
+    "command": "resume_run",
+    "reason": null,
+    "state": "applied"
+   },
+   "V-1": {
+    "command": "resume_run",
+    "reason": "resume_run needs the 'operator' role",
+    "state": "rejected"
+   }
+  },
+  "counts": {
+   "llm_calls": 0,
+   "steps": 9,
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "tool_calls": 6
+  },
+  "edges": [
+   {
+    "edge_id": "E-7CPS777RAQD34MS4NILV6NSEXT",
+    "from": "N-YK7JYI34RATG3CJ4VBKNIRYXNO",
+    "kind": "handoff",
+    "to": "N-PECQNQWENNQDXBIZ3CBEN3R25H"
+   }
+  ],
+  "findings": [
+   "F-BS7PL2JH4D634OZVU6QPXRSKQQ"
+  ],
+  "handoffs": {
+   "E-LLT3TN7RGH3FSFO4DUQWTM4V46": {
+    "from_node": "N-YK7JYI34RATG3CJ4VBKNIRYXNO",
+    "mode": "same_run",
+    "reason_code": "BL-HO-2",
+    "state": "scheduled",
+    "target_specialist": "lead_time_prediction",
+    "tool": "lead_time.read_value"
+   }
+  },
+  "last_seq": 55,
+  "mode": "pipeline",
+  "nodes": {
+   "N-PECQNQWENNQDXBIZ3CBEN3R25H": {
+    "budget_max": {
+     "cost": null,
+     "tokens": 500,
+     "tools": 30,
+     "wall_ms": 600000
+    },
+    "budget_remaining": {
+     "cost": null,
+     "tokens": 500,
+     "tools": 30
+    },
+    "depends_on": [
+     "N-YK7JYI34RATG3CJ4VBKNIRYXNO"
+    ],
+    "specialist": "lead_time_prediction",
+    "status": "complete",
+    "steps_finished": 4,
+    "steps_started": 4,
+    "tool": "lead_time.read_value"
+   },
+   "N-YK7JYI34RATG3CJ4VBKNIRYXNO": {
+    "budget_max": {
+     "cost": null,
+     "tokens": 500,
+     "tools": 30,
+     "wall_ms": 600000
+    },
+    "budget_remaining": {
+     "cost": null,
+     "tokens": 500,
+     "tools": 30
+    },
+    "depends_on": [],
+    "specialist": "bid_leveling",
+    "status": "complete",
+    "steps_finished": 5,
+    "steps_started": 5,
+    "tool": "bid_leveling.read_value"
+   }
+  },
+  "open_items": {},
+  "paused": false,
+  "profile": {
+   "hash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+   "id": "cloud"
+  },
+  "run_id": "RUN-FZQ4Y5MAXD36KU6EVHNFFNB6DP",
+  "size": "medium",
+  "stale": [],
+  "status": "complete"
+ }
+}
