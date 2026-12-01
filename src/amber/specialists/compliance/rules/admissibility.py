@@ -105,6 +105,43 @@ def apply_identity(state: RunState, ctx: RuleContext) -> RuleEffect:
     return RuleEffect(rule_id="J6", finding_drafts=findings)
 
 
+def rank_and_tier(
+    document_type: str,
+    *,
+    document_id: str,
+    has_model: bool,
+    is_assertion_only: bool,
+) -> tuple[int, str, bool, str | None]:
+    """Assign §S.5 evidence rank (1-7), evidence tier string, and admissibility flag."""
+    if is_assertion_only:
+        return 7, "assertion_only", False, "assertion-only text has no measured value"
+    tier_map: dict[str, tuple[int, str]] = {
+        "factory_test_report": (1, "document_text"),
+        "nrtl_listing": (1, "document_text"),
+        "SD-03": (2, "document_text"),
+        "SD-02": (2, "document_text"),
+        "SD-05": (2, "document_text"),
+        "datasheet": (2, "document_text"),
+        "vendor_letter": (4, "document_text"),
+        "web_spec": (5, "manufacturer_web"),
+        "distributor_web": (6, "distributor_web"),
+        "other": (3, "document_text"),
+    }
+    rank, tier = tier_map.get(document_type, (3, "document_text"))
+    if document_id.startswith("WEB-") and rank > 5:
+        tier = "distributor_web"
+    elif document_id.startswith("WEB-"):
+        tier = "manufacturer_web"
+    if document_type == "nrtl_listing" and not has_model:
+        return rank, tier, False, "listing does not identify the offered model"
+    return (
+        rank,
+        tier,
+        rank_is_admissible(rank),
+        None if rank_is_admissible(rank) else "evidence rank is not admissible",
+    )
+
+
 def claim_is_admissible(claim: ClaimRecord) -> tuple[bool, str | None]:
     if claim.draft.is_assertion_only:
         return False, "assertion-only text has no measured value"

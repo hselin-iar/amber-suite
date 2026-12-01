@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
 from decimal import Decimal
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
-from pydantic import Field
+from pydantic import ConfigDict, Field
 
-from amber.core.contract import StrictModel
+from amber.core.contract import EquipmentClass, StrictModel
+from amber.core.contract.registries import ErrorCode
 from amber.core.contract.tasks.compliance import (
     Condition,
     ExtractionRoute,
@@ -19,6 +21,7 @@ from amber.core.contract.tasks.compliance import (
     SupplierDocType,
     Verdict,
 )
+from amber.core.errors import register as register_error
 
 
 class RequirementDraft(StrictModel):
@@ -162,17 +165,51 @@ class RuleEffect(StrictModel):
 
 
 class RunState(StrictModel):
+    model_config = ConfigDict(extra="forbid", frozen=False)
+
     tool: str
     task: dict[str, Any]
     requirement_set_id: str | None = None
+    equipment_class: EquipmentClass | None = None
+    item_id: str | None = None
+    needs_build: bool = True
+    rebuilt_from_stale: bool = False
+    persisted_requirement_set_scope: str | None = None
+    source_doc_hashes: dict[str, str] = Field(default_factory=dict)
+    doc_routes: dict[str, str] = Field(default_factory=dict)
+    doc_types: dict[str, str] = Field(default_factory=dict)
+    precedence_rule: str | None = None
+    precedence_hash: str = ""
+    dictionary_version: str = ""
+    dictionary_hash: str = ""
+    rule_pack_version: str = ""
+    rule_pack_hash: str = ""
+    standards_hash: str = ""
+    safety_categories_hash: str = ""
+    must_check_hash: str = ""
+    must_check_parameters: list[str] = Field(default_factory=list)
     requirements: dict[str, RequirementRecord] = Field(default_factory=dict)
     claims: dict[str, ClaimRecord] = Field(default_factory=dict)
     declarations: dict[str, DeclarationDraft] = Field(default_factory=dict)
+    addenda_ops: list[AddendumOp] = Field(default_factory=list[AddendumOp])
+    verdicts: dict[str, VerdictResult] = Field(default_factory=dict)
     visited_articles: set[str] = Field(default_factory=set)
     skipped_articles: dict[str, str] = Field(default_factory=dict)
     hidden_hits: list[dict[str, Any]] = Field(default_factory=list[dict[str, Any]])
     injection_hits: list[dict[str, Any]] = Field(default_factory=list[dict[str, Any]])
     unchecked_requirement_ids: set[str] = Field(default_factory=set)
+    finding_drafts: list[FindingDraft] = Field(default_factory=list[FindingDraft])
+    open_item_drafts: list[OpenItemDraft] = Field(default_factory=list[OpenItemDraft])
+    checks: list[CheckRun] = Field(default_factory=list[CheckRun])
+    reads: dict[str, list[str]] = Field(default_factory=dict)
+
+    def must_check_without_claim(self) -> bool:
+        """Return True if any active must-check requirement currently lacks a claim."""
+        claimed_params = {claim.draft.parameter for claim in self.claims.values()}
+        return any(
+            req.must_check and req.status == "active" and req.draft.parameter not in claimed_params
+            for req in self.requirements.values()
+        )
 
 
 class RuleContext(StrictModel):
@@ -183,3 +220,59 @@ class RuleContext(StrictModel):
     access: dict[str, Any] = Field(default_factory=dict)
     size: str = "small"
     follow_up_parent: str | None = None
+
+
+class RequirementSetNotFound(ValueError):
+    """Unknown requirement_set_id (§P.6 -> SCHEMA_INVALID)."""
+
+    def __init__(self, requirement_set_id: str) -> None:
+        super().__init__(f"unknown requirement_set_id {requirement_set_id!r}")
+        self.field = "/task/requirement_set_id"
+
+
+class CandidateScopeMismatch(PermissionError):
+    """Candidate document outside bidder_scope_id (§P.6 -> SCOPE_VIOLATION)."""
+
+
+class AddendumOrderAmbiguous(ValueError):
+    """Multiple addenda without unambiguous issue order (§P.6)."""
+
+
+class DictionaryInvalid(ValueError):
+    """Startup failure when compliance dictionary fails validation (§P.6)."""
+
+
+class AllowlistInvalid(ValueError):
+    """Startup failure when standards allowlist fails validation (§P.6)."""
+
+
+register_error(RequirementSetNotFound, ErrorCode.SCHEMA_INVALID, False)
+register_error(CandidateScopeMismatch, ErrorCode.SCOPE_VIOLATION, False)
+
+
+def from_local_value(raw: Mapping[str, Any]) -> RequiredValue:
+    """Convert local `{value_kind, number, text, lo, hi, items}` into `RequiredValue` (§P.4)."""
+    kind = str(raw.get("value_kind") or "")
+    if kind == "number":
+        num = raw.get("number")
+        if num is None:
+            raise ValueError("local value_kind='number' requires 'number'")
+        return Decimal(str(num))
+    if kind == "text":
+        txt = raw.get("text")
+        if txt is None:
+            raise ValueError("local value_kind='text' requires 'text'")
+        return str(txt)
+    if kind == "range":
+        lo = raw.get("lo")
+        hi = raw.get("hi")
+        if lo is None and hi is None:
+            raise ValueError("local value_kind='range' requires 'lo' or 'hi'")
+        return [
+            Decimal(str(lo)) if lo is not None else Decimal("0"),
+            Decimal(str(hi)) if hi is not None else Decimal("0"),
+        ]
+    if kind == "set":
+        raw_items = cast(list[object], raw.get("items") or [])
+        return [str(x) for x in raw_items]
+    raise ValueError(f"unsupported local value_kind {kind!r}")
