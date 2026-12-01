@@ -1,6 +1,18 @@
 """AgentLoop, PipelineRunner, budgets, repair (DOC3-overall §3.6)."""
 
 from amber.core.agent.budget import Budget, BudgetHandle, budget_for
+from amber.core.agent.loop import (
+    CLAIMS,
+    AgentLoop,
+    AgentSpec,
+    MemoryCheckpoints,
+    RunControl,
+    agent_spec_for,
+    pause_run,
+    register_agent_spec,
+    resume_run,
+    run_control,
+)
 from amber.core.agent.pipeline import (
     AgenticRunnerUnavailable,
     CoreOutcome,
@@ -18,27 +30,40 @@ from amber.core.agent.pipeline import (
     select_runner,
 )
 from amber.core.agent.prompts import Prompt, PromptNotFound, PromptRegistry, prompt_version
+from amber.core.agent.two_pass import AgentClaim, ClaimSet
 
 __all__ = [
+    "CLAIMS",
+    "AgentClaim",
+    "AgentLoop",
+    "AgentSpec",
     "AgenticRunnerUnavailable",
     "Budget",
     "BudgetHandle",
+    "ClaimSet",
     "CoreOutcome",
     "CoreRunner",
     "GateEffect",
+    "MemoryCheckpoints",
     "PipelineRunner",
     "PipelineSpec",
     "Prompt",
     "PromptNotFound",
     "PromptRegistry",
+    "RunControl",
     "Step",
     "StepFn",
     "UnitResult",
     "UnitScheduler",
     "UnitState",
+    "agent_spec_for",
     "budget_for",
     "current_phase",
+    "pause_run",
     "prompt_version",
+    "register_agent_spec",
     "register_agentic_runner",
+    "resume_run",
+    "run_control",
     "select_runner",
 ]

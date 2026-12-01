@@ -95,12 +95,15 @@ def test_empty_toolset_selects_the_pipeline_runner_even_in_agentic_mode() -> Non
     assert [e.payload["step_name"] for e in h.sink.events if e.kind == "step.started"] == ["noop"]
 
 
-def test_agentic_mode_without_a_registered_agent_loop_is_model_unavailable() -> None:
+def test_agentic_mode_on_placeholder_cloud_models_is_model_unavailable() -> None:
+    # A7 registered the AgentLoop; config/models.yaml cloud names are unsigned placeholders,
+    # which the gateway refuses before any call (A5), so nothing reaches a model or a tool.
     h = make_context({"label": "x"}, mode="agentic")
     env = run(ToySpecialist(), h)
     assert env.status == "error"
     assert env.errors[0].code == ErrorCode.MODEL_UNAVAILABLE
-    assert kinds(h) == []
+    assert "llm.call" not in kinds(h)
+    assert "tool.call" not in kinds(h)
 
 
 # --- pre_validate (R9) ----------------------------------------------------------------------------
