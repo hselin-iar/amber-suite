@@ -1,0 +1,223 @@
+"use client";
+/**
+ * "Needs you": open items grouped by owner role and sorted by deadline, each answerable inline
+ * through a form generated from its `answer_schema` (@rjsf/core, validated with ajv before it is
+ * sent). Submitting hands the answer to `onAnswer`, which posts the `answer_open_item` control;
+ * the coordinator writes the HumanDecision. The inbox never records anything itself.
+ */
+import Form from "@rjsf/core";
+import type { RJSFSchema } from "@rjsf/utils";
+import validator from "@rjsf/validator-ajv8";
+import { ChevronDown, ChevronRight, Clock, Lock } from "lucide-react";
+import { useState } from "react";
+import { StatusChip } from "./StatusChip";
+
+export interface InboxItem {
+  open_item_id: string;
+  run_id: string;
+  reason_code: string;
+  owner_role: string;
+  blocking: boolean;
+  deadline: string | null;
+  question?: string | null;
+  needed?: string | null;
+  answer_schema: Record<string, unknown> | string | null;
+  finding_ids: string[];
+  state: "open" | "answered" | "expired";
+}
+
+export interface AnswerOutcome {
+  state: "applied" | "rejected";
+  reason?: string | null;
+}
+
+export interface NeedsYouInboxProps {
+  items: InboxItem[];
+  onAnswer: (item: InboxItem, answer: Record<string, unknown>) => Promise<AnswerOutcome>;
+  /** Link to the run or finding behind an item. */
+  itemLink?: (item: InboxItem) => React.ReactNode;
+  now?: Date;
+  /** Expand this item on mount (deep link `?item=`). */
+  initialOpen?: string | null;
+}
+
+const DAY = 86_400_000;
+
+/** "due in 2 days" / "overdue by 1 day" / "no deadline" (calendar days, UTC). */
+export function countdown(deadline: string | null, now: Date): { text: string; late: boolean } {
+  if (!deadline) return { text: "no deadline", late: false };
+  const due = Date.parse(deadline.length === 10 ? `${deadline}T00:00:00Z` : deadline);
+  const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  const days = Math.round((due - today) / DAY);
+  if (days === 0) return { text: "due today", late: false };
+  if (days > 0) return { text: `due in ${days} day${days === 1 ? "" : "s"}`, late: false };
+  return { text: `overdue by ${-days} day${days === -1 ? "" : "s"}`, late: true };
+}
+
+function byDeadline(a: InboxItem, b: InboxItem): number {
+  if (a.deadline === b.deadline) return Number(b.blocking) - Number(a.blocking);
+  if (a.deadline === null) return 1;
+  if (b.deadline === null) return -1;
+  return a.deadline < b.deadline ? -1 : 1;
+}
+
+export function NeedsYouInbox({ items, onAnswer, itemLink, now, initialOpen }: NeedsYouInboxProps) {
+  const [openId, setOpenId] = useState<string | null>(initialOpen ?? null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [outcome, setOutcome] = useState<Record<string, AnswerOutcome>>({});
+  const clock = now ?? new Date();
+
+  const open = items.filter((i) => i.state === "open");
+  const closed = items.filter((i) => i.state !== "open");
+  const groups = new Map<string, InboxItem[]>();
+  for (const item of [...open].sort(byDeadline)) {
+    const list = groups.get(item.owner_role) ?? [];
+    list.push(item);
+    groups.set(item.owner_role, list);
+  }
+
+  if (items.length === 0) {
+    return (
+      <div className="empty">
+        <strong>Nothing needs you.</strong>
+        Open items land here when a specialist cannot finish without a person: a missing quantity
+        basis, a policy gate, an expert estimate.
+      </div>
+    );
+  }
+
+  const submit = async (item: InboxItem, data: Record<string, unknown>) => {
+    setBusy(item.open_item_id);
+    try {
+      const res = await onAnswer(item, data);
+      setOutcome((o) => ({ ...o, [item.open_item_id]: res }));
+    } catch (err) {
+      setOutcome((o) => ({
+        ...o,
+        [item.open_item_id]: { state: "rejected", reason: err instanceof Error ? err.message : String(err) },
+      }));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  // Keyboard: ArrowDown/ArrowUp (or j/k) move between items; Enter/Space opens the answer form.
+  const onKeyDown = (ev: React.KeyboardEvent<HTMLDivElement>) => {
+    const step = { ArrowDown: 1, j: 1, ArrowUp: -1, k: -1 }[ev.key];
+    const target = ev.target as HTMLElement;
+    if (step === undefined || !target.classList.contains("inbox-toggle")) return;
+    ev.preventDefault();
+    const all = [...ev.currentTarget.querySelectorAll<HTMLElement>(".inbox-toggle")];
+    all[Math.max(0, Math.min(all.length - 1, all.indexOf(target) + step))]?.focus();
+  };
+
+  return (
+    <div className="inbox" onKeyDown={onKeyDown}>
+      {[...groups.entries()].map(([role, list]) => (
+        <section key={role} aria-labelledby={`role-${role}`} className="inbox-group">
+          <h3 id={`role-${role}`} className="inbox-role">
+            {role} <span className="note">{list.length} open</span>
+          </h3>
+          <ul className="inbox-list">
+            {list.map((item) => {
+              const expanded = openId === item.open_item_id;
+              const due = countdown(item.deadline, clock);
+              const result = outcome[item.open_item_id];
+              const schema = typeof item.answer_schema === "object" ? item.answer_schema : null;
+              return (
+                <li key={item.open_item_id} className="inbox-item" data-testid={`item-${item.open_item_id}`}>
+                  <div className="inbox-line">
+                    <button
+                      type="button"
+                      className="inbox-toggle"
+                      aria-expanded={expanded}
+                      aria-controls={`form-${item.open_item_id}`}
+                      onClick={() => setOpenId(expanded ? null : item.open_item_id)}
+                    >
+                      {expanded ? <ChevronDown size={16} aria-hidden="true" /> : <ChevronRight size={16} aria-hidden="true" />}
+                      <span className="station-id mono">{item.open_item_id}</span>
+                    </button>
+                    <span className="inbox-q">
+                      {item.question ?? item.needed ?? <span className="note">The question is on the envelope, which the API did not return.</span>}
+                    </span>
+                    <span className="inbox-meta">
+                      <code>{item.reason_code}</code>
+                      {item.blocking && <StatusChip status="blocking" />}
+                      <span className="chip" data-tone={due.late ? "bad" : "quiet"}>
+                        <Clock size={13} aria-hidden="true" /> {due.text}
+                      </span>
+                    </span>
+                  </div>
+                  {expanded && (
+                    <div id={`form-${item.open_item_id}`} className="inbox-form">
+                      {itemLink && <div className="inbox-link">{itemLink(item)}</div>}
+                      {result?.state === "applied" ? (
+                        <div className="notice" role="status">
+                          <StatusChip status="answered" /> Answer sent. The coordinator records the
+                          decision; dependent findings recompute and show up in the run.
+                        </div>
+                      ) : schema ? (
+                        <Form
+                          schema={schema as RJSFSchema}
+                          validator={validator}
+                          // A person picks every answer: no option is pre-selected from the schema.
+                          experimental_defaultFormStateBehavior={{ constAsDefaults: "never", emptyObjectFields: "skipDefaults" }}
+                          disabled={busy === item.open_item_id}
+                          onSubmit={({ formData }) =>
+                            void submit(item, (formData ?? {}) as Record<string, unknown>)
+                          }
+                          showErrorList={false}
+                        >
+                          <div className="inbox-actions">
+                            <button
+                              type="submit"
+                              className="btn"
+                              data-variant="primary"
+                              aria-busy={busy === item.open_item_id}
+                              disabled={busy === item.open_item_id}
+                            >
+                              Send answer
+                            </button>
+                          </div>
+                        </Form>
+                      ) : (
+                        <div className="notice">
+                          <Lock size={16} aria-hidden="true" /> The answer schema is held by
+                          reference (<code>{String(item.answer_schema)}</code>); the API does not
+                          resolve schema refs yet, so this item is answered from its run.
+                        </div>
+                      )}
+                      {result?.state === "rejected" && (
+                        <div className="notice" data-tone="bad" role="alert">
+                          <strong>Not recorded.</strong> {result.reason ?? "the coordinator rejected the answer"}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ))}
+      {closed.length > 0 && (
+        <section className="inbox-group" aria-labelledby="role-closed">
+          <h3 id="role-closed" className="inbox-role">
+            Closed <span className="note">{closed.length}</span>
+          </h3>
+          <ul className="inbox-list">
+            {closed.map((item) => (
+              <li key={item.open_item_id} className="inbox-item inbox-closed" data-testid={`item-${item.open_item_id}`}>
+                <div className="inbox-line">
+                  <span className="station-id mono">{item.open_item_id}</span>
+                  <span className="inbox-q">{item.question ?? item.reason_code}</span>
+                  <StatusChip status={item.state} />
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </div>
+  );
+}

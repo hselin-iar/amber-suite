@@ -1,5 +1,5 @@
 # Amber Specialist Suite. Targets named in DOC4.md §4.3/§4.4.
-# Built: setup, test, gates, schemas, test-contract, test-integration, test-seams, demo, db-upgrade, gen, eval, eval-sealed. Every other target exits non-zero until its step lands.
+# Built: setup, test, gates, schemas, test-contract, test-integration, test-seams, demo, db-upgrade, gen, eval, eval-sealed, ui, ui-api, ui-demo-run, ui-check, ui-e2e. Every other target exits non-zero until its step lands.
 
 SHELL := /bin/bash
 .SHELLFLAGS := -eu -o pipefail -c
@@ -7,7 +7,7 @@ UV ?= uv
 RUN := $(UV) run --frozen
 
 .PHONY: setup test gates schemas test-contract test-integration test-seams eval eval-sealed \
-        gen ui ui-e2e demo db-upgrade private-up private-check private-proof lt-select-pool
+        gen ui ui-api ui-demo-run ui-check ui-install ui-e2e demo db-upgrade private-up private-check private-proof lt-select-pool
 
 define not_built
 	@echo "make $@: not built (step $(1))" >&2; exit 1
@@ -57,10 +57,44 @@ eval-sealed:
 # Generate cases to disk: `make gen FAMILY=toy.rated_value SPLIT=dev SEEDS=0-5` (default: all families).
 gen:
 	$(RUN) python -m amber.generator --family $(or $(FAMILY),all) --split $(SPLIT) --seeds $(or $(SEEDS),0-39) --out cases
-ui:
-	$(call not_built,A11)
-ui-e2e:
-	$(call not_built,A11)
+# Operator console (A11).
+# `make ui`: build and start the console on http://127.0.0.1:3000 against a local Amber API
+# (default the A8 demo server: `make ui-api` in another terminal, or `uv run python -m
+# tests.integration.coordinator.demo --serve`). The console proxies /api/v1/* to AMBER_API_URL
+# (local hosts only) with AMBER_API_KEY; no network, no keys beyond the local demo key.
+# `make ui-api`: the A8 demo server on :8765. `make ui-api E2E=1`: the console e2e server instead
+# (same real HTTP app plus the recorded review run, its PDF and the answer stand-in; key e2e-key).
+# `make ui-check`: typecheck (tsc --strict), lint, Vitest (incl. the reducer golden test), build,
+# no-CDN/no-remote-font scan. `make ui-e2e`: the four Playwright flows (needs Chromium once:
+# `cd ui && npx playwright install chromium`).
+NPM ?= npm
+AMBER_API_URL ?= http://127.0.0.1:8765
+AMBER_API_KEY ?= $(if $(E2E),e2e-key,demo-key)
+ui-install:
+	@if [ ! -d ui/node_modules ]; then cd ui && $(NPM) ci --no-audit --no-fund; fi
+ui: ui-install
+	cd ui && $(NPM) run build
+	cd ui && AMBER_API_URL=$(AMBER_API_URL) AMBER_API_KEY=$(AMBER_API_KEY) $(NPM) run start
+ui-api:
+	$(if $(E2E),$(RUN) python -m tests.e2e.server --port 8765,$(RUN) python -m tests.integration.coordinator.demo --serve)
+# Start one toy run on the demo API and print its console URL: `make ui-demo-run [SIZE=large]`
+# (large: each handoff waits behind the operator gate, so the run ends needs_human).
+SIZE ?= medium
+ui-demo-run:
+	@$(RUN) python -m tests.e2e.demo_body $(SIZE) > .ui-demo-run.json
+	@curl -sf -H 'x-api-key: $(AMBER_API_KEY)' -H 'content-type: application/json' \
+	  --data @.ui-demo-run.json $(AMBER_API_URL)/v1/bid_leveling/level_bids \
+	  | $(RUN) python -m tests.e2e.demo_body --print-url
+	@rm -f .ui-demo-run.json
+ui-check: ui-install
+	cd ui && $(NPM) run typecheck
+	cd ui && $(NPM) run lint
+	cd ui && $(NPM) test
+	cd ui && $(NPM) run build
+	cd ui && $(NPM) run check:offline
+ui-e2e: ui-install
+	cd ui && $(NPM) run build
+	cd ui && $(NPM) run e2e
 # A8: the coordinator on the toy chain with the Small-vs-Large comparison (A14 adds the hero
 # package). `uv run python -m tests.integration.coordinator.demo --serve` serves HTTP on :8765.
 demo:

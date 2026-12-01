@@ -1,0 +1,175 @@
+"""Local API for the console's Playwright flows (A11): the real A8 HTTP app plus labelled stand-ins.
+
+Real: `create_app` over a real `Coordinator` (toy chain, in-memory event log), so the console's
+SSE stream, `id=seq` resume, `/state`, `/results` and every control A8 implements
+(`pause_run`, `resume_run`, `set_budget`, `approve_handoff`, `deny_handoff`, `switch_profile`) are
+the production code paths.
+
+Stand-ins for what A8 does not serve yet (DOC4 A11 STUB/MOCK STRATEGY; each listed as an open item
+in the A11 report), all behind this test server only:
+- `GET /v1/documents/{id}/original`: the cited PDF (`fixtures/ingest/table60.pdf`);
+- the `answer_open_item` control: appends the recorded answer events from `console_fixtures`;
+- the recorded review run and its envelope are preloaded into the log and the result lookup.
+Test hooks: `POST /e2e/live` starts a held Medium run (bid_leveling -> lead_time) and returns its
+run id once the first node is in flight; `POST /e2e/release` lets that node finish.
+
+    uv run python -m tests.e2e.server --port 8766
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+from typing import Any
+
+from fastapi import FastAPI
+from fastapi import Request as HttpRequest
+from fastapi.responses import FileResponse, JSONResponse, Response
+from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
+
+from amber.core.contract.envelope import Access, Envelope
+from amber.core.coordinator import Coordinator
+from amber.core.events import MemoryEventLog
+from amber.servers.auth import ApiKeys, Principal
+from amber.servers.http_app import create_app
+from tests.e2e import console_fixtures as fx
+from tests.integration.coordinator.harness import (
+    OPERATOR,
+    ToyWiring,
+    handoff,
+    request,
+    tool_of,
+    toy,
+)
+
+E2E_KEY = "e2e-key"
+PRINCIPAL = Principal(
+    caller="amber", roles=("caller", "viewer", "operator"), price_view=False, human="e2e"
+)
+
+
+class ConsoleCoordinator(Coordinator):
+    """The real coordinator, plus the recorded review envelope in its result lookup."""
+
+    def __init__(self, *args: Any, recorded: dict[str, Envelope], **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.recorded = recorded
+
+    def result(self, result_id: str, access: Access | None = None) -> Envelope | None:
+        return self.recorded.get(result_id) or super().result(result_id, access)
+
+
+class Live:
+    """The held Medium run behind flow 1."""
+
+    def __init__(self, coord: Coordinator, log: MemoryEventLog) -> None:
+        self.coord, self.log = coord, log
+        self.hold = asyncio.Event()
+        self.task: asyncio.Task[Any] | None = None
+
+
+def build() -> tuple[FastAPI, Live]:
+    hold = asyncio.Event()
+    lt = toy("lead_time_prediction")
+    bl = toy(
+        "bid_leveling", handoffs=[handoff("lead_time_prediction", reason="BL-HO-2")], hold=hold
+    )
+    log = MemoryEventLog()
+    env = fx.review_envelope()
+    coord = ConsoleCoordinator(
+        ToyWiring(),
+        log=log,
+        active_profile="cloud",
+        registry={s.id: s for s in (bl, lt)},
+        recorded={env.result_id: env},
+    )
+    fx.review_events(log, env)
+    live = Live(coord, log)
+    live.hold = hold
+    answered: dict[str, dict[str, Any]] = {}
+    app = create_app(coord, ApiKeys.from_plain({E2E_KEY: PRINCIPAL}), heartbeat_s=5.0)
+
+    async def answer_stand_in(http: HttpRequest, call_next: RequestResponseEndpoint) -> Response:
+        if http.method != "POST" or http.url.path != "/v1/controls":
+            return await call_next(http)
+        raw = await http.body()
+        body: dict[str, Any] = json.loads(raw or b"{}")
+        if body.get("command") != "answer_open_item":
+            return await call_next(_replay(http, raw))
+        cid = str(body.get("command_id", ""))
+        if cid in answered:
+            return JSONResponse(answered[cid])
+        args: dict[str, Any] = body.get("args") or {}
+        if args.get("open_item_id") != fx.OPEN_ITEM_ID or not isinstance(args.get("answer"), dict):
+            result: dict[str, Any] = {
+                "command_id": cid,
+                "command": "answer_open_item",
+                "state": "rejected",
+                "reason": "unknown open item or missing answer",
+                "detail": {},
+            }
+            return JSONResponse(result)
+        fx.answer_events(log, env, "human:e2e")
+        result = {
+            "command_id": cid,
+            "command": "answer_open_item",
+            "state": "applied",
+            "reason": None,
+            "detail": {"decision_id": fx.DECISION_ID, "stand_in": True},
+        }
+        answered[cid] = result
+        return JSONResponse(result)
+
+    app.add_middleware(BaseHTTPMiddleware, dispatch=answer_stand_in)
+
+    @app.get("/v1/documents/{document_id}/original", include_in_schema=False)
+    async def original(document_id: str) -> Response:
+        if document_id != fx.DOC_ID:
+            return JSONResponse({"code": "NOT_FOUND", "message": document_id}, status_code=404)
+        return FileResponse(fx.PDF, media_type="application/pdf")
+
+    @app.post("/e2e/live", include_in_schema=False)
+    async def start_live() -> dict[str, str]:
+        before = set(log.events)
+        live.task = asyncio.create_task(
+            coord.run(
+                request(request_id="REQ-E2E-LIVE", size_hint="medium"),
+                access=OPERATOR,
+                specialist="bid_leveling",
+                tool=tool_of("bid_leveling"),
+            )
+        )
+        await asyncio.wait_for(bl.in_flight.wait(), timeout=10)
+        (run_id,) = [r for r in log.events if r not in before]
+        return {"run_id": run_id}
+
+    @app.post("/e2e/release", include_in_schema=False)
+    async def release() -> dict[str, bool]:
+        hold.set()
+        return {"released": True}
+
+    return app, live
+
+
+def _replay(http: HttpRequest, raw: bytes) -> HttpRequest:
+    """The request with its consumed body put back for the real route."""
+
+    async def receive() -> dict[str, Any]:
+        return {"type": "http.request", "body": raw, "more_body": False}
+
+    return HttpRequest(http.scope, receive)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--port", type=int, default=8766)
+    args = parser.parse_args()
+    import uvicorn
+
+    app, _ = build()
+    uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning")
+
+
+if __name__ == "__main__":
+    main()
