@@ -1,0 +1,8 @@
+{
+  "candidate_document_ids": ["DOC-BL-1"],
+  "requirement_set_id": "RS-BL-1",
+  "item_id": "ITEM-BL-1",
+  "origin": "bid_alternate",
+  "bidder_scope_id": "SCOPE-BL-1",
+  "caller_finding_ids": []
+}

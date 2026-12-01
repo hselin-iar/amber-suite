@@ -1,0 +1,33 @@
+{
+  "properties": {
+    "document_id": {
+      "title": "Document Id",
+      "type": "string"
+    },
+    "ordinal": {
+      "default": 1,
+      "title": "Ordinal",
+      "type": "integer"
+    },
+    "page": {
+      "title": "Page",
+      "type": "integer"
+    },
+    "pattern_id": {
+      "title": "Pattern Id",
+      "type": "string"
+    },
+    "targets_run": {
+      "title": "Targets Run",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "document_id",
+    "page",
+    "targets_run",
+    "pattern_id"
+  ],
+  "title": "InjectionTextPayload",
+  "type": "object"
+}

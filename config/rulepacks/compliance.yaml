@@ -1,0 +1,61 @@
+version: compliance-rulepack-dev-1
+security:
+  injection_patterns_file:
+    value: null
+    basis: no_public_default
+    tune: on dev
+sc2:
+  age_window_days:
+    value: null
+    basis: no_public_default
+    tune: on dev
+sc8:
+  agreement_min:
+    value: 0.6667
+    basis: DOC3-compliance-P3.6
+  score_min:
+    value: 0.85
+    basis: DOC3-compliance-P3.6-unused-alternative
+sc11:
+  conversion_rules:
+    value: []
+    basis: DOC3-compliance-P3.6
+sc16:
+  numeric_cell_match:
+    value: null
+    basis: no_public_default
+    tune: on dev
+sc17:
+  must_check_file:
+    value: config/compliance/must_check.yaml
+    basis: DOC3-compliance-P3.6
+sc9:
+  safety_categories_file:
+    value: config/compliance/safety_categories.yaml
+    basis: DOC3-compliance-P3.6
+handoffs:
+  review_request_sizes:
+    value: [large]
+    basis: DOC3-compliance-P3.6
+sc14:
+  calibration_file:
+    value: null
+    basis: no_public_default
+    tune: on dev
+  compliant_lb:
+    value: 0.90
+    basis: DOC3-compliance-P3.6
+  adverse_lb:
+    value: 0.70
+    basis: DOC3-compliance-P3.6
+near_limit_pct:
+  value: 0
+  basis: DOC3-compliance-P3.6
+typical_rank_penalty:
+  value: 1
+  basis: DOC3-compliance-P3.6
+identity:
+  ratio_min:
+    value: 90
+    basis: DOC3-compliance-P3.6
+    tune: on dev

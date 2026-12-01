@@ -1,0 +1,495 @@
+{
+  "$defs": {
+    "Condition": {
+      "additionalProperties": false,
+      "properties": {
+        "altitude_m": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Altitude M"
+        },
+        "ambient_c": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ambient C"
+        },
+        "distance_m": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Distance M"
+        },
+        "duration": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Duration"
+        },
+        "end_voltage": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "End Voltage"
+        },
+        "frequency_hz": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Frequency Hz"
+        },
+        "load_pct": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Load Pct"
+        },
+        "measurement": {
+          "anyOf": [
+            {
+              "enum": [
+                "free_field",
+                "enclosure",
+                "sound_power",
+                "sound_pressure"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Measurement"
+        },
+        "mode": {
+          "anyOf": [
+            {
+              "enum": [
+                "double_conversion",
+                "eco",
+                "bypass"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mode"
+        },
+        "octave_band_hz": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Octave Band Hz"
+        },
+        "performance_class": {
+          "anyOf": [
+            {
+              "enum": [
+                "G1",
+                "G2",
+                "G3",
+                "G4"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Performance Class"
+        },
+        "power_factor": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Power Factor"
+        },
+        "rating_class": {
+          "anyOf": [
+            {
+              "enum": [
+                "ISO_ESP",
+                "ISO_PRP",
+                "ISO_LTP",
+                "ISO_COP",
+                "ISO_DCP",
+                "EGSA_emergency_standby",
+                "EGSA_prime",
+                "EGSA_limited_running",
+                "EGSA_industrial"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rating Class"
+        },
+        "temperature_c": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Temperature C"
+        },
+        "test_standard": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Test Standard"
+        },
+        "voltage_v": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Voltage V"
+        },
+        "weighting": {
+          "anyOf": [
+            {
+              "enum": [
+                "none",
+                "A"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Weighting"
+        }
+      },
+      "title": "Condition",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "addendum_ref": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Addendum Ref"
+    },
+    "applies_to": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Applies To",
+      "type": "array"
+    },
+    "article": {
+      "title": "Article",
+      "type": "string"
+    },
+    "condition": {
+      "$ref": "#/$defs/Condition",
+      "default": {
+        "altitude_m": null,
+        "ambient_c": null,
+        "distance_m": null,
+        "duration": null,
+        "end_voltage": null,
+        "frequency_hz": null,
+        "load_pct": null,
+        "measurement": null,
+        "mode": null,
+        "octave_band_hz": null,
+        "performance_class": null,
+        "power_factor": null,
+        "rating_class": null,
+        "temperature_c": null,
+        "test_standard": null,
+        "voltage_v": null,
+        "weighting": null
+      }
+    },
+    "edition": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Edition"
+    },
+    "must_check": {
+      "title": "Must Check",
+      "type": "boolean"
+    },
+    "obligation": {
+      "enum": [
+        "required",
+        "preferred",
+        "informational"
+      ],
+      "title": "Obligation",
+      "type": "string"
+    },
+    "operator": {
+      "enum": [
+        "ge",
+        "gt",
+        "le",
+        "lt",
+        "eq",
+        "range",
+        "nominal_tol",
+        "in_set",
+        "has_feature",
+        "listed_to",
+        "dimension_max",
+        "text_judgment"
+      ],
+      "title": "Operator",
+      "type": "string"
+    },
+    "parameter": {
+      "title": "Parameter",
+      "type": "string"
+    },
+    "precedence_rule": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Precedence Rule"
+    },
+    "requirement_id": {
+      "title": "Requirement Id",
+      "type": "string"
+    },
+    "requirement_set_id": {
+      "title": "Requirement Set Id",
+      "type": "string"
+    },
+    "safety_class": {
+      "title": "Safety Class",
+      "type": "boolean"
+    },
+    "section": {
+      "title": "Section",
+      "type": "string"
+    },
+    "source_kind": {
+      "enum": [
+        "spec_part1",
+        "spec_part2",
+        "spec_part3",
+        "drawing_schedule",
+        "single_line",
+        "addendum",
+        "referenced_standard"
+      ],
+      "title": "Source Kind",
+      "type": "string"
+    },
+    "split_from": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Split From"
+    },
+    "status": {
+      "enum": [
+        "active",
+        "superseded_by_addendum",
+        "deleted_by_addendum",
+        "ambiguous",
+        "conflict"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "unit": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Unit"
+    },
+    "value": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Value"
+    }
+  },
+  "required": [
+    "requirement_id",
+    "requirement_set_id",
+    "source_kind",
+    "section",
+    "article",
+    "parameter",
+    "operator",
+    "value",
+    "unit",
+    "obligation",
+    "safety_class",
+    "must_check",
+    "status"
+  ],
+  "title": "RequirementRecordPayload",
+  "type": "object"
+}

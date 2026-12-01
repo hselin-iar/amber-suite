@@ -1,0 +1,49 @@
+{
+  "properties": {
+    "document_ids": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 2,
+      "title": "Document Ids",
+      "type": "array"
+    },
+    "field_differing": {
+      "enum": [
+        "maker",
+        "model",
+        "options",
+        "serial"
+      ],
+      "title": "Field Differing",
+      "type": "string"
+    },
+    "identities": {
+      "items": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Identities",
+      "type": "array"
+    },
+    "similarity": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "title": "Similarity"
+    }
+  },
+  "required": [
+    "document_ids",
+    "identities",
+    "field_differing",
+    "similarity"
+  ],
+  "title": "DocumentIdentityMismatchPayload",
+  "type": "object"
+}

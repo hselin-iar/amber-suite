@@ -1,0 +1,182 @@
+{
+  "$defs": {
+    "OfferedItem": {
+      "additionalProperties": false,
+      "properties": {
+        "item_id": {
+          "title": "Item Id",
+          "type": "string"
+        },
+        "quantity": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Quantity"
+        },
+        "tag": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tag"
+        }
+      },
+      "required": [
+        "item_id"
+      ],
+      "title": "OfferedItem",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "addendum_document_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Addendum Document Ids",
+      "type": "array"
+    },
+    "drawing_document_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Drawing Document Ids",
+      "type": "array"
+    },
+    "equipment_class": {
+      "anyOf": [
+        {
+          "enum": [
+            "generator_diesel",
+            "ups_static",
+            "switchgear_lv",
+            "switchboard",
+            "switchgear_mv",
+            "ats",
+            "chiller",
+            "crah",
+            "transformer_dry",
+            "other"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Equipment Class"
+    },
+    "long_lead": {
+      "default": false,
+      "title": "Long Lead",
+      "type": "boolean"
+    },
+    "offered_items": {
+      "items": {
+        "$ref": "#/$defs/OfferedItem"
+      },
+      "minItems": 1,
+      "title": "Offered Items",
+      "type": "array"
+    },
+    "request_alternatives": {
+      "default": true,
+      "title": "Request Alternatives",
+      "type": "boolean"
+    },
+    "requirement_set_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Requirement Set Id"
+    },
+    "review_due_date": {
+      "anyOf": [
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Review Due Date"
+    },
+    "spec_document_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Spec Document Ids",
+      "type": "array"
+    },
+    "spec_sections": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Spec Sections",
+      "type": "array"
+    },
+    "submittal_document_ids": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Submittal Document Ids",
+      "type": "array"
+    },
+    "submittal_id": {
+      "title": "Submittal Id",
+      "type": "string"
+    },
+    "submittal_revision": {
+      "title": "Submittal Revision",
+      "type": "string"
+    },
+    "suggest_disposition": {
+      "default": false,
+      "title": "Suggest Disposition",
+      "type": "boolean"
+    },
+    "transmittal_document_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Transmittal Document Id"
+    }
+  },
+  "required": [
+    "submittal_id",
+    "submittal_revision",
+    "submittal_document_ids",
+    "offered_items"
+  ],
+  "title": "CheckSubmittalTask",
+  "type": "object"
+}

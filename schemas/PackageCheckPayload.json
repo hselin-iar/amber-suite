@@ -1,0 +1,52 @@
+{
+  "properties": {
+    "check": {
+      "enum": [
+        "sd_item",
+        "contractor_review",
+        "deviation_statement"
+      ],
+      "title": "Check",
+      "type": "string"
+    },
+    "requirement_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Requirement Id"
+    },
+    "sd_code": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Sd Code"
+    },
+    "submittal_id": {
+      "title": "Submittal Id",
+      "type": "string"
+    },
+    "submittal_revision": {
+      "title": "Submittal Revision",
+      "type": "string"
+    }
+  },
+  "required": [
+    "submittal_id",
+    "submittal_revision",
+    "check"
+  ],
+  "title": "PackageCheckPayload",
+  "type": "object"
+}

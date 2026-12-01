@@ -1,0 +1,55 @@
+{
+  "properties": {
+    "affected_requirement_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Affected Requirement Ids",
+      "type": "array"
+    },
+    "cause": {
+      "enum": [
+        "predates_addendum",
+        "newer_revision_registered",
+        "certificate_expired"
+      ],
+      "title": "Cause",
+      "type": "string"
+    },
+    "document_id": {
+      "title": "Document Id",
+      "type": "string"
+    },
+    "printed_expiry": {
+      "anyOf": [
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Printed Expiry"
+    },
+    "superseding_ref": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Superseding Ref"
+    }
+  },
+  "required": [
+    "document_id",
+    "cause",
+    "superseding_ref"
+  ],
+  "title": "DocumentSupersededPayload",
+  "type": "object"
+}

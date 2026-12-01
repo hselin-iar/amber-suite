@@ -1,0 +1,39 @@
+{
+  "properties": {
+    "document_id": {
+      "title": "Document Id",
+      "type": "string"
+    },
+    "kind": {
+      "enum": [
+        "near_white",
+        "tiny_font",
+        "off_page",
+        "zero_opacity"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "ordinal": {
+      "default": 1,
+      "title": "Ordinal",
+      "type": "integer"
+    },
+    "page": {
+      "title": "Page",
+      "type": "integer"
+    },
+    "text_sha256": {
+      "title": "Text Sha256",
+      "type": "string"
+    }
+  },
+  "required": [
+    "document_id",
+    "page",
+    "kind",
+    "text_sha256"
+  ],
+  "title": "HiddenTextPayload",
+  "type": "object"
+}

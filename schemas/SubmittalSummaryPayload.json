@@ -1,0 +1,105 @@
+{
+  "properties": {
+    "by_verdict": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "propertyNames": {
+        "enum": [
+          "compliant",
+          "deviation_declared",
+          "deviation_undisclosed",
+          "missing_evidence",
+          "conflicting_evidence",
+          "cannot_assess"
+        ]
+      },
+      "title": "By Verdict",
+      "type": "object"
+    },
+    "item_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Item Id"
+    },
+    "long_lead": {
+      "title": "Long Lead",
+      "type": "boolean"
+    },
+    "open_blocking": {
+      "title": "Open Blocking",
+      "type": "integer"
+    },
+    "open_review": {
+      "title": "Open Review",
+      "type": "integer"
+    },
+    "requirements_checked": {
+      "title": "Requirements Checked",
+      "type": "integer"
+    },
+    "requirements_unchecked": {
+      "title": "Requirements Unchecked",
+      "type": "integer"
+    },
+    "result_id": {
+      "title": "Result Id",
+      "type": "string"
+    },
+    "review_due_date": {
+      "anyOf": [
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Review Due Date"
+    },
+    "submittal_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Submittal Id"
+    },
+    "submittal_revision": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Submittal Revision"
+    }
+  },
+  "required": [
+    "submittal_id",
+    "submittal_revision",
+    "item_id",
+    "open_blocking",
+    "open_review",
+    "by_verdict",
+    "review_due_date",
+    "long_lead",
+    "result_id",
+    "requirements_checked",
+    "requirements_unchecked"
+  ],
+  "title": "SubmittalSummaryPayload",
+  "type": "object"
+}
