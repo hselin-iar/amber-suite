@@ -189,8 +189,7 @@ def check_sr_13(
     """SR-13: weak or tied link with impact/near-critical slack requires human link confirmation."""
     near_crit = _near_critical_wd(cfg)
     has_weak = any(
-        lnk.link_basis in WEAK_LINK_BASES
-        or (lnk.link_status == LinkStatus.proposed and len(lnk.alternate_activity_refs) > 0)
+        lnk.link_basis in WEAK_LINK_BASES or lnk.link_status == LinkStatus.proposed
         for lnk in link.links_by_stage.values()
     )
     material = (

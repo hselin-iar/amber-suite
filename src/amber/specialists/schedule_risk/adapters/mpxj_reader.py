@@ -19,6 +19,7 @@ from amber.core.contract.tasks.schedule_risk import (
 )
 from amber.specialists.schedule_risk.adapters.field_maps import (
     map_progressed_mode,
+    map_xer_activity_type,
     map_xer_lag_calendar,
 )
 from amber.specialists.schedule_risk.adapters.jvm import ensure_jvm
@@ -55,16 +56,23 @@ def _to_date(java_temporal: Any) -> date | None:
     return None
 
 
+def _unit_name(junit: Any) -> str:
+    if junit is None:
+        return ""
+    raw = junit.name() if hasattr(junit, "name") else junit
+    return str(raw).upper()
+
+
 def _duration_wd(dur: Any, hours_per_day: Decimal) -> Decimal:
     if dur is None:
         return Decimal("0")
     raw_val = Decimal(str(dur.getDuration()))
-    units = str(dur.getUnits()).upper()
-    if "HOUR" in units:
+    units = _unit_name(dur.getUnits())
+    if "HOUR" in units or units == "H":
         return raw_val / hours_per_day
-    if "MIN" in units:
+    if "MIN" in units or units == "M":
         return raw_val / (hours_per_day * Decimal("60"))
-    if "WEEK" in units:
+    if "WEEK" in units or units == "W":
         return raw_val * Decimal("5")
     return raw_val
 
@@ -122,9 +130,15 @@ def read_schedule_mpxj(
         raise ValueError(f"MPXJ could not read schedule file: {file_path}")
 
     raw_counts: dict[str, int] = {}
+    raw_task_types: dict[str, str] = {}
     if fmt == "XER":
         tables = read_xer_raw_tables(file_path.read_text(encoding="utf-8", errors="replace"))
         raw_counts = {k: len(v) for k, v in tables.items()}
+        for row in tables.get("TASK", ()):
+            tid = row.fields.get("task_id", "")
+            ttype = row.fields.get("task_type", "")
+            if tid and ttype:
+                raw_task_types[tid] = ttype
     elif fmt == "MSPDI":
         tables = read_mspdi_raw_tables(file_path.read_text(encoding="utf-8", errors="replace"))
         raw_counts = {k: len(v) for k, v in tables.items()}
@@ -177,9 +191,10 @@ def read_schedule_mpxj(
         cal = calendars.get(cid, calendars[default_cal_id])
         is_mile = bool(jtask.getMilestone())
         is_summary = bool(jtask.getSummary())
-        atype: Literal["task", "start_milestone", "finish_milestone", "loe", "wbs_summary"] = (
-            "wbs_summary" if is_summary else ("finish_milestone" if is_mile else "task")
-        )
+        if fmt == "XER" and uid in raw_task_types:
+            atype = map_xer_activity_type(raw_task_types[uid])
+        else:
+            atype = "wbs_summary" if is_summary else ("finish_milestone" if is_mile else "task")
         activities[ref] = Activity(
             activity_ref=ref,
             uid=uid,
@@ -242,9 +257,11 @@ def read_schedule_mpxj(
             jlag = jrel.getLag()
             lag_wd = _duration_wd(jlag, proj_cal.hours_per_day)
             raw_lag = Decimal(str(jlag.getDuration())) if jlag is not None else Decimal("0")
+            lag_unit = _unit_name(jlag.getUnits()) if jlag is not None else "DAYS"
+            is_pct_unit = "PERCENT" in lag_unit or "PCT" in lag_unit or lag_unit == "%"
             _, is_pct = lag_to_working_days(
                 Decimal("0") if jlag is None else raw_lag,
-                "percent" if (jlag is not None and "PCT" in str(jlag.getUnits()).upper()) else "wd",
+                "percent" if is_pct_unit else "wd",
                 lag_cal,
                 proj_cal,
                 proj_cal,
@@ -271,7 +288,13 @@ def read_schedule_mpxj(
             )
 
     has_succ = {r.pred_ref for r in relationships}
-    candidates = [ref for ref in activities if ref not in has_succ] or sorted(activities)
+    terminal = [
+        ref
+        for ref, act in activities.items()
+        if ref not in has_succ and act.activity_type not in ("loe", "wbs_summary")
+    ]
+    milestones = [ref for ref in terminal if activities[ref].activity_type == "finish_milestone"]
+    candidates = milestones or terminal or sorted(activities)
     finish_ref = sorted(candidates)[-1] if candidates else "FINISH"
     agreement = check_reader_agreement(
         raw_counts, activity_count=len(activities), rel_count=len(relationships)
