@@ -1,5 +1,5 @@
 # Amber Specialist Suite. Targets named in DOC4.md §4.3/§4.4.
-# Built: setup, test, gates, schemas, test-contract, db-upgrade. Every other target exits non-zero until its step lands.
+# Built: setup, test, gates, schemas, test-contract, test-integration, db-upgrade. Every other target exits non-zero until its step lands.
 
 SHELL := /bin/bash
 .SHELLFLAGS := -eu -o pipefail -c
@@ -34,8 +34,9 @@ schemas:
 
 test-contract:
 	$(RUN) pytest tests/contract -q
+# `make test-integration SPECIALIST=compliance` narrows to tests/integration/<specialist>.
 test-integration:
-	$(call not_built,A6)
+	$(RUN) pytest tests/integration$(if $(SPECIALIST),/$(SPECIALIST)) -q
 test-seams:
 	$(call not_built,A6)
 eval:
