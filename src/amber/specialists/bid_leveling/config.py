@@ -27,8 +27,14 @@ __all__ = [
     "SynonymEntry",
     "TaxonomyEntry",
     "config_hash",
+    "default_config_root",
     "load_bl_config",
 ]
+
+
+def default_config_root() -> Path:
+    """Return `<repo>/config` relative to this module."""
+    return Path(__file__).resolve().parents[4] / "config"
 
 
 class TaxonomyEntry(StrictModel):
@@ -106,6 +112,9 @@ class BlConfig(StrictModel):
     class_defaults: dict[EquipmentClass, ClassDefaultEntry]
     clarify_templates: dict[str, ClarifyTemplateEntry]
     placeholder_keys: tuple[str, ...]
+    mapping_token_set_min: int = 80
+    parallel_bidders: int = 3
+    per_unit_tool_cap: int = 12
 
 
 def config_hash(*paths: str | Path) -> str:
@@ -267,4 +276,7 @@ def load_bl_config(config_dir: str | Path) -> BlConfig:
         class_defaults=class_defaults,
         clarify_templates=clarify_templates,
         placeholder_keys=tuple(sorted(set(placeholders))),
+        mapping_token_set_min=int(_require_entry(rp, "mapping_token_set_min", placeholders)),
+        parallel_bidders=int(_require_entry(rp, "parallel_bidders", placeholders)),
+        per_unit_tool_cap=int(_require_entry(rp, "per_unit_tool_cap", placeholders)),
     )

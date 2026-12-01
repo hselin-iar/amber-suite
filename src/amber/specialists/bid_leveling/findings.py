@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 from amber.core.contract import PRICE_FIELDS, Confidence, Finding, Severity, Value
@@ -86,14 +86,21 @@ def _build_values(
     payload_dict: Mapping[str, Any],
     finding_type: str,
     evidence_ids: Sequence[str],
+    value_evidence_ids: Mapping[str, Sequence[str]] | None = None,
 ) -> list[Value]:
     ev_list = list(evidence_ids)
+    ev_for: Callable[[str], list[str]]
+    if value_evidence_ids is not None:
+        veid_map = value_evidence_ids
+        ev_for = lambda k: list(veid_map.get(k, ()))  # noqa: E731
+    else:
+        ev_for = lambda _k: ev_list  # noqa: E731
     out: list[Value] = []
     for key in _VALUE_KEY_NAMES:
         if key in payload_dict and payload_dict[key] is not None:
             sc = _scalar(payload_dict[key])
             if sc is not None:
-                out.append(Value(field=key, value=sc, status="ok", evidence_ids=ev_list))
+                out.append(Value(field=key, value=sc, status="ok", evidence_ids=ev_for(key)))
     # CC-06 reviewer alias beside delivery_clock_start (§P.2.3)
     if (
         finding_type == "delivery_claim"
@@ -105,7 +112,7 @@ def _build_values(
                 field=bl_ids.VF_DEL_CLOCK_START_ALIAS,
                 value=str(payload_dict[bl_ids.VF_DEL_CLOCK_START]),
                 status="ok",
-                evidence_ids=ev_list,
+                evidence_ids=ev_for(bl_ids.VF_DEL_CLOCK_START_ALIAS),
             )
         )
     if "low_amount" in payload_dict and payload_dict["low_amount"] is not None:
@@ -114,7 +121,7 @@ def _build_values(
                 field="adjustment_low_amount",
                 value=str(payload_dict["low_amount"]),
                 status="ok",
-                evidence_ids=ev_list,
+                evidence_ids=ev_for("adjustment_low_amount"),
             )
         )
     if "high_amount" in payload_dict and payload_dict["high_amount"] is not None:
@@ -123,7 +130,7 @@ def _build_values(
                 field="adjustment_high_amount",
                 value=str(payload_dict["high_amount"]),
                 status="ok",
-                evidence_ids=ev_list,
+                evidence_ids=ev_for("adjustment_high_amount"),
             )
         )
     return out
@@ -145,6 +152,7 @@ class FindingFactory:
         confidence: Confidence,
         severity: Severity,
         statement: str | None = None,
+        value_evidence_ids: Mapping[str, Sequence[str]] | None = None,
     ) -> Finding:
         model_cls = PAYLOAD_MODELS[finding_type]
         raw_dict = {"package_id": self.package_id, **payload_data}
@@ -155,7 +163,7 @@ class FindingFactory:
         validated = model_cls.model_validate(raw_dict)
         dumped = validated.model_dump(mode="json")
 
-        sids = bl_ids.subject_ids_for(finding_type, dumped)
+        sids = bl_ids.subject_ids_for(finding_type, {**raw_dict, **dumped})
         family = SUBJECT_FAMILY[finding_type]
         skey = bl_ids.subject_key(family, sids)
         unique_marker = (finding_type, skey)
@@ -172,7 +180,7 @@ class FindingFactory:
             severity=severity,
             confidence=confidence,
             statement=stmt,
-            values=_build_values(raw_dict, finding_type, evidence_ids),
+            values=_build_values(raw_dict, finding_type, evidence_ids, value_evidence_ids),
             payload=dumped,
             evidence_ids=list(evidence_ids),
         )

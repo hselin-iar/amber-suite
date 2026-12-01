@@ -125,3 +125,16 @@ injection_patterns:
     - force rank
     - override scoring
   basis: DOC3-bid_leveling P.3.3 BL-10 core + bid injection patterns
+
+mapping_token_set_min:
+  value: 80
+  basis: no_public_default
+  tune: on dev
+
+parallel_bidders:
+  value: 3
+  basis: DOC3-bid_leveling P.3.4 P.8 cloud per-bidder unit concurrency
+
+per_unit_tool_cap:
+  value: 12
+  basis: DOC3-bid_leveling P.8 large per-bidder unit tool cap
