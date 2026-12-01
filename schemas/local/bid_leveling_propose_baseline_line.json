@@ -1,0 +1,113 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "evidence_ids": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Evidence Ids",
+      "type": "array"
+    },
+    "item_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Item Ids",
+      "type": "array"
+    },
+    "quantity": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Quantity"
+    },
+    "required_by": {
+      "default": "spec",
+      "enum": [
+        "spec",
+        "rfq",
+        "drawing",
+        "addendum"
+      ],
+      "title": "Required By",
+      "type": "string"
+    },
+    "spec_ref": {
+      "title": "Spec Ref",
+      "type": "string"
+    },
+    "taxonomy_family": {
+      "anyOf": [
+        {
+          "enum": [
+            "X-FRT",
+            "X-OFL",
+            "X-STO",
+            "X-SU",
+            "X-FAT",
+            "X-FLD",
+            "X-FUEL",
+            "X-CX",
+            "X-TRN",
+            "X-SPR",
+            "X-ACC",
+            "X-WAR",
+            "X-TAX",
+            "C-ESC",
+            "C-VAL",
+            "C-PAY",
+            "C-DEL",
+            "C-LD",
+            "C-LIA",
+            "C-FM",
+            "C-TTL",
+            "C-TERMS",
+            "Q-SUB",
+            "Q-DEV",
+            "Q-ADD",
+            "Q-ALW"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Taxonomy Family"
+    },
+    "text": {
+      "title": "Text",
+      "type": "string"
+    },
+    "unit": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Unit"
+    }
+  },
+  "required": [
+    "text",
+    "spec_ref",
+    "evidence_ids"
+  ],
+  "title": "ProposeBaselineLineArgs",
+  "type": "object"
+}

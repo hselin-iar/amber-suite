@@ -1,0 +1,102 @@
+{
+  "additionalProperties": false,
+  "description": "Flat local-safe record_term schema (`fields_json` string parsed into TERM_FIELD_MODELS).",
+  "properties": {
+    "bidder_id": {
+      "title": "Bidder Id",
+      "type": "string"
+    },
+    "category_tag": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Category Tag"
+    },
+    "clause_ids": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Clause Ids",
+      "type": "array"
+    },
+    "evidence_ids": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Evidence Ids",
+      "type": "array"
+    },
+    "fields_json": {
+      "default": "{}",
+      "title": "Fields Json",
+      "type": "string"
+    },
+    "polarity": {
+      "enum": [
+        "excluded",
+        "included",
+        "conditional",
+        "by_others",
+        "at_additional_cost"
+      ],
+      "title": "Polarity",
+      "type": "string"
+    },
+    "taxonomy_code": {
+      "anyOf": [
+        {
+          "enum": [
+            "X-FRT",
+            "X-OFL",
+            "X-STO",
+            "X-SU",
+            "X-FAT",
+            "X-FLD",
+            "X-FUEL",
+            "X-CX",
+            "X-TRN",
+            "X-SPR",
+            "X-ACC",
+            "X-WAR",
+            "X-TAX",
+            "C-ESC",
+            "C-VAL",
+            "C-PAY",
+            "C-DEL",
+            "C-LD",
+            "C-LIA",
+            "C-FM",
+            "C-TTL",
+            "C-TERMS",
+            "Q-SUB",
+            "Q-DEV",
+            "Q-ADD",
+            "Q-ALW"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Taxonomy Code"
+    }
+  },
+  "required": [
+    "bidder_id",
+    "taxonomy_code",
+    "polarity",
+    "clause_ids",
+    "evidence_ids"
+  ],
+  "title": "RecordTermLocalArgs",
+  "type": "object"
+}
