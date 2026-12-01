@@ -1,0 +1,31 @@
+{
+  "probability_two_random_records_match": 0.1,
+  "comparisons": [
+    {
+      "output_column_name": "name_postal",
+      "comparison_levels": [
+        {
+          "sql_condition": "name_postal_l IS NULL OR name_postal_r IS NULL",
+          "is_null_level": true
+        },
+        {
+          "sql_condition": "name_postal_l = name_postal_r",
+          "m_probability": 0.9,
+          "u_probability": 0.1
+        },
+        {
+          "sql_condition": "ELSE",
+          "m_probability": 0.1,
+          "u_probability": 0.9
+        }
+      ]
+    }
+  ],
+  "blocking_rules_to_generate_predictions": [
+    "l.identifier = r.identifier",
+    "l.domain = r.domain",
+    "l.phone = r.phone",
+    "l.name_postal = r.name_postal"
+  ],
+  "retain_matching_columns": false
+}

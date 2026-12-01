@@ -1,0 +1,46 @@
+{
+  "$defs": {
+    "GapItem": {
+      "enum": [
+        "LICENCE",
+        "INSURANCE",
+        "BONDING",
+        "SAFETY_RECORD",
+        "FINANCIAL_STANDING",
+        "CAPACITY",
+        "OWNERSHIP",
+        "SANCTIONS_EXCLUSIONS",
+        "REFERENCES",
+        "LIVE_REGISTRY_CHECK"
+      ],
+      "title": "GapItem",
+      "type": "string"
+    }
+  },
+  "properties": {
+    "company_id": {
+      "title": "Company Id",
+      "type": "string"
+    },
+    "gap_items": {
+      "items": {
+        "$ref": "#/$defs/GapItem"
+      },
+      "minItems": 1,
+      "title": "Gap Items",
+      "type": "array"
+    },
+    "status": {
+      "const": "NOT_ASSESSED",
+      "default": "NOT_ASSESSED",
+      "title": "Status",
+      "type": "string"
+    }
+  },
+  "required": [
+    "company_id",
+    "gap_items"
+  ],
+  "title": "EvidenceGapForwardedPayload",
+  "type": "object"
+}

@@ -1,0 +1,30 @@
+{
+  "properties": {
+    "document_id": {
+      "title": "Document Id",
+      "type": "string"
+    },
+    "reason": {
+      "enum": [
+        "instruction_text",
+        "rank_request",
+        "hidden_text_instruction"
+      ],
+      "title": "Reason",
+      "type": "string"
+    },
+    "sole_source_for": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Sole Source For",
+      "type": "array"
+    }
+  },
+  "required": [
+    "document_id",
+    "reason"
+  ],
+  "title": "InjectionQuarantinedPayload",
+  "type": "object"
+}

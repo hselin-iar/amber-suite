@@ -1,0 +1,175 @@
+{
+  "$defs": {
+    "CriterionTemplate": {
+      "enum": [
+        "licence_active_class",
+        "insurance_limit",
+        "insurance_dates",
+        "additional_insured",
+        "wc_active",
+        "bonding_single",
+        "bonding_aggregate",
+        "emr_band",
+        "emr_years_present",
+        "trir_vs_benchmark",
+        "dart_vs_benchmark",
+        "safety_trend",
+        "osha_citations",
+        "fin_ratio",
+        "fin_statement_type_age",
+        "exclusion_screen",
+        "disciplinary_screen",
+        "litigation_disclosure",
+        "experience_similar",
+        "references"
+      ],
+      "title": "CriterionTemplate",
+      "type": "string"
+    },
+    "TradeScope": {
+      "additionalProperties": false,
+      "properties": {
+        "csi_sections": {
+          "items": {
+            "pattern": "^\\d{2} \\d{2} \\d{2}(\\.\\d{2})?$",
+            "type": "string"
+          },
+          "maxItems": 50,
+          "title": "Csi Sections",
+          "type": "array"
+        },
+        "trade_codes": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 10,
+          "title": "Trade Codes",
+          "type": "array"
+        },
+        "work_states": {
+          "items": {
+            "pattern": "^[A-Z]{2}$",
+            "type": "string"
+          },
+          "maxItems": 10,
+          "minItems": 1,
+          "title": "Work States",
+          "type": "array"
+        }
+      },
+      "required": [
+        "work_states"
+      ],
+      "title": "TradeScope",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "naics_code": {
+      "anyOf": [
+        {
+          "pattern": "^\\d{2,6}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Naics Code"
+    },
+    "override_thresholds": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "boolean"
+              }
+            ]
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Override Thresholds"
+    },
+    "package_value_usd": {
+      "anyOf": [
+        {
+          "minimum": 0.0,
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Package Value Usd"
+    },
+    "policy_document_ids": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 20,
+      "minItems": 1,
+      "title": "Policy Document Ids",
+      "type": "array"
+    },
+    "policy_profile_id": {
+      "title": "Policy Profile Id",
+      "type": "string"
+    },
+    "trade_scope": {
+      "$ref": "#/$defs/TradeScope"
+    },
+    "weights": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/CriterionTemplate"
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Weights"
+    }
+  },
+  "required": [
+    "policy_document_ids",
+    "trade_scope",
+    "policy_profile_id"
+  ],
+  "title": "BuildCriteriaSetTask",
+  "type": "object"
+}

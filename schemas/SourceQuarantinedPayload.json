@@ -1,0 +1,51 @@
+{
+  "properties": {
+    "document_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Document Id"
+    },
+    "kind": {
+      "enum": [
+        "instruction_like",
+        "ranking_request",
+        "hidden",
+        "off_page",
+        "white_on_white",
+        "tiny_text"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "quarantined": {
+      "const": true,
+      "default": true,
+      "title": "Quarantined",
+      "type": "boolean"
+    },
+    "source_id": {
+      "title": "Source Id",
+      "type": "string"
+    },
+    "url": {
+      "maxLength": 2048,
+      "pattern": "^(https?|syn)://\\S+$",
+      "title": "Url",
+      "type": "string"
+    }
+  },
+  "required": [
+    "source_id",
+    "url",
+    "kind"
+  ],
+  "title": "SourceQuarantinedPayload",
+  "type": "object"
+}

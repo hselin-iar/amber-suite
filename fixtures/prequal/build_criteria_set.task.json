@@ -1,0 +1,5 @@
+{
+  "policy_document_ids": ["DOC-SYN-POLICY"],
+  "trade_scope": {"work_states": ["VA"]},
+  "policy_profile_id": "prequal_default_us"
+}

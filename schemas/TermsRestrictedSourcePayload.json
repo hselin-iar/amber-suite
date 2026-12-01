@@ -1,0 +1,55 @@
+{
+  "$defs": {
+    "SourceClass": {
+      "enum": [
+        "PROJECT_LIST",
+        "MAKER_CHANNEL",
+        "REGISTRY_IDENTITY",
+        "REGISTRY_FEDERAL",
+        "REGISTRY_LICENCE",
+        "AWARD_NOTICE",
+        "OPEN_POI_DATASET",
+        "TRADE_DIRECTORY",
+        "COMPANY_SITE",
+        "OPEN_WEB"
+      ],
+      "title": "SourceClass",
+      "type": "string"
+    }
+  },
+  "properties": {
+    "automation_allowed": {
+      "const": false,
+      "default": false,
+      "title": "Automation Allowed",
+      "type": "boolean"
+    },
+    "channel": {
+      "$ref": "#/$defs/SourceClass"
+    },
+    "source_id": {
+      "title": "Source Id",
+      "type": "string"
+    },
+    "terms_url": {
+      "anyOf": [
+        {
+          "maxLength": 2048,
+          "pattern": "^(https?|syn)://\\S+$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Terms Url"
+    }
+  },
+  "required": [
+    "source_id",
+    "channel"
+  ],
+  "title": "TermsRestrictedSourcePayload",
+  "type": "object"
+}

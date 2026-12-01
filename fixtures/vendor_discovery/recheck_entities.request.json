@@ -1,0 +1,19 @@
+{
+  "schema_version": "1.0.0",
+  "request_id": "REQ-SYN-VD-3",
+  "correlation_id": "COR-SYN-VD-3",
+  "caller": "amber",
+  "project_id": "PRJ-SYN-VD",
+  "package_id": "PKG-SYN-VD",
+  "jurisdiction_profile_id": "us_federal_default",
+  "deployment_profile_id": "private",
+  "document_ids": [],
+  "task": {
+    "company_ids": [
+      "SYN-COMPANY-1"
+    ],
+    "checks": [
+      "STATUS"
+    ]
+  }
+}

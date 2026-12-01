@@ -1,0 +1,54 @@
+{
+  "properties": {
+    "company_id": {
+      "title": "Company Id",
+      "type": "string"
+    },
+    "criteria_set_id": {
+      "title": "Criteria Set Id",
+      "type": "string"
+    },
+    "document_id": {
+      "title": "Document Id",
+      "type": "string"
+    },
+    "field": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Field"
+    },
+    "page": {
+      "title": "Page",
+      "type": "integer"
+    },
+    "signals": {
+      "items": {
+        "enum": [
+          "text_over_text",
+          "font_break_in_field",
+          "size_break_in_field",
+          "token_overlap_mismatch"
+        ],
+        "type": "string"
+      },
+      "title": "Signals",
+      "type": "array"
+    }
+  },
+  "required": [
+    "criteria_set_id",
+    "company_id",
+    "document_id",
+    "page",
+    "signals"
+  ],
+  "title": "PossibleAlterationPayload",
+  "type": "object"
+}

@@ -1,0 +1,54 @@
+{
+  "properties": {
+    "company_id": {
+      "title": "Company Id",
+      "type": "string"
+    },
+    "criteria_set_id": {
+      "title": "Criteria Set Id",
+      "type": "string"
+    },
+    "criterion_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Criterion Id"
+    },
+    "field": {
+      "title": "Field",
+      "type": "string"
+    },
+    "rule_id": {
+      "enum": [
+        "PQ-3",
+        "PQ-18",
+        "PQC-01"
+      ],
+      "title": "Rule Id",
+      "type": "string"
+    },
+    "values_seen": {
+      "items": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Values Seen",
+      "type": "array"
+    }
+  },
+  "required": [
+    "criteria_set_id",
+    "company_id",
+    "criterion_id",
+    "field",
+    "values_seen",
+    "rule_id"
+  ],
+  "title": "ValueConflictPayload",
+  "type": "object"
+}

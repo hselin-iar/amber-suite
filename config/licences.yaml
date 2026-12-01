@@ -10,3 +10,19 @@ packages:
   - {name: httpcore2, licence: BSD-3-Clause, use: "transitive: openai SDK transport"}
   - {name: truststore, licence: MIT, use: "transitive: openai SDK TLS"}
   - {name: jsonschema, licence: MIT, use: "core/llm local_safe post-validation"}
+
+  # Pre-qualification runtime dependencies
+  - {name: cleanco, licence: MIT, use: "Company-name normalization dependency"}
+  - {name: duckdb, licence: MIT, use: "Offline registry index"}
+  - {name: pypdf, licence: BSD-3-Clause, use: "Pre-qualification document parsing dependency"}
+  - {name: splink, licence: MIT, use: "Offline candidate linkage"}
+  - {name: usaddress, licence: MIT, use: "US address normalization"}
+
+  # Product discovery runtime dependencies
+  - {name: ucumvert, licence: MIT, use: "UCUM parsing and validation"}
+  - {name: pint, licence: BSD-3-Clause, use: "Typed unit conversion"}
+  - {name: rapidfuzz, licence: MIT, use: "Maker name comparison"}
+
+datasets:
+  - {name: prequal_synthetic_registry, path: fixtures/prequal/synthetic_registry.csv, committable: true, provenance: "Hand-authored synthetic fixture"}
+  - {name: vendor_discovery_synthetic_registry, path: fixtures/vendor_discovery/synthetic_registry.csv, committable: true, provenance: "Hand-authored synthetic fixture"}

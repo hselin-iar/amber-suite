@@ -1,0 +1,10 @@
+version: pd-1.0.0
+settings:
+  near_miss_pct: {value: null, basis: no_public_default}
+  stale_months: {value: null, basis: no_public_default}
+  completeness_min_pct: {value: null, basis: no_public_default}
+  delivery_shorter_pct: {value: null, basis: no_public_default}
+  fuzzy_maker_ratio: {value: null, basis: no_public_default}
+  fuzzy_band_low: {value: null, basis: no_public_default}
+  budgets.tokens: {value: null, basis: no_public_default}
+  max_pages_per_candidate: {value: 1, basis: DOC3 product discovery P.3.7 PD-S6}

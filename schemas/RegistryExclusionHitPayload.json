@@ -1,0 +1,56 @@
+{
+  "properties": {
+    "company_id": {
+      "title": "Company Id",
+      "type": "string"
+    },
+    "criteria_set_id": {
+      "title": "Criteria Set Id",
+      "type": "string"
+    },
+    "criterion_id": {
+      "title": "Criterion Id",
+      "type": "string"
+    },
+    "match_basis": {
+      "const": "identifier",
+      "default": "identifier",
+      "title": "Match Basis",
+      "type": "string"
+    },
+    "record_ref": {
+      "title": "Record Ref",
+      "type": "string"
+    },
+    "registry_source_id": {
+      "title": "Registry Source Id",
+      "type": "string"
+    },
+    "snapshot_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Snapshot Id"
+    },
+    "uei": {
+      "title": "Uei",
+      "type": "string"
+    }
+  },
+  "required": [
+    "criteria_set_id",
+    "company_id",
+    "criterion_id",
+    "registry_source_id",
+    "snapshot_id",
+    "record_ref",
+    "uei"
+  ],
+  "title": "RegistryExclusionHitPayload",
+  "type": "object"
+}

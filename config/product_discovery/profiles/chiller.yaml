@@ -1,0 +1,16 @@
+{
+  "equipment_class": "chiller",
+  "must_match": [
+    "capacity",
+    "full_load_efficiency",
+    "part_load_efficiency",
+    "refrigerant",
+    "cooling_type",
+    "voltage"
+  ],
+  "condition_keys": [
+    "rating_conditions_ref"
+  ],
+  "basis": "no_public_default",
+  "source": "DOC2 product discovery S.6"
+}

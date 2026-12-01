@@ -1,0 +1,17 @@
+{
+  "mentions": [
+    {
+      "mention_id": "SYN-ITEM",
+      "free_text": "Synthetic model SYN-200",
+      "source_ref": {
+        "finding_id": "F-SYN"
+      }
+    }
+  ],
+  "equipment_class": "generator_diesel",
+  "spec_section": "263213",
+  "rating": {
+    "value": 2000,
+    "unit_ucum": "kVA"
+  }
+}

@@ -1,0 +1,98 @@
+{
+  "properties": {
+    "company_id": {
+      "title": "Company Id",
+      "type": "string"
+    },
+    "criteria_set_id": {
+      "title": "Criteria Set Id",
+      "type": "string"
+    },
+    "disclosed_by_vendor": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Disclosed By Vendor"
+    },
+    "item_date": {
+      "anyOf": [
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Item Date"
+    },
+    "kind": {
+      "enum": [
+        "litigation",
+        "osha_citation",
+        "disciplinary_action",
+        "surety_claim",
+        "disclosure",
+        "other"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "record_ref": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Record Ref"
+    },
+    "registry_source_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Registry Source Id"
+    },
+    "source": {
+      "enum": [
+        "questionnaire",
+        "registry",
+        "court_record",
+        "board_record",
+        "other"
+      ],
+      "title": "Source",
+      "type": "string"
+    },
+    "wording": {
+      "const": "possible",
+      "default": "possible",
+      "title": "Wording",
+      "type": "string"
+    }
+  },
+  "required": [
+    "criteria_set_id",
+    "company_id",
+    "kind",
+    "source",
+    "item_date"
+  ],
+  "title": "AdverseItemPayload",
+  "type": "object"
+}

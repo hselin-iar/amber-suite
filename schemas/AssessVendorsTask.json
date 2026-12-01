@@ -1,0 +1,388 @@
+{
+  "$defs": {
+    "IdentityStatus": {
+      "enum": [
+        "UNVERIFIED",
+        "REGISTRY_MATCHED",
+        "MULTI_SOURCE_CONFIRMED",
+        "CONFLICT"
+      ],
+      "title": "IdentityStatus",
+      "type": "string"
+    },
+    "Milestone": {
+      "additionalProperties": false,
+      "properties": {
+        "date": {
+          "format": "date",
+          "title": "Date",
+          "type": "string"
+        },
+        "label": {
+          "enum": [
+            "bid_date",
+            "award_date",
+            "mobilisation",
+            "other"
+          ],
+          "title": "Label",
+          "type": "string"
+        },
+        "source_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Ref"
+        }
+      },
+      "required": [
+        "label",
+        "date"
+      ],
+      "title": "Milestone",
+      "type": "object"
+    },
+    "Region": {
+      "additionalProperties": false,
+      "description": "Every region field everywhere (§2.15 A). Free text is never accepted.",
+      "properties": {
+        "country": {
+          "pattern": "^[A-Z]{2}$",
+          "title": "Country",
+          "type": "string"
+        },
+        "iso_3166_2": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Z]{2}-[A-Z0-9]{1,3}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Iso 3166 2"
+        },
+        "postal_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Postal Code"
+        }
+      },
+      "required": [
+        "country"
+      ],
+      "title": "Region",
+      "type": "object"
+    },
+    "RegistryChecks": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 15,
+          "title": "Enabled",
+          "type": "array"
+        },
+        "mode": {
+          "default": "snapshot",
+          "enum": [
+            "snapshot",
+            "live"
+          ],
+          "title": "Mode",
+          "type": "string"
+        }
+      },
+      "title": "RegistryChecks",
+      "type": "object"
+    },
+    "RegistryRef": {
+      "additionalProperties": false,
+      "properties": {
+        "jurisdiction": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z]{2}(_[a-z0-9]{1,3})?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Jurisdiction"
+        },
+        "number": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Number",
+          "type": "string"
+        },
+        "scheme": {
+          "enum": [
+            "SOS",
+            "LICENCE",
+            "UEI",
+            "LEI",
+            "CAGE"
+          ],
+          "title": "Scheme",
+          "type": "string"
+        }
+      },
+      "required": [
+        "scheme",
+        "number"
+      ],
+      "title": "RegistryRef",
+      "type": "object"
+    },
+    "VendorIdentifiers": {
+      "additionalProperties": false,
+      "properties": {
+        "ein_last4": {
+          "anyOf": [
+            {
+              "pattern": "^\\d{4}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ein Last4"
+        },
+        "lei": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Z0-9]{20}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lei"
+        },
+        "registry_refs": {
+          "items": {
+            "$ref": "#/$defs/RegistryRef"
+          },
+          "maxItems": 20,
+          "title": "Registry Refs",
+          "type": "array"
+        },
+        "uei": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Z0-9]{12}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Uei"
+        }
+      },
+      "title": "VendorIdentifiers",
+      "type": "object"
+    },
+    "VendorRef": {
+      "additionalProperties": false,
+      "properties": {
+        "company_id": {
+          "title": "Company Id",
+          "type": "string"
+        },
+        "document_ids": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 60,
+          "title": "Document Ids",
+          "type": "array"
+        },
+        "entity_status": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Entity Status"
+        },
+        "identifiers": {
+          "$ref": "#/$defs/VendorIdentifiers",
+          "default": {
+            "ein_last4": null,
+            "lei": null,
+            "registry_refs": [],
+            "uei": null
+          }
+        },
+        "identity_status": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IdentityStatus"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "legal_form": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Legal Form"
+        },
+        "legal_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Legal Name"
+        },
+        "source_finding_ids": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 20,
+          "title": "Source Finding Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "company_id"
+      ],
+      "title": "VendorRef",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "as_of_date": {
+      "anyOf": [
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "As Of Date"
+    },
+    "candidate_floor": {
+      "anyOf": [
+        {
+          "maximum": 10,
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Candidate Floor"
+    },
+    "candidate_region": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Region"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "criteria_set_hash": {
+      "pattern": "^sha256:[0-9a-zA-Z_-]+$",
+      "title": "Criteria Set Hash",
+      "type": "string"
+    },
+    "criteria_set_id": {
+      "title": "Criteria Set Id",
+      "type": "string"
+    },
+    "milestones": {
+      "items": {
+        "$ref": "#/$defs/Milestone"
+      },
+      "maxItems": 10,
+      "title": "Milestones",
+      "type": "array"
+    },
+    "registry_checks": {
+      "$ref": "#/$defs/RegistryChecks",
+      "default": {
+        "enabled": [],
+        "mode": "snapshot"
+      }
+    },
+    "restrict_mode": {
+      "default": "none",
+      "enum": [
+        "none",
+        "extract_and_list_gaps"
+      ],
+      "title": "Restrict Mode",
+      "type": "string"
+    },
+    "vendors": {
+      "items": {
+        "$ref": "#/$defs/VendorRef"
+      },
+      "maxItems": 25,
+      "minItems": 1,
+      "title": "Vendors",
+      "type": "array"
+    }
+  },
+  "required": [
+    "criteria_set_id",
+    "criteria_set_hash",
+    "vendors"
+  ],
+  "title": "AssessVendorsTask",
+  "type": "object"
+}

@@ -1,0 +1,46 @@
+{
+  "properties": {
+    "company_id": {
+      "title": "Company Id",
+      "type": "string"
+    },
+    "criteria_set_id": {
+      "title": "Criteria Set Id",
+      "type": "string"
+    },
+    "document_id": {
+      "title": "Document Id",
+      "type": "string"
+    },
+    "kind": {
+      "enum": [
+        "instruction_like",
+        "hidden",
+        "off_page",
+        "white_on_white",
+        "tiny_text"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "page": {
+      "title": "Page",
+      "type": "integer"
+    },
+    "quarantined": {
+      "const": true,
+      "default": true,
+      "title": "Quarantined",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "criteria_set_id",
+    "company_id",
+    "document_id",
+    "page",
+    "kind"
+  ],
+  "title": "InjectionTextFoundPayload",
+  "type": "object"
+}

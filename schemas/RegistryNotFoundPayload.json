@@ -1,0 +1,50 @@
+{
+  "properties": {
+    "company_id": {
+      "title": "Company Id",
+      "type": "string"
+    },
+    "coverage_note": {
+      "maxLength": 200,
+      "title": "Coverage Note",
+      "type": "string"
+    },
+    "criteria_set_id": {
+      "title": "Criteria Set Id",
+      "type": "string"
+    },
+    "query_basis": {
+      "enum": [
+        "identifier",
+        "name"
+      ],
+      "title": "Query Basis",
+      "type": "string"
+    },
+    "registry_source_id": {
+      "title": "Registry Source Id",
+      "type": "string"
+    },
+    "snapshot_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Snapshot Id"
+    }
+  },
+  "required": [
+    "criteria_set_id",
+    "company_id",
+    "registry_source_id",
+    "snapshot_id",
+    "coverage_note",
+    "query_basis"
+  ],
+  "title": "RegistryNotFoundPayload",
+  "type": "object"
+}
