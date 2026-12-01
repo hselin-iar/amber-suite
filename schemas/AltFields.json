@@ -1,0 +1,19 @@
+{
+  "properties": {
+    "offered_model_ref": {
+      "anyOf": [
+        {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Offered Model Ref"
+    }
+  },
+  "title": "AltFields",
+  "type": "object"
+}

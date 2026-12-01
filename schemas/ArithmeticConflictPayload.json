@@ -1,0 +1,107 @@
+{
+  "properties": {
+    "bidder_id": {
+      "title": "Bidder Id",
+      "type": "string"
+    },
+    "contradiction_evidence_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Contradiction Evidence Ids",
+      "type": "array"
+    },
+    "currency": {
+      "title": "Currency",
+      "type": "string"
+    },
+    "difference_amount": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Difference Amount"
+    },
+    "lines_sum_amount": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Lines Sum Amount"
+    },
+    "package_id": {
+      "title": "Package Id",
+      "type": "string"
+    },
+    "stated_total_amount": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Stated Total Amount"
+    },
+    "tolerance_amount": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Tolerance Amount"
+    },
+    "variant": {
+      "enum": [
+        "total_vs_lines",
+        "two_versions",
+        "scope_contradiction"
+      ],
+      "title": "Variant",
+      "type": "string"
+    },
+    "version_refs": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Version Refs",
+      "type": "array"
+    }
+  },
+  "required": [
+    "package_id",
+    "bidder_id",
+    "variant",
+    "currency"
+  ],
+  "title": "ArithmeticConflictPayload",
+  "type": "object"
+}

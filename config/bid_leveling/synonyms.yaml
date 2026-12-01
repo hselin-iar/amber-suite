@@ -1,0 +1,28 @@
+version: syn-1.0.0
+terms:
+  X-FRT: {phrases: [freight, shipping, delivery charge, fob origin, ex works, ddp, cif], basis: DOC3-bid_leveling P.3.3 BL-11 sweep}
+  X-OFL: {phrases: [offload, offloading, crane, crane lift, rigging, spotting, setting on pad], basis: DOC3-bid_leveling P.3.3 BL-11 sweep}
+  X-STO: {phrases: [storage, warehousing, demobilization, demurrage], basis: DOC3-bid_leveling P.3.3 BL-11 sweep}
+  X-SU: {phrases: [start-up, startup, factory start-up, energization, initial run], basis: DOC3-bid_leveling P.3.3 BL-11 sweep}
+  X-FAT: {phrases: [factory acceptance test, fat, witness test, certified factory test], basis: DOC3-bid_leveling P.3.3 BL-11 sweep}
+  X-FLD: {phrases: [field assembly, field testing, site load bank, meg testing], basis: DOC3-bid_leveling P.3.3 BL-11 sweep}
+  X-FUEL: {phrases: [fuel, diesel, oil, coolant, load bank fuel, consumables], basis: DOC3-bid_leveling P.3.3 BL-11 sweep}
+  X-CX: {phrases: [commissioning, l3, l4, l5, functional performance test], basis: DOC3-bid_leveling P.3.3 BL-11 sweep}
+  X-TRN: {phrases: [training, owner instruction, o&m walkthrough], basis: DOC3-bid_leveling P.3.3 BL-11 sweep}
+  X-SPR: {phrases: [spare parts, spares, critical spares, maintenance kit], basis: DOC3-bid_leveling P.3.3 BL-11 sweep}
+  X-ACC: {phrases: [accessories, battery, charger, block heater, vibration isolator, subbase tank], basis: DOC3-bid_leveling P.3.3 BL-11 sweep}
+  X-WAR: {phrases: [warranty, defects liability, limited warranty, on-site labor warranty], basis: DOC3-bid_leveling P.3.3 BL-11 sweep}
+  X-TAX: {phrases: [tax, sales tax, use tax, tariff, customs duty, import duty], basis: DOC3-bid_leveling P.3.3 BL-11 sweep}
+  C-ESC: {phrases: [escalation, price adjustment, ppi, index, commodity, price in effect at shipment], basis: DOC3-bid_leveling P.3.3 BL-11 sweep}
+  C-VAL: {phrases: [valid for, validity, expires on, firm through, quote expiration], basis: DOC3-bid_leveling P.3.3 BL-11 sweep}
+  C-PAY: {phrases: [payment terms, net 30, deposit, milestone billing, progress payment, retention], basis: DOC3-bid_leveling P.3.3 BL-11 sweep}
+  C-DEL: {phrases: [lead time, weeks aro, delivery, shipment weeks, after approved drawings, after release], basis: DOC3-bid_leveling P.3.3 BL-11 sweep}
+  C-LD: {phrases: [liquidated damages, delay damages, ld cap, no consequential lds], basis: DOC3-bid_leveling P.3.3 BL-11 sweep}
+  C-LIA: {phrases: [limitation of liability, liability cap, consequential damages, aggregate liability], basis: DOC3-bid_leveling P.3.3 BL-11 sweep}
+  C-FM: {phrases: [force majeure, acts of god, port strike, allocation delay], basis: DOC3-bid_leveling P.3.3 BL-11 sweep}
+  C-TTL: {phrases: [title transfers, risk of loss, incoterms, exw, fob factory], basis: DOC3-bid_leveling P.3.3 BL-11 sweep}
+  C-TERMS: {phrases: [seller terms, standard terms and conditions, order of precedence, attached t&cs], basis: DOC3-bid_leveling P.3.3 BL-11 sweep}
+  Q-SUB: {phrases: [alternate, substitute, or equal, proposed manufacturer], basis: DOC3-bid_leveling P.3.3 BL-11 sweep}
+  Q-DEV: {phrases: [deviation, exception to spec, clarification, take exception], basis: DOC3-bid_leveling P.3.3 BL-11 sweep}
+  Q-ADD: {phrases: [addendum, addenda, acknowledged addendum], basis: DOC3-bid_leveling P.3.3 BL-11 sweep}
+  Q-ALW: {phrases: [allowance, provisional sum, budget allowance], basis: DOC3-bid_leveling P.3.3 BL-11 sweep}

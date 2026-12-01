@@ -14,3 +14,37 @@ settings:
   prequal.restricted_templates_by_state:
     value: {us_va: [emr_band]}
     basis: "Va. Code § 11-9.8; CR-prequal-06 (DOC2-overall §2.15; DOC3-vendor_prequalification §P.12)"
+  bid_leveling.procurement_mode:
+    value: private
+    basis: "DOC3-bid_leveling §P.3.3 private US mode"
+  bid_leveling.severity_by_code:
+    value:
+      C-ESC: review
+      C-TERMS: blocking
+      C-LD: review
+      PS-*: review
+      X-FRT: review
+      X-OFL: review
+      X-STO: review
+      X-SU: review
+      X-FAT: review
+      X-FLD: review
+      X-FUEL: review
+      X-CX: review
+      X-TRN: review
+      X-SPR: review
+      X-ACC: review
+      X-WAR: review
+      X-TAX: review
+      C-VAL: blocking
+      C-PAY: review
+      C-DEL: info
+      C-LIA: review
+      C-FM: review
+      C-TTL: review
+      Q-SUB: review
+      Q-DEV: review
+      Q-ADD: blocking
+      Q-ALW: info
+    basis: no_public_default
+    tune: on dev

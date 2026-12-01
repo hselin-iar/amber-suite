@@ -1,0 +1,50 @@
+{
+  "properties": {
+    "higher_bidder_id": {
+      "title": "Higher Bidder Id",
+      "type": "string"
+    },
+    "lower_bidder_id": {
+      "title": "Lower Bidder Id",
+      "type": "string"
+    },
+    "reasons": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Reasons",
+      "type": "array"
+    },
+    "relation": {
+      "enum": [
+        "rank_conditional",
+        "too_close_to_call",
+        "cannot_rank"
+      ],
+      "title": "Relation",
+      "type": "string"
+    },
+    "separation_margin_amount": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Separation Margin Amount"
+    }
+  },
+  "required": [
+    "lower_bidder_id",
+    "higher_bidder_id",
+    "relation"
+  ],
+  "title": "PairOrder",
+  "type": "object"
+}

@@ -1,0 +1,53 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "bid_date": {
+      "format": "date",
+      "title": "Bid Date",
+      "type": "string"
+    },
+    "bidder_id": {
+      "title": "Bidder Id",
+      "type": "string"
+    },
+    "company_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Company Id"
+    },
+    "currency": {
+      "pattern": "^[A-Z]{3}$",
+      "title": "Currency",
+      "type": "string"
+    },
+    "document_ids": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 60,
+      "minItems": 1,
+      "title": "Document Ids",
+      "type": "array"
+    },
+    "scope_id": {
+      "title": "Scope Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "bidder_id",
+    "scope_id",
+    "document_ids",
+    "bid_date",
+    "currency"
+  ],
+  "title": "BidEntry",
+  "type": "object"
+}

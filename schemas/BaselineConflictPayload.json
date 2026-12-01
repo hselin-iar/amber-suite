@@ -1,0 +1,47 @@
+{
+  "properties": {
+    "baseline_id": {
+      "title": "Baseline Id",
+      "type": "string"
+    },
+    "baseline_line_ids": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Baseline Line Ids",
+      "type": "array"
+    },
+    "package_id": {
+      "title": "Package Id",
+      "type": "string"
+    },
+    "source_evidence_ids": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 2,
+      "title": "Source Evidence Ids",
+      "type": "array"
+    },
+    "variant": {
+      "enum": [
+        "spec_vs_drawing",
+        "spec_vs_rfq",
+        "addendum_vs_base",
+        "internal"
+      ],
+      "title": "Variant",
+      "type": "string"
+    }
+  },
+  "required": [
+    "package_id",
+    "baseline_id",
+    "baseline_line_ids",
+    "variant",
+    "source_evidence_ids"
+  ],
+  "title": "BaselineConflictPayload",
+  "type": "object"
+}

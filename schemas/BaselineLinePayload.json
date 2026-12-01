@@ -1,0 +1,131 @@
+{
+  "properties": {
+    "baseline_id": {
+      "title": "Baseline Id",
+      "type": "string"
+    },
+    "baseline_line_id": {
+      "title": "Baseline Line Id",
+      "type": "string"
+    },
+    "item_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Item Ids",
+      "type": "array"
+    },
+    "package_id": {
+      "title": "Package Id",
+      "type": "string"
+    },
+    "quantity": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Quantity"
+    },
+    "required_by": {
+      "enum": [
+        "spec",
+        "rfq",
+        "drawing",
+        "addendum"
+      ],
+      "title": "Required By",
+      "type": "string"
+    },
+    "spec_ref": {
+      "title": "Spec Ref",
+      "type": "string"
+    },
+    "superseded_by": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Superseded By"
+    },
+    "taxonomy_family": {
+      "anyOf": [
+        {
+          "enum": [
+            "X-FRT",
+            "X-OFL",
+            "X-STO",
+            "X-SU",
+            "X-FAT",
+            "X-FLD",
+            "X-FUEL",
+            "X-CX",
+            "X-TRN",
+            "X-SPR",
+            "X-ACC",
+            "X-WAR",
+            "X-TAX",
+            "C-ESC",
+            "C-VAL",
+            "C-PAY",
+            "C-DEL",
+            "C-LD",
+            "C-LIA",
+            "C-FM",
+            "C-TTL",
+            "C-TERMS",
+            "Q-SUB",
+            "Q-DEV",
+            "Q-ADD",
+            "Q-ALW"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Taxonomy Family"
+    },
+    "text": {
+      "maxLength": 500,
+      "title": "Text",
+      "type": "string"
+    },
+    "unit": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Unit"
+    }
+  },
+  "required": [
+    "package_id",
+    "baseline_id",
+    "baseline_line_id",
+    "text",
+    "spec_ref",
+    "required_by"
+  ],
+  "title": "BaselineLinePayload",
+  "type": "object"
+}

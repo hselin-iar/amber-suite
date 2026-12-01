@@ -1,0 +1,18 @@
+{
+  "package_id": "SYN-DC1-GEN",
+  "scope_document_ids": [
+    "DOC-SYN-SPEC-263215",
+    "DOC-SYN-RFQ-GEN"
+  ],
+  "addenda_log": [
+    {
+      "addendum_no": 1,
+      "document_id": "DOC-SYN-ADD-01",
+      "issued_date": "2026-11-10"
+    }
+  ],
+  "owner_estimate_document_id": "DOC-SYN-OE-01",
+  "item_ids": [
+    "SYN-IT-GEN"
+  ]
+}

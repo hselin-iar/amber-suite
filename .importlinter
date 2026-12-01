@@ -154,6 +154,26 @@ forbidden_modules =
     amber.core.verifier
     amber.core.wiring
 
+# DOC3-bid_leveling §P.12 (B3): domain/rules do not import adapters; adapters do not import rules.
+[importlinter:contract:bid_leveling-layers]
+name = bid_leveling domain and rules do not import adapters
+type = forbidden
+allow_indirect_imports = True
+source_modules =
+    amber.specialists.bid_leveling.domain
+    amber.specialists.bid_leveling.rules
+forbidden_modules =
+    amber.specialists.bid_leveling.adapters
+
+[importlinter:contract:bid_leveling-adapters-no-rules]
+name = bid_leveling adapters do not import rules
+type = forbidden
+allow_indirect_imports = True
+source_modules =
+    amber.specialists.bid_leveling.adapters
+forbidden_modules =
+    amber.specialists.bid_leveling.rules
+
 # DOC2 §2.9 / DOC4 A9: citation validity is checked by an independent re-extraction, so
 # eval.reextract shares no code with the runtime verifier, evidence or ingest layers.
 [importlinter:contract:reextract-independent]

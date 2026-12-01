@@ -1,0 +1,125 @@
+{
+  "$defs": {
+    "TermFields": {
+      "properties": {},
+      "title": "TermFields",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "agreement": {
+      "title": "Agreement",
+      "type": "string"
+    },
+    "bidder_id": {
+      "title": "Bidder Id",
+      "type": "string"
+    },
+    "clause_id": {
+      "title": "Clause Id",
+      "type": "string"
+    },
+    "fields": {
+      "$ref": "#/$defs/TermFields"
+    },
+    "material": {
+      "default": false,
+      "title": "Material",
+      "type": "boolean"
+    },
+    "package_id": {
+      "title": "Package Id",
+      "type": "string"
+    },
+    "polarity": {
+      "enum": [
+        "excluded",
+        "included",
+        "conditional",
+        "by_others",
+        "at_additional_cost"
+      ],
+      "title": "Polarity",
+      "type": "string"
+    },
+    "severity_basis": {
+      "title": "Severity Basis",
+      "type": "string"
+    },
+    "taxonomy_code": {
+      "anyOf": [
+        {
+          "enum": [
+            "X-FRT",
+            "X-OFL",
+            "X-STO",
+            "X-SU",
+            "X-FAT",
+            "X-FLD",
+            "X-FUEL",
+            "X-CX",
+            "X-TRN",
+            "X-SPR",
+            "X-ACC",
+            "X-WAR",
+            "X-TAX",
+            "C-ESC",
+            "C-VAL",
+            "C-PAY",
+            "C-DEL",
+            "C-LD",
+            "C-LIA",
+            "C-FM",
+            "C-TTL",
+            "C-TERMS",
+            "Q-SUB",
+            "Q-DEV",
+            "Q-ADD",
+            "Q-ALW"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Taxonomy Code"
+    },
+    "taxonomy_status": {
+      "enum": [
+        "classified",
+        "unclassified"
+      ],
+      "title": "Taxonomy Status",
+      "type": "string"
+    },
+    "term_id": {
+      "title": "Term Id",
+      "type": "string"
+    },
+    "treatment": {
+      "enum": [
+        "adjust",
+        "risk",
+        "block",
+        "route"
+      ],
+      "title": "Treatment",
+      "type": "string"
+    }
+  },
+  "required": [
+    "package_id",
+    "bidder_id",
+    "term_id",
+    "clause_id",
+    "taxonomy_code",
+    "taxonomy_status",
+    "treatment",
+    "polarity",
+    "agreement",
+    "severity_basis"
+  ],
+  "title": "TermPayload",
+  "type": "object"
+}

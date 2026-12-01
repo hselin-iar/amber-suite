@@ -1,0 +1,200 @@
+{
+  "$defs": {
+    "TermFields": {
+      "properties": {},
+      "title": "TermFields",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "bidder_id": {
+      "title": "Bidder Id",
+      "type": "string"
+    },
+    "c_code": {
+      "enum": [
+        "C-ESC",
+        "C-PAY",
+        "C-LD",
+        "C-LIA",
+        "C-FM",
+        "C-TTL",
+        "C-TERMS",
+        "X-WAR",
+        "X-STO",
+        "X-TAX"
+      ],
+      "title": "C Code",
+      "type": "string"
+    },
+    "computation_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Computation Id"
+    },
+    "escalation_index_series_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Escalation Index Series Id"
+    },
+    "exposure_basis": {
+      "anyOf": [
+        {
+          "enum": [
+            "computed",
+            "capped",
+            "class_default",
+            "proxy_series_human",
+            "unquantified"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Exposure Basis"
+    },
+    "exposure_high_amount": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Exposure High Amount"
+    },
+    "exposure_horizon_months": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Exposure Horizon Months"
+    },
+    "exposure_low_amount": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Exposure Low Amount"
+    },
+    "exposure_trend_amount": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Exposure Trend Amount"
+    },
+    "fields": {
+      "$ref": "#/$defs/TermFields"
+    },
+    "index_value_suspect": {
+      "default": false,
+      "title": "Index Value Suspect",
+      "type": "boolean"
+    },
+    "index_values_preliminary": {
+      "default": false,
+      "title": "Index Values Preliminary",
+      "type": "boolean"
+    },
+    "package_id": {
+      "title": "Package Id",
+      "type": "string"
+    },
+    "proxy": {
+      "default": false,
+      "title": "Proxy",
+      "type": "boolean"
+    },
+    "proxy_basket": {
+      "anyOf": [
+        {
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Proxy Basket"
+    },
+    "severity_basis": {
+      "title": "Severity Basis",
+      "type": "string"
+    },
+    "snapshot_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Snapshot Id"
+    },
+    "term_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Term Ids",
+      "type": "array"
+    }
+  },
+  "required": [
+    "package_id",
+    "bidder_id",
+    "c_code",
+    "severity_basis"
+  ],
+  "title": "CommercialRiskPayload",
+  "type": "object"
+}

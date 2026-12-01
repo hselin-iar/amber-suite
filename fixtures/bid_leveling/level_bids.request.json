@@ -1,0 +1,53 @@
+{
+  "package_id": "SYN-DC1-GEN",
+  "baseline_id": "BL-SYN-001",
+  "bids": [
+    {
+      "bidder_id": "BID-A",
+      "scope_id": "SCOPE-BID-A",
+      "company_id": "CMP-SYN-A",
+      "document_ids": [
+        "DOC-BID-A-FORM"
+      ],
+      "bid_date": "2026-11-15",
+      "currency": "USD"
+    },
+    {
+      "bidder_id": "BID-B",
+      "scope_id": "SCOPE-BID-B",
+      "company_id": "CMP-SYN-B",
+      "document_ids": [
+        "DOC-BID-B-FORM"
+      ],
+      "bid_date": "2026-11-16",
+      "currency": "USD"
+    }
+  ],
+  "item": {
+    "item_id": "SYN-IT-GEN",
+    "equipment_class": "generator_diesel",
+    "rating": {
+      "value": "2000",
+      "unit": "kW"
+    },
+    "quantity": 4,
+    "spec_section": "26 32 15"
+  },
+  "ship_to_region": {
+    "iso_3166_2": "US-GA",
+    "country": "US"
+  },
+  "owner_estimate_class": "class_3",
+  "as_of": "2026-11-18",
+  "currency_basis": "USD",
+  "scenario_labels": [
+    {
+      "bidder_id": "BID-A",
+      "scenario_label": "award_A"
+    },
+    {
+      "bidder_id": "BID-B",
+      "scenario_label": "award_B"
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+version: tax-1.0.0
+codes:
+  X-FRT: {family: X, default_treatment: adjust, finding_type: exclusion, label: "Freight / shipping", basis: DOC2-bid_leveling S.6 taxonomy}
+  X-OFL: {family: X, default_treatment: adjust, finding_type: exclusion, label: "Offloading / crane lift / rigging", basis: DOC2-bid_leveling S.6 taxonomy}
+  X-STO: {family: X, default_treatment: adjust, finding_type: exclusion, label: "Extended storage / warehousing", basis: DOC2-bid_leveling S.6 taxonomy}
+  X-SU: {family: X, default_treatment: adjust, finding_type: exclusion, label: "Factory / field start-up", basis: DOC2-bid_leveling S.6 taxonomy}
+  X-FAT: {family: X, default_treatment: adjust, finding_type: exclusion, label: "Factory acceptance testing (FAT)", basis: DOC2-bid_leveling S.6 taxonomy}
+  X-FLD: {family: X, default_treatment: adjust, finding_type: exclusion, label: "Field assembly / field testing", basis: DOC2-bid_leveling S.6 taxonomy}
+  X-FUEL: {family: X, default_treatment: adjust, finding_type: exclusion, label: "Test fuel / oil / consumables", basis: DOC2-bid_leveling S.6 taxonomy}
+  X-CX: {family: X, default_treatment: adjust, finding_type: exclusion, label: "Commissioning support (L1-L5)", basis: DOC2-bid_leveling S.6 taxonomy}
+  X-TRN: {family: X, default_treatment: adjust, finding_type: exclusion, label: "Owner training", basis: DOC2-bid_leveling S.6 taxonomy}
+  X-SPR: {family: X, default_treatment: adjust, finding_type: exclusion, label: "Spare parts package", basis: DOC2-bid_leveling S.6 taxonomy}
+  X-ACC: {family: X, default_treatment: adjust, finding_type: exclusion, label: "Required accessories / controls / sensors", basis: DOC2-bid_leveling S.6 taxonomy}
+  X-WAR: {family: X, default_treatment: risk, finding_type: exclusion, label: "Warranty scope / duration exclusions", basis: DOC2-bid_leveling S.6 taxonomy}
+  X-TAX: {family: X, default_treatment: risk, finding_type: exclusion, label: "Sales / excise taxes / duties", basis: DOC2-bid_leveling S.6 taxonomy}
+  C-ESC: {family: C, default_treatment: risk, finding_type: condition, label: "Price escalation / indexing", basis: DOC2-bid_leveling S.6 taxonomy}
+  C-VAL: {family: C, default_treatment: block, finding_type: validity_countdown, label: "Quote validity period / expiration", basis: DOC2-bid_leveling S.6 taxonomy}
+  C-PAY: {family: C, default_treatment: risk, finding_type: condition, label: "Milestone payment / retention terms", basis: DOC2-bid_leveling S.6 taxonomy}
+  C-DEL: {family: C, default_treatment: route, finding_type: delivery_claim, label: "Lead-time / delivery milestone claim", basis: DOC2-bid_leveling S.6 taxonomy}
+  C-LD: {family: C, default_treatment: risk, finding_type: condition, label: "Liquidated damages exceptions or caps", basis: DOC2-bid_leveling S.6 taxonomy}
+  C-LIA: {family: C, default_treatment: risk, finding_type: condition, label: "Limitation of liability / consequential damages", basis: DOC2-bid_leveling S.6 taxonomy}
+  C-FM: {family: C, default_treatment: risk, finding_type: condition, label: "Force majeure / supply disruption carve-outs", basis: DOC2-bid_leveling S.6 taxonomy}
+  C-TTL: {family: C, default_treatment: risk, finding_type: condition, label: "Title / risk of loss transfer / Incoterms", basis: DOC2-bid_leveling S.6 taxonomy}
+  C-TERMS: {family: C, default_treatment: block, finding_type: condition, label: "Seller terms override or referenced T&Cs missing", basis: DOC2-bid_leveling S.6 taxonomy}
+  Q-SUB: {family: Q, default_treatment: route, finding_type: qualification, label: "Proposed product substitution", basis: DOC2-bid_leveling S.6 taxonomy}
+  Q-DEV: {family: Q, default_treatment: route, finding_type: qualification, label: "Technical specification deviation", basis: DOC2-bid_leveling S.6 taxonomy}
+  Q-ADD: {family: Q, default_treatment: block, finding_type: qualification, label: "Addenda acknowledgment mismatch", basis: DOC2-bid_leveling S.6 taxonomy}
+  Q-ALW: {family: Q, default_treatment: adjust, finding_type: qualification, label: "Allowance / provisional sum qualification", basis: DOC2-bid_leveling S.6 taxonomy}

@@ -61,6 +61,7 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "alembic" },
+    { name = "babel" },
     { name = "cleanco" },
     { name = "duckdb" },
     { name = "fastapi" },
@@ -72,6 +73,7 @@ dependencies = [
     { name = "openai" },
     { name = "pdfplumber" },
     { name = "pint" },
+    { name = "price-parser" },
     { name = "protego" },
     { name = "pydantic" },
     { name = "pypdf" },
@@ -116,6 +118,7 @@ gen = [
 [package.metadata]
 requires-dist = [
     { name = "alembic", specifier = ">=1.14" },
+    { name = "babel", specifier = ">=2.16" },
     { name = "cleanco", specifier = ">=2.3" },
     { name = "duckdb", specifier = ">=2.0.1" },
     { name = "fastapi", specifier = ">=0.165" },
@@ -127,6 +130,7 @@ requires-dist = [
     { name = "openai", specifier = ">=1.50" },
     { name = "pdfplumber", specifier = ">=0.11" },
     { name = "pint", specifier = ">=0.24" },
+    { name = "price-parser", specifier = ">=0.3" },
     { name = "protego", specifier = ">=0.3" },
     { name = "pydantic", specifier = ">=2.9,<3" },
     { name = "pypdf", specifier = ">=7.2.0" },
@@ -233,6 +237,15 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/9d/8e/eb463217e86868abb47316d448641e7a8dd17f3b38b1f49e05d3614e60d3/augraphy-8.2.6.tar.gz", hash = "sha256:bcddbca5b18a3f309470ca1f3d22c9abcf5dff6e86a83ffd456042f626dafa1c", size = 172936, upload-time = "2023-12-31T08:50:05.97Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/54/56/ac891bb8bca373d3786ee321a1308d2ccd442ec84abe294be0a41ab8a335/augraphy-8.2.6-py3-none-any.whl", hash = "sha256:86c4aad3bb4407c081bbfa9804ded42ff15f7f48cd609c89aa2d3fba2d0fd48d", size = 218950, upload-time = "2023-12-31T08:50:03.948Z" },
+]
+
+[[package]]
+name = "babel"
+version = "2.19.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/32/44/744169ce3677a541439bc9506ef08bd85674e9d6e3895ebe5a87ff65fb7a/babel-2.19.0.tar.gz", hash = "sha256:fddd2cbbbac7c299af3c2880be23609c331bd94f0912baca6cb0abfe054dfc27", size = 10695455, upload-time = "2026-11-24T20:14:32.427Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/71/3b/ddf4b07be846bfa361683729b5948c9c61a87fbdf09e69540d8e586bb7c5/babel-2.19.0-py3-none-any.whl", hash = "sha256:6d49734aed1d595b2c065d012174df8c83964692f26fc461702281634dd7555b", size = 10983582, upload-time = "2026-11-24T20:14:30.163Z" },
 ]
 
 [[package]]
@@ -1950,6 +1963,18 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/65/19/cc8f17f7778d52a8b930622fc0bb8dd450c1d6d8ed4bdb5b2b7703c85dc4/polyfactory-3.5.0.tar.gz", hash = "sha256:78a1e4cf8f317be7da7c111d661f39db35080ec9c12b8df7c01dfbbc1c17250f", size = 381522, upload-time = "2026-10-21T07:13:31.664Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/d6/bb/8667413181bfac2fee81b6f80710356222bf438df1eff6b3c12ab39480a8/polyfactory-3.5.0-py3-none-any.whl", hash = "sha256:2051105650e82ea7046afbab9ad4a7bf579fb6fd80ef65a51a7feaef3396d278", size = 63644, upload-time = "2026-10-21T07:13:30.009Z" },
+]
+
+[[package]]
+name = "price-parser"
+version = "0.5.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "attrs" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/54/c7/217521864c88b4ee862fea2fbf49b0eb64be43fe9e4ca696362ea1b4ecef/price_parser-0.5.1.tar.gz", hash = "sha256:6861919270cba24a21c70f30e1444338eb2b03ca2bf2d2ddaaa3287176cfab4c", size = 34441, upload-time = "2026-03-19T11:33:24.102Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/9d/99/734dd8b0a0ae187aeeb4d7b35bf6aa85bc755842aff7a2b146885c293811/price_parser-0.5.1-py3-none-any.whl", hash = "sha256:d401fb2a866e86103a19383396bee5ac7f72408a9db6bf3c6edf3210e4212910", size = 14800, upload-time = "2026-03-19T11:33:22.722Z" },
 ]
 
 [[package]]
