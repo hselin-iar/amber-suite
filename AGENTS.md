@@ -11,7 +11,7 @@ Each track owner updates only their own row, after every completed step and befo
 
 | TRACK | OWNER | CURRENT_STEP | LAST_COMPLETED | STATUS |
 |-------|-------|--------------|----------------|--------|
-| A | Nilesh (Claude Code) | A11 Operator console on `feat/a-a11`, PR not yet open (built whole: shell + remaining components on one branch; the lead decides one PR or the shell/rest split for SP8). Open for Nilesh: visual call on density/colour (YOUR JOB), server gaps listed in the [A/A11] log line, shadcn/ui not adopted (Radix + plain CSS). Cloud model names in `config/models.yaml` are placeholders pending Nilesh | A11 Operator console (`feat/a-a11`, PR not yet open). A9 (#30) merged: SP7 published. A8 (#28), A7 (#26), A6 (#16), A4 (#10) merged | ACTIVE |
+| A | Nilesh (Claude Code) | A11 Operator console on `feat/a-a11`, one PR (shell + components); SP8 publishes when it merges. Decided 2 Dec: one PR instead of the shell/rest split; Radix + CSS tokens accepted instead of shadcn/ui; `@img/sharp-libvips` LGPL-3.0 row accepted (optional next dependency, image optimisation off). Open for Nilesh: visual call on density/colour (YOUR JOB); server gaps in the [A/A11] log line. Cloud model names in `config/models.yaml` are placeholders pending Nilesh | A11 Operator console (`feat/a-a11`, PR not yet open). A9 (#30) merged: SP7 published. A8 (#28), A7 (#26), A6 (#16), A4 (#10) merged | ACTIVE |
 | B | Yash (Claude Code) | B7 Seams, handoffs and staleness (PR 1 B3+B6 rebased on `origin/main` 09633ad) | B6 Bid leveling runtime (`feat/b-b6` rebased onto `origin/main`) | ACTIVE |
 | C | Arya (Codex) | C6 Store tables for the four specialists | C5 Product discovery pure layers (PRs #20–#22 merged) | BLOCKED |
 
