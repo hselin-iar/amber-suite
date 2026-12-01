@@ -617,6 +617,7 @@ lt_quote_staging = Table(
 )
 
 from amber.core.store import (  # noqa: E402
+    schema_prequal,  # noqa: F401  # pyright: ignore[reportUnusedImport]
     schema_product_discovery,  # noqa: F401  # pyright: ignore[reportUnusedImport]
     schema_vendor_discovery,  # noqa: F401  # pyright: ignore[reportUnusedImport]
 )

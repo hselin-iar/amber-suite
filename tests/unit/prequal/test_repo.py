@@ -6,7 +6,6 @@ import pytest
 from amber.core.contract import Access
 from amber.core.store import ScopeGuard, ScopeViolation, open_store, sqlite_url
 from amber.core.store.schema import metadata
-from amber.core.store.schema_prequal import TABLES
 from amber.specialists.prequal.domain.criteria_hash import criteria_set_hash
 from amber.specialists.prequal.models import CriteriaSet
 from amber.specialists.prequal.repo import PolicyBlocked, PrequalRepo
@@ -37,7 +36,6 @@ async def test_repo_criteria_freeze_retry_and_scope(tmp_path: Path) -> None:
     )
     store = await open_store(sqlite_url(tmp_path / "amber.db"))
     try:
-        await store.write(lambda conn: metadata.create_all(conn, tables=list(TABLES)))
         repo = PrequalRepo(
             store,
             ScopeGuard.for_run(["SYN-OWNER"], Access(roles=[], price_view=False)),
