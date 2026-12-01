@@ -1,0 +1,95 @@
+{
+  "$defs": {
+    "SourceClass": {
+      "enum": [
+        "PROJECT_LIST",
+        "MAKER_CHANNEL",
+        "REGISTRY_IDENTITY",
+        "REGISTRY_FEDERAL",
+        "REGISTRY_LICENCE",
+        "AWARD_NOTICE",
+        "OPEN_POI_DATASET",
+        "TRADE_DIRECTORY",
+        "COMPANY_SITE",
+        "OPEN_WEB"
+      ],
+      "title": "SourceClass",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "channel": {
+      "$ref": "#/$defs/SourceClass"
+    },
+    "fetched": {
+      "minimum": 0,
+      "title": "Fetched",
+      "type": "integer"
+    },
+    "kept": {
+      "minimum": 0,
+      "title": "Kept",
+      "type": "integer"
+    },
+    "proposed": {
+      "minimum": 0,
+      "title": "Proposed",
+      "type": "integer"
+    },
+    "queried": {
+      "minimum": 0,
+      "title": "Queried",
+      "type": "integer"
+    },
+    "ranked": {
+      "minimum": 0,
+      "title": "Ranked",
+      "type": "integer"
+    },
+    "source_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Source Id"
+    },
+    "terms_restricted": {
+      "title": "Terms Restricted",
+      "type": "boolean"
+    },
+    "unavailable": {
+      "title": "Unavailable",
+      "type": "boolean"
+    },
+    "unit_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Unit Id"
+    }
+  },
+  "required": [
+    "channel",
+    "source_id",
+    "queried",
+    "fetched",
+    "proposed",
+    "kept",
+    "ranked",
+    "terms_restricted",
+    "unavailable"
+  ],
+  "title": "ChannelStatsPayload",
+  "type": "object"
+}

@@ -1,0 +1,19 @@
+{
+  "equipment_class": "generator_diesel",
+  "must_match": [
+    "real_power",
+    "voltage",
+    "frequency",
+    "emissions_certification",
+    "transient_load_acceptance",
+    "fuel",
+    "nfpa110_level"
+  ],
+  "condition_keys": [
+    "rating_class",
+    "ambient_c",
+    "altitude_m"
+  ],
+  "basis": "no_public_default",
+  "source": "DOC2 product discovery S.6"
+}

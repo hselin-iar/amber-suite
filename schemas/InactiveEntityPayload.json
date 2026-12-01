@@ -1,0 +1,53 @@
+{
+  "properties": {
+    "company_id": {
+      "title": "Company Id",
+      "type": "string"
+    },
+    "excluded": {
+      "const": true,
+      "default": true,
+      "title": "Excluded",
+      "type": "boolean"
+    },
+    "need_key": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Need Key"
+    },
+    "observed_on": {
+      "format": "date",
+      "title": "Observed On",
+      "type": "string"
+    },
+    "record_ref": {
+      "title": "Record Ref",
+      "type": "string"
+    },
+    "registry_source_id": {
+      "title": "Registry Source Id",
+      "type": "string"
+    },
+    "status_text": {
+      "maxLength": 60,
+      "title": "Status Text",
+      "type": "string"
+    }
+  },
+  "required": [
+    "company_id",
+    "registry_source_id",
+    "record_ref",
+    "status_text",
+    "observed_on"
+  ],
+  "title": "InactiveEntityPayload",
+  "type": "object"
+}

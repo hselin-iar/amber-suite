@@ -1,0 +1,19 @@
+{
+  "equipment_class": "ups_static",
+  "must_match": [
+    "apparent_power",
+    "real_power",
+    "topology",
+    "input_voltage",
+    "output_voltage",
+    "runtime",
+    "redundancy",
+    "certification"
+  ],
+  "condition_keys": [
+    "pf",
+    "load_pct"
+  ],
+  "basis": "no_public_default",
+  "source": "DOC2 product discovery S.6"
+}

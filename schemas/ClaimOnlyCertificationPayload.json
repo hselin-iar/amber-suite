@@ -1,0 +1,28 @@
+{
+  "properties": {
+    "claimed": {
+      "title": "Claimed",
+      "type": "string"
+    },
+    "lookup_hint": {
+      "title": "Lookup Hint",
+      "type": "string"
+    },
+    "product_id": {
+      "title": "Product Id",
+      "type": "string"
+    },
+    "requirement_id": {
+      "title": "Requirement Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "requirement_id",
+    "product_id",
+    "claimed",
+    "lookup_hint"
+  ],
+  "title": "ClaimOnlyCertificationPayload",
+  "type": "object"
+}

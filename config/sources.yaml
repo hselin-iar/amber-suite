@@ -2,4 +2,55 @@
 # Owner: Track C. Append-only: one block per specialist; Track A merges (DOC3-overall §3.12 hot spot 3).
 
 # Source rows are added after source terms review and snapshot capture.
-lead_time: []
+lead_time:
+  doe_oe_transformer_supply_2024:
+    publisher: U.S. Department of Energy, Office of Electricity
+    rank: R1
+    class_subclasses: [distribution_transformer]
+    url: https://www.energy.gov/oe/articles/doe-and-industry-team-keep-lights-america
+    original_source_key_hint: doe_oe_transformer_supply_2024
+    terms_url: https://www.energy.gov/web-policies
+    terms_checked_at: 2026-12-01
+    automation_allowed: false
+    storage_allowed: snapshot
+    benchmark_allowed: true
+    attribution: U.S. Department of Energy, Office of Electricity
+
+# C3 uses a synthetic snapshot fixture. Published sources require terms review.
+prequal: []
+
+# C4 verifies adapters with the synthetic fixture. Live terms are reviewed separately.
+vendor_discovery:
+  synthetic_vendor_discovery:
+    source_class: REGISTRY_IDENTITY
+    family: synthetic
+    rank: 1
+    valid_days: 30
+    confers: [identity, location]
+    terms_url: null
+    terms_checked_at: null
+    automation_allowed: false
+    storage_allowed: snapshot
+    benchmark_allowed: true
+    attribution: Hand-authored synthetic test fixture
+    offline_snapshot: true
+
+# Product discovery terms default to disabled until reviewed.
+product_discovery:
+  maker_domains:
+    generator_diesel: []
+    ups_static: []
+    switchgear_lv: []
+    switchboard: []
+    switchgear_mv: []
+    ats: []
+    chiller: []
+    crah: []
+    transformer_dry: []
+    other: []
+  sources:
+    energystar_ups: {terms_url: null, terms_checked_at: null, automation_allowed: false, storage_allowed: snapshot, benchmark_allowed: false, attribution: ENERGY STAR}
+    brave_search: {terms_url: null, terms_checked_at: null, automation_allowed: false, storage_allowed: transient, benchmark_allowed: false, attribution: Brave}
+    ul_product_iq: {terms_url: null, terms_checked_at: null, automation_allowed: false, storage_allowed: none, benchmark_allowed: false, attribution: UL Product iQ}
+    ahri_directory: {terms_url: null, terms_checked_at: null, automation_allowed: false, storage_allowed: none, benchmark_allowed: false, attribution: AHRI Directory}
+    etim: {terms_url: null, terms_checked_at: null, automation_allowed: false, storage_allowed: none, benchmark_allowed: false, attribution: ETIM}

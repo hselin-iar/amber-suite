@@ -1,0 +1,59 @@
+{
+  "properties": {
+    "classes_searched": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Classes Searched",
+      "type": "array"
+    },
+    "item_id": {
+      "title": "Item Id",
+      "type": "string"
+    },
+    "proposals_dropped": {
+      "title": "Proposals Dropped",
+      "type": "integer"
+    },
+    "proposals_made": {
+      "title": "Proposals Made",
+      "type": "integer"
+    },
+    "query_hashes": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Query Hashes",
+      "type": "array"
+    },
+    "snapshot_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Snapshot Id"
+    },
+    "source_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Source Ids",
+      "type": "array"
+    }
+  },
+  "required": [
+    "item_id",
+    "classes_searched",
+    "query_hashes",
+    "source_ids",
+    "proposals_made",
+    "proposals_dropped"
+  ],
+  "title": "NoCandidatesFoundPayload",
+  "type": "object"
+}

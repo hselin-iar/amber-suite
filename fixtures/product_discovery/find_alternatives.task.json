@@ -1,0 +1,9 @@
+{
+  "item_id": "SYN-ITEM",
+  "equipment_class": "generator_diesel",
+  "requirement_set_id": "SYN-REQSET",
+  "reason": "DEVIATION_FOUND",
+  "unmet_requirement_ids": [
+    "SYN-REQ"
+  ]
+}

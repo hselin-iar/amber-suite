@@ -1,0 +1,103 @@
+{
+  "properties": {
+    "decision_window_days": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Decision Window Days"
+    },
+    "document_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Document Id"
+    },
+    "keyword_outcome": {
+      "anyOf": [
+        {
+          "enum": [
+            "PERMITTED_WITH_REQUEST",
+            "OR_EQUAL_ONLY",
+            "NOT_PERMITTED",
+            "SOLE_SOURCE",
+            "SILENT"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Keyword Outcome"
+    },
+    "outcome": {
+      "enum": [
+        "PERMITTED_WITH_REQUEST",
+        "OR_EQUAL_ONLY",
+        "NOT_PERMITTED",
+        "SOLE_SOURCE",
+        "SILENT"
+      ],
+      "title": "Outcome",
+      "type": "string"
+    },
+    "phase": {
+      "anyOf": [
+        {
+          "enum": [
+            "BIDDING",
+            "POST_AWARD"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Phase"
+    },
+    "request_window_days": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Request Window Days"
+    },
+    "required_fields": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Required Fields",
+      "type": "array"
+    },
+    "rule_id": {
+      "title": "Rule Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "outcome",
+    "rule_id"
+  ],
+  "title": "SubstitutionClausePayload",
+  "type": "object"
+}

@@ -1,0 +1,37 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "candidate_id": {
+      "title": "Candidate Id",
+      "type": "string"
+    },
+    "cluster_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Cluster Id"
+    },
+    "kept": {
+      "title": "Kept",
+      "type": "boolean"
+    },
+    "reason_code": {
+      "maxLength": 40,
+      "title": "Reason Code",
+      "type": "string"
+    }
+  },
+  "required": [
+    "candidate_id",
+    "kept",
+    "reason_code"
+  ],
+  "title": "CandidateVerdictPayload",
+  "type": "object"
+}

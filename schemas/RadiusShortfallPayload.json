@@ -1,0 +1,73 @@
+{
+  "properties": {
+    "anchor_precision": {
+      "enum": [
+        "POINT",
+        "POSTAL",
+        "PLACE",
+        "REGION"
+      ],
+      "title": "Anchor Precision",
+      "type": "string"
+    },
+    "inside_count": {
+      "title": "Inside Count",
+      "type": "integer"
+    },
+    "jurisdiction_mode": {
+      "title": "Jurisdiction Mode",
+      "type": "boolean"
+    },
+    "k": {
+      "title": "K",
+      "type": "integer"
+    },
+    "need_key": {
+      "title": "Need Key",
+      "type": "string"
+    },
+    "outside_radius_count": {
+      "title": "Outside Radius Count",
+      "type": "integer"
+    },
+    "radius_km": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "title": "Radius Km"
+    },
+    "suggested_radius_km": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "title": "Suggested Radius Km"
+    },
+    "target_count": {
+      "title": "Target Count",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "need_key",
+    "inside_count",
+    "target_count",
+    "k",
+    "radius_km",
+    "suggested_radius_km",
+    "outside_radius_count",
+    "anchor_precision",
+    "jurisdiction_mode"
+  ],
+  "title": "RadiusShortfallPayload",
+  "type": "object"
+}

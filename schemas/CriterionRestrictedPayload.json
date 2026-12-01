@@ -1,0 +1,110 @@
+{
+  "$defs": {
+    "CriterionTemplate": {
+      "enum": [
+        "licence_active_class",
+        "insurance_limit",
+        "insurance_dates",
+        "additional_insured",
+        "wc_active",
+        "bonding_single",
+        "bonding_aggregate",
+        "emr_band",
+        "emr_years_present",
+        "trir_vs_benchmark",
+        "dart_vs_benchmark",
+        "safety_trend",
+        "osha_citations",
+        "fin_ratio",
+        "fin_statement_type_age",
+        "exclusion_screen",
+        "disciplinary_screen",
+        "litigation_disclosure",
+        "experience_similar",
+        "references"
+      ],
+      "title": "CriterionTemplate",
+      "type": "string"
+    }
+  },
+  "properties": {
+    "company_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Company Id"
+    },
+    "criteria_set_id": {
+      "title": "Criteria Set Id",
+      "type": "string"
+    },
+    "criterion_id": {
+      "title": "Criterion Id",
+      "type": "string"
+    },
+    "observed_value": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Observed Value"
+    },
+    "profile_key": {
+      "const": "prequal.restricted_templates_by_state",
+      "default": "prequal.restricted_templates_by_state",
+      "title": "Profile Key",
+      "type": "string"
+    },
+    "template": {
+      "$ref": "#/$defs/CriterionTemplate"
+    },
+    "unit": {
+      "anyOf": [
+        {
+          "enum": [
+            "USD",
+            "ratio",
+            "rate_per_100_fte",
+            "mod_factor",
+            "date",
+            "days",
+            "enum"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Unit"
+    },
+    "work_state": {
+      "pattern": "^[A-Z]{2}$",
+      "title": "Work State",
+      "type": "string"
+    }
+  },
+  "required": [
+    "criteria_set_id",
+    "criterion_id",
+    "template",
+    "work_state"
+  ],
+  "title": "CriterionRestrictedPayload",
+  "type": "object"
+}

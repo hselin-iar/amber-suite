@@ -1,0 +1,87 @@
+{
+  "$defs": {
+    "MatchCandidate": {
+      "properties": {
+        "evidence_id": {
+          "title": "Evidence Id",
+          "type": "string"
+        },
+        "legal_name": {
+          "title": "Legal Name",
+          "type": "string"
+        },
+        "name_match_score": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Name Match Score"
+        },
+        "record_ref": {
+          "title": "Record Ref",
+          "type": "string"
+        },
+        "shared_fields": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Shared Fields",
+          "type": "array"
+        },
+        "source_id": {
+          "title": "Source Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source_id",
+        "record_ref",
+        "legal_name",
+        "name_match_score",
+        "evidence_id"
+      ],
+      "title": "MatchCandidate",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "candidates": {
+      "items": {
+        "$ref": "#/$defs/MatchCandidate"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "title": "Candidates",
+      "type": "array"
+    },
+    "reason": {
+      "enum": [
+        "uncorroborated",
+        "below_t_match",
+        "several_close"
+      ],
+      "title": "Reason",
+      "type": "string"
+    },
+    "record_ref": {
+      "title": "Record Ref",
+      "type": "string"
+    },
+    "surface_name": {
+      "title": "Surface Name",
+      "type": "string"
+    }
+  },
+  "required": [
+    "record_ref",
+    "surface_name",
+    "candidates",
+    "reason"
+  ],
+  "title": "MatchCandidatesPayload",
+  "type": "object"
+}
