@@ -57,7 +57,7 @@ def run_seam(path: Path) -> SameRun | FollowUp | AsOpenItem | Dropped:
         registry=receiver_registry(),
         ledger=HandoffLedger(),
         # criteria_set_hash is coordinator-completed: a fixed synthetic frozen set
-        sources=Completion({k: "0" * 64 for k in ("CS-1", "CS-SEAM")}),
+        sources=Completion({k: "sha256:" + "0" * 64 for k in ("CS-1", "CS-SEAM")}),
     )
 
 
