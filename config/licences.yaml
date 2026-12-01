@@ -40,7 +40,7 @@ packages:
   - {name: holidays, licence: MIT, use: "Business-day validity countdown in bid_leveling/domain/validity.py"}
 
   # Generator renderers (Track A, A9): `gen` dependency group only, never in a runtime image
-  - {name: numpy, licence: BSD-3-Clause, use: "core/domain/stats bootstrap (direct dependency)"}
+  - {name: numpy, licence: BSD-3-Clause, use: "core/domain/stats bootstrap and schedule_risk domain/sra.py"}
   - {name: faker, licence: MIT, use: "generator/names.py SYN- names"}
   - {name: typst, licence: Apache-2.0, use: "generator/render typst PDFs (specs, bids, datasheets)"}
   - {name: docxtpl, licence: LGPL-2.1-only, use: "generator/render Word-origin documents (dynamic import, unmodified)"}
@@ -79,6 +79,13 @@ packages:
   - {name: eslint-config-next, licence: MIT, use: "ui dev: lint (with eslint)"}
   - {name: typescript, licence: Apache-2.0, use: "ui dev: tsc --strict"}
   - {name: lightningcss, licence: MPL-2.0, use: "transitive dev: Vite CSS in Vitest"}
+
+  # Schedule risk runtime dependencies (Track B, B2; MPXJ per DOC4.md §4.5 default pending Nilesh)
+  - {name: mpxj, licence: LGPL-2.0-or-later, use: "schedule_risk adapters/mpxj_reader.py and adapters/mpxj_scheduler.py (dynamically via JPype)"}
+  - {name: JPype1, licence: Apache-2.0, use: "schedule_risk adapters/jvm.py JVM bridge"}
+  - {name: temurin-jre, licence: GPL-2.0-with-CPE, use: "headless JRE runtime for MPXJ"}
+  - {name: networkx, licence: BSD-3-Clause, use: "schedule_risk domain/graph.py cycle detection"}
+  - {name: scipy, licence: BSD-3-Clause, use: "schedule_risk domain/lognormal.py inverse normal CDF"}
 
 datasets:
   - {name: prequal_synthetic_registry, path: fixtures/prequal/synthetic_registry.csv, committable: true, provenance: "Hand-authored synthetic fixture"}

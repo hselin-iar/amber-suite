@@ -1,0 +1,143 @@
+{
+  "$defs": {
+    "LagCalendar": {
+      "enum": [
+        "predecessor",
+        "successor",
+        "twenty_four_hour",
+        "project_default"
+      ],
+      "title": "LagCalendar",
+      "type": "string"
+    },
+    "ProgressedMode": {
+      "enum": [
+        "retained_logic",
+        "progress_override",
+        "actual_dates"
+      ],
+      "title": "ProgressedMode",
+      "type": "string"
+    },
+    "TotalFloatMode": {
+      "enum": [
+        "finish",
+        "start",
+        "smallest"
+      ],
+      "title": "TotalFloatMode",
+      "type": "string"
+    }
+  },
+  "properties": {
+    "activity_count": {
+      "title": "Activity Count",
+      "type": "integer"
+    },
+    "baseline_present": {
+      "title": "Baseline Present",
+      "type": "boolean"
+    },
+    "calendar_count": {
+      "title": "Calendar Count",
+      "type": "integer"
+    },
+    "data_date": {
+      "format": "date",
+      "title": "Data Date",
+      "type": "string"
+    },
+    "format": {
+      "enum": [
+        "XER",
+        "MSPDI",
+        "PMXML",
+        "CSV",
+        "MPP"
+      ],
+      "title": "Format",
+      "type": "string"
+    },
+    "lag_calendar_setting": {
+      "$ref": "#/$defs/LagCalendar"
+    },
+    "mpxj_version": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Mpxj Version"
+    },
+    "parse_warnings": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Parse Warnings",
+      "type": "array"
+    },
+    "progressed_activities_setting": {
+      "$ref": "#/$defs/ProgressedMode"
+    },
+    "project_finish_ref": {
+      "title": "Project Finish Ref",
+      "type": "string"
+    },
+    "project_short_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Project Short Name"
+    },
+    "reader": {
+      "enum": [
+        "mpxj",
+        "csv"
+      ],
+      "title": "Reader",
+      "type": "string"
+    },
+    "reader_agreement": {
+      "title": "Reader Agreement",
+      "type": "boolean"
+    },
+    "relationship_count": {
+      "title": "Relationship Count",
+      "type": "integer"
+    },
+    "schedule_version_id": {
+      "title": "Schedule Version Id",
+      "type": "string"
+    },
+    "total_float_mode": {
+      "$ref": "#/$defs/TotalFloatMode"
+    }
+  },
+  "required": [
+    "schedule_version_id",
+    "activity_count",
+    "relationship_count",
+    "calendar_count",
+    "data_date",
+    "format",
+    "reader",
+    "lag_calendar_setting",
+    "progressed_activities_setting",
+    "total_float_mode",
+    "baseline_present",
+    "project_finish_ref",
+    "reader_agreement"
+  ],
+  "title": "ScheduleReadPayload",
+  "type": "object"
+}

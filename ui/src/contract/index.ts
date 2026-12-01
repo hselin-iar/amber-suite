@@ -27,6 +27,26 @@ export type SourceClass =
 export type IdentityStatus = "UNVERIFIED" | "REGISTRY_MATCHED" | "MULTI_SOURCE_CONFIRMED" | "CONFLICT";
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "ChainStage".
+ */
+export type ChainStage =
+  | "SUBMITTAL_PREP"
+  | "SUBMITTAL_REVIEW"
+  | "APPROVAL"
+  | "RELEASE_PO"
+  | "FABRICATION"
+  | "FAT"
+  | "SHIP"
+  | "DELIVER"
+  | "RECEIVE_INSPECT"
+  | "SET";
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "RiskClass".
+ */
+export type RiskClass = "can_delay_finish" | "watch" | "no_impact_current_logic" | "cannot_determine";
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
  * via the `definition` "DocClass".
  */
 export type DocClass =
@@ -121,6 +141,11 @@ export type DecisionKind =
   | "identity_confirmation"
   | "dispute_resolution"
   | "policy_change";
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "LinkStatus".
+ */
+export type LinkStatus = "proposed" | "confirmed_by_caller" | "confirmed_by_human";
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
  * via the `definition` "DistanceBasis".
@@ -270,12 +295,57 @@ export type FitBasis =
   | "COMPANY_SITE_CLAIMED"
   | "DIRECTORY_LISTED";
 /**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "HealthStatus".
+ */
+export type HealthStatus = "usable" | "restricted" | "unusable";
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "LinkBasis".
+ */
+export type LinkBasis =
+  | "caller_supplied"
+  | "activity_code_match"
+  | "spec_section_match"
+  | "submittal_register_ref"
+  | "wbs_and_name"
+  | "activity_note_ref"
+  | "logic_neighbour"
+  | "name_similarity_only"
+  | "model_inference";
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "LagCalendar".
+ */
+export type LagCalendar = "predecessor" | "successor" | "twenty_four_hour" | "project_default";
+/**
  * Model role aliases (§2.13 model providers; §2.15 B).
  *
  * This interface was referenced by `AmberContract`'s JSON-Schema
  * via the `definition` "RoleAlias".
  */
 export type RoleAlias = "small" | "mid" | "strong" | "reviewer" | "vlm" | "checker";
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "MitigationCode".
+ */
+export type MitigationCode =
+  | "EARLY_SUBMITTAL"
+  | "PARALLEL_REVIEW_REQUEST"
+  | "EARLY_RELEASE_LONG_LEAD"
+  | "EXPEDITE_FABRICATION"
+  | "EXPEDITED_FREIGHT"
+  | "ALTERNATE_SOURCE"
+  | "ALTERNATE_PRODUCT"
+  | "RESEQUENCE_DOWNSTREAM"
+  | "TEMPORARY_POWER_OR_RENTAL"
+  | "SPLIT_DELIVERY"
+  | "ACCEPT_RISK_WITH_DECISION_DATE";
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "ProgressedMode".
+ */
+export type ProgressedMode = "retained_logic" | "progress_override" | "actual_dates";
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
  * via the `definition` "Role".
@@ -298,6 +368,11 @@ export type Role =
 export type RoleBasis = "MAKER_CHANNEL" | "REGISTRY_CLASS" | "PROJECT_LIST" | "DIRECTORY_LISTED" | "SELF_CLAIMED";
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "TotalFloatMode".
+ */
+export type TotalFloatMode = "finish" | "start" | "smallest";
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
  * via the `definition` "ScreenResult".
  */
 export type ScreenResult = "criteria_met" | "flagged" | "criterion_failed" | "insufficient_evidence";
@@ -314,6 +389,24 @@ export interface AmberContract {
 export interface Access {
   price_view: boolean;
   roles: string[];
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "ActualDate".
+ */
+export interface ActualDate {
+  date: string;
+  event:
+    | "RFQ_ISSUED"
+    | "QUOTE_RECEIVED"
+    | "SUBMITTAL_APPROVED"
+    | "PO_PLACED"
+    | "RELEASED_TO_PRODUCTION"
+    | "READY_TO_SHIP"
+    | "SHIPPED"
+    | "DELIVERED_TO_SITE"
+    | "ACCEPTED";
+  evidence_id: string;
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
@@ -405,6 +498,172 @@ export interface ArithmeticConflictPayload {
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "AssessDeliveryRiskTask".
+ */
+export interface AssessDeliveryRiskTask {
+  data_date_override?: string | null;
+  data_date_override_decision_ref?: string | null;
+  /**
+   * @minItems 1
+   * @maxItems 50
+   */
+  items: [DeliveryItem, ...DeliveryItem[]];
+  near_critical_threshold_working_days?: number | null;
+  need_by_date?: string | null;
+  /**
+   * @maxItems 50
+   */
+  need_by_override?: NeedByOverride[];
+  project_finish_activity_ref?: string | null;
+  risk_iterations?: number | null;
+  risk_seed?: number | null;
+  run_risk_analysis?: boolean | null;
+  schedule_document_id?: string | null;
+  schedule_version_id?: string | null;
+  stale_after_days?: number | null;
+  xer_project_selector?: string | null;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "DeliveryItem".
+ */
+export interface DeliveryItem {
+  /**
+   * @maxItems 10
+   */
+  activity_refs?:
+    | []
+    | [string]
+    | [string, string]
+    | [string, string, string]
+    | [string, string, string, string]
+    | [string, string, string, string, string]
+    | [string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string];
+  /**
+   * @maxItems 10
+   */
+  actual_dates?:
+    | []
+    | [ActualDate]
+    | [ActualDate, ActualDate]
+    | [ActualDate, ActualDate, ActualDate]
+    | [ActualDate, ActualDate, ActualDate, ActualDate]
+    | [ActualDate, ActualDate, ActualDate, ActualDate, ActualDate]
+    | [ActualDate, ActualDate, ActualDate, ActualDate, ActualDate, ActualDate]
+    | [ActualDate, ActualDate, ActualDate, ActualDate, ActualDate, ActualDate, ActualDate]
+    | [ActualDate, ActualDate, ActualDate, ActualDate, ActualDate, ActualDate, ActualDate, ActualDate]
+    | [ActualDate, ActualDate, ActualDate, ActualDate, ActualDate, ActualDate, ActualDate, ActualDate, ActualDate]
+    | [
+        ActualDate,
+        ActualDate,
+        ActualDate,
+        ActualDate,
+        ActualDate,
+        ActualDate,
+        ActualDate,
+        ActualDate,
+        ActualDate,
+        ActualDate
+      ];
+  /**
+   * @maxItems 5
+   */
+  candidate_document_ids?:
+    | []
+    | [string]
+    | [string, string]
+    | [string, string, string]
+    | [string, string, string, string]
+    | [string, string, string, string, string];
+  candidate_product_id?: string | null;
+  compliance_result_id?: string | null;
+  description?: string | null;
+  equipment_class?:
+    | (
+        | "generator_diesel"
+        | "ups_static"
+        | "switchgear_lv"
+        | "switchboard"
+        | "switchgear_mv"
+        | "ats"
+        | "chiller"
+        | "crah"
+        | "transformer_dry"
+        | "other"
+      )
+    | null;
+  item_id: string;
+  lead_time_result_id?: string | null;
+  long_lead?: boolean | null;
+  /**
+   * @maxItems 10
+   */
+  procurement_log_document_ids?:
+    | []
+    | [string]
+    | [string, string]
+    | [string, string, string]
+    | [string, string, string, string]
+    | [string, string, string, string, string]
+    | [string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string];
+  product_id?: string | null;
+  quantity?: number | null;
+  rating?: ItemRating | null;
+  requirement_set_id?: string | null;
+  ship_to_region?: Region | null;
+  spec_section?: string | null;
+  submittal_id?: string | null;
+  trade_code?:
+    | (
+        | "ELECTRICAL"
+        | "HVAC_MECHANICAL"
+        | "PLUMBING"
+        | "FIRE_SPRINKLER"
+        | "FIRE_ALARM"
+        | "LOW_VOLTAGE"
+        | "CONTROLS_BAS"
+        | "GENERAL_BUILDING"
+      )
+    | null;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "ItemRating".
+ */
+export interface ItemRating {
+  unit: "kVA" | "MVA" | "kW" | "MW" | "ton_refrigeration" | "A";
+  value: number | string;
+}
+/**
+ * Every region field everywhere (§2.15 A). Free text is never accepted.
+ *
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "Region".
+ */
+export interface Region {
+  country: string;
+  iso_3166_2?: string | null;
+  postal_code?: string | null;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "NeedByOverride".
+ */
+export interface NeedByOverride {
+  date: string;
+  evidence_id: string;
+  item_id: string;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
  * via the `definition` "AssessVendorsTask".
  */
 export interface AssessVendorsTask {
@@ -435,17 +694,6 @@ export interface AssessVendorsTask {
    * @maxItems 25
    */
   vendors: [VendorRef, ...VendorRef[]];
-}
-/**
- * Every region field everywhere (§2.15 A). Free text is never accepted.
- *
- * This interface was referenced by `AmberContract`'s JSON-Schema
- * via the `definition` "Region".
- */
-export interface Region {
-  country: string;
-  iso_3166_2?: string | null;
-  postal_code?: string | null;
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
@@ -1994,6 +2242,157 @@ export interface CheckExpiryTask {
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "CheckPayload".
+ */
+export interface CheckPayload {
+  /**
+   * @maxItems 20
+   */
+  activity_refs?:
+    | []
+    | [string]
+    | [string, string]
+    | [string, string, string]
+    | [string, string, string, string]
+    | [string, string, string, string, string]
+    | [string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string, string, string, string, string]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ];
+  activity_refs_cursor?: string | null;
+  check_id: string;
+  count: number | null;
+  denominator: number | null;
+  flagged: boolean;
+  metric_value: number | string | null;
+  result: "pass" | "flag" | "skipped";
+  skip_reason?: string | null;
+  threshold: number | string | null;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
  * via the `definition` "CheckQuoteTask".
  */
 export interface CheckQuoteTask {
@@ -2194,6 +2593,19 @@ export interface CheckRun {
   location: string | null;
   message: string;
   result: "pass" | "fail" | "skipped";
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "CheckScheduleHealthTask".
+ */
+export interface CheckScheduleHealthTask {
+  data_date_override?: string | null;
+  data_date_override_decision_ref?: string | null;
+  project_finish_activity_ref?: string | null;
+  schedule_document_id?: string | null;
+  schedule_version_id?: string | null;
+  stale_after_days?: number | null;
+  xer_project_selector?: string | null;
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
@@ -2562,6 +2974,17 @@ export interface Interval {
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "ConflictOutcome".
+ */
+export interface ConflictOutcome {
+  finish_shift_p50_wd: number | null;
+  finish_shift_p80_wd: number | null;
+  need_by_date: string | null;
+  risk_class: RiskClass;
+  source: string;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
  * via the `definition` "ConflictRecord".
  */
 export interface ConflictRecord {
@@ -2769,6 +3192,163 @@ export interface CoverageTermIssuePayload {
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "CpmCrossCheckPayload".
+ */
+export interface CpmCrossCheckPayload {
+  compared_count: number;
+  computation_id: string;
+  max_abs_diff_working_days: number;
+  /**
+   * @maxItems 20
+   */
+  mismatched_activity_refs?:
+    | []
+    | [string]
+    | [string, string]
+    | [string, string, string]
+    | [string, string, string, string]
+    | [string, string, string, string, string]
+    | [string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string, string, string, string, string]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ];
+  reference: "mpxj_primavera" | "mpxj_microsoft" | "file_dates";
+  reference_computation_id?: string | null;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "CpmCrosscheckEvent".
+ */
+export interface CpmCrosscheckEvent {
+  computation_id: string;
+  max_abs_diff_working_days: number;
+  mismatched_count: number;
+  reference: string;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
  * via the `definition` "CriteriaSetBuiltPayload".
  */
 export interface CriteriaSetBuiltPayload {
@@ -2826,6 +3406,20 @@ export interface CriterionResultPayload {
   template: CriterionTemplate;
   threshold?: number | string | null;
   unit: "USD" | "ratio" | "rate_per_100_fte" | "mod_factor" | "date" | "days" | "enum";
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "DateConflictPayload".
+ */
+export interface DateConflictPayload {
+  difference_working_days?: number | null;
+  evidence_ids_a: string[];
+  evidence_ids_b: string[];
+  field: "need_by_date" | "po_date" | "approval_date" | "delivery_date" | "lead_time_pair";
+  item_id: string;
+  outcomes?: ConflictOutcome[];
+  value_a: string;
+  value_b: string;
 }
 /**
  * Emitted for every HumanDecision (CR-overall-29).
@@ -2897,6 +3491,20 @@ export interface DeliveryClaimPayload {
   quantity: number;
   quote_date?: string | null;
   valid_until_date?: string | null;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "DeliveryRiskClassPayload".
+ */
+export interface DeliveryRiskClassPayload {
+  decision_date?: string | null;
+  decision_note?: string | null;
+  held_class?: RiskClass | null;
+  item_id: string;
+  risk_class: RiskClass;
+  rule_ids: string[];
+  weakest_link_status?: LinkStatus | null;
+  withheld_by?: string | null;
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
@@ -3051,6 +3659,16 @@ export interface DocumentSupersededPayload {
   document_id: string;
   printed_expiry?: string | null;
   superseding_ref: string | null;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "DocumentTextInstructionPayload".
+ */
+export interface DocumentTextInstructionPayload {
+  activity_ref?: string | null;
+  document_id: string;
+  field: string;
+  quote: string;
 }
 /**
  * Task input for `bid_leveling.draft_clarification_pack`.
@@ -5235,11 +5853,93 @@ export interface StaleCause {
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "FinishEffectPayload".
+ */
+export interface FinishEffectPayload {
+  base_computation_id: string;
+  computation_id: string;
+  delay_inserted_working_days: number;
+  /**
+   * @maxItems 40
+   */
+  driving_path_activity_refs?: string[];
+  finish_shift_working_days: number;
+  item_id: string;
+  percentile: "p50" | "p80";
+  scenario_label?: string | null;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
  * via the `definition` "FitItem".
  */
 export interface FitItem {
   basis: FitBasis;
   code: string;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "ForecastAvailablePayload".
+ */
+export interface ForecastAvailablePayload {
+  basis: "lead_time" | "bid_claim" | "po_log" | "schedule_only" | "human_range";
+  clock_start_used?:
+    | (
+        | "RFQ_ISSUED"
+        | "QUOTE_RECEIVED"
+        | "SUBMITTAL_APPROVED"
+        | "PO_PLACED"
+        | "RELEASED_TO_PRODUCTION"
+        | "READY_TO_SHIP"
+        | "SHIPPED"
+        | "DELIVERED_TO_SITE"
+        | "ACCEPTED"
+      )
+    | "UNKNOWN"
+    | null;
+  column_basis?: "percentile" | "claim_range";
+  commitment_status?: "prediction_not_commitment";
+  deterministic?: boolean;
+  extra_cycle_calendar_days?: number | null;
+  item_id: string;
+  lead_time_result_id?: string | null;
+  milestone_pair?: MilestonePairView | null;
+  p10_date?: string | null;
+  p10_days?: number | null;
+  p50_date: string;
+  p50_days?: number | null;
+  p80_date: string;
+  p80_days?: number | null;
+  rr_basis?: string | null;
+  rr_probability?: number | string | null;
+  scenario_label?: string | null;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "MilestonePairView".
+ */
+export interface MilestonePairView {
+  calendar: "CALENDAR_DAYS" | "WORKING_DAYS";
+  calendar_id?: string | null;
+  end_event:
+    | "RFQ_ISSUED"
+    | "QUOTE_RECEIVED"
+    | "SUBMITTAL_APPROVED"
+    | "PO_PLACED"
+    | "RELEASED_TO_PRODUCTION"
+    | "READY_TO_SHIP"
+    | "SHIPPED"
+    | "DELIVERED_TO_SITE"
+    | "ACCEPTED";
+  start_event:
+    | "RFQ_ISSUED"
+    | "QUOTE_RECEIVED"
+    | "SUBMITTAL_APPROVED"
+    | "PO_PLACED"
+    | "RELEASED_TO_PRODUCTION"
+    | "READY_TO_SHIP"
+    | "SHIPPED"
+    | "DELIVERED_TO_SITE"
+    | "ACCEPTED";
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
@@ -5540,6 +6240,20 @@ export interface IsolationCheckPayload {
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "ItemLinkPayload".
+ */
+export interface ItemLinkPayload {
+  activity_ref: string;
+  agreement?: number | string | null;
+  alternate_activity_refs?: string[];
+  chain_stage: ChainStage;
+  decision_ref?: string | null;
+  item_id: string;
+  link_basis: LinkBasis;
+  link_status: LinkStatus;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
  * via the `definition` "ItemSpec".
  */
 export interface ItemSpec {
@@ -5566,6 +6280,34 @@ export interface ItemSpec {
 export interface RatingSpec {
   unit: "kVA" | "MVA" | "kW" | "MW" | "ton_refrigeration" | "A";
   value: number | string;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "ItemUnlinkedPayload".
+ */
+export interface ItemUnlinkedPayload {
+  /**
+   * @maxItems 5
+   */
+  candidates?:
+    | []
+    | [LinkCandidate]
+    | [LinkCandidate, LinkCandidate]
+    | [LinkCandidate, LinkCandidate, LinkCandidate]
+    | [LinkCandidate, LinkCandidate, LinkCandidate, LinkCandidate]
+    | [LinkCandidate, LinkCandidate, LinkCandidate, LinkCandidate, LinkCandidate];
+  chain_stage?: "DELIVER";
+  item_id: string;
+  reason: "no_match" | "constraint_only" | "loe_or_summary_only" | "no_linking_text" | "ambiguous_equal";
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "LinkCandidate".
+ */
+export interface LinkCandidate {
+  activity_ref: string;
+  basis: LinkBasis;
+  score: number | string;
 }
 /**
  * source_mismatch, partial_support, polarity_mismatch, unsupported_assumption and
@@ -6072,6 +6814,17 @@ export interface LineMappingPayload {
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "LinkConfirmationDecision".
+ */
+export interface LinkConfirmationDecision {
+  activity_ref: string;
+  chain_stage: ChainStage;
+  item_id: string;
+  rationale?: string | null;
+  schedule_version_id: string;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
  * via the `definition` "LlmCallPayload".
  */
 export interface LlmCallPayload {
@@ -6099,6 +6852,14 @@ export interface LlmCallPayload {
 export interface LlmStartedPayload {
   call_id: string;
   role: RoleAlias;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "LogicCyclePayload".
+ */
+export interface LogicCyclePayload {
+  cycle_activity_refs: string[];
+  cycle_key: string;
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
@@ -6386,6 +7147,23 @@ export interface MissingEvidencePayload {
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "MitigationOptionPayload".
+ */
+export interface MitigationOptionPayload {
+  expected_effect_working_days?: number | null;
+  item_id: string;
+  option_code: MitigationCode;
+  owner_role: string;
+  requires_compliance_check: boolean;
+  requires_human_decision?: true;
+  /**
+   * @maxItems 3
+   */
+  tradeoffs: [] | [string] | [string, string] | [string, string, string];
+  what_if_computation_id?: string | null;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
  * via the `definition` "Money".
  */
 export interface Money {
@@ -6405,6 +7183,20 @@ export interface NearestSite {
   place?: string | null;
   postal_code?: string | null;
   precision_km: number | string;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "NeedByPayload".
+ */
+export interface NeedByPayload {
+  basis: "set_late_start" | "deliver_late_finish" | "override";
+  computation_id: string;
+  controlling_activity_ref: string;
+  data_date: string;
+  item_id: string;
+  need_by_date: string;
+  schedule_version_id: string;
+  total_float_working_days: number;
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
@@ -7354,6 +8146,34 @@ export interface PrivacyRestrictedPayload {
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "ProcurementChainPayload".
+ */
+export interface ProcurementChainPayload {
+  gaps?: ChainStage[];
+  item_id: string;
+  lead_time_finding_id?: string | null;
+  lead_time_result_id?: string | null;
+  milestone_pair?: MilestonePairView | null;
+  single_bar?: boolean;
+  stages: StageRow[];
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "StageRow".
+ */
+export interface StageRow {
+  activity_ref?: string | null;
+  duration_p80_working_days?: number | string | null;
+  duration_working_days: number | string;
+  source: "schedule" | "lead_time" | "compliance" | "assumption";
+  source_calendar?: ("CALENDAR_DAYS" | "WORKING_DAYS") | null;
+  source_p50_days?: number | null;
+  source_p80_days?: number | null;
+  source_ref?: string | null;
+  stage: ChainStage;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
  * via the `definition` "QtyFields".
  */
 export interface QtyFields {
@@ -8255,6 +9075,24 @@ export interface ReviewFindingsTask {
 export interface RevisionDiffedPayload {}
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "RiskAnalysisPayload".
+ */
+export interface RiskAnalysisPayload {
+  computation_id: string;
+  criticality_index: {
+    [k: string]: number | string;
+  };
+  finish_p50_date: string;
+  finish_p80_date: string;
+  iterations: number;
+  method?: "sra_lognormal_2q";
+  scenario_label?: string | null;
+  seed: number;
+  sensitivity_delta_p80_wd: number;
+  shape_sensitive: boolean;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
  * via the `definition` "RoleUnverifiedPayload".
  */
 export interface RoleUnverifiedPayload {
@@ -8274,6 +9112,282 @@ export interface RoutedToDesignProfessionalPayload {
   requirement_id: string;
   reviewer_role?: "design_professional";
   verdict_finding_id: string;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "RunDeliveryScenariosTask".
+ */
+export interface RunDeliveryScenariosTask {
+  data_date_override?: string | null;
+  data_date_override_decision_ref?: string | null;
+  /**
+   * @maxItems 50
+   */
+  items?: DeliveryItem[];
+  near_critical_threshold_working_days?: number | null;
+  need_by_date?: string | null;
+  /**
+   * @maxItems 50
+   */
+  need_by_override?: NeedByOverride[];
+  project_finish_activity_ref?: string | null;
+  risk_iterations?: number | null;
+  risk_seed?: number | null;
+  run_risk_analysis?: boolean | null;
+  /**
+   * @minItems 1
+   * @maxItems 20
+   */
+  scenarios:
+    | [ScenarioInput]
+    | [ScenarioInput, ScenarioInput]
+    | [ScenarioInput, ScenarioInput, ScenarioInput]
+    | [ScenarioInput, ScenarioInput, ScenarioInput, ScenarioInput]
+    | [ScenarioInput, ScenarioInput, ScenarioInput, ScenarioInput, ScenarioInput]
+    | [ScenarioInput, ScenarioInput, ScenarioInput, ScenarioInput, ScenarioInput, ScenarioInput]
+    | [ScenarioInput, ScenarioInput, ScenarioInput, ScenarioInput, ScenarioInput, ScenarioInput, ScenarioInput]
+    | [
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput
+      ]
+    | [
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput
+      ]
+    | [
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput
+      ]
+    | [
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput
+      ]
+    | [
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput
+      ]
+    | [
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput
+      ]
+    | [
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput
+      ]
+    | [
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput
+      ]
+    | [
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput
+      ]
+    | [
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput
+      ]
+    | [
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput
+      ]
+    | [
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput
+      ]
+    | [
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput,
+        ScenarioInput
+      ];
+  schedule_document_id?: string | null;
+  schedule_version_id?: string | null;
+  stale_after_days?: number | null;
+  xer_project_selector?: string | null;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "ScenarioInput".
+ */
+export interface ScenarioInput {
+  award_by_date?: string | null;
+  company_id?: string | null;
+  delivery_clock_phrase?: ("ARO" | "after_approved_drawings" | "after_release" | "unspecified") | null;
+  delivery_clock_start?:
+    | (
+        | "RFQ_ISSUED"
+        | "QUOTE_RECEIVED"
+        | "SUBMITTAL_APPROVED"
+        | "PO_PLACED"
+        | "RELEASED_TO_PRODUCTION"
+        | "READY_TO_SHIP"
+        | "SHIPPED"
+        | "DELIVERED_TO_SITE"
+        | "ACCEPTED"
+      )
+    | "UNKNOWN"
+    | null;
+  delivery_date?: string | null;
+  delivery_evidence_id: string;
+  delivery_finding_id?: string | null;
+  delivery_weeks_high?: number | string | null;
+  delivery_weeks_low?: number | string | null;
+  item_id: string;
+  scenario_label: string;
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
@@ -8378,6 +9492,75 @@ export interface ScRequirementAmbiguousPayload {
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "ScenarioResultPayload".
+ */
+export interface ScenarioResultPayload {
+  avail_p50_date?: string | null;
+  avail_p80_date?: string | null;
+  claim_outside_lead_time_range?: boolean | null;
+  clock_start_used:
+    | (
+        | "RFQ_ISSUED"
+        | "QUOTE_RECEIVED"
+        | "SUBMITTAL_APPROVED"
+        | "PO_PLACED"
+        | "RELEASED_TO_PRODUCTION"
+        | "READY_TO_SHIP"
+        | "SHIPPED"
+        | "DELIVERED_TO_SITE"
+        | "ACCEPTED"
+      )
+    | "UNKNOWN";
+  clock_variant?: "stated" | "assumed_alternative";
+  column_basis?: "percentile" | "claim_range";
+  company_id?: string | null;
+  delivery_evidence_id: string;
+  finish_shift_p50_wd: number | null;
+  finish_shift_p80_wd: number | null;
+  item_id: string;
+  need_by_date?: string | null;
+  prequal_notice_finding_ids?: string[];
+  prequal_screen_result?: ("criteria_met" | "flagged" | "criterion_failed" | "insufficient_evidence") | null;
+  prequal_valid_until?: string | null;
+  risk_class: RiskClass;
+  rule_ids?: string[];
+  scenario_label: string;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "ScheduleHealthPayload".
+ */
+export interface ScheduleHealthPayload {
+  data_date: string;
+  flagged_check_ids: string[];
+  health_status: HealthStatus;
+  restrict_reasons: string[];
+  schedule_version_id: string;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "ScheduleReadPayload".
+ */
+export interface ScheduleReadPayload {
+  activity_count: number;
+  baseline_present: boolean;
+  calendar_count: number;
+  data_date: string;
+  format: "XER" | "MSPDI" | "PMXML" | "CSV" | "MPP";
+  lag_calendar_setting: LagCalendar;
+  mpxj_version?: string | null;
+  parse_warnings?: string[];
+  progressed_activities_setting: ProgressedMode;
+  project_finish_ref: string;
+  project_short_name?: string | null;
+  reader: "mpxj" | "csv";
+  reader_agreement: boolean;
+  relationship_count: number;
+  schedule_version_id: string;
+  total_float_mode: TotalFloatMode;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
  * via the `definition` "ScopeCreepPayload".
  */
 export interface ScopeCreepPayload {
@@ -8451,6 +9634,16 @@ export interface ScreenCounts {
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "SlackRangePayload".
+ */
+export interface SlackRangePayload {
+  item_id: string;
+  scenario_label?: string | null;
+  slack_p50_working_days: number;
+  slack_p80_working_days: number;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
  * via the `definition` "SourceQuarantinedPayload".
  */
 export interface SourceQuarantinedPayload {
@@ -8512,6 +9705,16 @@ export interface SpotCheckPayload {
     | null;
   target_subject_key: string | null;
   target_type: string | null;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "StaleInputPayload".
+ */
+export interface StaleInputPayload {
+  age_days: number;
+  input_kind: "schedule" | "lead_time_result" | "po_log_newer_than_schedule" | "compliance_result";
+  input_ref: string;
+  limit_days: number;
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema

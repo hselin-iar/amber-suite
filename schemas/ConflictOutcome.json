@@ -1,0 +1,66 @@
+{
+  "$defs": {
+    "RiskClass": {
+      "enum": [
+        "can_delay_finish",
+        "watch",
+        "no_impact_current_logic",
+        "cannot_determine"
+      ],
+      "title": "RiskClass",
+      "type": "string"
+    }
+  },
+  "properties": {
+    "finish_shift_p50_wd": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Finish Shift P50 Wd"
+    },
+    "finish_shift_p80_wd": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Finish Shift P80 Wd"
+    },
+    "need_by_date": {
+      "anyOf": [
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Need By Date"
+    },
+    "risk_class": {
+      "$ref": "#/$defs/RiskClass"
+    },
+    "source": {
+      "title": "Source",
+      "type": "string"
+    }
+  },
+  "required": [
+    "source",
+    "need_by_date",
+    "risk_class",
+    "finish_shift_p50_wd",
+    "finish_shift_p80_wd"
+  ],
+  "title": "ConflictOutcome",
+  "type": "object"
+}

@@ -1,0 +1,34 @@
+{
+  "properties": {
+    "age_days": {
+      "title": "Age Days",
+      "type": "integer"
+    },
+    "input_kind": {
+      "enum": [
+        "schedule",
+        "lead_time_result",
+        "po_log_newer_than_schedule",
+        "compliance_result"
+      ],
+      "title": "Input Kind",
+      "type": "string"
+    },
+    "input_ref": {
+      "title": "Input Ref",
+      "type": "string"
+    },
+    "limit_days": {
+      "title": "Limit Days",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "input_ref",
+    "age_days",
+    "limit_days",
+    "input_kind"
+  ],
+  "title": "StaleInputPayload",
+  "type": "object"
+}

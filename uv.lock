@@ -67,8 +67,11 @@ dependencies = [
     { name = "fastapi" },
     { name = "holidays" },
     { name = "httpx" },
+    { name = "jpype1" },
     { name = "jsonschema" },
     { name = "mcp" },
+    { name = "mpxj" },
+    { name = "networkx" },
     { name = "numpy" },
     { name = "openai" },
     { name = "pdfplumber" },
@@ -82,6 +85,7 @@ dependencies = [
     { name = "python-dateutil" },
     { name = "pyyaml" },
     { name = "rapidfuzz" },
+    { name = "scipy" },
     { name = "splink" },
     { name = "sqlalchemy" },
     { name = "tldextract" },
@@ -124,8 +128,11 @@ requires-dist = [
     { name = "fastapi", specifier = ">=0.165" },
     { name = "holidays", specifier = ">=0.109" },
     { name = "httpx", specifier = ">=0.27" },
+    { name = "jpype1", specifier = ">=1.5" },
     { name = "jsonschema", specifier = ">=4.23" },
     { name = "mcp", specifier = ">=2.3,<3" },
+    { name = "mpxj", specifier = ">=14.0" },
+    { name = "networkx", specifier = ">=3.3" },
     { name = "numpy", specifier = ">=2.0" },
     { name = "openai", specifier = ">=1.50" },
     { name = "pdfplumber", specifier = ">=0.11" },
@@ -139,6 +146,7 @@ requires-dist = [
     { name = "python-dateutil", specifier = ">=4.0.0" },
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "rapidfuzz", specifier = ">=3.14.6" },
+    { name = "scipy", specifier = ">=1.14" },
     { name = "splink", specifier = ">=4,<5" },
     { name = "sqlalchemy", specifier = ">=2.0.36,<3" },
     { name = "tldextract", specifier = ">=5.1" },
@@ -1199,6 +1207,22 @@ wheels = [
 ]
 
 [[package]]
+name = "jpype1"
+version = "1.8.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "packaging" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/b9/3d/2bb10e23d532f7e8dba758fa54f59870fd8186146c0e58724c1740704f57/jpype1-1.8.1.tar.gz", hash = "sha256:d3b49ba73868eb16045d2870f23d50326caefad7782bb754a82a40738ca369ca", size = 1051000, upload-time = "2026-11-30T16:11:10.554Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/35/3e/564f1140657dd42d6e8886ebd217d1b278c6bfd229d08c266d4ac7039c99/jpype1-1.8.1-cp312-cp312-macosx_11_0_universal2.whl", hash = "sha256:a34acf1a53642e72477af507b7f207344266f9cef8aa04996f47e99bf69b5324", size = 647957, upload-time = "2026-11-30T16:10:11.744Z" },
+    { url = "https://files.pythonhosted.org/packages/6a/6c/9917aadaca026941df8df5d592055933d2d854d35d6b146c067e047f2794/jpype1-1.8.1-cp312-cp312-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:16c88a7aef613612b169c32a8c06773ab3548098d90a842443a228dda04a96ce", size = 4062128, upload-time = "2026-11-30T16:10:12.926Z" },
+    { url = "https://files.pythonhosted.org/packages/cc/43/5aa1463c44c856e99026e498815f2622252a3de2f79f050e9cf31921a203/jpype1-1.8.1-cp312-cp312-manylinux_2_24_i686.manylinux_2_28_i686.whl", hash = "sha256:c94f59ec058af81d731d3344d5e2c7b6b9e21673576e0b6d835ddff072c3fad6", size = 4012224, upload-time = "2026-11-30T16:10:14.739Z" },
+    { url = "https://files.pythonhosted.org/packages/45/ab/03fd68084e1ccc45fe9df1c61b4fd1b10020d256b4ae62d3e1d609086cac/jpype1-1.8.1-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:31007cadaed1296e945920bc9a7d2bc4b109be5a231078878a3eb2e7cd3740a1", size = 4151521, upload-time = "2026-11-30T16:10:16.25Z" },
+    { url = "https://files.pythonhosted.org/packages/f5/7c/24242d410248261a8ee6d62742e78288fdb0fa05f9098dd9cdfcc3de3baf/jpype1-1.8.1-cp312-cp312-win_amd64.whl", hash = "sha256:0a13024e78f15ce818d2c464e5c777cf27666b20416ea944d93b449e9fc269b2", size = 633926, upload-time = "2026-11-30T16:10:17.582Z" },
+]
+
+[[package]]
 name = "jsonref"
 version = "1.1.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1502,6 +1526,15 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/e0/47/dd32fa426cc72114383ac549964eecb20ecfd886d1e5ccf5340b55b02f57/mpmath-1.3.0.tar.gz", hash = "sha256:7a28eb2a9774d00c7bc92411c19a89209d5da7c4c9a9e227be8330a23a25b91f", size = 508106, upload-time = "2023-03-07T16:47:11.061Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/43/e3/7d92a15f894aa0c9c4b49b8ee9ac9850d6e63b03c9c32c0367a13ae62209/mpmath-1.3.0-py3-none-any.whl", hash = "sha256:a0b2b9fe80bbcd81a6647ff13108738cfb482d481d826cc0e02f5b35e5c88d2c", size = 536198, upload-time = "2023-03-07T16:47:09.197Z" },
+]
+
+[[package]]
+name = "mpxj"
+version = "16.10.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/57/70/57675b68b4fc39bfef57fbe1b4d83163fd6d15198e0541855d69b0678e37/mpxj-16.10.0.tar.gz", hash = "sha256:12f34e5ce80d56a9804ea40c70e50ed5cc4043e71cb0816d9c13622551116b93", size = 31291243, upload-time = "2026-10-05T19:59:22.505Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/b3/c8/f8e5e9a3dcda9f0cc078714f64e8d5f73ba62a45d9b95d5bc41f5c5ee839/mpxj-16.10.0-py3-none-any.whl", hash = "sha256:5cc44621b58c9d218afd26f4a4a6baa614b41d207a69f8f4ff16a8f6d6f2e5cd", size = 31307383, upload-time = "2026-10-05T19:59:03.138Z" },
 ]
 
 [[package]]

@@ -1,0 +1,79 @@
+version: sr-mitigation-v1
+options:
+  EARLY_SUBMITTAL:
+    owner_role: procurement_manager
+    requires_compliance_check: true
+    tradeoffs:
+      - Requires vendor engineering package readiness earlier than baseline
+      - May increase upfront engineering coordination effort
+    basis: DOC3-schedule_risk-P2.1 SR-10
+  PARALLEL_REVIEW_REQUEST:
+    owner_role: design_reviewer
+    requires_compliance_check: true
+    tradeoffs:
+      - Increases parallel review load for engineering reviewers
+      - Requires human sign-off on any partial submittal scope
+    basis: DOC3-schedule_risk-P2.1 SR-10
+  EARLY_RELEASE_LONG_LEAD:
+    owner_role: project_manager
+    requires_compliance_check: false
+    tradeoffs:
+      - Releases procurement commitment before full downstream design completion
+      - May create rework exposure if downstream interface details change
+    basis: DOC3-schedule_risk-P2.1
+  EXPEDITE_FABRICATION:
+    owner_role: procurement_manager
+    requires_compliance_check: false
+    tradeoffs:
+      - Requires supplier shop slot availability confirmation
+      - Subject to factory capacity and overtime limits
+    basis: DOC3-schedule_risk-P2.1
+  EXPEDITED_FREIGHT:
+    owner_role: logistics_coordinator
+    requires_compliance_check: false
+    tradeoffs:
+      - Requires dedicated carrier routing and permit scheduling
+      - Narrower transit buffer for customs or weather events
+    basis: DOC3-schedule_risk-P2.1
+  ALTERNATE_SOURCE:
+    owner_role: procurement_manager
+    requires_compliance_check: true
+    tradeoffs:
+      - Requires vendor qualification and spec compliance verification
+      - Introduces alternate supplier onboarding lead time
+    basis: DOC3-schedule_risk-P2.1 SR-10
+  ALTERNATE_PRODUCT:
+    owner_role: design_reviewer
+    requires_compliance_check: true
+    tradeoffs:
+      - Requires full technical compliance review against project specifications
+      - May alter footprint or electrical interface requirements
+    basis: DOC3-schedule_risk-P2.1 SR-10
+  RESEQUENCE_DOWNSTREAM:
+    owner_role: scheduler
+    requires_compliance_check: true
+    tradeoffs:
+      - Alters installation sequence and downstream trade handoffs
+      - Requires field engineering confirmation of access constraints
+    basis: DOC3-schedule_risk-P2.1 SR-10
+  TEMPORARY_POWER_OR_RENTAL:
+    owner_role: project_manager
+    requires_compliance_check: false
+    tradeoffs:
+      - Temporary equipment requires site space and hookup planning
+      - Permanent tie-in cutover window still required later
+    basis: DOC3-schedule_risk-P2.1
+  SPLIT_DELIVERY:
+    owner_role: procurement_manager
+    requires_compliance_check: true
+    tradeoffs:
+      - Requires separate partial-shipment inspection and compliance tracking
+      - Increases receiving and staging coordination on site
+    basis: DOC3-schedule_risk-P2.1 SR-10
+  ACCEPT_RISK_WITH_DECISION_DATE:
+    owner_role: project_manager
+    requires_compliance_check: false
+    tradeoffs:
+      - Retains schedule exposure past current float buffer
+      - Requires explicit management tracking at the decision date
+    basis: DOC3-schedule_risk-P2.1

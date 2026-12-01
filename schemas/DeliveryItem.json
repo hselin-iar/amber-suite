@@ -1,0 +1,350 @@
+{
+  "$defs": {
+    "ActualDate": {
+      "additionalProperties": false,
+      "properties": {
+        "date": {
+          "format": "date",
+          "title": "Date",
+          "type": "string"
+        },
+        "event": {
+          "enum": [
+            "RFQ_ISSUED",
+            "QUOTE_RECEIVED",
+            "SUBMITTAL_APPROVED",
+            "PO_PLACED",
+            "RELEASED_TO_PRODUCTION",
+            "READY_TO_SHIP",
+            "SHIPPED",
+            "DELIVERED_TO_SITE",
+            "ACCEPTED"
+          ],
+          "title": "Event",
+          "type": "string"
+        },
+        "evidence_id": {
+          "title": "Evidence Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "event",
+        "date",
+        "evidence_id"
+      ],
+      "title": "ActualDate",
+      "type": "object"
+    },
+    "ItemRating": {
+      "additionalProperties": false,
+      "properties": {
+        "unit": {
+          "enum": [
+            "kVA",
+            "MVA",
+            "kW",
+            "MW",
+            "ton_refrigeration",
+            "A"
+          ],
+          "title": "Unit",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Value"
+        }
+      },
+      "required": [
+        "value",
+        "unit"
+      ],
+      "title": "ItemRating",
+      "type": "object"
+    },
+    "Region": {
+      "additionalProperties": false,
+      "description": "Every region field everywhere (§2.15 A). Free text is never accepted.",
+      "properties": {
+        "country": {
+          "pattern": "^[A-Z]{2}$",
+          "title": "Country",
+          "type": "string"
+        },
+        "iso_3166_2": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Z]{2}-[A-Z0-9]{1,3}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Iso 3166 2"
+        },
+        "postal_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Postal Code"
+        }
+      },
+      "required": [
+        "country"
+      ],
+      "title": "Region",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "activity_refs": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 10,
+      "title": "Activity Refs",
+      "type": "array"
+    },
+    "actual_dates": {
+      "items": {
+        "$ref": "#/$defs/ActualDate"
+      },
+      "maxItems": 10,
+      "title": "Actual Dates",
+      "type": "array"
+    },
+    "candidate_document_ids": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 5,
+      "title": "Candidate Document Ids",
+      "type": "array"
+    },
+    "candidate_product_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Candidate Product Id"
+    },
+    "compliance_result_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Compliance Result Id"
+    },
+    "description": {
+      "anyOf": [
+        {
+          "maxLength": 300,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Description"
+    },
+    "equipment_class": {
+      "anyOf": [
+        {
+          "enum": [
+            "generator_diesel",
+            "ups_static",
+            "switchgear_lv",
+            "switchboard",
+            "switchgear_mv",
+            "ats",
+            "chiller",
+            "crah",
+            "transformer_dry",
+            "other"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Equipment Class"
+    },
+    "item_id": {
+      "title": "Item Id",
+      "type": "string"
+    },
+    "lead_time_result_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Lead Time Result Id"
+    },
+    "long_lead": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Long Lead"
+    },
+    "procurement_log_document_ids": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 10,
+      "title": "Procurement Log Document Ids",
+      "type": "array"
+    },
+    "product_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Product Id"
+    },
+    "quantity": {
+      "anyOf": [
+        {
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Quantity"
+    },
+    "rating": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ItemRating"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "requirement_set_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Requirement Set Id"
+    },
+    "ship_to_region": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Region"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "spec_section": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Spec Section"
+    },
+    "submittal_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Submittal Id"
+    },
+    "trade_code": {
+      "anyOf": [
+        {
+          "enum": [
+            "ELECTRICAL",
+            "HVAC_MECHANICAL",
+            "PLUMBING",
+            "FIRE_SPRINKLER",
+            "FIRE_ALARM",
+            "LOW_VOLTAGE",
+            "CONTROLS_BAS",
+            "GENERAL_BUILDING"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Trade Code"
+    }
+  },
+  "required": [
+    "item_id"
+  ],
+  "title": "DeliveryItem",
+  "type": "object"
+}
