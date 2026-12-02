@@ -1,0 +1,20 @@
+version: compliance-must-check-dev-1
+equipment_classes:
+  generator_diesel:
+    - parameter: rated_output_power
+      required: null
+      basis: no_public_default
+      tune: on dev
+    - parameter: rated_apparent_power
+      required: null
+      basis: no_public_default
+      tune: on dev
+    - parameter: rating_class
+      required: null
+      basis: no_public_default
+      tune: on dev
+    # Procurement review: confirm that "block-load" is understood by the reviewer.
+    - parameter: block_load_response
+      required: null
+      basis: no_public_default
+      tune: on dev

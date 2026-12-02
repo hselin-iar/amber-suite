@@ -1,0 +1,51 @@
+version: compliance-genset-dev-1
+entries:
+  - parameter: rated_output_power
+    param_code: RATED_POWER
+    quantity_kind: power
+    canonical_unit: kW
+    better_direction: higher
+    condition_keys: [rating_class, load_pct, power_factor]
+    safety_class: false
+    abs_tol: 0
+    synonyms: [rated output power, rated kW, kilowatt rating]
+    equipment_classes: [generator_diesel]
+    basis: no_public_default
+    tune: on dev
+  - parameter: rated_apparent_power
+    param_code: RATED_APPARENT_POWER
+    quantity_kind: apparent_power
+    canonical_unit: kVA
+    better_direction: higher
+    condition_keys: [rating_class, load_pct, power_factor]
+    safety_class: false
+    abs_tol: 0
+    synonyms: [rated apparent power, rated kVA, kilovolt-ampere rating]
+    equipment_classes: [generator_diesel]
+    basis: no_public_default
+    tune: on dev
+  - parameter: rating_class
+    param_code: RATING_CLASS
+    quantity_kind: rating_class
+    canonical_unit: null
+    better_direction: none
+    condition_keys: [rating_class]
+    safety_class: false
+    abs_tol: 0
+    synonyms: [standby rating, prime rating, emergency standby, prime power]
+    equipment_classes: [generator_diesel]
+    basis: no_public_default
+    tune: on dev
+  # Procurement review: "block-load" may need plain-language explanation.
+  - parameter: block_load_response
+    param_code: BLOCK_LOAD
+    quantity_kind: time
+    canonical_unit: null
+    better_direction: lower
+    condition_keys: [rating_class, load_pct]
+    safety_class: false
+    abs_tol: 0
+    synonyms: [block load acceptance, block load response, load step response]
+    equipment_classes: [generator_diesel]
+    basis: no_public_default
+    tune: on dev

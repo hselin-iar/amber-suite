@@ -1,0 +1,41 @@
+{
+  "properties": {
+    "about_finding_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "About Finding Ids",
+      "type": "array"
+    },
+    "answer_schema": {
+      "additionalProperties": true,
+      "title": "Answer Schema",
+      "type": "object"
+    },
+    "audience": {
+      "enum": [
+        "design_team",
+        "supplier_via_human"
+      ],
+      "title": "Audience",
+      "type": "string"
+    },
+    "question": {
+      "title": "Question",
+      "type": "string"
+    },
+    "template_id": {
+      "title": "Template Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "audience",
+    "question",
+    "answer_schema",
+    "about_finding_ids",
+    "template_id"
+  ],
+  "title": "DraftQuestionPayload",
+  "type": "object"
+}

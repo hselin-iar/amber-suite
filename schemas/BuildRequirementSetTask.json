@@ -1,0 +1,73 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "addendum_document_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Addendum Document Ids",
+      "type": "array"
+    },
+    "drawing_document_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Drawing Document Ids",
+      "type": "array"
+    },
+    "equipment_class": {
+      "enum": [
+        "generator_diesel",
+        "ups_static",
+        "switchgear_lv",
+        "switchboard",
+        "switchgear_mv",
+        "ats",
+        "chiller",
+        "crah",
+        "transformer_dry",
+        "other"
+      ],
+      "title": "Equipment Class",
+      "type": "string"
+    },
+    "include_part3": {
+      "default": false,
+      "title": "Include Part3",
+      "type": "boolean"
+    },
+    "item_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Item Id"
+    },
+    "spec_document_ids": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Spec Document Ids",
+      "type": "array"
+    },
+    "spec_sections": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Spec Sections",
+      "type": "array"
+    }
+  },
+  "required": [
+    "spec_document_ids",
+    "equipment_class"
+  ],
+  "title": "BuildRequirementSetTask",
+  "type": "object"
+}

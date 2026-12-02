@@ -1,0 +1,43 @@
+{
+  "properties": {
+    "basis_counts": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "propertyNames": {
+        "enum": [
+          "compliant",
+          "deviation_declared",
+          "deviation_undisclosed",
+          "missing_evidence",
+          "conflicting_evidence",
+          "cannot_assess"
+        ]
+      },
+      "title": "Basis Counts",
+      "type": "object"
+    },
+    "label": {
+      "const": "suggestion, not a disposition",
+      "default": "suggestion, not a disposition",
+      "title": "Label",
+      "type": "string"
+    },
+    "suggestion": {
+      "enum": [
+        "no_exceptions_noted",
+        "exceptions_noted",
+        "revise_and_resubmit_suggested",
+        "not_reviewable"
+      ],
+      "title": "Suggestion",
+      "type": "string"
+    }
+  },
+  "required": [
+    "suggestion",
+    "basis_counts"
+  ],
+  "title": "DispositionSuggestionPayload",
+  "type": "object"
+}

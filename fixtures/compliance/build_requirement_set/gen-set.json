@@ -1,0 +1,9 @@
+{
+  "spec_document_ids": ["DOC-SPEC-GEN-1"],
+  "spec_sections": ["26 32 15"],
+  "drawing_document_ids": [],
+  "addendum_document_ids": [],
+  "item_id": "GEN-1",
+  "equipment_class": "generator_diesel",
+  "include_part3": false
+}

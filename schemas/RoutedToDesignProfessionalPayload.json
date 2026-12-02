@@ -1,0 +1,29 @@
+{
+  "properties": {
+    "category": {
+      "title": "Category",
+      "type": "string"
+    },
+    "requirement_id": {
+      "title": "Requirement Id",
+      "type": "string"
+    },
+    "reviewer_role": {
+      "const": "design_professional",
+      "default": "design_professional",
+      "title": "Reviewer Role",
+      "type": "string"
+    },
+    "verdict_finding_id": {
+      "title": "Verdict Finding Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "requirement_id",
+    "verdict_finding_id",
+    "category"
+  ],
+  "title": "RoutedToDesignProfessionalPayload",
+  "type": "object"
+}
