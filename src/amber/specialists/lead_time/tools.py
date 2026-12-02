@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Literal, Self
 
-from pydantic import ConfigDict, Field, field_validator, model_validator
+from pydantic import ConfigDict, Field, TypeAdapter, field_validator, model_validator
 
 from amber.core.contract import (
     ClockStart,
@@ -19,8 +19,10 @@ from amber.core.contract import (
     OpenModel,
     StrictModel,
 )
+from amber.core.contract.events import TraceBlobRef
 from amber.core.contract.ids import digest26
 from amber.core.contract.tasks.lead_time import (
+    CLASS_KEY_PATTERN,
     SUBCLASS_TO_COARSE,
     Calendar,
     CheckQuoteTask,
@@ -33,6 +35,7 @@ from amber.core.contract.tasks.lead_time import (
     MilestonePair,
     PoolMethod,
     Quantiles,
+    QuoteCheckPayload,
     QuoteDayType,
     QuoteUnit,
     RefById,
@@ -40,13 +43,16 @@ from amber.core.contract.tasks.lead_time import (
     StageCode,
 )
 from amber.core.evidence import CiteError
+from amber.core.fetch.gateway import FetchRefused, FetchTarget
 from amber.core.specialist import RunContext
 from amber.core.tools.base import Tool, ToolArgsInvalid, ToolSet, record_evidence
 from amber.core.tools.shared import GetFindingArgs, shared_toolset
+from amber.specialists.lead_time.adapters.sources_registry import SourceRegistryEntry
 from amber.specialists.lead_time.config import SizeBandTable
 from amber.specialists.lead_time.domain.classify import build_class_key, size_band
 from amber.specialists.lead_time.domain.clock import normalize_range, resolve_day_type
 from amber.specialists.lead_time.domain.estimate import EstimateCfg, compute_estimate
+from amber.specialists.lead_time.domain.pools import NoComponents
 from amber.specialists.lead_time.domain.units import (
     WorkCalendar,
     round_days,
@@ -164,6 +170,8 @@ def build_toolset(
     timings: Mapping[tuple[str, str], VerifiedClockInput],
     months_to_days: Decimal,
     estimates: Mapping[str, EstimateInputs],
+    sources: Sequence[SourceRegistryEntry],
+    snapshot_pages: Mapping[str, str],
 ) -> ToolSet:
     shared = shared_toolset()
     return ToolSet.of(
@@ -174,7 +182,118 @@ def build_toolset(
         LtExtractQuoteTool(),
         LtNormalizeClockTool(timings, months_to_days=months_to_days),
         LtComputeEstimateTool(estimates),
+        LtCheckQuoteTool(estimates),
+        LtRegistrySourcesTool(sources),
+        FetchPageTool(sources, snapshot_pages),
     )
+
+
+_SOURCE_RANK = {"R1": 0, "R2": 1, "M": 2, "R3": 3, "R4": 4}
+_INTEGER_SETTING = TypeAdapter(int)
+
+
+class LtRegistrySourcesArgs(StrictModel):
+    class_key: str = Field(pattern=CLASS_KEY_PATTERN)
+
+
+class LtRegistrySourcesResult(OpenModel):
+    sources: list[SourceRegistryEntry]
+
+
+class LtRegistrySourcesTool(Tool[LtRegistrySourcesArgs, LtRegistrySourcesResult]):
+    name = "lt_registry_sources"
+    description = "List configured sources for a lead-time class, ranked by source quality."
+    args_model = LtRegistrySourcesArgs
+    result_model = LtRegistrySourcesResult
+
+    def __init__(self, sources: Sequence[SourceRegistryEntry]) -> None:
+        self._sources = tuple(sources)
+
+    async def run(self, args: LtRegistrySourcesArgs, ctx: RunContext) -> LtRegistrySourcesResult:
+        subclass = args.class_key.split("|", maxsplit=1)[0]
+        top_k = _INTEGER_SETTING.validate_python(ctx.rulepack["top_k_sources"], strict=True)
+        if top_k < 0:
+            raise ValueError("top_k_sources must be nonnegative")
+        relevant = [
+            row
+            for row in self._sources
+            if row.rank in _SOURCE_RANK and subclass in row.class_subclasses
+        ]
+        relevant.sort(key=lambda row: (_SOURCE_RANK[row.rank], row.source_id))
+        return LtRegistrySourcesResult(sources=relevant[:top_k])
+
+
+class FetchPageArgs(StrictModel):
+    source_id: str
+
+
+class FetchPageResult(OpenModel):
+    page_id: str
+    content_hash: str
+    retrieved_at: datetime
+    fetch_receipt_id: str
+    text_ref: TraceBlobRef
+    truncated: bool
+
+
+class FetchPageTool(Tool[FetchPageArgs, FetchPageResult]):
+    name = "fetch_page"
+    description = "Read an allowlisted lead-time source from the active snapshot by source ID."
+    args_model = FetchPageArgs
+    result_model = FetchPageResult
+
+    def __init__(
+        self, sources: Sequence[SourceRegistryEntry], snapshot_pages: Mapping[str, str]
+    ) -> None:
+        self._sources = {row.source_id: row for row in sources}
+        self._snapshot_pages = dict(snapshot_pages)
+
+    async def run(self, args: FetchPageArgs, ctx: RunContext) -> FetchPageResult:
+        source = self._sources.get(args.source_id)
+        if source is None:
+            raise ToolArgsInvalid("source_id is not registered for lead time")
+        if (
+            source.rank not in _SOURCE_RANK
+            or source.storage_allowed != "snapshot"
+            or not source.url
+        ):
+            raise ToolArgsInvalid("source_id is not eligible for snapshot fetches")
+        page_id = self._snapshot_pages.get(args.source_id)
+        if ctx.fetch is None or page_id is None:
+            raise ToolArgsInvalid("source_id has no active snapshot page")
+        budget = _INTEGER_SETTING.validate_python(
+            ctx.rulepack["page_section_max_tokens"], strict=True
+        )
+        if budget <= 0:
+            raise ValueError("page_section_max_tokens must be positive")
+        page = await ctx.fetch.fetch(
+            FetchTarget(snapshot_page_id=page_id), purpose="verify_candidate"
+        )
+        if isinstance(page, FetchRefused):
+            raise ToolArgsInvalid(f"Snapshot fetch refused: {page.code}")
+        if (
+            page.receipt.provider != "snapshot"
+            or page.receipt.url != source.url
+            or page.receipt.terms_decision != "allowed"
+        ):
+            raise ToolArgsInvalid("The receipt does not authorize the registered snapshot source")
+        self.check_document(ctx, page.document_id)
+        text = "\n".join(
+            line
+            for number in range(1, page.page_count + 1)
+            for line in ctx.docs.page(page.document_id, number).text.splitlines()
+            if not _PRICE_TEXT.search(line)
+        ).encode()
+        # A UTF-8 byte cap upper-bounds tokens and keeps the reference provider-independent.
+        limited = text[:budget].decode(errors="ignore").encode()
+        return FetchPageResult(
+            page_id=page.document_id,
+            content_hash=page.receipt.content_hash,
+            retrieved_at=page.receipt.fetched_at,
+            fetch_receipt_id=page.receipt.receipt_id,
+            text_ref=ctx.blobs.put(limited, data_class=DataClass.INTERNAL),
+            truncated=len(limited) < len(text),
+        )
 
 
 type QuoteField = Literal[
@@ -430,3 +549,96 @@ class LtComputeEstimateTool(Tool[LtComputeEstimateArgs, EstimateDraftView]):
             band=result.band,
             calibrated=result.calibrated,
         )
+
+
+class LtCheckQuoteArgs(StrictModel):
+    quote_id: str
+    item_id: str
+
+
+class LtCheckQuoteTool(Tool[LtCheckQuoteArgs, QuoteCheckPayload]):
+    name = "lt_check_quote"
+    description = "Check a verified quote against its item and class reference range."
+    args_model = LtCheckQuoteArgs
+    result_model = QuoteCheckPayload
+
+    def __init__(self, inputs: Mapping[str, EstimateInputs]) -> None:
+        self._inputs = inputs
+
+    async def run(self, args: LtCheckQuoteArgs, ctx: RunContext) -> QuoteCheckPayload:
+        try:
+            inputs = self._inputs[args.item_id]
+            quote, duration = inputs.quotes[args.quote_id]
+        except KeyError as exc:
+            raise ToolArgsInvalid("The quote reference is not available for this item.") from exc
+        missing: list[Literal["validity", "quantity", "terms", "clock_start"]] = []
+        if quote.valid_until is None:
+            missing.append("validity")
+        if quote.quantity is None:
+            missing.append("quantity")
+        if not (quote.incoterm or quote.terms_notes or quote.evidence_ids.get("terms")):
+            missing.append("terms")
+        if not quote.clock_phrase_quote or quote.clock_start_event == "UNKNOWN":
+            missing.append("clock_start")
+        today = ctx.clock.now().date()
+        age = (today - quote.quote_date).days if quote.quote_date else None
+        max_age = _INTEGER_SETTING.validate_python(
+            ctx.rulepack["a2_c3_quote_max_age_days"], strict=True
+        )
+        normalized = duration.low_days if duration.bridge_impossible is None else None
+        class_range = self._class_range(inputs) if normalized is not None else None
+        band: Literal["below_p10", "in_band", "far_above", "no_class_pool"] = "no_class_pool"
+        if class_range is not None and normalized is not None:
+            factor = TypeAdapter(Decimal | None).validate_python(
+                ctx.rulepack["lt05_far_above_factor"]
+            )
+            band = "in_band"
+            if normalized < class_range.p10:
+                band = "below_p10"
+            elif (
+                factor is not None
+                and class_range.p90 is not None
+                and normalized > class_range.p90 * factor
+            ):
+                band = "far_above"
+        return QuoteCheckPayload(
+            item_id=args.item_id,
+            quote_id=quote.quote_id,
+            quote_ref=RefById(document_id=quote.document_id),
+            treated_as_tier="T2_MAKER_ESTIMATE" if missing else quote.tier,
+            lead_time_value=quote.lead_time_value,
+            lead_time_unit=quote.lead_time_unit,
+            day_type=quote.day_type,
+            clock_phrase_quote=quote.clock_phrase_quote,
+            end_phrase_quote=quote.end_phrase_quote,
+            incoterm=quote.incoterm,
+            clock_start_event=quote.clock_start_event,
+            clock_end_event=quote.clock_end_event,
+            normalized_days=normalized,
+            milestone_pair=inputs.item.pair,
+            missing_fields=missing,
+            quote_date=quote.quote_date,
+            valid_until=quote.valid_until,
+            quote_age_days=age,
+            stale=(age is not None and age > max_age)
+            or (quote.valid_until is not None and quote.valid_until < today),
+            class_p10_days=class_range.p10 if class_range else None,
+            class_p50_days=class_range.p50 if class_range else None,
+            class_p90_days=class_range.p90 if class_range else None,
+            band_check=band,
+            conversions=list(duration.lines),
+        )
+
+    @staticmethod
+    def _class_range(inputs: EstimateInputs) -> Quantiles | None:
+        try:
+            return compute_estimate(
+                inputs.item,
+                [duration for _, duration in inputs.rows.values()],
+                {key: row for key, (row, _) in inputs.rows.items()},
+                [],
+                list(inputs.experts.values()),
+                inputs.config,
+            ).quantiles
+        except NoComponents:
+            return None

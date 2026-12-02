@@ -1,16 +1,22 @@
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 from pydantic import ValidationError
 
-from amber.core.contract import Evidence
+from amber.core.contract import Evidence, FetchReceipt
 from amber.core.contract.tasks.lead_time import MilestonePair
+from amber.core.fetch.gateway import FetchedPage, FetchGateway, FetchTarget
 from amber.core.tools.base import evidence_ledger
+from amber.specialists.lead_time.adapters.sources_registry import SourceRegistryEntry
 from amber.specialists.lead_time.config import load_config
 from amber.specialists.lead_time.models import ClockContext
 from amber.specialists.lead_time.tools import (
+    FetchPageArgs,
+    FetchPageTool,
     LtClassifyArgs,
     LtClassifyTool,
     LtDatesArgs,
@@ -19,10 +25,96 @@ from amber.specialists.lead_time.tools import (
     LtExtractQuoteTool,
     LtNormalizeClockArgs,
     LtNormalizeClockTool,
+    LtRegistrySourcesArgs,
+    LtRegistrySourcesTool,
     QuoteFieldClaim,
     VerifiedClockInput,
 )
 from tests.integration.toy.toy import DOC_A, SCOPE_A, make_context
+
+
+@pytest.mark.asyncio
+async def test_registry_sources_filters_and_ranks_for_the_equipment_subclass() -> None:
+    rows = tuple(
+        SourceRegistryEntry.model_validate(
+            {
+                "source_id": source_id,
+                "publisher": "Synthetic",
+                "rank": rank,
+                "class_subclasses": [subclass],
+                "storage_allowed": "snapshot",
+            }
+        )
+        for source_id, rank, subclass in [
+            ("SYN-LOW", "R4", "generator_diesel"),
+            ("SYN-DRAFT", "D", "generator_diesel"),
+            ("SYN-HIGH", "R1", "generator_diesel"),
+            ("SYN-OTHER", "R1", "chiller_air_cooled"),
+        ]
+    )
+    harness = make_context({})
+    ctx = replace(harness.ctx, rulepack=replace(harness.ctx.rulepack, values={"top_k_sources": 1}))
+    tool = LtRegistrySourcesTool(rows)
+    args = LtRegistrySourcesArgs(class_key="generator_diesel|single|standard|unknown|unknown")
+    result = await tool.run(args, ctx)
+    assert [row.source_id for row in result.sources] == ["SYN-HIGH"]
+
+
+@pytest.mark.asyncio
+async def test_fetch_page_rejects_unregistered_source_before_fetching() -> None:
+    harness = make_context({})
+    fetch = Mock()
+    ctx = replace(harness.ctx, fetch=fetch)
+    tool = FetchPageTool((), {"SYN-UNREGISTERED": "SYN-PAGE"})
+    with pytest.raises(ValueError, match="source_id"):
+        await tool.run(FetchPageArgs(source_id="SYN-UNREGISTERED"), ctx)
+    fetch.fetch.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_fetch_page_uses_snapshot_id_and_keeps_only_unpriced_text() -> None:
+    harness = make_context({}, texts={DOC_A: (SCOPE_A, "Delivery in 12 weeks.\nPrice: $20,000.")})
+    url = "https://example.test/lead-time"
+    source = SourceRegistryEntry.model_validate(
+        {
+            "source_id": "SYN-REGISTERED",
+            "publisher": "Synthetic",
+            "rank": "R1",
+            "class_subclasses": ["generator_diesel"],
+            "storage_allowed": "snapshot",
+            "url": url,
+        }
+    )
+    receipt = FetchReceipt(
+        receipt_id="SYN-RECEIPT",
+        url=url,
+        final_url=url,
+        http_status=200,
+        fetched_at=harness.clock.now(),
+        content_hash="SYN-HASH",
+        warc_record_id="SYN-WARC",
+        provider="snapshot",
+        terms_decision="allowed",
+        liveness_checked_at=None,
+    )
+    fetch = Mock(spec=FetchGateway)
+    fetch.fetch.return_value = FetchedPage(
+        receipt=receipt,
+        document_id=DOC_A,
+        content_type="text/plain",
+        page_count=1,
+        links=[],
+        robots="allowed",
+    )
+    rulepack = replace(harness.ctx.rulepack, values={"page_section_max_tokens": 100})
+    ctx = replace(harness.ctx, fetch=fetch, rulepack=rulepack)
+    tool = FetchPageTool((source,), {"SYN-REGISTERED": "SYN-SNAPSHOT-PAGE"})
+    result = await tool.run(FetchPageArgs(source_id="SYN-REGISTERED"), ctx)
+    fetch.fetch.assert_awaited_once_with(
+        FetchTarget(snapshot_page_id="SYN-SNAPSHOT-PAGE"), purpose="verify_candidate"
+    )
+    assert result.fetch_receipt_id == receipt.receipt_id
+    assert ctx.blobs.get(result.text_ref.ref) == b"Delivery in 12 weeks."
 
 
 @pytest.mark.asyncio
