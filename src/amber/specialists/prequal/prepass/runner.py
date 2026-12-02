@@ -8,6 +8,7 @@ from amber.core.ingest import load_ingest_config, scan_issues
 from amber.core.specialist import RunContext
 from amber.core.tools import Tool
 from amber.specialists.prequal.prepass.acroform import acroform_extract
+from amber.specialists.prequal.prepass.alteration import AlterationSignal, detect_alteration_signals
 from amber.specialists.prequal.prepass.anchors import FieldCandidate, anchor_extract
 from amber.specialists.prequal.prepass.classify_guess import FormLayout, classify_form
 from amber.specialists.prequal.prepass.injection import InstructionHit, locate_instructions
@@ -22,6 +23,7 @@ class PrepassResult(StrictModel):
     candidates: tuple[FieldCandidate, ...]
     instruction_hits: tuple[InstructionHit, ...]
     hidden_text_hits: tuple[Locator, ...]
+    alteration_signals: tuple[AlterationSignal, ...] = ()
     pages_total: int
     pages_failed: int
     quarantined: bool
@@ -31,7 +33,8 @@ def run_prepass(ctx: RunContext, document_id: str, layouts: Sequence[FormLayout]
     Tool.check_document(ctx, document_id)
     document = ctx.docs.document(document_id)
     count = ctx.docs.page_count(document_id)
-    pages = [ctx.docs.page(document_id, page).text for page in range(1, count + 1)]
+    parsed = [ctx.docs.page(document_id, page) for page in range(1, count + 1)]
+    pages = [page.text for page in parsed]
     layout, edition = classify_form(pages, layouts)
     hits = tuple(
         hit for number, page in enumerate(pages, 1) for hit in locate_instructions(page, number)
@@ -49,6 +52,7 @@ def run_prepass(ctx: RunContext, document_id: str, layouts: Sequence[FormLayout]
     unavailable = {issue.page_no for issue in issues if issue.kind == "page_unreadable"}
     quarantined = bool(hits or hidden)
     candidates: tuple[FieldCandidate, ...] = ()
+    alterations: tuple[AlterationSignal, ...] = ()
     if layout is not None and edition is not None and not quarantined:
         spec = layout.editions[edition]
         anchors = anchor_extract(ctx, document_id, layout.form_family, spec.anchors)
@@ -63,6 +67,12 @@ def run_prepass(ctx: RunContext, document_id: str, layouts: Sequence[FormLayout]
             if locator.page not in unavailable:
                 selected.setdefault((candidate.field, locator.page, locator.char_span), candidate)
         candidates = tuple(selected.values())
+        alterations = tuple(
+            signal for page in parsed for signal in detect_alteration_signals(page, candidates)
+        )
+        if alterations:
+            candidates = ()
+            quarantined = True
     return PrepassResult(
         document_id=document_id,
         document_version_hash=document.document_version_hash,
@@ -72,6 +82,7 @@ def run_prepass(ctx: RunContext, document_id: str, layouts: Sequence[FormLayout]
         candidates=candidates,
         instruction_hits=hits,
         hidden_text_hits=hidden,
+        alteration_signals=alterations,
         pages_total=count,
         pages_failed=len(unavailable),
         quarantined=quarantined,

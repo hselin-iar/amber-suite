@@ -10,7 +10,8 @@ from typing import Self
 from pydantic import model_validator
 
 from amber.core.agent import PipelineSpec, Step, UnitState
-from amber.core.contract import Confidence, DataClass, Evidence, Finding, StrictModel
+from amber.core.contract import Confidence, DataClass, Evidence, Finding, OpenItem, StrictModel, ids
+from amber.core.contract.registries import OpenItemReason
 from amber.core.contract.tasks.prequal import (
     AssessVendorsTask,
     CheckExpiryTask,
@@ -19,8 +20,10 @@ from amber.core.contract.tasks.prequal import (
     CriterionTemplate,
     ExpiryBeforeMilestonePayload,
     NotAssessedReason,
+    PossibleAlterationPayload,
     ScreenCounts,
     ScreenResult,
+    VendorRef,
     VendorScreenSummaryPayload,
 )
 from amber.core.specialist import RunContext
@@ -30,6 +33,7 @@ from amber.specialists.prequal.facts_builder import certificate_facts
 from amber.specialists.prequal.findings import FindingFactory
 from amber.specialists.prequal.models import CriteriaSet, Criterion
 from amber.specialists.prequal.prepass.classify_guess import FormLayout, load_form_families
+from amber.specialists.prequal.prepass.runner import PrepassResult
 from amber.specialists.prequal.repo import PrequalRepo, StoredVendorScreen
 from amber.specialists.prequal.rules.aggregate import CriterionAssessment, screen_result
 from amber.specialists.prequal.rules.criteria import CriterionEval, CriterionFacts, check_criterion
@@ -346,6 +350,64 @@ def assessment_state(
     )
 
 
+def _request_security_review(
+    ctx: RunContext,
+    state: UnitState,
+    data: AssessmentState,
+    vendor: VendorRef,
+    prepass: PrepassResult,
+    factory: FindingFactory,
+) -> None:
+    findings: list[str] = []
+    if prepass.alteration_signals:
+        signal = prepass.alteration_signals[0]
+        evidence = ctx.docs.cite(prepass.document_id, signal.locator)
+        if evidence.data_class != DataClass.PRICE and ctx.verifier.verify(evidence).verified:
+            body = PossibleAlterationPayload(
+                criteria_set_id=data.criteria.criteria_set_id,
+                company_id=vendor.company_id,
+                document_id=prepass.document_id,
+                page=signal.page,
+                signals=["text_over_text"],
+                field=signal.field,
+            )
+            finding = _computed(
+                factory.build(
+                    "possible_alteration",
+                    body.model_dump(mode="json"),
+                    statement="Different text tokens occupy the same position in a form field.",
+                    severity="blocking",
+                    confidence=Confidence(
+                        band="low",
+                        kind="judgment",
+                        calibration="uncalibrated",
+                        method="prequal.form_layer_scan",
+                    ),
+                    evidence_ids=[evidence.evidence_id],
+                )
+            )
+            state.evidence[evidence.evidence_id] = evidence
+            state.findings.append(finding)
+            findings.append(finding.finding_id)
+    state.open_items.append(
+        OpenItem(
+            open_item_id="OI-"
+            + ids.digest26(
+                [ctx.run_id, vendor.company_id, prepass.document_id, "REVIEW_CHALLENGE"]
+            ),
+            reason_code=OpenItemReason.REVIEW_CHALLENGE,
+            needed=f"Review quarantined document {prepass.document_id}.",
+            from_role="security_reviewer",
+            question="Can an independently verified copy of the document be supplied?",
+            answer_schema={"replacement_document_id": "string"},
+            blocking=True,
+            deadline=None,
+            finding_ids=findings,
+            owner_role="security_reviewer",
+        )
+    )
+
+
 async def _assess_vendors(ctx: RunContext, state: UnitState) -> None:
     data = state.data
     if not isinstance(data, AssessmentState):
@@ -364,6 +426,9 @@ async def _assess_vendors(ctx: RunContext, state: UnitState) -> None:
     )
     for vendor in data.task.vendors:
         prepasses = read_vendor_prepasses(ctx, vendor.document_ids, data.layouts)
+        for prepass in prepasses:
+            if prepass.quarantined:
+                _request_security_review(ctx, state, data, vendor, prepass, factory)
         rows: list[SavedCriterionEvaluation] = []
         evidence: dict[str, Evidence] = {}
         for criterion in data.criteria.criteria:

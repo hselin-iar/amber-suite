@@ -24,7 +24,12 @@ class PrequalSpecialist(BaseSpecialist):
     tools: ClassVar[Mapping[str, ToolEntry]] = {
         "prequal.assess_vendors": ToolEntry(
             AssessVendorsTask,
-            ("criterion_result", "vendor_screen_summary", "expiry_before_milestone"),
+            (
+                "criterion_result",
+                "vendor_screen_summary",
+                "expiry_before_milestone",
+                "possible_alteration",
+            ),
             "small",
             "Evaluate vendor evidence against a frozen criteria set.",
         ),
