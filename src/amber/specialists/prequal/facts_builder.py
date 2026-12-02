@@ -5,6 +5,7 @@ from datetime import date
 
 from amber.core.contract import DataClass, Evidence, EvidenceSide
 from amber.core.contract.tasks.prequal import CriterionTemplate, EvidenceRank, VendorRef
+from amber.core.evidence import CiteError
 from amber.core.specialist import RunContext
 from amber.specialists.prequal.domain.dates import parse_date
 from amber.specialists.prequal.models import Criterion
@@ -14,13 +15,16 @@ from amber.specialists.prequal.rules.criteria import CriterionFacts
 
 
 def _verified_citation(ctx: RunContext, field: FieldCandidate) -> Evidence | None:
-    evidence = ctx.docs.cite(
-        field.document_id,
-        field.locator,
-        field.raw_text,
-        side=EvidenceSide.CLAIM,
-        claim_supported=field.field,
-    )
+    try:
+        evidence = ctx.docs.cite(
+            field.document_id,
+            field.locator,
+            field.raw_text,
+            side=EvidenceSide.CLAIM,
+            claim_supported=field.field,
+        )
+    except CiteError:
+        return None
     if evidence.data_class == DataClass.PRICE or not ctx.verifier.verify(evidence).verified:
         return None
     return evidence.model_copy(update={"verified": True})

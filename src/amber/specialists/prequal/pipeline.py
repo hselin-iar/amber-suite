@@ -35,6 +35,7 @@ from amber.core.contract.tasks.prequal import (
     VendorRef,
     VendorScreenSummaryPayload,
 )
+from amber.core.evidence import CiteError
 from amber.core.specialist import RunContext
 from amber.core.store import EvidenceRepo, ResultRepo, ScopeGuard, ScopeViolation, Store
 from amber.specialists.prequal.domain.expiry import expiries_before_milestones
@@ -370,8 +371,15 @@ def _request_security_review(
     findings: list[str] = []
     if prepass.alteration_signals:
         signal = prepass.alteration_signals[0]
-        evidence = ctx.docs.cite(prepass.document_id, signal.locator, side=EvidenceSide.CLAIM)
-        if evidence.data_class != DataClass.PRICE and ctx.verifier.verify(evidence).verified:
+        try:
+            evidence = ctx.docs.cite(prepass.document_id, signal.locator, side=EvidenceSide.CLAIM)
+        except CiteError:
+            evidence = None
+        if (
+            evidence is not None
+            and evidence.data_class != DataClass.PRICE
+            and ctx.verifier.verify(evidence).verified
+        ):
             body = PossibleAlterationPayload(
                 criteria_set_id=data.criteria.criteria_set_id,
                 company_id=vendor.company_id,
