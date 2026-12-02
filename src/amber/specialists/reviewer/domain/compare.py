@@ -94,7 +94,7 @@ def _one(
             if isinstance(conv_t, Incompatible):
                 return "needs_interpretation", "tolerance_unit_incompatible"
             abs_part = conv_t.value
-        rel_part = (tol.rel or Decimal(0)) * abs(va)
+        rel_part = (tol.rel or Decimal(0)) * max(abs(va), abs(vb))
         limit = max(abs_part, rel_part)
     return ("equal", "") if abs(va - vb) <= limit else ("mismatch", "outside_tolerance")
 

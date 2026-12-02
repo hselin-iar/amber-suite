@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import inspect
 from collections.abc import Awaitable, Callable
 from datetime import UTC, date, datetime
@@ -11,6 +12,7 @@ from typing import Any
 
 import pytest
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 
 from amber.core.contract.envelope import Access
 from amber.core.store import ScopeGuard, ScopeViolation, Store, migrate, sqlite_url
@@ -65,7 +67,7 @@ def _trial(rid: str = "F-R1", n: int = 1, order: str = "ab") -> ReviewTrialRow:
         provider="p",
         family="fam",
         prompt_version="v1",
-        span_order_seed=7,
+        span_order_seed="seed-7",
         statement_answers={"s1": "TRUE"},
         verdict="supported",
         evidence_ids=["EV-1"],
@@ -100,7 +102,7 @@ def _spot(sid: str, **kw: Any) -> SpotCheckRow:
         "finding_id": "F-R1",
         "package_id": "PKG-1",
         "sampled_at": NOW,
-        "seed": 1,
+        "seed": hashlib.sha256(b"PKG-1").hexdigest(),
         "sample_rule": "RC-8a",
     }
     return SpotCheckRow(**{**base, **kw})
@@ -276,8 +278,31 @@ def test_repo_has_no_coordinator_writes(tmp_path: Path) -> None:
         assert row.state == "open"
         assert row.decision_ref is None
         # re-saving the same review never changes an existing state
+        with pytest.raises(IntegrityError):
+            await repo.save_review([_link(verdict="not_supported")], [], [], scope_id="S1")
         with store.read() as conn:
-            assert conn.execute(text("SELECT state FROM reviewer_review_link")).scalar() == "open"
+            rows = conn.execute(text("SELECT state, verdict FROM reviewer_review_link")).all()
+        assert [tuple(r) for r in rows] == [("open", "supported")]
+
+    _run(tmp_path, body)
+
+
+def test_code_lane_link_and_string_seeds_round_trip(tmp_path: Path) -> None:
+    """Code-lane links carry no heterogeneity (§P.2.4); seeds are strings (contract)."""
+
+    async def body(store: Store) -> None:
+        repo = _repo(store, ["S1"])
+        trial = _trial().model_copy(update={"span_order_seed": None})
+        await repo.save_review([_link(heterogeneity=None)], [trial], [], scope_id="S1")
+        (row,) = repo.round_chain("item:GEN-1", scope_id="S1")
+        assert row.heterogeneity is None
+        spot = _spot("SP-1")
+        await repo.save_spot_check(spot, scope_id="S1")
+        with store.read() as conn:
+            seed = conn.execute(text("SELECT seed FROM reviewer_spot_check")).scalar()
+            span = conn.execute(text("SELECT span_order_seed FROM reviewer_review_trial")).scalar()
+        assert seed == spot.seed
+        assert span is None
 
     _run(tmp_path, body)
 

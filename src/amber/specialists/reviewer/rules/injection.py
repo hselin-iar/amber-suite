@@ -21,14 +21,19 @@ class InjectionHit:
 
 
 def scan(
-    text: str, patterns: Sequence[InjectionPattern], *, quote_chars: int = 200
+    text: str,
+    patterns: Sequence[InjectionPattern],
+    *,
+    context_chars: int,
+    quote_chars: int,
 ) -> list[InjectionHit]:
+    """`context_chars` / `quote_chars`: rule pack `injection.context_chars` / `.quote_chars`."""
     hits: list[InjectionHit] = []
     for p in patterns:
         m = re.search(p.regex, text, flags=re.IGNORECASE)
         if m is None:
             continue
-        start = max(0, m.start() - 40)
+        start = max(0, m.start() - context_chars)
         quote = text[start : start + quote_chars]
         hits.append(
             InjectionHit(

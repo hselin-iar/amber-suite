@@ -19,9 +19,22 @@ from amber.core.contract.base import (
 from amber.core.contract.envelope import CheckRun, DependsOn, ErrorItem, OpenItem
 from amber.core.contract.evidence import Evidence, Locator
 from amber.core.contract.finding import Finding, Value
-from amber.core.contract.tasks.reviewer import CodeResult
+from amber.core.contract.tasks.reviewer import (
+    CheckKind,
+    CodeResult,
+    Heterogeneity,
+    LinkState,
+    Verdict,
+)
 
-__all__ = ["EvidenceView", "Extracted", "PairResult", "RunState", "TargetView"]
+__all__ = [
+    "EvidenceView",
+    "Extracted",
+    "PairResult",
+    "ReviewLinkRow",
+    "RunState",
+    "TargetView",
+]
 
 
 class _Frozen(StrictModel):
@@ -106,3 +119,23 @@ class RunState:
     fired: set[str] = field(default_factory=lambda: set[str]())
     """Rule ids that changed an outcome (Review.reason_codes)."""
     config_deps: list[DependsOn] = field(default_factory=lambda: list[DependsOn]())
+
+
+class ReviewLinkRow(StrictModel):
+    review_finding_id: str
+    target_finding_id: str
+    result_id: str
+    target_subject_key: str
+    target_output_hash: str
+    check_kind: CheckKind
+    verdict: Verdict
+    rubric_version: str
+    heterogeneity: Heterogeneity | None
+    """None on the code lane (no reviewer model, §P.2.4)."""
+    round_no: int
+    correlation_id: str
+    parent_correlation_id: str | None = None
+    cache_key: str
+    # Read-side only: the coordinator owns these. `save_review` refuses anything but a new open row.
+    state: LinkState = "open"
+    decision_ref: str | None = None

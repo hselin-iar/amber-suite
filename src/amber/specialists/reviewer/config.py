@@ -24,6 +24,7 @@ from amber.specialists.reviewer import ids
 from amber.specialists.reviewer.consistency.registry import ConsistencyRegistry
 from amber.specialists.reviewer.domain.atomize import AtomizeTemplates
 from amber.specialists.reviewer.domain.check_kinds import CheckKindDefaults
+from amber.specialists.reviewer.domain.heterogeneity import Band
 from amber.specialists.reviewer.rubric import Rubric
 
 __all__ = [
@@ -133,8 +134,27 @@ class ReviewerConfig:
 
     @classmethod
     def from_views(cls, rulepack: RulePackView, root: Path = CONFIG_ROOT) -> ReviewerConfig:
-        """From `ctx.rulepack` (core already refused a leaf without a basis)."""
-        return cls._build(root, rulepack.version, dict(rulepack.values), rulepack.hash)
+        """From `ctx.rulepack` (core already refused a leaf without a basis). Loaded once per
+        (rule pack version and hash, config file hashes), §P.3.2: an edited file reloads."""
+        values = dict(rulepack.values)
+        rels = (
+            f"{ids.RUBRIC_DIR}/{values['rubric.current']}.yaml",
+            ids.CONSISTENCY_REGISTRY_PATH,
+            ids.CHECK_KIND_DEFAULTS_PATH,
+            ids.ATOMIZE_TEMPLATES_PATH,
+            ids.INJECTION_PATTERNS_PATH,
+            ids.READ_FIELDS_PATH,
+        )
+        key = (
+            str(root),
+            rulepack.version,
+            rulepack.hash,
+            tuple(hashlib.sha256((root / rel).read_bytes()).hexdigest() for rel in rels),
+        )
+        cached = _LOADED.get(key)
+        if cached is None:
+            cached = _LOADED[key] = cls._build(root, rulepack.version, values, rulepack.hash)
+        return cached
 
     @classmethod
     def _build(
@@ -177,6 +197,14 @@ class ReviewerConfig:
         return self.decimal("name.strong"), self.decimal("name.possible")
 
     @property
+    def cap_band(self) -> Band:
+        """RC-10: the highest band a same-family reviewer may give (`heterogeneity.cap_band`)."""
+        value = self.settings["heterogeneity.cap_band"]
+        if value not in ("low", "medium", "high"):
+            raise ValueError(f"heterogeneity.cap_band must be low|medium|high, got {value!r}")
+        return value
+
+    @property
     def severity_map(self) -> Mapping[str, Mapping[Severity, Severity]]:
         return cast("Mapping[str, Mapping[Severity, Severity]]", self.settings["severity.map"])
 
@@ -191,3 +219,7 @@ class ReviewerConfig:
             )
             for rel, digest in sorted(self.file_hashes.items())
         ]
+
+
+_LOADED: dict[tuple[str, str, str, tuple[str, ...]], ReviewerConfig] = {}
+"""`from_views` cache; keys carry every input hash, so a stale entry is never returned."""

@@ -24,8 +24,7 @@ from amber.specialists.reviewer.domain.rounds import round_state
 from amber.specialists.reviewer.domain.sampling import spot_check_pick
 from amber.specialists.reviewer.domain.severity import max_severity, severity_for
 from amber.specialists.reviewer.domain.units import Converted, Incompatible, convert
-from amber.specialists.reviewer.models import Extracted
-from amber.specialists.reviewer.repo import ReviewLinkRow
+from amber.specialists.reviewer.models import Extracted, ReviewLinkRow
 from tests.unit.reviewer.rv_helpers import view
 
 CFG = ReviewerConfig.load()
@@ -139,6 +138,23 @@ def test_tolerance_and_weeks_vs_days() -> None:
     assert res.tolerance_used == {"abs": "2", "unit": "day"}
     k = _x("F-B", 9, unit="kVA")
     assert compare_pair(row, a, k, None, name_bands=BANDS).code_result == "needs_interpretation"
+
+
+@pytest.mark.parametrize(
+    ("va", "vb", "tol", "expected"),
+    [
+        # rel is taken of max(|a|, |b|): 0.095 * 110 = 10.45 >= 10, in either order
+        (100, 110, Tolerance(rel=Decimal("0.095")), "equal"),
+        (100, 111, Tolerance(rel=Decimal("0.095")), "mismatch"),
+        (63, 65, Tolerance(abs=Decimal(2), unit="day"), "equal"),
+        (63, 65, Tolerance(abs=Decimal(1), unit="day"), "mismatch"),
+    ],
+)
+def test_tolerance_is_symmetric(va: int, vb: int, tol: Tolerance, expected: str) -> None:
+    row = ROWS["p50_days"].model_copy(update={"unit": None})
+    a, b = _x("F-A", va, unit="day"), _x("F-B", vb, unit="day")
+    assert compare_pair(row, a, b, tol, name_bands=BANDS).code_result == expected
+    assert compare_pair(row, b, a, tol, name_bands=BANDS).code_result == expected
 
 
 def test_interpret_only_never_code_flag() -> None:
@@ -283,8 +299,13 @@ def test_heterogeneity() -> None:
     assert label("fa", "m1", "fa", "m2") == "different_model_same_family"
     assert label("fa", "m1", "fa", "m1") == "same_model"
     assert label(None, None, "fb", "m2") == "same_model"  # E4 unknown producer
-    assert band_cap("same_model") == band_cap("different_model_same_family") == "medium"
-    assert band_cap("different_family") == "high"
+    cap = CFG.cap_band
+    assert cap == "medium"
+    assert band_cap("same_model", cap_band=cap) == "medium"
+    assert band_cap("different_model_same_family", cap_band=cap) == "medium"
+    assert band_cap("different_family", cap_band=cap) == "high"
+    # the cap is the rule pack's value, not a constant
+    assert band_cap("same_model", cap_band="low") == "low"
 
 
 _KEY: dict[str, Any] = {

@@ -6,7 +6,9 @@ from typing import Literal
 
 from amber.core.contract.tasks.reviewer import Heterogeneity
 
-__all__ = ["band_cap", "label"]
+__all__ = ["Band", "band_cap", "label"]
+
+Band = Literal["low", "medium", "high"]
 
 
 def label(
@@ -25,5 +27,6 @@ def label(
     return "same_model"
 
 
-def band_cap(h: Heterogeneity) -> Literal["medium", "high"]:
-    return "high" if h == "different_family" else "medium"
+def band_cap(h: Heterogeneity, *, cap_band: Band) -> Band:
+    """`cap_band` is the rule pack's `heterogeneity.cap_band` (RC-10) for a same-family reviewer."""
+    return "high" if h == "different_family" else cap_band

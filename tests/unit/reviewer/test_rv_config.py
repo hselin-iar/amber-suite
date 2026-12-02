@@ -35,6 +35,21 @@ def test_from_views_matches_file_load() -> None:
     assert a.rubric.sha256 == b.rubric.sha256
 
 
+def test_from_views_loads_once_and_reloads_on_edit(tmp_path: Path) -> None:
+    root = _copy(tmp_path)
+    view = RulePackView.load(root / "rulepacks" / "reviewer.yaml")
+    first = ReviewerConfig.from_views(view, root)
+    assert ReviewerConfig.from_views(view, root) is first
+    path = root / ids.CONSISTENCY_REGISTRY_PATH
+    path.write_text(path.read_text() + "\n# edited\n")
+    again = ReviewerConfig.from_views(view, root)
+    assert again is not first
+    assert (
+        again.file_hashes[ids.CONSISTENCY_REGISTRY_PATH]
+        != first.file_hashes[ids.CONSISTENCY_REGISTRY_PATH]
+    )
+
+
 def test_loader_rejects_a_rulepack_key_without_basis(tmp_path: Path) -> None:
     root = _copy(tmp_path)
     path = root / "rulepacks" / "reviewer.yaml"

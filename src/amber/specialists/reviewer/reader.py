@@ -12,7 +12,8 @@ from __future__ import annotations
 
 from typing import cast, get_args
 
-from amber.core.contract.base import SpecialistId
+from amber.core.contract.base import PRICE_FIELDS, SpecialistId
+from amber.core.contract.envelope import Access
 from amber.core.contract.finding import Finding
 from amber.core.contract.registries import ErrorCode
 from amber.core.contract.tasks.reviewer import ReviewFindingType
@@ -29,9 +30,12 @@ _REVIEWER_TYPES = frozenset(get_args(ReviewFindingType))
 
 
 class ReviewerFindingReader:
-    def __init__(self, findings: FindingReader, fields: ReadFields) -> None:
+    def __init__(self, findings: FindingReader, fields: ReadFields, *, access: Access) -> None:
         self._findings = findings
         self._fields = fields
+        self.price_view = access.price_view
+        """False on every reviewer read in 10a (§P.5): price fields are dropped here as well as
+        by the store guard, since a specialist cannot narrow the injected guard."""
         self._by_prefix: dict[str, SpecialistId] = {
             p.prefix: spec for spec, p in fields.specialists.items()
         }
@@ -77,6 +81,11 @@ class ReviewerFindingReader:
             {k: v for k, v in finding.payload.items() if k in allowed.payload} if allowed else {}
         )
         values = [v for v in finding.values if v.field in allowed.values] if allowed else []
+        price = None if self.price_view else PRICE_FIELDS.get(finding.type)
+        if price is not None:
+            top = {p.split(".", 1)[0] for p in price.payload_fields}
+            payload = {k: v for k, v in payload.items() if k not in top}
+            values = [v for v in values if v.field not in price.value_fields]
         return TargetView(
             finding_id=finding.finding_id,
             subject_key=finding.subject_key,

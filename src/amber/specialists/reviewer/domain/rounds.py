@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from amber.specialists.reviewer.repo import ReviewLinkRow
+from amber.specialists.reviewer.models import ReviewLinkRow
 
 __all__ = ["RoundState", "round_state"]
 

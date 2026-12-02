@@ -30,14 +30,12 @@ from sqlalchemy.types import TypeDecorator
 from amber.core.contract import StrictModel
 from amber.core.contract.tasks.reviewer import (
     CheckerLabel,
-    CheckKind,
-    Heterogeneity,
-    LinkState,
     SampleRule,
     Verdict,
 )
 from amber.core.ports import Clock
 from amber.core.store import ScopeGuard, Store
+from amber.specialists.reviewer.models import ReviewLinkRow
 
 __all__ = [
     "CachedReview",
@@ -85,7 +83,7 @@ _link = Table(
     Column("check_kind", String, nullable=False),
     Column("verdict", String, nullable=False),
     Column("rubric_version", String, nullable=False),
-    Column("heterogeneity", String, nullable=False),
+    Column("heterogeneity", String, nullable=True),
     Column("round_no", Integer, nullable=False),
     Column("correlation_id", String, nullable=False),
     Column("parent_correlation_id", String, nullable=True),
@@ -108,7 +106,7 @@ _trial = Table(
     Column("provider", String, nullable=False),
     Column("family", String, nullable=False),
     Column("prompt_version", String, nullable=False),
-    Column("span_order_seed", Integer, nullable=False),
+    Column("span_order_seed", String, nullable=True),
     Column("statement_answers", JSON, nullable=False),
     Column("verdict", String, nullable=False),
     Column("evidence_ids", JSON, nullable=False),
@@ -149,7 +147,7 @@ _spot = Table(
     Column("finding_id", String, nullable=False),
     Column("package_id", String, nullable=False),
     Column("sampled_at", _UtcDT(), nullable=False),
-    Column("seed", Integer, nullable=False),
+    Column("seed", String, nullable=False),
     Column("sample_rule", String, nullable=False),
     Column("answered_by", String, nullable=True),
     Column("answer", String, nullable=True),
@@ -173,25 +171,6 @@ _rubric = Table(
 REPO_TABLES: tuple[Table, ...] = (_link, _trial, _check, _spot, _rubric)
 
 
-class ReviewLinkRow(StrictModel):
-    review_finding_id: str
-    target_finding_id: str
-    result_id: str
-    target_subject_key: str
-    target_output_hash: str
-    check_kind: CheckKind
-    verdict: Verdict
-    rubric_version: str
-    heterogeneity: Heterogeneity
-    round_no: int
-    correlation_id: str
-    parent_correlation_id: str | None = None
-    cache_key: str
-    # Read-side only: the coordinator owns these. `save_review` refuses anything but a new open row.
-    state: LinkState = "open"
-    decision_ref: str | None = None
-
-
 class ReviewTrialRow(StrictModel):
     review_finding_id: str
     trial_no: int
@@ -202,7 +181,7 @@ class ReviewTrialRow(StrictModel):
     provider: str
     family: str
     prompt_version: str
-    span_order_seed: int
+    span_order_seed: str | None = None
     statement_answers: dict[str, Any] | list[Any]
     verdict: Verdict
     evidence_ids: list[str]
@@ -235,7 +214,7 @@ class SpotCheckRow(StrictModel):
     finding_id: str
     package_id: str
     sampled_at: datetime
-    seed: int
+    seed: str
     sample_rule: SampleRule
     # Read-side only: answers are written by the coordinator from a HumanDecision.
     answered_by: str | None = None

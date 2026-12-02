@@ -226,7 +226,7 @@ def test_status_table(findings: list[Finding], kw: dict[str, bool], expected: st
     ],
 )
 def test_confidence_table(kw: dict[str, Any], band: str, kind: str, method: str) -> None:
-    c = confidence_for(**kw)
+    c = confidence_for(**kw, cap_band=CFG.cap_band)
     assert (c.band, c.kind, c.method, c.calibration) == (band, kind, method, "uncalibrated")
 
 
@@ -240,8 +240,18 @@ def test_model_lane_never_high() -> None:
                     trials_agree=agree,
                     heterogeneity=h,
                     checker_label="supported",
+                    cap_band=CFG.cap_band,
                 )
                 assert c.band != "high"
+
+
+def test_model_lane_cap_band_from_rule_pack() -> None:
+    c = confidence_for(
+        "model", trials=2, trials_agree=True, heterogeneity="same_model", cap_band="low"
+    )
+    assert c.band == "low"
+    with pytest.raises(ValueError, match="cap_band"):
+        confidence_for("model", trials=1, heterogeneity="different_family")
 
 
 def test_raw_score_never_used() -> None:

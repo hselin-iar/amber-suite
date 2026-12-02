@@ -23,6 +23,8 @@ settings:
   second_signal.enabled: {value: false, basis: "DOC3-RC RC-19 default off"}
   second_signal.max_sentences: {value: 3, basis: "DOC3-RC RC-20"}
   second_signal.max_span_tokens: {value: null, basis: no_public_default}
+  injection.context_chars: {value: 40, basis: "RC-12 quote context before the match; tune on dev"}
+  injection.quote_chars: {value: 200, basis: "RC-12 quoted text length; tune on dev"}
   name.strong: {value: 0.92, basis: "copied from prequal pp.match.name_strong (Q-5); tune on dev"}
   name.possible: {value: 0.80, basis: "copied from prequal pp.match.name_possible (Q-5); tune on dev"}
   consistency.tolerance.days_abs: {value: 0, basis: "DOC3-RC P.3.3 step 4: no public default; a difference is real"}

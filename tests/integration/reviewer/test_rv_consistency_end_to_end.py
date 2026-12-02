@@ -9,9 +9,10 @@ from typing import Any
 
 import pytest
 
-from amber.core.contract.envelope import Envelope, Request
+from amber.core.contract.envelope import Access, Envelope, Request
 from amber.core.contract.tasks.reviewer import ConsistencyPayload
 from amber.specialists.reviewer.config import ReviewerConfig
+from amber.specialists.reviewer.reader import ReviewerFindingReader
 from tests.integration.reviewer.rv_harness import (
     SCOPE_B,
     SCOPE_OTHER,
@@ -92,6 +93,23 @@ async def test_same_basis_mismatch_is_a_code_flag_with_zero_model_calls() -> Non
     # the computed evidence verified (nothing dropped by the shell's verifier)
     assert {e.evidence_id for e in env.evidence} == set(finding.evidence_ids)
     assert not [c for c in env.checks_run if c.check_id == "VERIFIER"]
+
+
+@pytest.mark.asyncio
+async def test_each_stage_value_is_kept_in_compared() -> None:
+    """CC-05 `each`: two lead_time stages of one chain are two compared values, not one."""
+    store = StoreFindings()
+    a = store.add(lead_time_estimate(63))
+    chain = procurement_chain(63)
+    stages = [*chain.payload["stages"], {**chain.payload["stages"][0], "source_p50_days": 70}]
+    b = store.add(
+        chain.model_copy(update={"payload": {**chain.payload, "stages": stages}}), SCOPE_B
+    )
+    run = await run_tool(store, _task(a.finding_id, b.finding_id, fields=["p50_days"]))
+    (finding,) = run.envelope.findings
+    compared = sorted((c["finding_id"], c["value"]) for c in finding.payload["compared"])
+    assert compared == [(a.finding_id, 63), (b.finding_id, 63), (b.finding_id, 70)]
+    assert finding.type == "cross_specialist_inconsistency"
 
 
 @pytest.mark.asyncio
@@ -216,6 +234,36 @@ async def test_schema_invalid_tasks(task_extra: dict[str, Any], field: str) -> N
 
 
 @pytest.mark.asyncio
+async def test_two_refused_versions_of_one_subject_share_one_outcome() -> None:
+    """Two superseded versions of one producer subject (and an unevidenced third) must not crash
+    the run on the (family, subject_ids, type) rule: one outcome lists every refused version."""
+    store = StoreFindings()
+    old = lead_time_estimate().model_copy(update={"freshness": "superseded"})
+    older = old.model_copy(update={"finding_id": "F-SYNLT0000000000000000000002"})
+    bare = old.model_copy(
+        update={
+            "finding_id": "F-SYNLT0000000000000000000003",
+            "freshness": "fresh",
+            "evidence_ids": [],
+        }
+    )
+    for f in (old, older, bare):
+        store.add(f)
+    chain = store.add(procurement_chain(), SCOPE_B)
+    run = await run_tool(
+        store, _task(old.finding_id, older.finding_id, bare.finding_id, chain.finding_id)
+    )
+    env = run.envelope
+    assert env.status != "error", env.errors
+    (finding,) = env.findings
+    assert finding.type == "review_inconclusive"
+    assert finding.target_finding_ids == sorted([old.finding_id, older.finding_id, bare.finding_id])
+    assert len(finding.evidence_ids) == 3
+    reasons = sorted(str(o.reason_code) for o in env.open_items)
+    assert reasons == ["DOCUMENT_STALE", "DOCUMENT_STALE", "EVIDENCE_INSUFFICIENT"]
+
+
+@pytest.mark.asyncio
 async def test_consistency_needs_two_specialists() -> None:
     store = StoreFindings()
     a = store.add(lead_time_estimate())
@@ -263,10 +311,19 @@ async def test_depends_on_records_targets_and_config_hashes() -> None:
 
 
 @pytest.mark.asyncio
-async def test_price_view_is_forced_off_and_logged() -> None:
+async def test_price_view_is_forced_off_and_logged(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[bool] = []
+    real_init = ReviewerFindingReader.__init__
+
+    def spy(self: ReviewerFindingReader, findings: Any, fields: Any, *, access: Access) -> None:
+        seen.append(access.price_view)
+        real_init(self, findings, fields, access=access)
+
+    monkeypatch.setattr(ReviewerFindingReader, "__init__", spy)
     store = StoreFindings()
     a, b = store.add(lead_time_estimate(63)), store.add(procurement_chain(63), SCOPE_B)
     run = await run_tool(store, _task(a.finding_id, b.finding_id), price_view=True)
+    assert seen == [False]
     assert any(c.check_id == "RC-ACCESS" for c in run.envelope.checks_run)
 
 
