@@ -14,10 +14,17 @@ from amber.specialists.lead_time.models import (
     NormalizedRange,
     QuoteRecord,
 )
+from amber.specialists.lead_time.tools import (
+    EstimateInputs,
+    LtComputeEstimateArgs,
+    LtComputeEstimateTool,
+)
+from tests.integration.toy.toy import make_context
 from tests.unit.lead_time.test_window_needby import row
 
 
-def test_compute_estimate_golden_example() -> None:
+@pytest.mark.asyncio
+async def test_compute_estimate_golden_example() -> None:
     today = date(2026, 11, 29)
     key = ClassKey("generator_diesel", "1.5-3MW", "standard", "domestic", "witness_fat")
     pair = MilestonePair(
@@ -93,6 +100,26 @@ def test_compute_estimate_golden_example() -> None:
     result = compute_estimate(
         context, [normalized], {evidence.row_id: evidence}, [(quote, quote_range)], [], cfg
     )
+    tool = LtComputeEstimateTool(
+        {
+            context.item.item_id: EstimateInputs(
+                context,
+                {evidence.row_id: (evidence, normalized)},
+                {quote.quote_id: (quote, quote_range)},
+                {},
+                cfg,
+            ),
+        }
+    )
+    args = LtComputeEstimateArgs(
+        item_id=context.item.item_id,
+        row_ids=[evidence.row_id],
+        quote_ids=[quote.quote_id],
+        expert_ids=[],
+    )
+    view = await tool.run(args, make_context({}).ctx)
+    assert view.quantiles == result.quantiles
+    assert view.method == result.method
     assert result.method == "QUOTE_OVERRIDE"
     assert (result.quantiles.p10, result.quantiles.p50, result.quantiles.p80) == (420, 456, 519)
     assert sum(stage.p50_days for stage in result.stages) == 456
