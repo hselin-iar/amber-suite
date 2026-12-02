@@ -9,8 +9,8 @@ from typing import Literal
 
 from pydantic import TypeAdapter
 
-from amber.core.agent.pipeline import PipelineSpec, Step, UnitState
-from amber.core.contract import CheckRun, Confidence, Finding, OpenItem, OpenItemReason
+from amber.core.agent import PipelineSpec, Step, UnitState
+from amber.core.contract import CheckRun, Confidence, Finding, OpenItem, OpenItemReason, StrictModel
 from amber.core.contract.finding import Interval
 from amber.core.contract.ids import digest26, finding_id, subject_key
 from amber.core.contract.tasks.lead_time import (
@@ -33,7 +33,7 @@ from amber.core.contract.tasks.lead_time import (
     subject_ids_for,
 )
 from amber.core.specialist import RunContext
-from amber.core.tools.base import Tool, ToolArgsInvalid, ToolSet
+from amber.core.tools import BudgetExhausted, Tool, ToolArgsInvalid, ToolSet
 from amber.specialists.lead_time.adapters.sources_registry import SourceRegistryEntry
 from amber.specialists.lead_time.config import ClockPhrase, ClockPhraseTable, LeadTimeConfig
 from amber.specialists.lead_time.domain.calibration import CalibrationCfg
@@ -77,11 +77,21 @@ _DELIVERY = re.compile(
     r"(?P<figure>(?P<value>[0-9]+(?:\.[0-9]+)?)\s+(?P<unit>days|weeks|months))\b",
     re.IGNORECASE,
 )
+_MODEL_DELIVERY = re.compile(
+    r"^\s*estimated delivery:\s+"
+    r"(?P<figure>(?P<value>[0-9]+(?:\.[0-9]+)?)\s+(?P<unit>days|weeks|months))"
+    r"(?:\s+from (?:order|po) to site)?\.?\s*$",
+    re.IGNORECASE,
+)
 _QUOTE_UNIT = TypeAdapter(QuoteUnit)
 _QUOTE_TOOLS = ToolSet.of(LtExtractQuoteTool())
 _VALIDITY = re.compile(r"^\s*valid until:\s*(?P<value>\d{4}-\d{2}-\d{2})\s*$", re.I)
 _QUANTITY = re.compile(r"^\s*quantity:\s*(?P<value>[1-9]\d*)\s*$", re.I)
 _TERMS = re.compile(r"^\s*terms:\s*(?P<value>DAP|DDP|FCA|EXW)\s*$", re.I)
+
+
+class DeliveryExtraction(StrictModel):
+    duration_quote: str
 
 
 @dataclass(frozen=True)
@@ -146,6 +156,42 @@ def _clock_words(text: str, rules: tuple[ClockPhrase, ...]) -> str | None:
     return None
 
 
+async def _model_quote_candidate(
+    ctx: RunContext,
+    pages: list[tuple[int, str]],
+) -> tuple[int, str, re.Match[str]] | None:
+    candidates = [
+        (number, line, match)
+        for number, line in pages
+        if (match := _MODEL_DELIVERY.fullmatch(line)) is not None
+    ]
+    if len(candidates) != 1:
+        return None
+    page, line, match = candidates[0]
+    if ctx.budget.exhausted:
+        raise BudgetExhausted("No budget remains for quote extraction.")
+    result = await ctx.llm.chat(
+        "small",
+        [
+            {
+                "role": "system",
+                "content": "Copy the exact delivery duration and unit from the quote.",
+            },
+            {"role": "user", "content": line.strip()},
+        ],
+        response_schema=DeliveryExtraction,
+        ctx=ctx,
+        purpose="lead_time.extract_quote",
+        prompt_version="lead_time_quote_extract_v1",
+        temperature=0,
+    )
+    ctx.budget.charge(tokens=result.tokens_in + result.tokens_out)
+    claim = DeliveryExtraction.model_validate(result.parsed)
+    if claim.duration_quote != match["figure"]:
+        return None
+    return page, line, match
+
+
 async def _read_document_quote(
     ctx: RunContext,
     state: UnitState,
@@ -158,12 +204,18 @@ async def _read_document_quote(
         _question(state, item_id, OpenItemReason.DOCUMENT_MISSING, "Provide the quote document.")
         return None
     Tool.check_document(ctx, document_id)
-    candidates = [
-        (number, line, match)
+    pages = [
+        (number, line)
         for number in range(1, ctx.docs.page_count(document_id) + 1)
         for line in ctx.docs.page(document_id, number).text.splitlines()
-        for match in _DELIVERY.finditer(line)
     ]
+    candidates = [
+        (number, line, match) for number, line in pages for match in _DELIVERY.finditer(line)
+    ]
+    if not candidates:
+        proposal = await _model_quote_candidate(ctx, pages)
+        if proposal is not None:
+            candidates.append(proposal)
     if len(candidates) != 1 or Decimal(candidates[0][2]["value"]) <= 0:
         _question(
             state, item_id, OpenItemReason.DOCUMENT_MISSING, "Provide one stated delivery duration."

@@ -11,10 +11,13 @@ from amber.core.fetch.fetch_snapshot import SnapshotPage, SnapshotRepo
 from amber.core.fetch.gateway import FetchGateway
 from amber.core.fetch.receipts import content_hash
 from amber.core.fetch.terms import SourcePolicy
+from amber.core.llm import ReplayTransport
 from amber.core.specialist import RulePackView
 from amber.specialists.lead_time.adapters.sources_registry import load_sources_registry
 from amber.specialists.lead_time.specialist import LeadTimeSpecialist
 from tests.fakes.fake_fetch_receipt_repo import FakeFetchReceiptRepo
+from tests.integration.lead_time.test_pipeline_model_replay import WORKED_EXAMPLE_FIXTURE
+from tests.integration.toy.replays import gateway_over
 from tests.integration.toy.toy import DOC_A, DOC_B, SCOPE_A, SCOPE_B, make_context
 
 
@@ -48,7 +51,7 @@ async def test_estimate_pools_verified_reference_ranges(
         texts={
             DOC_A: (
                 SCOPE_A,
-                "Delivery in 449 days from order to site.\n"
+                "Estimated delivery: 449 days from order to site.\n"
                 f"Valid until: {today.isoformat()}\nQuantity: 1\nTerms: DAP",
             ),
             DOC_B: (
@@ -57,6 +60,9 @@ async def test_estimate_pools_verified_reference_ranges(
                 f"in {today.year} from order to site.",
             ),
         },
+        llm=gateway_over(ReplayTransport.load(WORKED_EXAMPLE_FIXTURE), "cloud")
+        if with_quote
+        else None,
     )
     source = load_sources_registry(Path("config/sources.yaml"))[0]
     assert source.url

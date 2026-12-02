@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import ClassVar
 
-from amber.core.agent.pipeline import CoreOutcome, PipelineSpec
+from amber.core.agent import CoreOutcome, PipelineSpec
 from amber.core.contract import Envelope, ErrorCode, ErrorItem, SpecialistId, StrictModel
 from amber.core.contract.tasks.lead_time import (
     CheckQuoteTask,

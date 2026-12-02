@@ -47,10 +47,9 @@ from amber.core.contract.tasks.lead_time import (
     StageCode,
 )
 from amber.core.evidence import CiteError
-from amber.core.fetch.gateway import FetchRefused
+from amber.core.fetch import FetchRefused
 from amber.core.specialist import RunContext
-from amber.core.tools.base import Tool, ToolArgsInvalid, ToolSet, record_evidence
-from amber.core.tools.shared import GetFindingArgs, shared_toolset
+from amber.core.tools import Tool, ToolArgsInvalid, ToolSet, record_evidence, shared_toolset
 from amber.core.verifier import Claim
 from amber.specialists.lead_time.adapters.sources_registry import SourceRegistryEntry
 from amber.specialists.lead_time.config import ClockPhraseTable, SizeBandTable
@@ -80,13 +79,17 @@ from amber.specialists.lead_time.models import (
 from amber.specialists.lead_time.reader import LeadTimeFindingReader, LeadTimeFindingView
 
 
-class LeadTimeGetFindingTool(Tool[GetFindingArgs, LeadTimeFindingView]):
+class LeadTimeGetFindingArgs(StrictModel):
+    finding_id: str
+
+
+class LeadTimeGetFindingTool(Tool[LeadTimeGetFindingArgs, LeadTimeFindingView]):
     name = "get_finding"
     description = "Read the lead-time fields of an upstream finding by ID."
-    args_model = GetFindingArgs
+    args_model = LeadTimeGetFindingArgs
     result_model = LeadTimeFindingView
 
-    async def run(self, args: GetFindingArgs, ctx: RunContext) -> LeadTimeFindingView:
+    async def run(self, args: LeadTimeGetFindingArgs, ctx: RunContext) -> LeadTimeFindingView:
         return LeadTimeFindingReader(ctx.findings).get(args.finding_id)
 
 
