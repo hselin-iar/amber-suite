@@ -1,3 +1,5 @@
-"""Reviewer-challenger specialist."""
+"""Reviewer-challenger specialist; importing the package registers it (DOC3-RC §P.1)."""
 
-__all__: list[str] = []
+from amber.specialists.reviewer.specialist import ReviewerSpecialist
+
+__all__ = ["ReviewerSpecialist"]

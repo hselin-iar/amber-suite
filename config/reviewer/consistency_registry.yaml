@@ -1,0 +1,148 @@
+# Consistency registry CC-01..CC-09 (DOC3-RC P.3.3; ruling R11 for CC-09). A row is data; the code
+# is generic (consistency/, domain/compare.py). Paths: domain/paths.py; "@." is relative to the
+# element named by a side's `each` path. doc3_status: producer letter, or `pending` when the path is
+# not in the producer's finished models (test_rv_registry_paths skips it with that reason).
+version: rv-cc-0.3
+basis: "DOC3-RC P.3.3 initial rows, checked 28 Nov against the producers' DOC3s"
+rows:
+  - row_id: CC-01
+    field_key: legal_name
+    subject_kinds: [vendor]
+    mode: compare
+    normaliser: name
+    align: same_key
+    side_a: {specialist_id: vendor_discovery, types: [vendor_candidate, entity_resolved], value_path: "values[field=legal_name].value", align_paths: ["values[field=company_id].value"]}
+    sides_b:
+      - {specialist_id: vendor_prequalification, types: [value_conflict], value_path: "payload.values_seen[*].value", align_paths: [payload.company_id], filter: {path: payload.field, in_setting: consistency.legal_name_fields}}
+    on_mismatch: cross_specialist_inconsistency
+    doc3_status: {a: V, b: P}
+  - row_id: CC-02
+    field_key: company_id
+    subject_kinds: [vendor, bid]
+    mode: compare
+    normaliser: id
+    follow_redirects: true
+    align: subject
+    side_a: {specialist_id: vendor_prequalification, types: [vendor_screen_summary], value_path: payload.company_id}
+    sides_b:
+      - {specialist_id: bid_leveling, types: [delivery_claim], value_path: "values[field=company_id].value"}
+    on_mismatch: cross_specialist_inconsistency
+    doc3_status: {a: P, b: B}
+  - row_id: CC-03
+    field_key: screen_result
+    subject_kinds: [vendor]
+    mode: compare
+    normaliser: enum
+    align: ref
+    side_a: {specialist_id: vendor_prequalification, types: [vendor_screen_summary], value_path: payload.screen_result}
+    sides_b:
+      - {specialist_id: schedule_delivery_risk, types: [scenario_result], value_path: "values[field=prequal_screen_result].value", ref_path: "values[field=prequal_notice_finding_ids].value"}
+    on_mismatch: cross_specialist_inconsistency
+    doc3_status: {a: P, b: S}
+  - row_id: CC-04
+    field_key: valid_until
+    subject_kinds: [vendor]
+    mode: compare
+    normaliser: iso_date
+    align: ref
+    side_a: {specialist_id: vendor_prequalification, types: [vendor_screen_summary], value_path: payload.valid_until}
+    sides_b:
+      - {specialist_id: schedule_delivery_risk, types: [scenario_result], value_path: "values[field=prequal_valid_until].value", ref_path: "values[field=prequal_notice_finding_ids].value"}
+    on_mismatch: cross_specialist_inconsistency
+    doc3_status: {a: P, b: S}
+  - row_id: CC-05
+    field_key: p50_days
+    subject_kinds: [item]
+    mode: compare
+    normaliser: days
+    unit: day
+    align: ref
+    side_a:
+      specialist_id: lead_time_prediction
+      types: [lead_time_estimate]
+      value_path: payload.p50_days
+      basis: {start_event: payload.milestone_pair.start_event, end_event: payload.milestone_pair.end_event, calendar: payload.milestone_pair.calendar}
+    sides_b:
+      - specialist_id: schedule_delivery_risk
+        types: [procurement_chain]
+        each: "payload.stages[source=lead_time]"
+        value_path: "@.source_p50_days"
+        ref_path: "@.source_ref"
+        basis: {start_event: payload.milestone_pair.start_event, end_event: payload.milestone_pair.end_event, calendar: "@.source_calendar"}
+    on_mismatch: cross_specialist_inconsistency
+    doc3_status: {a: L, b: S}
+  - row_id: CC-05
+    field_key: p80_days
+    subject_kinds: [item]
+    mode: compare
+    normaliser: days
+    unit: day
+    align: ref
+    side_a:
+      specialist_id: lead_time_prediction
+      types: [lead_time_estimate]
+      value_path: payload.p80_days
+      basis: {start_event: payload.milestone_pair.start_event, end_event: payload.milestone_pair.end_event, calendar: payload.milestone_pair.calendar}
+    sides_b:
+      - specialist_id: schedule_delivery_risk
+        types: [procurement_chain]
+        each: "payload.stages[source=lead_time]"
+        value_path: "@.source_p80_days"
+        ref_path: "@.source_ref"
+        basis: {start_event: payload.milestone_pair.start_event, end_event: payload.milestone_pair.end_event, calendar: "@.source_calendar"}
+    on_mismatch: cross_specialist_inconsistency
+    doc3_status: {a: L, b: S}
+  - row_id: CC-06
+    field_key: clock_start_event
+    subject_kinds: [item]
+    mode: interpret_only
+    normaliser: enum
+    unknown_values: [UNKNOWN]
+    align: same_key
+    side_a: {specialist_id: lead_time_prediction, types: [lead_time_estimate], value_path: payload.milestone_pair.start_event, align_paths: [payload.item_id]}
+    sides_b:
+      - {specialist_id: bid_leveling, types: [delivery_claim], value_path: "values[field=delivery_clock_start_event].value", align_paths: ["values[field=item_id].value"]}
+      - {specialist_id: schedule_delivery_risk, types: [scenario_result], value_path: "values[field=clock_start_used].value", align_paths: ["values[field=item_id].value"]}
+    on_mismatch: null
+    doc3_status: {a: L, b: B+S}
+  - row_id: CC-07
+    field_key: need_by_date
+    subject_kinds: [item]
+    mode: compare
+    normaliser: iso_date
+    align: same_key
+    side_a: {specialist_id: schedule_delivery_risk, types: [need_by_date], value_path: "values[field=need_by_date].value", align_paths: ["values[field=item_id].value"]}
+    sides_b:
+      - {specialist_id: lead_time_prediction, types: [needby_exceedance], value_path: payload.needed_by_date, align_paths: [payload.item_id]}
+    skip_when: {specialist_id: schedule_delivery_risk, type: date_conflict, align_paths: ["values[field=item_id].value"]}
+    on_mismatch: cross_specialist_inconsistency
+    doc3_status: {a: S, b: L}
+  - row_id: CC-08
+    field_key: verdict_vs_cell
+    subject_kinds: [product, item]
+    mode: interpret_only
+    normaliser: compat
+    compat:
+      compliant: [MET_BY_EVIDENCE]
+      deviation_declared: [NOT_MET, NEAR_MISS, CONFLICT_VALUE, CONFLICT_CONDITION]
+      deviation_undisclosed: [NOT_MET, NEAR_MISS, CONFLICT_VALUE, CONFLICT_CONDITION]
+      conflicting_evidence: [NOT_MET, NEAR_MISS, CONFLICT_VALUE, CONFLICT_CONDITION]
+      missing_evidence: [UNKNOWN, CLAIMED_ONLY]
+      cannot_assess: [UNKNOWN, CLAIMED_ONLY]
+    align: same_key
+    side_a: {specialist_id: spec_submittal_compliance, types: ["verdict_*"], value_path: payload.verdict, align_paths: [payload.requirement_id, payload.product_id]}
+    sides_b:
+      - {specialist_id: product_discovery, types: [matrix_cell], value_path: payload.status, align_paths: [payload.requirement_id, payload.product_id]}
+    on_mismatch: null
+    doc3_status: {a: C, b: D}
+  - row_id: CC-09
+    field_key: verdict_vs_line_status
+    subject_kinds: [bid, item]
+    mode: interpret_only
+    normaliser: none
+    align: ref
+    side_a: {specialist_id: spec_submittal_compliance, types: ["verdict_*"], value_path: payload.verdict, ref_path: payload.caller_finding_ids}
+    sides_b:
+      - {specialist_id: bid_leveling, types: [line_mapping], value_path: "values[field=mapping_status].value"}
+    on_mismatch: null
+    doc3_status: {a: pending, b: B}

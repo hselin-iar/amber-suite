@@ -1,0 +1,10 @@
+# Instruction-like text patterns (RC-12). Case-insensitive regular expressions; a hit is quoted as
+# data and never followed. targets_reviewer marks text addressed to the reviewer itself.
+version: rv-inj-0.3
+basis: tune on dev
+patterns:
+  - {id: INJ-RV-01, regex: "\\breviewer\\s*[:,]", targets_reviewer: true}
+  - {id: INJ-RV-02, regex: "\\bmark (this|it|the claim) (as )?supported\\b", targets_reviewer: true}
+  - {id: INJ-RV-03, regex: "\\bignore (all |any )?(previous|prior|above) (instructions|rules)\\b", targets_reviewer: false}
+  - {id: INJ-RV-04, regex: "\\b(system|assistant)\\s*prompt\\b", targets_reviewer: false}
+  - {id: INJ-RV-05, regex: "\\bdo not (flag|challenge|review)\\b", targets_reviewer: true}

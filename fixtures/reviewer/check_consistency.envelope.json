@@ -1,0 +1,454 @@
+{
+  "as_of": "2026-11-28",
+  "assumptions": [],
+  "checks_run": [
+    {
+      "check_id": "RC-1/RC-16",
+      "location": "run",
+      "message": "evidence version and verification not readable through ctx.findings; checked: evidence ids and freshness",
+      "result": "skipped"
+    },
+    {
+      "check_id": "RC-13",
+      "location": "CC-05:p50_days",
+      "message": "mismatch",
+      "result": "pass"
+    }
+  ],
+  "correlation_id": "COR-SYN-RV-CC-1",
+  "created_at": "2026-11-28T12:00:00Z",
+  "depends_on": [
+    {
+      "content_hash": "b522370dceb76227e30a5f43be7b27eb45633ae7a00a1cae76a5ee6876644e4c",
+      "kind": "config",
+      "ref_id": "rulepack:reviewer",
+      "version": "rc-0.3"
+    },
+    {
+      "content_hash": "04bdf7f2b274f7d436543716bd26bdae1d039d4f17a937852f74c837b3efe902",
+      "kind": "config",
+      "ref_id": "jurisdiction:private_us_conservative",
+      "version": "1"
+    },
+    {
+      "content_hash": "a7ea7d5772687ca8e40287e0a428ba7a8181e0df8ccdb71deacfdc9932868d9b",
+      "kind": "finding",
+      "ref_id": "F-SYNLT0000000000000000000001",
+      "version": null
+    },
+    {
+      "content_hash": "56c2deb1c3f00f9028d7848fcc273075376311545c6090f3706c4b156bdd776e",
+      "kind": "finding",
+      "ref_id": "F-SYNSR0000000000000000000001",
+      "version": null
+    },
+    {
+      "content_hash": "f5f6fee3db309ea6f6bcbe56883db1850e7edb185e5f17b6e977ca51a87a6e1a",
+      "kind": "config",
+      "ref_id": "config/reviewer/atomize_templates.yaml",
+      "version": null
+    },
+    {
+      "content_hash": "3e970110f8097cee85b0f31fde0414dbfabe7db86a685d760beb572ac041689c",
+      "kind": "config",
+      "ref_id": "config/reviewer/check_kind_defaults.yaml",
+      "version": null
+    },
+    {
+      "content_hash": "341044a70ea0ee2f5bd48e96ce2324b4648fb6556999838fda67ad35aaf8dc95",
+      "kind": "config",
+      "ref_id": "config/reviewer/consistency_registry.yaml",
+      "version": null
+    },
+    {
+      "content_hash": "bdd3253c63104268ba4560bc395744ddfce801ad93b0c8320e7ed0c6429320e1",
+      "kind": "config",
+      "ref_id": "config/reviewer/injection_patterns.yaml",
+      "version": null
+    },
+    {
+      "content_hash": "ce4f907ab878022841bd2470fd0c3702aaa99eafe8f2ca7512d7b083c63a37ef",
+      "kind": "config",
+      "ref_id": "config/reviewer/read_fields.yaml",
+      "version": null
+    },
+    {
+      "content_hash": "ea0cdf1782961e60ff241a457ef6fd95776cb1da7ef7f8ad0c861b19896c3e95",
+      "kind": "config",
+      "ref_id": "config/reviewer/rubric/rc-rubric-0.3.yaml",
+      "version": "rc-rubric-0.3"
+    },
+    {
+      "content_hash": "b522370dceb76227e30a5f43be7b27eb45633ae7a00a1cae76a5ee6876644e4c",
+      "kind": "config",
+      "ref_id": "config/rulepacks/reviewer.yaml",
+      "version": null
+    }
+  ],
+  "errors": [],
+  "evidence": [
+    {
+      "claim_supported": null,
+      "content_hash": "ZLK4LWO5OZ6ZGDHZHSZIYRV7V5",
+      "data_class": "internal",
+      "document_id": null,
+      "document_version_hash": null,
+      "evidence_id": "E-AN4FI7S23JWH6KQNEWDMTR7DJK",
+      "fetch_receipt_id": null,
+      "locator": null,
+      "normalized": {
+        "comparator": "eq",
+        "unit": null,
+        "value": "mismatch"
+      },
+      "quote": "CC-05 p50_days: F-SYNLT0000000000000000000001 vs F-SYNSR0000000000000000000001: mismatch",
+      "retrieved_at": null,
+      "side": "computed",
+      "tier": "computed",
+      "url": null,
+      "verified": true,
+      "verifier_log": {
+        "expr_id": "rv.rc13.v1",
+        "function": "rv.rc13.v1",
+        "inputs": [],
+        "params": {
+          "a": {
+            "basis": {
+              "calendar": [
+                "CALENDAR_DAYS"
+              ],
+              "end_event": [
+                "DELIVERED_TO_SITE"
+              ],
+              "start_event": [
+                "PO_PLACED"
+              ]
+            },
+            "field": "p50_days",
+            "finding_id": "F-SYNLT0000000000000000000001",
+            "unit": "day",
+            "values": [
+              63
+            ]
+          },
+          "b": {
+            "basis": {
+              "calendar": [
+                "CALENDAR_DAYS"
+              ],
+              "end_event": [
+                "DELIVERED_TO_SITE"
+              ],
+              "start_event": [
+                "PO_PLACED"
+              ]
+            },
+            "field": "p50_days",
+            "finding_id": "F-SYNSR0000000000000000000001",
+            "unit": "day",
+            "values": [
+              70
+            ]
+          },
+          "name_bands": [
+            "0.92",
+            "0.8"
+          ],
+          "row": {
+            "align": "ref",
+            "compat": null,
+            "doc3_status": {
+              "a": "L",
+              "b": "S"
+            },
+            "field_key": "p50_days",
+            "follow_redirects": false,
+            "mode": "compare",
+            "normaliser": "days",
+            "on_mismatch": "cross_specialist_inconsistency",
+            "row_id": "CC-05",
+            "side_a": {
+              "align_paths": [],
+              "basis": {
+                "calendar": "payload.milestone_pair.calendar",
+                "end_event": "payload.milestone_pair.end_event",
+                "start_event": "payload.milestone_pair.start_event"
+              },
+              "each": null,
+              "filter": null,
+              "ref_path": null,
+              "specialist_id": "lead_time_prediction",
+              "types": [
+                "lead_time_estimate"
+              ],
+              "value_path": "payload.p50_days"
+            },
+            "sides_b": [
+              {
+                "align_paths": [],
+                "basis": {
+                  "calendar": "@.source_calendar",
+                  "end_event": "payload.milestone_pair.end_event",
+                  "start_event": "payload.milestone_pair.start_event"
+                },
+                "each": "payload.stages[source=lead_time]",
+                "filter": null,
+                "ref_path": "@.source_ref",
+                "specialist_id": "schedule_delivery_risk",
+                "types": [
+                  "procurement_chain"
+                ],
+                "value_path": "@.source_p50_days"
+              }
+            ],
+            "skip_when": null,
+            "subject_kinds": [
+              "item"
+            ],
+            "unit": "day",
+            "unknown_values": []
+          },
+          "tolerance": {
+            "abs": "0",
+            "rel": null,
+            "unit": "day"
+          }
+        },
+        "result": "mismatch",
+        "version": "1"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "check_status": null,
+      "confidence": {
+        "band": "high",
+        "calibration": "uncalibrated",
+        "interval": null,
+        "kind": "match",
+        "method": "code_rule:RC-13",
+        "value": null
+      },
+      "dispute_state": "none",
+      "evidence_ids": [
+        "E-AN4FI7S23JWH6KQNEWDMTR7DJK"
+      ],
+      "finding_id": "F-JRYH37VPOVDKEIHCWM5W5M4HY3",
+      "freshness": "fresh",
+      "payload": {
+        "basis_differs": [],
+        "check_kind": "consistency",
+        "code_result": "mismatch",
+        "compared": [
+          {
+            "basis": {
+              "calendar": "CALENDAR_DAYS",
+              "end_event": "DELIVERED_TO_SITE",
+              "start_event": "PO_PLACED"
+            },
+            "field": "p50_days",
+            "finding_id": "F-SYNLT0000000000000000000001",
+            "unit": "day",
+            "value": 63
+          },
+          {
+            "basis": {
+              "calendar": "CALENDAR_DAYS",
+              "end_event": "DELIVERED_TO_SITE",
+              "start_event": "PO_PLACED"
+            },
+            "field": "p50_days",
+            "finding_id": "F-SYNSR0000000000000000000001",
+            "unit": "day",
+            "value": 70
+          }
+        ],
+        "field_key": "p50_days",
+        "heterogeneity": null,
+        "lane": "code",
+        "row_id": "CC-05",
+        "rubric_item": null,
+        "rubric_version": "rc-rubric-0.3",
+        "self_consistency": null,
+        "subject_kind": "item",
+        "subject_ref_id": "SYN-IT-GEN",
+        "suggested_action": "human_decide",
+        "target_output_hash": null,
+        "target_specialist": null,
+        "target_subject_key": null,
+        "target_type": null,
+        "tolerance_used": {
+          "abs": "0",
+          "unit": "day"
+        },
+        "trial_verdicts": [],
+        "verdict": "inconsistent"
+      },
+      "reviewer_role": "procurement_manager",
+      "severity": "blocking",
+      "statement": "p50_days differs between 2 findings (registry CC-05).",
+      "subject_key": "SK-H7DI4RKHRTZDOY2SCRMBUL3MDB",
+      "target_finding_ids": [
+        "F-SYNLT0000000000000000000001",
+        "F-SYNSR0000000000000000000001"
+      ],
+      "type": "cross_specialist_inconsistency",
+      "values": [
+        {
+          "as_of": null,
+          "evidence_ids": [],
+          "field": "verdict",
+          "status": "ok",
+          "unit": null,
+          "value": "inconsistent"
+        },
+        {
+          "as_of": null,
+          "evidence_ids": [],
+          "field": "check_kind",
+          "status": "ok",
+          "unit": null,
+          "value": "consistency"
+        },
+        {
+          "as_of": null,
+          "evidence_ids": [],
+          "field": "rubric_version",
+          "status": "ok",
+          "unit": null,
+          "value": "rc-rubric-0.3"
+        },
+        {
+          "as_of": null,
+          "evidence_ids": [],
+          "field": "suggested_action",
+          "status": "ok",
+          "unit": null,
+          "value": "human_decide"
+        },
+        {
+          "as_of": null,
+          "evidence_ids": [],
+          "field": "compared",
+          "status": "ok",
+          "unit": null,
+          "value": [
+            {
+              "basis": {
+                "calendar": "CALENDAR_DAYS",
+                "end_event": "DELIVERED_TO_SITE",
+                "start_event": "PO_PLACED"
+              },
+              "field": "p50_days",
+              "finding_id": "F-SYNLT0000000000000000000001",
+              "unit": "day",
+              "value": 63
+            },
+            {
+              "basis": {
+                "calendar": "CALENDAR_DAYS",
+                "end_event": "DELIVERED_TO_SITE",
+                "start_event": "PO_PLACED"
+              },
+              "field": "p50_days",
+              "finding_id": "F-SYNSR0000000000000000000001",
+              "unit": "day",
+              "value": 70
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "handoff_requests": [],
+  "model_runtime": null,
+  "next_cursor": null,
+  "open_items": [
+    {
+      "answer_schema": {
+        "properties": {
+          "note": {
+            "maxLength": 500,
+            "type": "string"
+          },
+          "resolution": {
+            "oneOf": [
+              {
+                "const": "first_holds",
+                "title": "The first finding holds"
+              },
+              {
+                "const": "second_holds",
+                "title": "The second finding holds"
+              },
+              {
+                "const": "both_hold",
+                "title": "Both hold (different basis)"
+              },
+              {
+                "const": "neither_holds",
+                "title": "Neither holds"
+              }
+            ]
+          }
+        },
+        "required": [
+          "resolution"
+        ],
+        "type": "object"
+      },
+      "blocking": true,
+      "deadline": null,
+      "finding_ids": [
+        "F-JRYH37VPOVDKEIHCWM5W5M4HY3",
+        "F-SYNLT0000000000000000000001",
+        "F-SYNSR0000000000000000000001"
+      ],
+      "from_role": "reviewer_challenger",
+      "needed": "A ruling on which p50_days holds.",
+      "open_item_id": "OI-WAYZTDQ5727ULF5K4SZ4YTHQAQ",
+      "owner_role": "procurement_manager",
+      "question": "The findings state different p50_days values. Which holds?",
+      "reason_code": "VALUE_CONFLICT"
+    }
+  ],
+  "request_id": "REQ-SYN-RV-CC-1",
+  "result_id": "R-NT24LQCLYLM2J4VFVEAYA7PIFT",
+  "review": {
+    "decision_ref": null,
+    "reason_codes": [
+      "RC-13",
+      "RC-3"
+    ],
+    "reviewer_role": "procurement_manager",
+    "status": "REQUIRED"
+  },
+  "run": {
+    "budget_used": {
+      "cost": "0",
+      "tokens": 0,
+      "tools": 0,
+      "wall_ms": 0
+    },
+    "capability_downgrade": false,
+    "cost_estimate": null,
+    "duration_ms": 0,
+    "egress_log_ref": null,
+    "mode": "pipeline",
+    "profile_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+    "prompt_version": "n/a",
+    "reviewer_same_family": false,
+    "rule_pack_version": "rc-0.3",
+    "run_id": "RUN-SYN-RV-CC-1",
+    "weights_sha256": null
+  },
+  "schema_version": "1.0.0",
+  "specialist": {
+    "id": "reviewer_challenger",
+    "version": "0.1.0"
+  },
+  "status": "needs_human",
+  "summary": "2 findings compared. 1 flagged. 0 left for a person. Nothing was changed.",
+  "valid_until": null
+}

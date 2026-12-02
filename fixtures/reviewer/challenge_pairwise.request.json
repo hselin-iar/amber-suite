@@ -1,0 +1,36 @@
+{
+  "access": {
+    "price_view": false,
+    "roles": [
+      "procurement_manager"
+    ]
+  },
+  "caller": "amber",
+  "correlation_id": "COR-SYN-RV-CP-1",
+  "deployment_profile_id": "cloud",
+  "document_ids": [],
+  "item_ids": [],
+  "jurisdiction_profile_id": "private_us_conservative",
+  "mode": "OFFLINE_SNAPSHOT",
+  "options": {
+    "cursor": null,
+    "max_findings": null,
+    "response_format": "concise",
+    "size_hint": null
+  },
+  "package_id": "SYN-DC1-GEN",
+  "project_id": "P-SYN-DC1",
+  "request_id": "REQ-SYN-RV-CP-1",
+  "schema_version": "1.0.0",
+  "snapshot_id": null,
+  "task": {
+    "comparison_finding_id": "F-SYNBL0000000000000000000001",
+    "left_ref": {
+      "finding_id": "F-SYNBL0000000000000000000002"
+    },
+    "question": "same_scope",
+    "right_ref": {
+      "finding_id": "F-SYNBL0000000000000000000003"
+    }
+  }
+}
