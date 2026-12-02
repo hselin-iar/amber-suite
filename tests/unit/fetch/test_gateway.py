@@ -114,8 +114,11 @@ async def test_search_snapshot_scope():
 
 
 @pytest.mark.asyncio
-async def test_fetch_snapshot_source_matches_source_id_and_registered_url() -> None:
-    gateway, transport = setup("ONLINE")
+@pytest.mark.parametrize("automation_allowed", [True, False])
+async def test_fetch_snapshot_source_matches_source_id_and_registered_url(
+    automation_allowed: bool,
+) -> None:
+    gateway, transport = setup("ONLINE", allowed=automation_allowed)
     result = await gateway.fetch_snapshot_source("maker", url=URL)
     assert isinstance(result, FetchedPage)
     assert result.receipt.provider == "snapshot"

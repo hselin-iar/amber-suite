@@ -2,7 +2,7 @@
 
 import contextlib
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, timedelta
 from decimal import Decimal
 from typing import Literal
@@ -701,6 +701,9 @@ class RefreshState:
     task: RefreshEvidenceTask
     sources: tuple[SourceRegistryEntry, ...]
     clocks: ClockPhraseTable
+    rows: dict[str, EvidenceRowRecord] = field(
+        default_factory=lambda: dict[str, EvidenceRowRecord]()
+    )
 
 
 _DATED_RANGE = re.compile(
@@ -828,6 +831,7 @@ async def _refresh_snapshot(ctx: RunContext, state: UnitState) -> None:
             "Provide a snapshot with a verifiable range for this equipment class.",
         )
         return
+    data.rows.update(rows)
     age = (ctx.clock.now().date() - max(row.retrieved_at.date() for row in rows.values())).days
     payload = EvidenceRowSetPayload(
         class_key=task.class_key,

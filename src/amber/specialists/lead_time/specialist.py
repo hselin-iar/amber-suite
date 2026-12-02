@@ -12,6 +12,8 @@ from amber.core.contract.tasks.lead_time import (
     RefreshEvidenceTask,
 )
 from amber.core.specialist import BaseSpecialist, RunContext, ToolEntry, register_specialist
+from amber.core.store import EvidenceRowRepo
+from amber.specialists.lead_time.adapters.snapshot_rows import persist_verified_rows
 from amber.specialists.lead_time.adapters.sources_registry import load_sources_registry
 from amber.specialists.lead_time.config import load_config
 from amber.specialists.lead_time.pipeline import (
@@ -54,6 +56,23 @@ class LeadTimeSpecialist(BaseSpecialist):
 
     def pipeline(self, tool: str) -> PipelineSpec:
         return _PIPELINES[tool]
+
+    async def post_core(self, tool: str, outcome: CoreOutcome, ctx: RunContext) -> CoreOutcome:
+        data = outcome.data
+        if not isinstance(data, RefreshState) or not data.rows or not ctx.request.snapshot_id:
+            return outcome
+        for finding in outcome.findings:
+            if finding.type != "lead_time.evidence_row_set" or not finding.evidence_ids:
+                continue
+            results = ctx.verifier.verify_finding(finding, outcome.evidence)
+            if {result.evidence_id for result in results if result.verified} != set(
+                finding.evidence_ids
+            ):
+                continue
+            await persist_verified_rows(
+                data.rows.values(), ctx.request.snapshot_id, ctx.store.repo(EvidenceRowRepo)
+            )
+        return outcome
 
     async def pre_core(
         self, tool: str, task: StrictModel, ctx: RunContext

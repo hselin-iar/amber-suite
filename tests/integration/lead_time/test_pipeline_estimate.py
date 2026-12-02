@@ -1,14 +1,20 @@
 from dataclasses import replace
+from io import BytesIO
 from pathlib import Path
-from unittest.mock import Mock
+from urllib.parse import urlsplit
 
 import pytest
+from warcio.statusandheaders import StatusAndHeaders  # pyright: ignore[reportMissingTypeStubs]
+from warcio.warcwriter import WARCWriter  # pyright: ignore[reportMissingTypeStubs]
 
-from amber.core.contract import FetchReceipt
-from amber.core.fetch.gateway import FetchedPage, FetchGateway
+from amber.core.fetch.fetch_snapshot import SnapshotPage, SnapshotRepo
+from amber.core.fetch.gateway import FetchGateway
+from amber.core.fetch.receipts import content_hash
+from amber.core.fetch.terms import SourcePolicy
 from amber.core.specialist import RulePackView
 from amber.specialists.lead_time.adapters.sources_registry import load_sources_registry
 from amber.specialists.lead_time.specialist import LeadTimeSpecialist
+from tests.fakes.fake_fetch_receipt_repo import FakeFetchReceiptRepo
 from tests.integration.toy.toy import DOC_A, DOC_B, SCOPE_A, SCOPE_B, make_context
 
 
@@ -18,7 +24,9 @@ from tests.integration.toy.toy import DOC_A, DOC_B, SCOPE_A, SCOPE_B, make_conte
     [(True, (420, 456, 519)), (False, (420, 504, 567))],
 )
 async def test_estimate_pools_verified_reference_ranges(
-    with_quote: bool, quantiles: tuple[int, int, int]
+    with_quote: bool,
+    quantiles: tuple[int, int, int],
+    tmp_path: Path,
 ) -> None:
     task = {
         "items": [
@@ -52,26 +60,61 @@ async def test_estimate_pools_verified_reference_ranges(
     )
     source = load_sources_registry(Path("config/sources.yaml"))[0]
     assert source.url
-    fetch = Mock(spec=FetchGateway)
-    fetch.snapshot_id = "SYN-ESTIMATE"
-    fetch.fetch_snapshot_source.return_value = FetchedPage(
-        receipt=FetchReceipt(
-            receipt_id="SYN-RECEIPT",
-            url=source.url,
-            final_url=source.url,
-            http_status=200,
-            fetched_at=harness.clock.now(),
-            content_hash="SYN-HASH",
-            warc_record_id="SYN-WARC",
-            provider="snapshot",
-            terms_decision="allowed",
-            liveness_checked_at=None,
+    text = harness.ctx.docs.page(DOC_B, 1).text
+    body = text.encode()
+    archive = tmp_path / "synthetic-reference.warc"
+    capture_id = "<urn:uuid:00000000-0000-0000-0000-000000000007>"
+    with archive.open("wb") as stream:
+        writer = WARCWriter(stream, gzip=False)
+        headers = StatusAndHeaders("200 OK", [("Content-Type", "text/plain")], protocol="HTTP/1.1")
+        record = writer.create_warc_record(  # pyright: ignore[reportUnknownMemberType]
+            source.url,
+            "response",
+            payload=BytesIO(body),
+            http_headers=headers,
+            warc_headers_dict={"WARC-Record-ID": capture_id},
+        )
+        writer.write_record(record)  # pyright: ignore[reportUnknownMemberType]
+
+    async def register_web(url: str, capture: bytes, media_type: str) -> tuple[str, int]:
+        assert url == source.url
+        assert capture == body
+        assert media_type == "text/plain"
+        return DOC_B, 1
+
+    host = urlsplit(source.url).hostname
+    assert host
+    fetch = FetchGateway(
+        mode="OFFLINE_SNAPSHOT",
+        policies={
+            host: SourcePolicy(
+                host=host,
+                source_id=source.source_id,
+                terms_checked_at=source.terms_checked_at,
+                automation_allowed=source.automation_allowed,
+                storage_allowed=True,
+            )
+        },
+        snapshots=SnapshotRepo(
+            [
+                SnapshotPage(
+                    page_id="SYN-PAGE",
+                    source_id=source.source_id,
+                    url=source.url,
+                    title="Synthetic",
+                    text=text,
+                    path=archive,
+                    warc_record_id=capture_id,
+                    fetched_at=harness.clock.now(),
+                    content_hash=content_hash(body),
+                    robots="allowed",
+                )
+            ]
         ),
-        document_id=DOC_B,
-        content_type="text/plain",
-        page_count=1,
-        links=[],
-        robots="allowed",
+        snapshot_id="SYN-ESTIMATE",
+        ledger=FakeFetchReceiptRepo(),
+        register_web=register_web,
+        clock=harness.clock.now,
     )
     rulepack = RulePackView.load(Path("config/rulepacks/lead_time.yaml"))
     rulepack = replace(rulepack, values={**rulepack.values, "rank_weights": {"R1": 1.0}})

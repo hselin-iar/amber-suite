@@ -7,6 +7,8 @@ import pytest
 from amber.core.contract import FetchReceipt
 from amber.core.fetch.gateway import FetchedPage, FetchGateway
 from amber.core.specialist import RulePackView
+from amber.core.store import EvidenceRowRepo, ScopeGuard, open_store, sqlite_url
+from amber.core.wiring import StoreHandle
 from amber.specialists.lead_time.adapters.sources_registry import load_sources_registry
 from amber.specialists.lead_time.specialist import LeadTimeSpecialist
 from tests.integration.toy.toy import DOC_A, SCOPE_A, make_context
@@ -14,7 +16,9 @@ from tests.integration.toy.toy import DOC_A, SCOPE_A, make_context
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("matching_snapshot", [True, False])
-async def test_refresh_uses_only_the_requested_snapshot(matching_snapshot: bool) -> None:
+async def test_refresh_uses_only_the_requested_snapshot(
+    matching_snapshot: bool, tmp_path: Path
+) -> None:
     source = load_sources_registry(Path("config/sources.yaml"))[0]
     assert source.url is not None
     snapshot_id = "SYN-TEST-SNAPSHOT"
@@ -55,7 +59,19 @@ async def test_refresh_uses_only_the_requested_snapshot(matching_snapshot: bool)
         rulepack=RulePackView.load(Path("config/rulepacks/lead_time.yaml")),
         fetch=fetch,
     )
-    result = await LeadTimeSpecialist().run(ctx.tool, ctx.request, ctx)
+    store = await open_store(sqlite_url(tmp_path / "refresh.db"))
+    try:
+        guard = ScopeGuard.for_run(ctx.scope_ids, ctx.access)
+        ctx = replace(ctx, store=StoreHandle(store=store, guard=guard, write_scope=SCOPE_A))
+        specialist = LeadTimeSpecialist()
+        result = await specialist.run(ctx.tool, ctx.request, ctx)
+        if matching_snapshot:
+            retry = await specialist.run(ctx.tool, ctx.request, ctx)
+            assert retry.status == result.status
+        persisted = EvidenceRowRepo(store).by_class("other")
+    finally:
+        await store.stop()
+        store.close()
     if not matching_snapshot:
         assert result.status == "abstained"
         assert result.errors[0].code == "OFFLINE_NO_SNAPSHOT"
@@ -66,4 +82,5 @@ async def test_refresh_uses_only_the_requested_snapshot(matching_snapshot: bool)
     assert finding.payload["snapshot_id"] == snapshot_id
     assert finding.payload["force_refetch_ignored"]
     assert len(finding.payload["rows_kept"]) == 1
+    assert [row.row_id for row in persisted] == finding.payload["rows_kept"]
     assert all(item.verified for item in result.evidence)

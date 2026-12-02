@@ -267,15 +267,14 @@ class FetchGateway:
     def _snapshot_allowed(self, page: SnapshotPage) -> bool:
         policy = self.source_policy(_host(page.url))
         return (
-            policy.terms_ok
-            and policy.storage_allowed is True
+            policy.snapshot_terms_ok
             and (not self._evaluation or policy.benchmark_allowed)
             and page.robots != "disallowed"
         )
 
     async def _replay(self, page: SnapshotPage) -> FetchedPage | FetchRefused:
         policy = self.source_policy(_host(page.url))
-        if not policy.terms_ok or policy.storage_allowed is not True:
+        if not policy.snapshot_terms_ok:
             return _refuse("TERMS_RESTRICTED", page.url, "snapshot terms do not permit use")
         if self._evaluation and not policy.benchmark_allowed:
             return _refuse(
@@ -371,7 +370,12 @@ class FetchGateway:
         warc_record_id: str | None,
     ) -> FetchedPage | FetchRefused:
         policy = self.source_policy(_host(final_url))
-        if not policy.terms_ok or policy.storage_allowed is not True:
+        can_store = (
+            policy.snapshot_terms_ok
+            if provider == "snapshot"
+            else policy.terms_ok and policy.storage_allowed is True
+        )
+        if not can_store:
             return _refuse("TERMS_RESTRICTED", final_url, "source terms do not permit storage")
         content_type = (content_type or "").split(";", 1)[0].strip().lower()
         text = body.decode("utf-8", errors="replace") if content_type == "text/html" else ""
