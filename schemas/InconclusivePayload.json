@@ -1,0 +1,165 @@
+{
+  "description": "review_inconclusive (RC-17, RC-18, RC-16 after read).",
+  "properties": {
+    "check_kind": {
+      "enum": [
+        "source_support",
+        "equivalence",
+        "consistency",
+        "pairwise",
+        "assumption",
+        "scope_creep",
+        "memo_line"
+      ],
+      "title": "Check Kind",
+      "type": "string"
+    },
+    "heterogeneity": {
+      "anyOf": [
+        {
+          "enum": [
+            "different_family",
+            "different_model_same_family",
+            "same_model"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Heterogeneity"
+    },
+    "reason": {
+      "enum": [
+        "trials_disagree",
+        "own_quote_failed_v2",
+        "budget_exhausted",
+        "cannot_assess",
+        "target_stale",
+        "target_unverified",
+        "model_unavailable",
+        "page_unreadable",
+        "snapshot_page_missing"
+      ],
+      "title": "Reason",
+      "type": "string"
+    },
+    "rubric_item": {
+      "anyOf": [
+        {
+          "pattern": "^R-(SS|EQ|CC|AS|SC|ANY)-\\d+$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Rubric Item"
+    },
+    "rubric_version": {
+      "title": "Rubric Version",
+      "type": "string"
+    },
+    "suggested_action": {
+      "anyOf": [
+        {
+          "enum": [
+            "producer_recheck",
+            "request_document",
+            "human_decide",
+            "strike_word_from_summary"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Suggested Action"
+    },
+    "target_output_hash": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Target Output Hash"
+    },
+    "target_specialist": {
+      "anyOf": [
+        {
+          "enum": [
+            "bid_leveling",
+            "spec_submittal_compliance",
+            "schedule_delivery_risk",
+            "lead_time_prediction",
+            "vendor_prequalification",
+            "product_discovery",
+            "vendor_discovery",
+            "reviewer_challenger",
+            "private_deployment"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Target Specialist"
+    },
+    "target_subject_key": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Target Subject Key"
+    },
+    "target_type": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Target Type"
+    },
+    "verdicts_seen": {
+      "items": {
+        "enum": [
+          "supported",
+          "partial",
+          "not_supported",
+          "inconsistent",
+          "cannot_assess"
+        ],
+        "type": "string"
+      },
+      "title": "Verdicts Seen",
+      "type": "array"
+    }
+  },
+  "required": [
+    "check_kind",
+    "rubric_version",
+    "target_specialist",
+    "target_type",
+    "target_subject_key",
+    "target_output_hash",
+    "reason"
+  ],
+  "title": "InconclusivePayload",
+  "type": "object"
+}

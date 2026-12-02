@@ -1,0 +1,188 @@
+{
+  "$defs": {
+    "ConsistencySubject": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "item",
+            "vendor",
+            "bid",
+            "product",
+            "package"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "ref_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Ref Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "ref_id"
+      ],
+      "title": "ConsistencySubject",
+      "type": "object"
+    },
+    "Tolerance": {
+      "additionalProperties": false,
+      "description": "Defaults per field come from config/rulepacks/reviewer.yaml.",
+      "properties": {
+        "abs": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Abs"
+        },
+        "rel": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rel"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unit"
+        }
+      },
+      "title": "Tolerance",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "`reviewer.check_consistency`. `fields`/`tolerances` keys are checked against the runtime\nregistry by the specialist's config, not here.",
+  "properties": {
+    "fields": {
+      "anyOf": [
+        {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 20,
+          "minItems": 1,
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Fields"
+    },
+    "finding_ids": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 20,
+      "minItems": 2,
+      "title": "Finding Ids",
+      "type": "array"
+    },
+    "parent_correlation_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Parent Correlation Id"
+    },
+    "round_no": {
+      "default": 1,
+      "maximum": 2,
+      "minimum": 1,
+      "title": "Round No",
+      "type": "integer"
+    },
+    "rubric_version": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Rubric Version"
+    },
+    "subject": {
+      "$ref": "#/$defs/ConsistencySubject"
+    },
+    "tolerances": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "$ref": "#/$defs/Tolerance"
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Tolerances"
+    },
+    "trigger_codes": {
+      "items": {
+        "enum": [
+          "TR-1",
+          "TR-2",
+          "TR-3",
+          "TR-4",
+          "TR-5",
+          "TR-6",
+          "TR-7",
+          "TR-8"
+        ],
+        "type": "string"
+      },
+      "maxItems": 8,
+      "title": "Trigger Codes",
+      "type": "array"
+    }
+  },
+  "required": [
+    "subject",
+    "finding_ids"
+  ],
+  "title": "CheckConsistencyTask",
+  "type": "object"
+}

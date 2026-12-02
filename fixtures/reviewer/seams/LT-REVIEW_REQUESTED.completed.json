@@ -1,0 +1,1 @@
+{"target_finding_ids": ["F-SYNLT0000000000000000001D"], "check_kinds": ["assumption"], "trigger_codes": ["TR-5", "TR-6"], "producer_model_family": "provider-A-family", "producer_model_id": "provider-A/model-x-pinned", "rubric_version": "rc-rubric-0.3", "round_no": 1}

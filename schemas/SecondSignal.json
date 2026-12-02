@@ -1,0 +1,47 @@
+{
+  "properties": {
+    "checker_id": {
+      "title": "Checker Id",
+      "type": "string"
+    },
+    "claim_sentences": {
+      "default": 0,
+      "title": "Claim Sentences",
+      "type": "integer"
+    },
+    "family": {
+      "title": "Family",
+      "type": "string"
+    },
+    "label": {
+      "enum": [
+        "supported",
+        "unsupported",
+        "n/a"
+      ],
+      "title": "Label",
+      "type": "string"
+    },
+    "raw_score": {
+      "anyOf": [
+        {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Raw Score"
+    }
+  },
+  "required": [
+    "checker_id",
+    "family",
+    "label"
+  ],
+  "title": "SecondSignal",
+  "type": "object"
+}

@@ -1,0 +1,196 @@
+{
+  "$defs": {
+    "InstructionHit": {
+      "properties": {
+        "document_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Document Id"
+        },
+        "page": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Page"
+        },
+        "pattern_id": {
+          "title": "Pattern Id",
+          "type": "string"
+        },
+        "quote_sha256": {
+          "title": "Quote Sha256",
+          "type": "string"
+        },
+        "source": {
+          "enum": [
+            "span",
+            "memo_line"
+          ],
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "pattern_id",
+        "quote_sha256"
+      ],
+      "title": "InstructionHit",
+      "type": "object"
+    }
+  },
+  "description": "instruction_text_quoted (RC-12): quoted as data, never followed.",
+  "properties": {
+    "check_kind": {
+      "enum": [
+        "source_support",
+        "equivalence",
+        "consistency",
+        "pairwise",
+        "assumption",
+        "scope_creep",
+        "memo_line"
+      ],
+      "title": "Check Kind",
+      "type": "string"
+    },
+    "heterogeneity": {
+      "anyOf": [
+        {
+          "enum": [
+            "different_family",
+            "different_model_same_family",
+            "same_model"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Heterogeneity"
+    },
+    "hits": {
+      "items": {
+        "$ref": "#/$defs/InstructionHit"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "title": "Hits",
+      "type": "array"
+    },
+    "quote": {
+      "maxLength": 200,
+      "title": "Quote",
+      "type": "string"
+    },
+    "rubric_version": {
+      "title": "Rubric Version",
+      "type": "string"
+    },
+    "suggested_action": {
+      "anyOf": [
+        {
+          "enum": [
+            "producer_recheck",
+            "request_document",
+            "human_decide",
+            "strike_word_from_summary"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Suggested Action"
+    },
+    "target_output_hash": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Target Output Hash"
+    },
+    "target_specialist": {
+      "anyOf": [
+        {
+          "enum": [
+            "bid_leveling",
+            "spec_submittal_compliance",
+            "schedule_delivery_risk",
+            "lead_time_prediction",
+            "vendor_prequalification",
+            "product_discovery",
+            "vendor_discovery",
+            "reviewer_challenger",
+            "private_deployment"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Target Specialist"
+    },
+    "target_subject_key": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Target Subject Key"
+    },
+    "target_type": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Target Type"
+    },
+    "targets_reviewer": {
+      "title": "Targets Reviewer",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "check_kind",
+    "rubric_version",
+    "target_specialist",
+    "target_type",
+    "target_subject_key",
+    "target_output_hash",
+    "hits",
+    "quote",
+    "targets_reviewer"
+  ],
+  "title": "InstructionTextPayload",
+  "type": "object"
+}

@@ -1,0 +1,39 @@
+{
+  "properties": {
+    "basis": {
+      "additionalProperties": true,
+      "title": "Basis",
+      "type": "object"
+    },
+    "field": {
+      "title": "Field",
+      "type": "string"
+    },
+    "finding_id": {
+      "title": "Finding Id",
+      "type": "string"
+    },
+    "unit": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Unit"
+    },
+    "value": {
+      "title": "Value"
+    }
+  },
+  "required": [
+    "finding_id",
+    "field",
+    "value"
+  ],
+  "title": "ComparedValue",
+  "type": "object"
+}

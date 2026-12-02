@@ -1,0 +1,33 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "cited_finding_ids": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "title": "Cited Finding Ids",
+      "type": "array"
+    },
+    "memo_line_id": {
+      "maxLength": 64,
+      "minLength": 1,
+      "title": "Memo Line Id",
+      "type": "string"
+    },
+    "text": {
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Text",
+      "type": "string"
+    }
+  },
+  "required": [
+    "memo_line_id",
+    "text",
+    "cited_finding_ids"
+  ],
+  "title": "MemoLine",
+  "type": "object"
+}

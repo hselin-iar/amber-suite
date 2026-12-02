@@ -1,0 +1,151 @@
+{
+  "description": "spot_check_selected (RC-8).",
+  "properties": {
+    "check_kind": {
+      "enum": [
+        "source_support",
+        "equivalence",
+        "consistency",
+        "pairwise",
+        "assumption",
+        "scope_creep",
+        "memo_line"
+      ],
+      "title": "Check Kind",
+      "type": "string"
+    },
+    "heterogeneity": {
+      "anyOf": [
+        {
+          "enum": [
+            "different_family",
+            "different_model_same_family",
+            "same_model"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Heterogeneity"
+    },
+    "rubric_version": {
+      "title": "Rubric Version",
+      "type": "string"
+    },
+    "sample_rule": {
+      "enum": [
+        "RC-8a",
+        "RC-8b"
+      ],
+      "title": "Sample Rule",
+      "type": "string"
+    },
+    "seed": {
+      "title": "Seed",
+      "type": "string"
+    },
+    "spot_check_id": {
+      "title": "Spot Check Id",
+      "type": "string"
+    },
+    "suggested_action": {
+      "anyOf": [
+        {
+          "enum": [
+            "producer_recheck",
+            "request_document",
+            "human_decide",
+            "strike_word_from_summary"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Suggested Action"
+    },
+    "target_confidence_band": {
+      "enum": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "title": "Target Confidence Band",
+      "type": "string"
+    },
+    "target_output_hash": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Target Output Hash"
+    },
+    "target_specialist": {
+      "anyOf": [
+        {
+          "enum": [
+            "bid_leveling",
+            "spec_submittal_compliance",
+            "schedule_delivery_risk",
+            "lead_time_prediction",
+            "vendor_prequalification",
+            "product_discovery",
+            "vendor_discovery",
+            "reviewer_challenger",
+            "private_deployment"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Target Specialist"
+    },
+    "target_subject_key": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Target Subject Key"
+    },
+    "target_type": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Target Type"
+    }
+  },
+  "required": [
+    "check_kind",
+    "rubric_version",
+    "target_specialist",
+    "target_type",
+    "target_subject_key",
+    "target_output_hash",
+    "spot_check_id",
+    "sample_rule",
+    "seed",
+    "target_confidence_band"
+  ],
+  "title": "SpotCheckPayload",
+  "type": "object"
+}

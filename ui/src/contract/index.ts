@@ -1454,6 +1454,99 @@ export interface CandidateVerificationPayload {
   released: boolean;
 }
 /**
+ * `reviewer.challenge_pairwise`.
+ *
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "ChallengePairwiseTask".
+ */
+export interface ChallengePairwiseTask {
+  comparison_finding_id: string;
+  left_ref: PairSide;
+  parent_correlation_id?: string | null;
+  question: "same_scope" | "same_meaning" | "left_better_supported" | "same_rating_category";
+  right_ref: PairSide;
+  round_no?: number;
+  rubric_version?: string | null;
+  trials_per_order?: number;
+  /**
+   * @maxItems 8
+   */
+  trigger_codes?:
+    | []
+    | ["TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8"]
+    | [
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8"
+      ]
+    | [
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8"
+      ]
+    | [
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8"
+      ]
+    | [
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8"
+      ]
+    | [
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8"
+      ]
+    | [
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8"
+      ]
+    | [
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8"
+      ];
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "PairSide".
+ */
+export interface PairSide {
+  /**
+   * @maxItems 10
+   */
+  evidence_ids?:
+    | []
+    | [string]
+    | [string, string]
+    | [string, string, string]
+    | [string, string, string, string]
+    | [string, string, string, string, string]
+    | [string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string];
+  finding_id?: string | null;
+}
+/**
  * This interface was referenced by `AmberContract`'s JSON-Schema
  * via the `definition` "ChannelStatsPayload".
  */
@@ -1513,6 +1606,364 @@ export interface CheckCandidateTask {
 export interface DocRef {
   document_id: string;
   locator: Locator;
+}
+/**
+ * `reviewer.check_consistency`. `fields`/`tolerances` keys are checked against the runtime
+ * registry by the specialist's config, not here.
+ *
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "CheckConsistencyTask".
+ */
+export interface CheckConsistencyTask {
+  fields?:
+    | [string]
+    | [string, string]
+    | [string, string, string]
+    | [string, string, string, string]
+    | [string, string, string, string, string]
+    | [string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string, string, string, string, string]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | null;
+  /**
+   * @minItems 2
+   * @maxItems 20
+   */
+  finding_ids:
+    | [string, string]
+    | [string, string, string]
+    | [string, string, string, string]
+    | [string, string, string, string, string]
+    | [string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string, string, string, string, string]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ];
+  parent_correlation_id?: string | null;
+  round_no?: number;
+  rubric_version?: string | null;
+  subject: ConsistencySubject;
+  tolerances?: {
+    [k: string]: Tolerance;
+  } | null;
+  /**
+   * @maxItems 8
+   */
+  trigger_codes?:
+    | []
+    | ["TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8"]
+    | [
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8"
+      ]
+    | [
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8"
+      ]
+    | [
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8"
+      ]
+    | [
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8"
+      ]
+    | [
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8"
+      ]
+    | [
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8"
+      ]
+    | [
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8"
+      ];
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "ConsistencySubject".
+ */
+export interface ConsistencySubject {
+  kind: "item" | "vendor" | "bid" | "product" | "package";
+  ref_id: string;
+}
+/**
+ * Defaults per field come from config/rulepacks/reviewer.yaml.
+ *
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "Tolerance".
+ */
+export interface Tolerance {
+  abs?: number | string | null;
+  rel?: number | string | null;
+  unit?: string | null;
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
@@ -2024,6 +2475,19 @@ export interface SubstitutionContext {
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "ComparedValue".
+ */
+export interface ComparedValue {
+  basis?: {
+    [k: string]: unknown;
+  };
+  field: string;
+  finding_id: string;
+  unit?: string | null;
+  value: unknown;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
  * via the `definition` "Completeness".
  */
 export interface Completeness {
@@ -2117,6 +2581,62 @@ export interface ConsequentialItemPayload {
   item_id: string;
   rule_id?: "A1-H7";
   safety_category: string;
+}
+/**
+ * cross_specialist_inconsistency, and no_challenge_raised for consistency.
+ *
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "ConsistencyPayload".
+ */
+export interface ConsistencyPayload {
+  basis_differs?: string[];
+  check_kind:
+    "source_support" | "equivalence" | "consistency" | "pairwise" | "assumption" | "scope_creep" | "memo_line";
+  code_result: "equal" | "mismatch" | "needs_interpretation";
+  /**
+   * @minItems 2
+   */
+  compared: [ComparedValue, ComparedValue, ...ComparedValue[]];
+  field_key: string;
+  heterogeneity?: ("different_family" | "different_model_same_family" | "same_model") | null;
+  lane: "code" | "model";
+  row_id: string;
+  rubric_item?: string | null;
+  rubric_version: string;
+  self_consistency?: number | string | null;
+  subject_kind: "item" | "vendor" | "bid" | "product" | "package";
+  subject_ref_id: string;
+  suggested_action?: ("producer_recheck" | "request_document" | "human_decide" | "strike_word_from_summary") | null;
+  target_output_hash: string | null;
+  target_specialist:
+    | (
+        | "bid_leveling"
+        | "spec_submittal_compliance"
+        | "schedule_delivery_risk"
+        | "lead_time_prediction"
+        | "vendor_prequalification"
+        | "product_discovery"
+        | "vendor_discovery"
+        | "reviewer_challenger"
+        | "private_deployment"
+      )
+    | null;
+  target_subject_key: string | null;
+  target_type: string | null;
+  tolerance_used?: {
+    [k: string]: unknown;
+  } | null;
+  /**
+   * @maxItems 2
+   */
+  trial_verdicts?:
+    | []
+    | ["supported" | "partial" | "not_supported" | "inconsistent" | "cannot_assess"]
+    | [
+        "supported" | "partial" | "not_supported" | "inconsistent" | "cannot_assess",
+        "supported" | "partial" | "not_supported" | "inconsistent" | "cannot_assess"
+      ];
+  verdict: "supported" | "partial" | "not_supported" | "inconsistent" | "cannot_assess";
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
@@ -2402,6 +2922,52 @@ export interface DeploymentAuditCompletedPayload {}
  * via the `definition` "DeploymentPostureCheckedPayload".
  */
 export interface DeploymentPostureCheckedPayload {}
+/**
+ * reviewer_disagreement (RC-7 / RC-19).
+ *
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "DisagreementPayload".
+ */
+export interface DisagreementPayload {
+  check_kind:
+    "source_support" | "equivalence" | "consistency" | "pairwise" | "assumption" | "scope_creep" | "memo_line";
+  checker_label: "supported" | "unsupported" | "n/a";
+  heterogeneity?: ("different_family" | "different_model_same_family" | "same_model") | null;
+  reviewer_verdict: "supported" | "partial" | "not_supported" | "inconsistent" | "cannot_assess";
+  rubric_item: string;
+  rubric_version: string;
+  rule_id: "RC-7" | "RC-19";
+  second_signal: SecondSignal;
+  suggested_action?: ("producer_recheck" | "request_document" | "human_decide" | "strike_word_from_summary") | null;
+  target_output_hash: string | null;
+  target_specialist:
+    | (
+        | "bid_leveling"
+        | "spec_submittal_compliance"
+        | "schedule_delivery_risk"
+        | "lead_time_prediction"
+        | "vendor_prequalification"
+        | "product_discovery"
+        | "vendor_discovery"
+        | "reviewer_challenger"
+        | "private_deployment"
+      )
+    | null;
+  target_subject_key: string | null;
+  target_type: string | null;
+  trial_verdicts?: ("supported" | "partial" | "not_supported" | "inconsistent" | "cannot_assess")[];
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "SecondSignal".
+ */
+export interface SecondSignal {
+  checker_id: string;
+  claim_sentences?: number;
+  family: string;
+  label: "supported" | "unsupported" | "n/a";
+  raw_score?: number | null;
+}
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
  * via the `definition` "DispositionSuggestionPayload".
@@ -2927,6 +3493,64 @@ export interface SpecialistRef {
     | "reviewer_challenger"
     | "private_deployment";
   version: string;
+}
+/**
+ * equivalence_unsupported (RC-4 code lane or R-EQ-2/3 model lane).
+ *
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "EquivalencePayload".
+ */
+export interface EquivalencePayload {
+  cause: "one_side_uncited" | "category_mismatch" | "form_mismatch" | "quantity_type_mismatch" | "basis_mismatch";
+  check_kind:
+    "source_support" | "equivalence" | "consistency" | "pairwise" | "assumption" | "scope_creep" | "memo_line";
+  heterogeneity?: ("different_family" | "different_model_same_family" | "same_model") | null;
+  lane?: "code" | "model";
+  quantity_types?: {
+    [k: string]: string;
+  } | null;
+  rubric_item: string;
+  rubric_version: string;
+  second_signal?: SecondSignal | null;
+  self_consistency?: number | string | null;
+  sides_cited: {
+    [k: string]: boolean;
+  };
+  statement_answers?: {
+    /**
+     * This interface was referenced by `undefined`'s JSON-Schema definition
+     * via the `patternProperty` "^R-(SS|EQ|CC|AS|SC|ANY)-\d+$".
+     */
+    [k: string]: "TRUE" | "FALSE" | "CANNOT_TELL";
+  };
+  suggested_action?: ("producer_recheck" | "request_document" | "human_decide" | "strike_word_from_summary") | null;
+  target_output_hash: string | null;
+  target_specialist:
+    | (
+        | "bid_leveling"
+        | "spec_submittal_compliance"
+        | "schedule_delivery_risk"
+        | "lead_time_prediction"
+        | "vendor_prequalification"
+        | "product_discovery"
+        | "vendor_discovery"
+        | "reviewer_challenger"
+        | "private_deployment"
+      )
+    | null;
+  target_subject_key: string | null;
+  target_type: string | null;
+  /**
+   * @maxItems 2
+   */
+  trial_verdicts?:
+    | []
+    | ["supported" | "partial" | "not_supported" | "inconsistent" | "cannot_assess"]
+    | [
+        "supported" | "partial" | "not_supported" | "inconsistent" | "cannot_assess",
+        "supported" | "partial" | "not_supported" | "inconsistent" | "cannot_assess"
+      ];
+  verdict: "supported" | "partial" | "not_supported" | "inconsistent" | "cannot_assess";
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
@@ -4745,6 +5369,47 @@ export interface InactiveEntityPayload {
   status_text: string;
 }
 /**
+ * review_inconclusive (RC-17, RC-18, RC-16 after read).
+ *
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "InconclusivePayload".
+ */
+export interface InconclusivePayload {
+  check_kind:
+    "source_support" | "equivalence" | "consistency" | "pairwise" | "assumption" | "scope_creep" | "memo_line";
+  heterogeneity?: ("different_family" | "different_model_same_family" | "same_model") | null;
+  reason:
+    | "trials_disagree"
+    | "own_quote_failed_v2"
+    | "budget_exhausted"
+    | "cannot_assess"
+    | "target_stale"
+    | "target_unverified"
+    | "model_unavailable"
+    | "page_unreadable"
+    | "snapshot_page_missing";
+  rubric_item?: string | null;
+  rubric_version: string;
+  suggested_action?: ("producer_recheck" | "request_document" | "human_decide" | "strike_word_from_summary") | null;
+  target_output_hash: string | null;
+  target_specialist:
+    | (
+        | "bid_leveling"
+        | "spec_submittal_compliance"
+        | "schedule_delivery_risk"
+        | "lead_time_prediction"
+        | "vendor_prequalification"
+        | "product_discovery"
+        | "vendor_discovery"
+        | "reviewer_challenger"
+        | "private_deployment"
+      )
+    | null;
+  target_subject_key: string | null;
+  target_type: string | null;
+  verdicts_seen?: ("supported" | "partial" | "not_supported" | "inconsistent" | "cannot_assess")[];
+}
+/**
  * This interface was referenced by `AmberContract`'s JSON-Schema
  * via the `definition` "InjectionQuarantinedPayload".
  */
@@ -4775,6 +5440,93 @@ export interface InjectionTextPayload {
   page: number;
   pattern_id: string;
   targets_run: boolean;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "InstructionHit".
+ */
+export interface InstructionHit {
+  document_id?: string | null;
+  page?: number | null;
+  pattern_id: string;
+  quote_sha256: string;
+  source: "span" | "memo_line";
+}
+/**
+ * instruction_text_quoted (RC-12): quoted as data, never followed.
+ *
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "InstructionTextPayload".
+ */
+export interface InstructionTextPayload {
+  check_kind:
+    "source_support" | "equivalence" | "consistency" | "pairwise" | "assumption" | "scope_creep" | "memo_line";
+  heterogeneity?: ("different_family" | "different_model_same_family" | "same_model") | null;
+  /**
+   * @minItems 1
+   * @maxItems 10
+   */
+  hits:
+    | [InstructionHit]
+    | [InstructionHit, InstructionHit]
+    | [InstructionHit, InstructionHit, InstructionHit]
+    | [InstructionHit, InstructionHit, InstructionHit, InstructionHit]
+    | [InstructionHit, InstructionHit, InstructionHit, InstructionHit, InstructionHit]
+    | [InstructionHit, InstructionHit, InstructionHit, InstructionHit, InstructionHit, InstructionHit]
+    | [InstructionHit, InstructionHit, InstructionHit, InstructionHit, InstructionHit, InstructionHit, InstructionHit]
+    | [
+        InstructionHit,
+        InstructionHit,
+        InstructionHit,
+        InstructionHit,
+        InstructionHit,
+        InstructionHit,
+        InstructionHit,
+        InstructionHit
+      ]
+    | [
+        InstructionHit,
+        InstructionHit,
+        InstructionHit,
+        InstructionHit,
+        InstructionHit,
+        InstructionHit,
+        InstructionHit,
+        InstructionHit,
+        InstructionHit
+      ]
+    | [
+        InstructionHit,
+        InstructionHit,
+        InstructionHit,
+        InstructionHit,
+        InstructionHit,
+        InstructionHit,
+        InstructionHit,
+        InstructionHit,
+        InstructionHit,
+        InstructionHit
+      ];
+  quote: string;
+  rubric_version: string;
+  suggested_action?: ("producer_recheck" | "request_document" | "human_decide" | "strike_word_from_summary") | null;
+  target_output_hash: string | null;
+  target_specialist:
+    | (
+        | "bid_leveling"
+        | "spec_submittal_compliance"
+        | "schedule_delivery_risk"
+        | "lead_time_prediction"
+        | "vendor_prequalification"
+        | "product_discovery"
+        | "vendor_discovery"
+        | "reviewer_challenger"
+        | "private_deployment"
+      )
+    | null;
+  target_subject_key: string | null;
+  target_type: string | null;
+  targets_reviewer: boolean;
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
@@ -4814,6 +5566,58 @@ export interface ItemSpec {
 export interface RatingSpec {
   unit: "kVA" | "MVA" | "kW" | "MW" | "ton_refrigeration" | "A";
   value: number | string;
+}
+/**
+ * source_mismatch, partial_support, polarity_mismatch, unsupported_assumption and
+ * no_challenge_raised for source_support / assumption / scope_creep.
+ *
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "JudgedPayload".
+ */
+export interface JudgedPayload {
+  check_kind:
+    "source_support" | "equivalence" | "consistency" | "pairwise" | "assumption" | "scope_creep" | "memo_line";
+  heterogeneity?: ("different_family" | "different_model_same_family" | "same_model") | null;
+  lane?: "code" | "model";
+  rubric_item: string;
+  rubric_version: string;
+  second_signal?: SecondSignal | null;
+  self_consistency?: number | string | null;
+  statement_answers?: {
+    /**
+     * This interface was referenced by `undefined`'s JSON-Schema definition
+     * via the `patternProperty` "^R-(SS|EQ|CC|AS|SC|ANY)-\d+$".
+     */
+    [k: string]: "TRUE" | "FALSE" | "CANNOT_TELL";
+  };
+  suggested_action?: ("producer_recheck" | "request_document" | "human_decide" | "strike_word_from_summary") | null;
+  target_output_hash: string | null;
+  target_specialist:
+    | (
+        | "bid_leveling"
+        | "spec_submittal_compliance"
+        | "schedule_delivery_risk"
+        | "lead_time_prediction"
+        | "vendor_prequalification"
+        | "product_discovery"
+        | "vendor_discovery"
+        | "reviewer_challenger"
+        | "private_deployment"
+      )
+    | null;
+  target_subject_key: string | null;
+  target_type: string | null;
+  /**
+   * @maxItems 2
+   */
+  trial_verdicts?:
+    | []
+    | ["supported" | "partial" | "not_supported" | "inconsistent" | "cannot_assess"]
+    | [
+        "supported" | "partial" | "not_supported" | "inconsistent" | "cannot_assess",
+        "supported" | "partial" | "not_supported" | "inconsistent" | "cannot_assess"
+      ];
+  verdict: "supported" | "partial" | "not_supported" | "inconsistent" | "cannot_assess";
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
@@ -5453,6 +6257,84 @@ export interface SpecValue {
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "MemoLine".
+ */
+export interface MemoLine {
+  /**
+   * @minItems 1
+   * @maxItems 10
+   */
+  cited_finding_ids:
+    | [string]
+    | [string, string]
+    | [string, string, string]
+    | [string, string, string, string]
+    | [string, string, string, string, string]
+    | [string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string];
+  memo_line_id: string;
+  text: string;
+}
+/**
+ * memo_status_mismatch (R-CC-2); the memo text stays in the request.
+ *
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "MemoMismatchPayload".
+ */
+export interface MemoMismatchPayload {
+  check_kind:
+    "source_support" | "equivalence" | "consistency" | "pairwise" | "assumption" | "scope_creep" | "memo_line";
+  cited_finding_ids: string[];
+  compared?: ComparedValue[];
+  heterogeneity?: ("different_family" | "different_model_same_family" | "same_model") | null;
+  lane?: "code" | "model";
+  memo_line_id: string;
+  memo_text_sha256: string;
+  rubric_item: string;
+  rubric_version: string;
+  second_signal?: SecondSignal | null;
+  self_consistency?: number | string | null;
+  statement_answers?: {
+    /**
+     * This interface was referenced by `undefined`'s JSON-Schema definition
+     * via the `patternProperty` "^R-(SS|EQ|CC|AS|SC|ANY)-\d+$".
+     */
+    [k: string]: "TRUE" | "FALSE" | "CANNOT_TELL";
+  };
+  suggested_action?: ("producer_recheck" | "request_document" | "human_decide" | "strike_word_from_summary") | null;
+  target_output_hash: string | null;
+  target_specialist:
+    | (
+        | "bid_leveling"
+        | "spec_submittal_compliance"
+        | "schedule_delivery_risk"
+        | "lead_time_prediction"
+        | "vendor_prequalification"
+        | "product_discovery"
+        | "vendor_discovery"
+        | "reviewer_challenger"
+        | "private_deployment"
+      )
+    | null;
+  target_subject_key: string | null;
+  target_type: string | null;
+  /**
+   * @maxItems 2
+   */
+  trial_verdicts?:
+    | []
+    | ["supported" | "partial" | "not_supported" | "inconsistent" | "cannot_assess"]
+    | [
+        "supported" | "partial" | "not_supported" | "inconsistent" | "cannot_assess",
+        "supported" | "partial" | "not_supported" | "inconsistent" | "cannot_assess"
+      ];
+  verdict: "supported" | "partial" | "not_supported" | "inconsistent" | "cannot_assess";
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
  * via the `definition` "Mention".
  */
 export interface Mention {
@@ -5470,6 +6352,37 @@ export interface SourceRef {
   document_id?: string | null;
   finding_id?: string | null;
   locator?: Locator | null;
+}
+/**
+ * missing_evidence (RC-1): the target is refused, nothing was read.
+ *
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "MissingEvidencePayload".
+ */
+export interface MissingEvidencePayload {
+  check_kind:
+    "source_support" | "equivalence" | "consistency" | "pairwise" | "assumption" | "scope_creep" | "memo_line";
+  heterogeneity?: ("different_family" | "different_model_same_family" | "same_model") | null;
+  reason: "no_evidence_ids" | "no_version_hash" | "cited_evidence_unavailable";
+  rubric_version: string;
+  suggested_action?: ("producer_recheck" | "request_document" | "human_decide" | "strike_word_from_summary") | null;
+  target_finding_id: string;
+  target_output_hash: string | null;
+  target_specialist:
+    | (
+        | "bid_leveling"
+        | "spec_submittal_compliance"
+        | "schedule_delivery_risk"
+        | "lead_time_prediction"
+        | "vendor_prequalification"
+        | "product_discovery"
+        | "vendor_discovery"
+        | "reviewer_challenger"
+        | "private_deployment"
+      )
+    | null;
+  target_subject_key: string | null;
+  target_type: string | null;
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
@@ -5579,6 +6492,14 @@ export interface Options {
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "OrderVerdicts".
+ */
+export interface OrderVerdicts {
+  ab: "supported" | "partial" | "not_supported" | "inconsistent" | "cannot_assess";
+  ba: "supported" | "partial" | "not_supported" | "inconsistent" | "cannot_assess";
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
  * via the `definition` "OrderingStatementPayload".
  */
 export interface OrderingStatementPayload {
@@ -5623,6 +6544,43 @@ export interface PairMember {
   display_name: string;
   entity_id: string;
   entity_kind: "company" | "lead";
+}
+/**
+ * pairwise_order_flip, and no_challenge_raised for pairwise.
+ *
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "PairwisePayload".
+ */
+export interface PairwisePayload {
+  check_kind:
+    "source_support" | "equivalence" | "consistency" | "pairwise" | "assumption" | "scope_creep" | "memo_line";
+  comparison_finding_id: string;
+  flip: boolean;
+  heterogeneity?: ("different_family" | "different_model_same_family" | "same_model") | null;
+  order_verdicts: OrderVerdicts;
+  question: "same_scope" | "same_meaning" | "left_better_supported" | "same_rating_category";
+  rubric_item?: string | null;
+  rubric_version: string;
+  self_consistency?: number | string | null;
+  suggested_action?: ("producer_recheck" | "request_document" | "human_decide" | "strike_word_from_summary") | null;
+  target_output_hash: string | null;
+  target_specialist:
+    | (
+        | "bid_leveling"
+        | "spec_submittal_compliance"
+        | "schedule_delivery_risk"
+        | "lead_time_prediction"
+        | "vendor_prequalification"
+        | "product_discovery"
+        | "vendor_discovery"
+        | "reviewer_challenger"
+        | "private_deployment"
+      )
+    | null;
+  target_subject_key: string | null;
+  target_type: string | null;
+  trial_verdicts?: ("supported" | "partial" | "not_supported" | "inconsistent" | "cannot_assess")[];
+  trials_per_order: number;
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
@@ -7176,6 +8134,119 @@ export interface ResolveProductTask {
   spec_section?: string | null;
 }
 /**
+ * `reviewer.review_findings`: the L-12 receiver for every sender.
+ *
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "ReviewFindingsTask".
+ */
+export interface ReviewFindingsTask {
+  check_kinds?:
+    | ["source_support" | "equivalence" | "assumption" | "scope_creep" | "memo_line"]
+    | [
+        "source_support" | "equivalence" | "assumption" | "scope_creep" | "memo_line",
+        "source_support" | "equivalence" | "assumption" | "scope_creep" | "memo_line"
+      ]
+    | [
+        "source_support" | "equivalence" | "assumption" | "scope_creep" | "memo_line",
+        "source_support" | "equivalence" | "assumption" | "scope_creep" | "memo_line",
+        "source_support" | "equivalence" | "assumption" | "scope_creep" | "memo_line"
+      ]
+    | [
+        "source_support" | "equivalence" | "assumption" | "scope_creep" | "memo_line",
+        "source_support" | "equivalence" | "assumption" | "scope_creep" | "memo_line",
+        "source_support" | "equivalence" | "assumption" | "scope_creep" | "memo_line",
+        "source_support" | "equivalence" | "assumption" | "scope_creep" | "memo_line"
+      ]
+    | [
+        "source_support" | "equivalence" | "assumption" | "scope_creep" | "memo_line",
+        "source_support" | "equivalence" | "assumption" | "scope_creep" | "memo_line",
+        "source_support" | "equivalence" | "assumption" | "scope_creep" | "memo_line",
+        "source_support" | "equivalence" | "assumption" | "scope_creep" | "memo_line",
+        "source_support" | "equivalence" | "assumption" | "scope_creep" | "memo_line"
+      ]
+    | null;
+  /**
+   * @maxItems 10
+   */
+  memo_lines?:
+    | []
+    | [MemoLine]
+    | [MemoLine, MemoLine]
+    | [MemoLine, MemoLine, MemoLine]
+    | [MemoLine, MemoLine, MemoLine, MemoLine]
+    | [MemoLine, MemoLine, MemoLine, MemoLine, MemoLine]
+    | [MemoLine, MemoLine, MemoLine, MemoLine, MemoLine, MemoLine]
+    | [MemoLine, MemoLine, MemoLine, MemoLine, MemoLine, MemoLine, MemoLine]
+    | [MemoLine, MemoLine, MemoLine, MemoLine, MemoLine, MemoLine, MemoLine, MemoLine]
+    | [MemoLine, MemoLine, MemoLine, MemoLine, MemoLine, MemoLine, MemoLine, MemoLine, MemoLine]
+    | [MemoLine, MemoLine, MemoLine, MemoLine, MemoLine, MemoLine, MemoLine, MemoLine, MemoLine, MemoLine];
+  parent_correlation_id?: string | null;
+  producer_model_family?: string | null;
+  producer_model_id?: string | null;
+  round_no?: number;
+  rubric_version?: string | null;
+  /**
+   * @minItems 1
+   * @maxItems 40
+   */
+  target_finding_ids: [string, ...string[]];
+  /**
+   * @maxItems 8
+   */
+  trigger_codes?:
+    | []
+    | ["TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8"]
+    | [
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8"
+      ]
+    | [
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8"
+      ]
+    | [
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8"
+      ]
+    | [
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8"
+      ]
+    | [
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8"
+      ]
+    | [
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8"
+      ]
+    | [
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8",
+        "TR-1" | "TR-2" | "TR-3" | "TR-4" | "TR-5" | "TR-6" | "TR-7" | "TR-8"
+      ];
+}
+/**
  * CR-overall-27; no payload fields listed.
  *
  * This interface was referenced by `AmberContract`'s JSON-Schema
@@ -7307,6 +8378,65 @@ export interface ScRequirementAmbiguousPayload {
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "ScopeCreepPayload".
+ */
+export interface ScopeCreepPayload {
+  check_kind:
+    "source_support" | "equivalence" | "consistency" | "pairwise" | "assumption" | "scope_creep" | "memo_line";
+  heterogeneity?: ("different_family" | "different_model_same_family" | "same_model") | null;
+  lane?: "code" | "model";
+  owner_specialist:
+    | "bid_leveling"
+    | "spec_submittal_compliance"
+    | "schedule_delivery_risk"
+    | "lead_time_prediction"
+    | "vendor_prequalification"
+    | "product_discovery"
+    | "vendor_discovery"
+    | "reviewer_challenger"
+    | "private_deployment";
+  rubric_item: string;
+  rubric_version: string;
+  second_signal?: SecondSignal | null;
+  self_consistency?: number | string | null;
+  statement_answers?: {
+    /**
+     * This interface was referenced by `undefined`'s JSON-Schema definition
+     * via the `patternProperty` "^R-(SS|EQ|CC|AS|SC|ANY)-\d+$".
+     */
+    [k: string]: "TRUE" | "FALSE" | "CANNOT_TELL";
+  };
+  suggested_action?: ("producer_recheck" | "request_document" | "human_decide" | "strike_word_from_summary") | null;
+  target_output_hash: string | null;
+  target_specialist:
+    | (
+        | "bid_leveling"
+        | "spec_submittal_compliance"
+        | "schedule_delivery_risk"
+        | "lead_time_prediction"
+        | "vendor_prequalification"
+        | "product_discovery"
+        | "vendor_discovery"
+        | "reviewer_challenger"
+        | "private_deployment"
+      )
+    | null;
+  target_subject_key: string | null;
+  target_type: string | null;
+  /**
+   * @maxItems 2
+   */
+  trial_verdicts?:
+    | []
+    | ["supported" | "partial" | "not_supported" | "inconsistent" | "cannot_assess"]
+    | [
+        "supported" | "partial" | "not_supported" | "inconsistent" | "cannot_assess",
+        "supported" | "partial" | "not_supported" | "inconsistent" | "cannot_assess"
+      ];
+  verdict: "supported" | "partial" | "not_supported" | "inconsistent" | "cannot_assess";
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
  * via the `definition` "ScreenCounts".
  */
 export interface ScreenCounts {
@@ -7349,6 +8479,39 @@ export interface SpecifiedProductIdentityPayload {
   source_kind?: ("USER_DOCUMENT" | "MAKER_PAGE" | "REGISTRY") | null;
   unpinned_reason?: ("no_model_string" | "family_only" | "suffix_mismatch" | "no_source" | "ambiguous_variants") | null;
   variant_text?: string | null;
+}
+/**
+ * spot_check_selected (RC-8).
+ *
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "SpotCheckPayload".
+ */
+export interface SpotCheckPayload {
+  check_kind:
+    "source_support" | "equivalence" | "consistency" | "pairwise" | "assumption" | "scope_creep" | "memo_line";
+  heterogeneity?: ("different_family" | "different_model_same_family" | "same_model") | null;
+  rubric_version: string;
+  sample_rule: "RC-8a" | "RC-8b";
+  seed: string;
+  spot_check_id: string;
+  suggested_action?: ("producer_recheck" | "request_document" | "human_decide" | "strike_word_from_summary") | null;
+  target_confidence_band: "low" | "medium" | "high";
+  target_output_hash: string | null;
+  target_specialist:
+    | (
+        | "bid_leveling"
+        | "spec_submittal_compliance"
+        | "schedule_delivery_risk"
+        | "lead_time_prediction"
+        | "vendor_prequalification"
+        | "product_discovery"
+        | "vendor_discovery"
+        | "reviewer_challenger"
+        | "private_deployment"
+      )
+    | null;
+  target_subject_key: string | null;
+  target_type: string | null;
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema

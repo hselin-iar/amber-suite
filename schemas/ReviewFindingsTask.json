@@ -1,0 +1,160 @@
+{
+  "$defs": {
+    "MemoLine": {
+      "additionalProperties": false,
+      "properties": {
+        "cited_finding_ids": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 10,
+          "minItems": 1,
+          "title": "Cited Finding Ids",
+          "type": "array"
+        },
+        "memo_line_id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Memo Line Id",
+          "type": "string"
+        },
+        "text": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "memo_line_id",
+        "text",
+        "cited_finding_ids"
+      ],
+      "title": "MemoLine",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "`reviewer.review_findings`: the L-12 receiver for every sender.",
+  "properties": {
+    "check_kinds": {
+      "anyOf": [
+        {
+          "items": {
+            "enum": [
+              "source_support",
+              "equivalence",
+              "assumption",
+              "scope_creep",
+              "memo_line"
+            ],
+            "type": "string"
+          },
+          "maxItems": 5,
+          "minItems": 1,
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Check Kinds"
+    },
+    "memo_lines": {
+      "items": {
+        "$ref": "#/$defs/MemoLine"
+      },
+      "maxItems": 10,
+      "title": "Memo Lines",
+      "type": "array"
+    },
+    "parent_correlation_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Parent Correlation Id"
+    },
+    "producer_model_family": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Producer Model Family"
+    },
+    "producer_model_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Producer Model Id"
+    },
+    "round_no": {
+      "default": 1,
+      "maximum": 2,
+      "minimum": 1,
+      "title": "Round No",
+      "type": "integer"
+    },
+    "rubric_version": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Rubric Version"
+    },
+    "target_finding_ids": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 40,
+      "minItems": 1,
+      "title": "Target Finding Ids",
+      "type": "array"
+    },
+    "trigger_codes": {
+      "items": {
+        "enum": [
+          "TR-1",
+          "TR-2",
+          "TR-3",
+          "TR-4",
+          "TR-5",
+          "TR-6",
+          "TR-7",
+          "TR-8"
+        ],
+        "type": "string"
+      },
+      "maxItems": 8,
+      "title": "Trigger Codes",
+      "type": "array"
+    }
+  },
+  "required": [
+    "target_finding_ids"
+  ],
+  "title": "ReviewFindingsTask",
+  "type": "object"
+}
