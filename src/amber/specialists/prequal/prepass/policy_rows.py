@@ -1,0 +1,93 @@
+"""Read policy labels and expiration dates from recognized certificate tables."""
+
+import re
+from decimal import Decimal
+
+from amber.core.contract import Locator, StrictModel
+from amber.core.ingest import Cell, TableData
+from amber.specialists.prequal.prepass.anchors import FieldCandidate
+
+_POLICY_LABELS = {
+    "commercial general liability": "gl",
+    "automobile liability": "auto",
+    "umbrella liability": "umbrella",
+    "umbrella liab": "umbrella",
+    "excess liability": "excess",
+    "excess liab": "excess",
+    "workers compensation and employers liability": "wc_el",
+}
+_DATE_HEADERS = {
+    "policy exp",
+    "policy expiration",
+    "policy exp mm dd yyyy",
+    "policy expiration mm dd yyyy",
+}
+
+
+class PolicyRow(StrictModel):
+    policy_line: str
+    label: FieldCandidate
+    expiration: FieldCandidate
+    date_format: str | None
+
+
+def _label(text: str) -> str:
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", text.casefold()).split())
+
+
+def _candidate(
+    document_id: str,
+    table: TableData,
+    index: int,
+    column: int,
+    field: str,
+    cell: Cell,
+    line: str,
+) -> FieldCandidate:
+    return FieldCandidate(
+        field=field,
+        raw_text=cell.text,
+        document_id=document_id,
+        locator=Locator(
+            page=table.page_no,
+            bbox=cell.bbox,
+            table_id=table.table_id,
+            row=index,
+            col=column,
+        ),
+        method="table",
+        score=Decimal(1),
+        form_family="coi_liability_cert",
+        row_label=line,
+    )
+
+
+def policy_rows(document_id: str, table: TableData) -> tuple[PolicyRow, ...]:
+    header = [_label(cell.text) for cell in table.header]
+    labels = [i for i, name in enumerate(header) if name == "type of insurance"]
+    expirations = [i for i, name in enumerate(header) if name in _DATE_HEADERS]
+    if len(labels) != 1 or len(expirations) != 1:
+        return ()
+    label_col, expiration_col = labels[0], expirations[0]
+    date_format = "MM/DD/YYYY" if header[expiration_col].endswith("mm dd yyyy") else None
+    found: list[PolicyRow] = []
+    for index, row in enumerate(table.rows):
+        if len(row) != len(header):
+            continue
+        label, expiration = row[label_col], row[expiration_col]
+        if label.data_class is not None or expiration.data_class is not None:
+            continue
+        line = _POLICY_LABELS.get(_label(label.text))
+        if line is None:
+            continue
+        found.append(
+            PolicyRow(
+                policy_line=line,
+                label=_candidate(document_id, table, index, label_col, "policy_line", label, line),
+                expiration=_candidate(
+                    document_id, table, index, expiration_col, "policy_expiration", expiration, line
+                ),
+                date_format=date_format,
+            )
+        )
+    return tuple(found)

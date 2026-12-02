@@ -3,7 +3,7 @@
 from collections.abc import Sequence
 from datetime import date
 
-from amber.core.contract import DataClass, Evidence
+from amber.core.contract import DataClass, Evidence, EvidenceSide
 from amber.core.contract.tasks.prequal import CriterionTemplate, EvidenceRank, VendorRef
 from amber.core.specialist import RunContext
 from amber.specialists.prequal.domain.dates import parse_date
@@ -18,6 +18,7 @@ def _verified_citation(ctx: RunContext, field: FieldCandidate) -> Evidence | Non
         field.document_id,
         field.locator,
         field.raw_text,
+        side=EvidenceSide.CLAIM,
         claim_supported=field.field,
     )
     if evidence.data_class == DataClass.PRICE or not ctx.verifier.verify(evidence).verified:
@@ -34,12 +35,14 @@ def certificate_facts(
 ) -> tuple[CriterionFacts, tuple[Evidence, ...]]:
     empty = CriterionFacts(as_of=as_of)
     if (
-        criterion.template != CriterionTemplate.insurance_dates
-        or criterion.policy_line is not None
+        criterion.template not in {CriterionTemplate.insurance_dates, CriterionTemplate.wc_active}
         or not vendor.legal_name
     ):
         return empty, ()
 
+    policy_line = criterion.policy_line
+    if criterion.template == CriterionTemplate.wc_active:
+        policy_line = "wc_el"
     name = " ".join(vendor.legal_name.casefold().split())
     dates: set[date] = set()
     citations: dict[str, Evidence] = {}
@@ -54,13 +57,29 @@ def certificate_facts(
         identity = _verified_citation(ctx, identities[0])
         if identity is None:
             continue
-        for field in prepass.candidates:
-            if field.field != "policy_expiration":
+        if policy_line is None:
+            fields = [
+                (field, None, None)
+                for field in prepass.candidates
+                if field.field == "policy_expiration"
+            ]
+        else:
+            rows = [row for row in prepass.policy_rows if row.policy_line == policy_line]
+            if len(rows) > 1:
+                return empty.model_copy(update={"unverified": True}), ()
+            fields = [(row.expiration, row.label, row.date_format) for row in rows]
+        for field, label, date_format in fields:
+            parsed = parse_date(field.raw_text, "unknown", date_format)
+            if parsed.value is None:
                 continue
-            parsed = parse_date(field.raw_text, "unknown", None)
-            evidence = _verified_citation(ctx, field) if parsed.value is not None else None
-            if evidence is None or parsed.value is None:
+            evidence = _verified_citation(ctx, field)
+            if evidence is None:
                 continue
+            if label is not None:
+                line_evidence = _verified_citation(ctx, label)
+                if line_evidence is None:
+                    continue
+                citations[line_evidence.evidence_id] = line_evidence
             dates.add(parsed.value)
             citations[identity.evidence_id] = identity
             citations[evidence.evidence_id] = evidence

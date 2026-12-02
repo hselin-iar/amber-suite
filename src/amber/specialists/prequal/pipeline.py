@@ -10,7 +10,16 @@ from typing import Self
 from pydantic import model_validator
 
 from amber.core.agent import PipelineSpec, Step, UnitState
-from amber.core.contract import Confidence, DataClass, Evidence, Finding, OpenItem, StrictModel, ids
+from amber.core.contract import (
+    Confidence,
+    DataClass,
+    Evidence,
+    EvidenceSide,
+    Finding,
+    OpenItem,
+    StrictModel,
+    ids,
+)
 from amber.core.contract.registries import OpenItemReason
 from amber.core.contract.tasks.prequal import (
     AssessVendorsTask,
@@ -361,7 +370,7 @@ def _request_security_review(
     findings: list[str] = []
     if prepass.alteration_signals:
         signal = prepass.alteration_signals[0]
-        evidence = ctx.docs.cite(prepass.document_id, signal.locator)
+        evidence = ctx.docs.cite(prepass.document_id, signal.locator, side=EvidenceSide.CLAIM)
         if evidence.data_class != DataClass.PRICE and ctx.verifier.verify(evidence).verified:
             body = PossibleAlterationPayload(
                 criteria_set_id=data.criteria.criteria_set_id,
@@ -433,6 +442,29 @@ async def _assess_vendors(ctx: RunContext, state: UnitState) -> None:
         evidence: dict[str, Evidence] = {}
         for criterion in data.criteria.criteria:
             facts, citations = certificate_facts(ctx, vendor, criterion, prepasses, data.as_of)
+            if facts.unverified:
+                state.open_items.append(
+                    OpenItem(
+                        open_item_id="OI-"
+                        + ids.digest26(
+                            [
+                                ctx.run_id,
+                                vendor.company_id,
+                                criterion.criterion_id,
+                                "VALUE_UNVERIFIED",
+                            ]
+                        ),
+                        reason_code=OpenItemReason.VALUE_UNVERIFIED,
+                        needed=f"Identify the applicable policy row for {vendor.company_id}.",
+                        from_role="qualification_officer",
+                        question="Which policy row applies to this project?",
+                        answer_schema={"document_id": "string", "row": "integer"},
+                        blocking=criterion.required,
+                        deadline=None,
+                        finding_ids=[],
+                        owner_role="qualification_officer",
+                    )
+                )
             if data.task.restrict_mode != "none" or any(
                 criterion.template in restricted
                 for restricted in data.criteria.restricted_templates.values()

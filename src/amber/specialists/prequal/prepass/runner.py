@@ -12,6 +12,7 @@ from amber.specialists.prequal.prepass.alteration import AlterationSignal, detec
 from amber.specialists.prequal.prepass.anchors import FieldCandidate, anchor_extract
 from amber.specialists.prequal.prepass.classify_guess import FormLayout, classify_form
 from amber.specialists.prequal.prepass.injection import InstructionHit, locate_instructions
+from amber.specialists.prequal.prepass.policy_rows import PolicyRow, policy_rows
 
 
 class PrepassResult(StrictModel):
@@ -21,6 +22,7 @@ class PrepassResult(StrictModel):
     form_family: FormFamily | None
     form_edition: str | None
     candidates: tuple[FieldCandidate, ...]
+    policy_rows: tuple[PolicyRow, ...] = ()
     instruction_hits: tuple[InstructionHit, ...]
     hidden_text_hits: tuple[Locator, ...]
     alteration_signals: tuple[AlterationSignal, ...] = ()
@@ -53,6 +55,7 @@ def run_prepass(ctx: RunContext, document_id: str, layouts: Sequence[FormLayout]
     quarantined = bool(hits or hidden)
     candidates: tuple[FieldCandidate, ...] = ()
     alterations: tuple[AlterationSignal, ...] = ()
+    policy_lines: tuple[PolicyRow, ...] = ()
     if layout is not None and edition is not None and not quarantined:
         spec = layout.editions[edition]
         anchors = anchor_extract(ctx, document_id, layout.form_family, spec.anchors)
@@ -67,11 +70,25 @@ def run_prepass(ctx: RunContext, document_id: str, layouts: Sequence[FormLayout]
             if locator.page not in unavailable:
                 selected.setdefault((candidate.field, locator.page, locator.char_span), candidate)
         candidates = tuple(selected.values())
+        if layout.form_family == "coi_liability_cert":
+            policy_lines = tuple(
+                row
+                for page in parsed
+                if page.page_no not in unavailable and page.route == "text"
+                for table in page.tables
+                for row in policy_rows(document_id, table)
+            )
+        policy_fields = tuple(
+            field for row in policy_lines for field in (row.label, row.expiration)
+        )
         alterations = tuple(
-            signal for page in parsed for signal in detect_alteration_signals(page, candidates)
+            signal
+            for page in parsed
+            for signal in detect_alteration_signals(page, (*candidates, *policy_fields))
         )
         if alterations:
             candidates = ()
+            policy_lines = ()
             quarantined = True
     return PrepassResult(
         document_id=document_id,
@@ -80,6 +97,7 @@ def run_prepass(ctx: RunContext, document_id: str, layouts: Sequence[FormLayout]
         form_family=layout.form_family if layout else None,
         form_edition=edition,
         candidates=candidates,
+        policy_rows=policy_lines,
         instruction_hits=hits,
         hidden_text_hits=hidden,
         alteration_signals=alterations,
