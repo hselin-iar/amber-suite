@@ -63,7 +63,7 @@ class LeadTimeSpecialist(BaseSpecialist):
         if isinstance(task, CheckQuoteTask):
             return QuoteCheckState(task, config.clock_phrases)
         if isinstance(task, EstimateLeadTimeTask):
-            return EstimateState(task, config)
+            return EstimateState(task, config, load_sources_registry(root / "sources.yaml"))
         if isinstance(task, RefreshEvidenceTask):
             if ctx.request.mode == "ONLINE":
                 return self._envelope(

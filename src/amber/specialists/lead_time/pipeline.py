@@ -20,12 +20,14 @@ from amber.core.contract.tasks.lead_time import (
     EvidenceConfidence,
     EvidenceRowRecord,
     EvidenceRowSetPayload,
+    EvidenceRowView,
     LeadTimeEstimatePayload,
     LeadTimeItem,
     MilestonePair,
     PoolCandidates,
     QuoteCheckPayload,
     QuoteUnit,
+    Rank,
     RefreshEvidenceTask,
     RowDrop,
     subject_ids_for,
@@ -42,8 +44,10 @@ from amber.specialists.lead_time.domain.clock import (
     resolve_day_type,
 )
 from amber.specialists.lead_time.domain.confidence import ConfidenceCfg
+from amber.specialists.lead_time.domain.dedupe import collapse_reposts
 from amber.specialists.lead_time.domain.estimate import EstimateCfg, compute_estimate
 from amber.specialists.lead_time.domain.units import days_to_weeks, round_days, to_days
+from amber.specialists.lead_time.domain.window import select_window
 from amber.specialists.lead_time.models import (
     ClassKey,
     ClockContext,
@@ -90,6 +94,7 @@ class QuoteCheckState:
 class EstimateState:
     task: EstimateLeadTimeTask
     config: LeadTimeConfig
+    sources: tuple[SourceRegistryEntry, ...]
 
 
 @dataclass(frozen=True)
@@ -124,7 +129,7 @@ def _question(
     )
 
 
-def _pair(task: CheckQuoteTask) -> MilestonePair | None:
+def _pair(task: CheckQuoteTask | EstimateLeadTimeTask) -> MilestonePair | None:
     if task.milestones is not None:
         return MilestonePair.model_validate(task.milestones.model_dump())
     if task.accept_default_milestones:
@@ -331,31 +336,12 @@ async def _check_document_quote(ctx: RunContext, state: UnitState) -> None:
 CHECK_QUOTE_PIPELINE = PipelineSpec(steps=(Step("quote_check", _check_document_quote),))
 
 
-async def _estimate_document_quote(
+async def _estimate_quote_inputs(
     ctx: RunContext,
     state: UnitState,
     data: EstimateState,
     item: LeadTimeItem,
-    slip: Decimal,
-) -> None:
-    subclass, coarse = item.equipment_subclass, item.equipment_class
-    if subclass is None or coarse is None or not is_consistent(coarse, subclass):
-        _question(
-            state,
-            item.item_id,
-            OpenItemReason.EVIDENCE_INSUFFICIENT,
-            "Provide a consistent equipment class and subclass.",
-        )
-        return
-    band = size_band(subclass, item.rating, item.voltage_kv, data.config.size_bands)
-    if band.band is None:
-        _question(
-            state,
-            item.item_id,
-            OpenItemReason.EVIDENCE_INSUFFICIENT,
-            "Provide a rating or voltage for the equipment size band.",
-        )
-        return
+) -> tuple[QuoteRecord, NormalizedRange, list[str]] | None:
     if len(item.quote_refs) != 1:
         _question(
             state,
@@ -363,7 +349,7 @@ async def _estimate_document_quote(
             OpenItemReason.DOCUMENT_MISSING,
             "Provide one current quote document for the estimate.",
         )
-        return
+        return None
     task = data.task
     quote_task = CheckQuoteTask(
         item=item,
@@ -374,12 +360,11 @@ async def _estimate_document_quote(
     )
     source = await _read_document_quote(ctx, state, quote_task, data.config.clock_phrases)
     if source is None:
-        return
+        return None
     checked = source.check
-    today = ctx.clock.now().date()
     if checked.stale:
         _question(state, item.item_id, OpenItemReason.VALIDITY_EXPIRED, "Provide a current quote.")
-        return
+        return None
     if checked.missing_fields:
         _question(
             state,
@@ -387,7 +372,7 @@ async def _estimate_document_quote(
             OpenItemReason.DOCUMENT_MISSING,
             "Provide verified quote validity, quantity, delivery terms, and clock wording.",
         )
-        return
+        return None
     pair, days = checked.milestone_pair, checked.normalized_days
     if pair is None or days is None:
         _question(
@@ -396,7 +381,7 @@ async def _estimate_document_quote(
             OpenItemReason.MILESTONE_PAIR_NEEDED,
             "Confirm the delivery milestones and any required clock conversion.",
         )
-        return
+        return None
     evidence = state.evidence[source.figure_evidence_id]
     assert evidence.document_id is not None
     quote = QuoteRecord(
@@ -423,6 +408,51 @@ async def _estimate_document_quote(
         tier="T1_QUOTE",
         origin="document",
     )
+    timing = NormalizedRange(quote.quote_id, days, days, (), frozenset(), None)
+    return quote, timing, source.evidence_ids
+
+
+async def _estimate_item(
+    ctx: RunContext,
+    state: UnitState,
+    data: EstimateState,
+    item: LeadTimeItem,
+    slip: Decimal | None,
+    rank_weights: dict[Rank, float],
+) -> None:
+    subclass, coarse = item.equipment_subclass, item.equipment_class
+    if subclass is None or coarse is None or not is_consistent(coarse, subclass):
+        _question(
+            state,
+            item.item_id,
+            OpenItemReason.EVIDENCE_INSUFFICIENT,
+            "Provide a consistent equipment class and subclass.",
+        )
+        return
+    band = size_band(subclass, item.rating, item.voltage_kv, data.config.size_bands)
+    if band.band is None:
+        _question(
+            state,
+            item.item_id,
+            OpenItemReason.EVIDENCE_INSUFFICIENT,
+            "Provide a rating or voltage for the equipment size band.",
+        )
+        return
+    task = data.task
+    pair = _pair(task)
+    if pair is None or pair.calendar != "CALENDAR_DAYS":
+        _question(
+            state,
+            item.item_id,
+            OpenItemReason.MILESTONE_PAIR_NEEDED,
+            "Confirm the calendar-day milestone pair for this estimate.",
+        )
+        return
+    quote_inputs = await _estimate_quote_inputs(ctx, state, data, item) if item.quote_refs else None
+    if item.quote_refs and quote_inputs is None:
+        return
+    quotes = [(quote_inputs[0], quote_inputs[1])] if quote_inputs else []
+    today = ctx.clock.now().date()
     stages = data.config.stage_defaults
     integer = TypeAdapter(int)
     optional_int = TypeAdapter(int | None)
@@ -440,6 +470,55 @@ async def _estimate_document_quote(
     )
     construction = "standard" if item.construction == "unknown" else item.construction
     key = ClassKey(subclass, band.band, construction, item.origin, item.testing)
+    references: dict[str, EvidenceRowRecord] = {}
+    durations: list[NormalizedRange] = []
+    extended = False
+    excluded_count = 0
+    if rank_weights and _active_snapshot(ctx):
+        captured, _, _ = await _collect_snapshot_rows(
+            ctx, state, str(key), data.sources, data.config.clock_phrases
+        )
+        comparable = [
+            row
+            for row in captured.values()
+            if rank_weights.get(row.rank, 0) > 0
+            and row.as_of_start <= today
+            and not row.open_ended
+            and not row.point_value
+            and (row.clock_start_event, row.clock_end_event) == (pair.start_event, pair.end_event)
+        ]
+        window_months = integer.validate_python(ctx.rulepack["lt02_window_months"])
+        extended_months = optional_int.validate_python(ctx.rulepack["lt02_extended_window_months"])
+        window = select_window(comparable, today, window_months, extended_months or window_months)
+        selected = [captured[row_id] for row_id in window.included]
+        if ctx.rulepack["lt11_enabled"]:
+            selected = list(
+                collapse_reposts(
+                    selected, frozenset(source.source_id for source in data.sources)
+                ).kept
+            )
+        references = {row.row_id: row for row in selected}
+        extended = window.extended
+        excluded_count = len(captured) - len(references)
+        durations = [
+            NormalizedRange(
+                row.row_id,
+                round_days(row.low_weeks * 7, kind="p10"),
+                round_days(row.high_weeks * 7, kind="p80"),
+                (),
+                frozenset(),
+                None,
+            )
+            for row in selected
+        ]
+    if not references and (not quotes or slip is None):
+        _question(
+            state,
+            item.item_id,
+            OpenItemReason.EVIDENCE_INSUFFICIENT,
+            "A configured quote spread or a comparable verified reference range is required.",
+        )
+        return
     context = ItemContext(
         item,
         key,
@@ -456,7 +535,7 @@ async def _estimate_document_quote(
     pool = data.config.pool_method
     method = pool.method_by_family.get(subclass, pool.default)
     cfg = EstimateCfg(
-        rank_weights={},
+        rank_weights=rank_weights,
         row_range_coverage=TypeAdapter(float).validate_python(ctx.rulepack["row_range_coverage"]),
         point_spread=None,
         expert_tail=None,
@@ -477,16 +556,42 @@ async def _estimate_document_quote(
             TypeAdapter(float).validate_python(ctx.rulepack["a2_c4_coverage_target"]),
             0,
         ),
+        extended_window_used=extended,
     )
     draft = compute_estimate(
         context,
-        [],
-        {},
-        [(quote, NormalizedRange(quote.quote_id, days, days, (), frozenset(), None))],
+        durations,
+        references,
+        quotes,
         [],
         cfg,
     )
     q = draft.quantiles
+    reference_ids: set[str] = set()
+    row_views: list[EvidenceRowView] = []
+    for row_id in draft.rows_used:
+        row = references[row_id]
+        ids = TypeAdapter(list[str]).validate_python(row.verifier_log["evidence_ids"])
+        reference_ids.update(ids)
+        row_views.append(
+            EvidenceRowView(
+                row_id=row_id,
+                evidence_id=ids[0] if ids else None,
+                rank=row.rank,
+                tier=row.tier,
+                low_weeks=row.low_weeks,
+                high_weeks=row.high_weeks,
+                point_value=row.point_value,
+                open_ended=row.open_ended,
+                as_of_end=row.as_of_end,
+                publisher=row.publisher,
+                original_source_key=row.original_source_key,
+                clock_start_event=row.clock_start_event,
+                clock_end_event=row.clock_end_event,
+                included=True,
+            )
+        )
+    evidence_ids = sorted(reference_ids.union(quote_inputs[2] if quote_inputs else ()))
     valid = today + timedelta(days=integer.validate_python(ctx.rulepack["result_valid_days"]))
     payload = LeadTimeEstimatePayload(
         item_id=item.item_id,
@@ -503,16 +608,21 @@ async def _estimate_document_quote(
         baseline_b0_days=draft.b0_days,
         method=draft.method,
         pool_method=method,
-        pool_candidates=PoolCandidates(),
+        pool_candidates=PoolCandidates(
+            linear_pool=draft.pool.linear_pool if draft.pool else None,
+            quantile_average=draft.pool.quantile_average if draft.pool else None,
+        ),
         class_key=str(key),
         equipment_class=coarse,
         equipment_subclass=subclass,
         origin=item.origin,
         origin_country=item.origin_country,
         as_of=draft.as_of,
-        valid_until=min(valid, quote.valid_until) if quote.valid_until else valid,
-        evidence_count_used=len(source.evidence_ids),
-        evidence_count_excluded=0,
+        valid_until=min(valid, quote_inputs[0].valid_until)
+        if quote_inputs and quote_inputs[0].valid_until
+        else valid,
+        evidence_count_used=len(evidence_ids),
+        evidence_count_excluded=excluded_count + len(draft.rows_excluded),
         stages=list(draft.stages),
         drivers=list(draft.drivers),
         needed_by_date=task.needed_by_date,
@@ -523,18 +633,23 @@ async def _estimate_document_quote(
         if task.start_date_assumed
         else None,
         evidence_confidence=EvidenceConfidence(band=draft.band, rubric_inputs=draft.rubric),
+        evidence_rows=row_views[:50],
     )
     body = payload.model_dump(mode="json")
     subject = {"ids": subject_ids_for("lead_time_estimate", body, pair)}
     kind = "lead_time.lead_time_estimate"
     state.findings.append(
         Finding(
-            finding_id=finding_id(kind, subject, source.evidence_ids),
+            finding_id=finding_id(kind, subject, evidence_ids),
             subject_key=subject_key(SUBJECT_FAMILY["lead_time_estimate"], subject),
             type=kind,
-            statement="The verified quote anchors the delivery estimate.",
+            statement=(
+                "The verified quote anchors the delivery estimate."
+                if quote_inputs
+                else "The estimate uses verified class reference ranges."
+            ),
             severity="info",
-            evidence_ids=source.evidence_ids,
+            evidence_ids=evidence_ids,
             values=payload.to_values(),
             payload=body,
             confidence=Confidence(
@@ -563,8 +678,11 @@ async def _estimate_documents(ctx: RunContext, state: UnitState) -> None:
     if not isinstance(data, EstimateState):
         raise TypeError("Lead-time estimate state is missing")
     slip = TypeAdapter(Decimal | None).validate_python(ctx.rulepack["quote_slip_default"])
+    ranks = (
+        TypeAdapter(dict[Rank, float] | None).validate_python(ctx.rulepack["rank_weights"]) or {}
+    )
     for item in data.task.items:
-        if slip is None:
+        if slip is None and not (ranks and _active_snapshot(ctx)):
             _question(
                 state,
                 item.item_id,
@@ -572,7 +690,7 @@ async def _estimate_documents(ctx: RunContext, state: UnitState) -> None:
                 "A quote-only spread or a verified class reference range is required.",
             )
         else:
-            await _estimate_document_quote(ctx, state, data, item, slip)
+            await _estimate_item(ctx, state, data, item, slip, ranks)
 
 
 ESTIMATE_PIPELINE = PipelineSpec(steps=(Step("estimate_lead_time", _estimate_documents),))
@@ -598,6 +716,7 @@ def _snapshot_proposals(
     page: FetchPageResult,
     source: SourceRegistryEntry,
     class_key: str,
+    clocks: ClockPhraseTable,
 ) -> list[LtProposeRowArgs]:
     label = class_key.split("|", 1)[0].replace("_", " ")
     rows: list[LtProposeRowArgs] = []
@@ -614,35 +733,39 @@ def _snapshot_proposals(
                     unit=_QUOTE_UNIT.validate_python(match["unit"].lower()),
                     class_key=class_key,
                     as_of_text=match["period"],
+                    clock_text=_clock_words(line, clocks.start),
+                    end_text=_clock_words(line, clocks.end),
                     original_source=source.original_source_key_hint or source.source_id,
                 )
             )
     return rows
 
 
-async def _refresh_snapshot(ctx: RunContext, state: UnitState) -> None:
-    data = state.data
-    if not isinstance(data, RefreshState):
-        raise TypeError("Lead-time refresh state is missing")
-    task = data.task
-    if task.force_refetch:
-        state.checks_run.append(
-            CheckRun(
-                check_id="LT-FORCE-IGNORED",
-                result="skipped",
-                location=None,
-                message="Offline mode uses the active capture.",
-            )
-        )
+def _active_snapshot(ctx: RunContext) -> bool:
+    return (
+        ctx.request.mode == "OFFLINE_SNAPSHOT"
+        and ctx.request.snapshot_id is not None
+        and ctx.fetch is not None
+        and ctx.fetch.snapshot_id == ctx.request.snapshot_id
+    )
+
+
+async def _collect_snapshot_rows(
+    ctx: RunContext,
+    state: UnitState,
+    class_key: str,
+    sources: tuple[SourceRegistryEntry, ...],
+    clocks: ClockPhraseTable,
+) -> tuple[dict[str, EvidenceRowRecord], list[str], list[RowDrop]]:
     fetched: dict[str, FetchedSource] = {}
     rows: dict[str, EvidenceRowRecord] = {}
     tools = ToolSet.of(
-        LtRegistrySourcesTool(data.sources),
-        FetchPageTool(data.sources, fetched=fetched),
-        LtProposeRowTool(fetched, rows, data.clocks),
+        LtRegistrySourcesTool(sources),
+        FetchPageTool(sources, fetched=fetched),
+        LtProposeRowTool(fetched, rows, clocks),
     )
     registry = await tools.call(
-        "lt_registry_sources", LtRegistrySourcesArgs(class_key=task.class_key), ctx
+        "lt_registry_sources", LtRegistrySourcesArgs(class_key=class_key), ctx
     )
     assert isinstance(registry, LtRegistrySourcesResult)
     attempted: list[str] = []
@@ -665,7 +788,7 @@ async def _refresh_snapshot(ctx: RunContext, state: UnitState) -> None:
             continue
         assert isinstance(page, FetchPageResult)
         text = ctx.blobs.get(page.text_ref.ref).decode()
-        for args in _snapshot_proposals(text, page, source, task.class_key):
+        for args in _snapshot_proposals(text, page, source, class_key, clocks):
             result = await tools.call("lt_propose_row", args, ctx)
             assert isinstance(result, LtProposeRowResult)
             if result.reject_reason is not None:
@@ -676,6 +799,26 @@ async def _refresh_snapshot(ctx: RunContext, state: UnitState) -> None:
                         reason=result.reject_reason,
                     )
                 )
+    return rows, attempted, dropped
+
+
+async def _refresh_snapshot(ctx: RunContext, state: UnitState) -> None:
+    data = state.data
+    if not isinstance(data, RefreshState):
+        raise TypeError("Lead-time refresh state is missing")
+    task = data.task
+    if task.force_refetch:
+        state.checks_run.append(
+            CheckRun(
+                check_id="LT-FORCE-IGNORED",
+                result="skipped",
+                location=None,
+                message="Offline mode uses the active capture.",
+            )
+        )
+    rows, attempted, dropped = await _collect_snapshot_rows(
+        ctx, state, task.class_key, data.sources, data.clocks
+    )
     evidence_ids = sorted(state.evidence)
     if not rows or not evidence_ids:
         _question(
