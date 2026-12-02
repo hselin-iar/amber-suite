@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping, MutableMapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -15,6 +15,8 @@ from amber.core.contract import (
     ClockStart,
     DataClass,
     EquipmentClass,
+    Evidence,
+    FetchReceipt,
     Locator,
     OpenModel,
     StrictModel,
@@ -26,6 +28,7 @@ from amber.core.contract.tasks.lead_time import (
     SUBCLASS_TO_COARSE,
     Calendar,
     CheckQuoteTask,
+    Construction,
     ConversionLine,
     DriverLine,
     EquipmentSubclass,
@@ -39,6 +42,7 @@ from amber.core.contract.tasks.lead_time import (
     QuoteDayType,
     QuoteUnit,
     RefById,
+    RowRejectReason,
     Stage,
     StageCode,
 )
@@ -47,10 +51,17 @@ from amber.core.fetch.gateway import FetchRefused, FetchTarget
 from amber.core.specialist import RunContext
 from amber.core.tools.base import Tool, ToolArgsInvalid, ToolSet, record_evidence
 from amber.core.tools.shared import GetFindingArgs, shared_toolset
+from amber.core.verifier import Claim
 from amber.specialists.lead_time.adapters.sources_registry import SourceRegistryEntry
-from amber.specialists.lead_time.config import SizeBandTable
+from amber.specialists.lead_time.config import ClockPhraseTable, SizeBandTable
+from amber.specialists.lead_time.domain.asof import AsOfMissing, parse_as_of
 from amber.specialists.lead_time.domain.classify import build_class_key, size_band
-from amber.specialists.lead_time.domain.clock import normalize_range, resolve_day_type
+from amber.specialists.lead_time.domain.clock import (
+    map_end_phrase,
+    map_start_phrase,
+    normalize_range,
+    resolve_day_type,
+)
 from amber.specialists.lead_time.domain.estimate import EstimateCfg, compute_estimate
 from amber.specialists.lead_time.domain.pools import NoComponents
 from amber.specialists.lead_time.domain.units import (
@@ -172,8 +183,11 @@ def build_toolset(
     estimates: Mapping[str, EstimateInputs],
     sources: Sequence[SourceRegistryEntry],
     snapshot_pages: Mapping[str, str],
+    clocks: ClockPhraseTable,
+    proposed_rows: MutableMapping[str, EvidenceRowRecord],
 ) -> ToolSet:
     shared = shared_toolset()
+    fetched: dict[str, FetchedSource] = {}
     return ToolSet.of(
         *(shared[name] for name in shared if name != "get_finding"),
         LeadTimeGetFindingTool(),
@@ -184,7 +198,8 @@ def build_toolset(
         LtComputeEstimateTool(estimates),
         LtCheckQuoteTool(estimates),
         LtRegistrySourcesTool(sources),
-        FetchPageTool(sources, snapshot_pages),
+        FetchPageTool(sources, snapshot_pages, fetched=fetched),
+        LtProposeRowTool(fetched, proposed_rows, clocks),
     )
 
 
@@ -236,6 +251,12 @@ class FetchPageResult(OpenModel):
     truncated: bool
 
 
+@dataclass(frozen=True)
+class FetchedSource:
+    source: SourceRegistryEntry
+    receipt: FetchReceipt
+
+
 class FetchPageTool(Tool[FetchPageArgs, FetchPageResult]):
     name = "fetch_page"
     description = "Read an allowlisted lead-time source from the active snapshot by source ID."
@@ -243,10 +264,15 @@ class FetchPageTool(Tool[FetchPageArgs, FetchPageResult]):
     result_model = FetchPageResult
 
     def __init__(
-        self, sources: Sequence[SourceRegistryEntry], snapshot_pages: Mapping[str, str]
+        self,
+        sources: Sequence[SourceRegistryEntry],
+        snapshot_pages: Mapping[str, str],
+        *,
+        fetched: MutableMapping[str, FetchedSource] | None = None,
     ) -> None:
         self._sources = {row.source_id: row for row in sources}
         self._snapshot_pages = dict(snapshot_pages)
+        self._fetched: MutableMapping[str, FetchedSource] = fetched if fetched is not None else {}
 
     async def run(self, args: FetchPageArgs, ctx: RunContext) -> FetchPageResult:
         source = self._sources.get(args.source_id)
@@ -286,6 +312,7 @@ class FetchPageTool(Tool[FetchPageArgs, FetchPageResult]):
         ).encode()
         # A UTF-8 byte cap upper-bounds tokens and keeps the reference provider-independent.
         limited = text[:budget].decode(errors="ignore").encode()
+        self._fetched[page.document_id] = FetchedSource(source, page.receipt)
         return FetchPageResult(
             page_id=page.document_id,
             content_hash=page.receipt.content_hash,
@@ -294,6 +321,205 @@ class FetchPageTool(Tool[FetchPageArgs, FetchPageResult]):
             text_ref=ctx.blobs.put(limited, data_class=DataClass.INTERNAL),
             truncated=len(limited) < len(text),
         )
+
+
+_DURATION = re.compile(
+    r"(?<![\d.])(?P<low>\d+(?:\.\d+)?)"
+    r"(?:\s*(?:to|[-\u2013\u2014])\s*(?P<high>\d+(?:\.\d+)?))?"
+    r"\s+(?P<unit>days?|weeks?|months?)\b",
+    re.IGNORECASE,
+)
+_OPEN_DURATION = re.compile(r"\b(?:over|at least|more than)\b|[>≥]", re.IGNORECASE)
+_CLASS_PARTS = TypeAdapter(tuple[EquipmentSubclass, str, Construction, str, str])
+
+
+class LtProposeRowArgs(StrictModel):
+    model_config = ConfigDict(hide_input_in_errors=True)
+
+    page_id: str
+    figure_quote: str = Field(min_length=1, max_length=200)
+    low: Decimal = Field(gt=0)
+    high: Decimal | None = Field(default=None, gt=0)
+    unit: QuoteUnit
+    class_key: str = Field(pattern=CLASS_KEY_PATTERN)
+    as_of_text: str | None = None
+    clock_text: str | None = None
+    end_text: str | None = None
+    original_source: str
+    original_source_quote: str | None = None
+    paired_figure_quote: str | None = Field(default=None, max_length=200)
+
+    @field_validator(
+        "figure_quote",
+        "as_of_text",
+        "clock_text",
+        "end_text",
+        "original_source",
+        "original_source_quote",
+        "paired_figure_quote",
+    )
+    @classmethod
+    def delivery_text_only(cls, value: str | None) -> str | None:
+        if value is not None and _PRICE_TEXT.search(value):
+            raise ValueError("Price text is outside the delivery-field allowlist.")
+        return value
+
+
+class LtProposeRowResult(OpenModel):
+    row_id: str | None = None
+    accepted: bool = False
+    reject_reason: RowRejectReason | None = None
+
+
+def _parse_duration(quote: str, unit: QuoteUnit) -> tuple[Decimal, Decimal | None] | None:
+    matches = list(_DURATION.finditer(quote))
+    if len(matches) != 1:
+        return None
+    figure = matches[0]
+    if figure["unit"].lower().rstrip("s") != unit.rstrip("s"):
+        return None
+    low = Decimal(figure["low"])
+    high = Decimal(figure["high"]) if figure["high"] is not None else None
+    return (low, high) if low > 0 and (high is None or high >= low) else None
+
+
+class LtProposeRowTool(Tool[LtProposeRowArgs, LtProposeRowResult]):
+    name = "lt_propose_row"
+    description = "Verify a proposed lead-time evidence range against a fetched page."
+    args_model = LtProposeRowArgs
+    result_model = LtProposeRowResult
+
+    def __init__(
+        self,
+        fetched: Mapping[str, FetchedSource],
+        rows: MutableMapping[str, EvidenceRowRecord],
+        clocks: ClockPhraseTable,
+    ) -> None:
+        self._fetched = fetched
+        self._rows = rows
+        self._clocks = clocks
+
+    async def run(self, args: LtProposeRowArgs, ctx: RunContext) -> LtProposeRowResult:
+        fetched = self._fetched.get(args.page_id)
+        if fetched is None or fetched.receipt.terms_decision != "allowed":
+            return LtProposeRowResult(reject_reason="terms_denied")
+        source, receipt = fetched.source, fetched.receipt
+        if source.rank == "D":
+            return LtProposeRowResult(reject_reason="draft_rank_not_pooled")
+        if source.rank == "C":
+            return LtProposeRowResult(reject_reason="terms_denied")
+        subclass, size_band, construction, _, _ = _CLASS_PARTS.validate_python(
+            tuple(args.class_key.split("|"))
+        )
+        if subclass not in source.class_subclasses:
+            return LtProposeRowResult(reject_reason="class_mismatch")
+        if args.original_source.casefold() not in {
+            source.publisher.casefold(),
+            (source.original_source_key_hint or source.source_id).casefold(),
+        }:
+            return LtProposeRowResult(reject_reason="attribution_conflict")
+        if _parse_duration(args.figure_quote, args.unit) != (args.low, args.high):
+            return LtProposeRowResult(reject_reason="number_parse_mismatch")
+        low, high = args.low, args.high or args.low
+        paired = args.paired_figure_quote
+        flags: list[str] = []
+        if paired is not None:
+            second = _parse_duration(paired, args.unit)
+            if second is None:
+                return LtProposeRowResult(reject_reason="number_parse_mismatch")
+            low, high = min(low, second[0]), max(high, second[1] or second[0])
+            if second != (args.low, args.high):
+                flags.append("internal_inconsistency")
+        try:
+            period = parse_as_of(args.as_of_text, None)
+        except AsOfMissing:
+            return LtProposeRowResult(reject_reason="uncited_figure")
+        self.check_document(ctx, args.page_id)
+        quotes = tuple(
+            dict.fromkeys(
+                quote
+                for quote in (
+                    args.figure_quote,
+                    paired,
+                    args.as_of_text,
+                    args.clock_text,
+                    args.end_text,
+                    args.original_source_quote,
+                )
+                if quote
+            )
+        )
+        evidence: list[Evidence] = []
+        for quote in quotes:
+            cited = self._verified_quote(ctx, args.page_id, quote)
+            if cited is None:
+                reason = (
+                    "figure_not_on_page"
+                    if quote in (args.figure_quote, paired)
+                    else "uncited_figure"
+                )
+                return LtProposeRowResult(reject_reason=reason)
+            evidence.append(cited)
+        month_days = TypeAdapter(Decimal).validate_python(ctx.rulepack["months_to_days"])
+        end_event, end_rule = map_end_phrase(args.end_text, None, self._clocks)
+        if end_rule is not None:
+            flags.append(end_rule)
+        open_ended = args.high is None and bool(_OPEN_DURATION.search(args.figure_quote))
+        row_id = "ROW-" + digest26([source.source_id, receipt.content_hash, args.figure_quote])
+        if row_id in self._rows:
+            return LtProposeRowResult(reject_reason="duplicate_of_original")
+        self._rows[row_id] = EvidenceRowRecord(
+            row_id=row_id,
+            source_id=source.source_id,
+            url=receipt.final_url,
+            publisher=source.publisher,
+            original_source_key=source.original_source_key_hint or source.source_id,
+            original_source_name=source.publisher,
+            publish_date=None,
+            as_of_start=period.start,
+            as_of_end=period.end,
+            retrieved_at=receipt.fetched_at,
+            content_hash=receipt.content_hash,
+            page_quote=args.figure_quote,
+            equipment_class=subclass,
+            size_band=size_band,
+            construction=construction,
+            low_weeks=to_days(low, args.unit, months_to_days=month_days) / 7,
+            high_weeks=to_days(high, args.unit, months_to_days=month_days) / 7,
+            point_value=low == high and not open_ended,
+            open_ended=open_ended,
+            clock_start_event=map_start_phrase(args.clock_text or "", self._clocks),
+            clock_end_event=end_event,
+            clock_phrase_quote=args.clock_text,
+            rank=source.rank,
+            tier="T4A_REFERENCE_ROW",
+            verified=True,
+            verifier_log={"flags": flags, "evidence_ids": [item.evidence_id for item in evidence]},
+        )
+        for item in evidence:
+            record_evidence(item)
+        return LtProposeRowResult(row_id=row_id, accepted=True)
+
+    @staticmethod
+    def _verified_quote(ctx: RunContext, document_id: str, quote: str) -> Evidence | None:
+        if len(quote.split()) > 15:
+            return None
+        for number in range(1, ctx.docs.page_count(document_id) + 1):
+            text = ctx.docs.page(document_id, number).text
+            start = text.find(quote)
+            if start < 0:
+                continue
+            locator = Locator(page=number, bbox=None, char_span=(start, start + len(quote)))
+            try:
+                item = ctx.docs.cite(document_id, locator, quote, side="web", tier="document_text")
+            except CiteError:
+                return None
+            if (
+                item.data_class != DataClass.PRICE
+                and ctx.verifier.verify(item, Claim(value=quote)).verified
+            ):
+                return item.model_copy(update={"verified": True})
+        return None
 
 
 type QuoteField = Literal[

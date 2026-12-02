@@ -7,14 +7,16 @@ from unittest.mock import Mock
 import pytest
 from pydantic import ValidationError
 
+from amber.core.agent.pipeline import CoreOutcome, PipelineRunner, Step, UnitState
 from amber.core.contract import Evidence, FetchReceipt
-from amber.core.contract.tasks.lead_time import MilestonePair
+from amber.core.contract.tasks.lead_time import EvidenceRowRecord, MilestonePair
 from amber.core.fetch.gateway import FetchedPage, FetchGateway, FetchTarget
-from amber.core.tools.base import evidence_ledger
+from amber.core.tools.base import ToolSet, evidence_ledger
 from amber.specialists.lead_time.adapters.sources_registry import SourceRegistryEntry
 from amber.specialists.lead_time.config import load_config
 from amber.specialists.lead_time.models import ClockContext
 from amber.specialists.lead_time.tools import (
+    FetchedSource,
     FetchPageArgs,
     FetchPageTool,
     LtClassifyArgs,
@@ -25,12 +27,87 @@ from amber.specialists.lead_time.tools import (
     LtExtractQuoteTool,
     LtNormalizeClockArgs,
     LtNormalizeClockTool,
+    LtProposeRowArgs,
+    LtProposeRowResult,
+    LtProposeRowTool,
     LtRegistrySourcesArgs,
     LtRegistrySourcesTool,
     QuoteFieldClaim,
     VerifiedClockInput,
 )
 from tests.integration.toy.toy import DOC_A, SCOPE_A, make_context
+
+
+@pytest.mark.asyncio
+async def test_propose_row_rejects_changed_figures_and_keeps_verified_rows() -> None:
+    harness = make_context(
+        {},
+        texts={
+            DOC_A: (
+                SCOPE_A,
+                "Q3 2026: generator lead time was 12 to 16 weeks.",
+            )
+        },
+    )
+    ledger: dict[str, Evidence] = {}
+    evidence_ledger(ledger)
+    url = "https://example.test/lead-time"
+    source = SourceRegistryEntry(
+        source_id="SYN-SOURCE",
+        publisher="Synthetic",
+        rank="R1",
+        class_subclasses=("generator_diesel",),
+        url=url,
+        storage_allowed="snapshot",
+    )
+    receipt = FetchReceipt(
+        receipt_id="SYN-RECEIPT",
+        url=url,
+        final_url=url,
+        http_status=200,
+        fetched_at=harness.clock.now(),
+        content_hash="SYN-HASH",
+        warc_record_id="SYN-WARC",
+        provider="snapshot",
+        terms_decision="allowed",
+        liveness_checked_at=None,
+    )
+    rows: dict[str, EvidenceRowRecord] = {}
+    settings = load_config(Path("config"))
+    tool = LtProposeRowTool({DOC_A: FetchedSource(source, receipt)}, rows, settings.clock_phrases)
+    args = LtProposeRowArgs(
+        page_id=DOC_A,
+        figure_quote="12 to 16 weeks",
+        low=Decimal(12),
+        high=Decimal(17),
+        unit="weeks",
+        class_key="generator_diesel|single|standard|unknown|unknown",
+        as_of_text="Q3 2026",
+        original_source="Synthetic",
+    )
+    rulepack = replace(harness.ctx.rulepack, values={"months_to_days": 30.44})
+    ctx = replace(harness.ctx, rulepack=rulepack)
+    denied = await tool.run(args, ctx)
+    assert denied.reject_reason == "number_parse_mismatch"
+    assert not ledger
+    proposal = args.model_copy(update={"high": Decimal(16)})
+    state = UnitState(unit_id="run", phase="core", data=None, prior=CoreOutcome())
+    unit = await PipelineRunner().run_unit(
+        steps=[Step("row", tool.name, args=lambda _: proposal)],
+        toolset=ToolSet.of(tool),
+        ctx=ctx,
+        state=state,
+        package="amber.specialists.lead_time",
+    )
+    assert unit.status == "complete"
+    result = state.observations["row"]
+    assert isinstance(result, LtProposeRowResult)
+    assert result.accepted
+    assert result.row_id is not None
+    assert rows[result.row_id].high_weeks == Decimal(16)
+    assert rows[result.row_id].verified
+    assert len(state.evidence) == 2
+    assert all(evidence.verified for evidence in state.evidence.values())
 
 
 @pytest.mark.asyncio
