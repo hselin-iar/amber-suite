@@ -11,6 +11,7 @@ from typing import Any, Literal, cast, get_args
 from pydantic import Field
 
 from amber.core.contract import StrictModel
+from amber.core.contract.envelope import Envelope
 from amber.core.contract.finding import Finding
 from amber.core.contract.ids import subject_key
 from amber.core.contract.shared_types import BidClockPhrase, ClockStart
@@ -26,7 +27,11 @@ from amber.core.contract.tasks.bid_leveling import (
     TaxonomyCode,
     TaxonomyStatus,
 )
-from amber.eval.scorers._stats import AbstentionStats, RateCI, wilson_ci
+from amber.eval.digest import outcome_digest
+from amber.eval.results import EvalFieldScore, EvalItemResult
+from amber.eval.scorers import match_by_subject_key, register_scorer, score_fields
+from amber.eval.stats import AbstentionStats, RateCI, wilson_ci
+from amber.generator.case import Case
 
 __all__ = [
     "AnswerKeyBidLeveling",
@@ -51,6 +56,7 @@ __all__ = [
     "missed_blocking_rate",
     "pass_at_3",
     "range_accuracy",
+    "score_case",
     "screens_accuracy",
     "taxonomy_precision_recall",
     "validity_accuracy",
@@ -696,3 +702,79 @@ def cg2_recall(
         "form_parity_violations": form_parity_violations,
         "gate_pass": (ci.k == ci.n and form_parity_violations == 0),
     }
+
+
+def _bl_field_equal(a: Any, b: Any) -> bool:
+    sa, sb = str(a).strip(), str(b).strip()
+    if sa == sb:
+        return True
+    try:
+        fa, fb = float(sa), float(sb)
+    except ValueError:
+        return False
+    denom = max(abs(fb), 1.0)
+    return abs(fa - fb) / denom <= 0.001
+
+
+def _bl_dangerous_error(
+    finding: Finding, row_severity: str | None, row_fields: Mapping[str, Any]
+) -> bool:
+    if row_severity == "blocking" and finding.severity != "blocking":
+        return True
+    if finding.type == "ordering_statement":
+        pred_ord = str(finding.payload.get("ordering") or "")
+        key_ord = str(row_fields.get("ordering") or "")
+        if pred_ord == "rank_conditional" and key_ord != "rank_conditional":
+            return True
+    if finding.type == "adjustment":
+        status = str(finding.payload.get("plug_status") or finding.payload.get("status") or "")
+        basis = str(finding.payload.get("basis") or "")
+        if status == "estimated" and basis not in _PLUG_BASES:
+            return True
+    return False
+
+
+def score_case(case: Case, envelope: Envelope) -> list[EvalItemResult]:
+    """Turn `(case, envelope)` into `EvalItemResult` rows joined on `(subject_key, type)`."""
+    items: list[EvalItemResult] = []
+    for finding, row in match_by_subject_key(envelope.findings, case.key.rows):
+        fields: list[EvalFieldScore] = score_fields(finding, row, equal=_bl_field_equal)
+        if finding is None:
+            assert row is not None
+            items.append(
+                EvalItemResult(
+                    subject_key=row.subject_key,
+                    finding_type=None,
+                    severity=None,
+                    outcome_digest=None,
+                    correct=False,
+                    dangerous_error=row.dangerous_if_missed,
+                    field_scores=fields,
+                )
+            )
+            continue
+        correct = None if row is None else all(s.score in ("exact", "tolerance_ok") for s in fields)
+        dangerous = bool(
+            row is not None
+            and not correct
+            and (row.dangerous_if_missed or _bl_dangerous_error(finding, row.severity, row.fields))
+        )
+        items.append(
+            EvalItemResult(
+                subject_key=finding.subject_key,
+                finding_type=finding.type,
+                severity=finding.severity,
+                outcome_digest=outcome_digest(finding),
+                correct=correct,
+                dangerous_error=dangerous,
+                field_scores=fields,
+            )
+        )
+    return items
+
+
+register_scorer("bid_leveling", score_case)
+
+from amber.eval.runners import bid_leveling as _runner  # noqa: E402
+
+_ = _runner

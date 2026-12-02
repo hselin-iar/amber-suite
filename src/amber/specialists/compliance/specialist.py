@@ -638,9 +638,19 @@ class ComplianceSpecialist(BaseSpecialist):
                         (ln for ln in lines if req.draft.term.casefold() in ln.casefold()),
                         lines[0] if lines else req.draft.term,
                     )
+                    pos = page_text.find(quote)
+                    loc = (
+                        Locator(page=1, bbox=None, char_span=(pos, pos + len(quote)))
+                        if pos >= 0
+                        else Locator(
+                            page=1,
+                            bbox=None,
+                            char_span=(0, min(len(page_text), max(1, len(quote)))),
+                        )
+                    )
                     ev = ctx.docs.cite(
                         first_doc,
-                        Locator(page=1, bbox=None),
+                        loc,
                         quote=quote,
                         claim_supported=f"requirement:{req.draft.parameter}",
                     )

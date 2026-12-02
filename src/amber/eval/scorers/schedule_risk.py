@@ -8,6 +8,7 @@ from typing import Any, Literal, cast
 from pydantic import Field
 
 from amber.core.contract import StrictModel
+from amber.core.contract.envelope import Envelope
 from amber.core.contract.finding import Finding
 from amber.core.contract.ids import subject_key
 from amber.core.contract.tasks.schedule_risk import (
@@ -16,7 +17,11 @@ from amber.core.contract.tasks.schedule_risk import (
     HealthStatus,
     RiskClass,
 )
-from amber.eval.scorers._stats import AbstentionStats, RateCI, jaccard_set, wilson_ci
+from amber.eval.digest import outcome_digest
+from amber.eval.results import EvalFieldScore, EvalItemResult
+from amber.eval.scorers import match_by_subject_key, register_scorer, score_fields
+from amber.eval.stats import AbstentionStats, RateCI, jaccard_set, wilson_ci
+from amber.generator.case import Case
 
 __all__ = [
     "AnswerKeyScheduleRisk",
@@ -36,6 +41,7 @@ __all__ = [
     "pass_at_3",
     "per_check_dcma_pc_accuracy",
     "restricted_mode_trigger_metrics",
+    "score_case",
     "staleness_precision",
     "unsupported_claim_rate",
 ]
@@ -434,3 +440,91 @@ def pass_at_3(runs: Sequence[Sequence[Finding | Mapping[str, Any]]]) -> bool:
 
     s0 = _sig(runs[0])
     return _sig(runs[1]) == s0 and _sig(runs[2]) == s0
+
+
+def _sr_field_equal(a: Any, b: Any) -> bool:
+    sa, sb = str(a).strip(), str(b).strip()
+    if sa == sb:
+        return True
+    try:
+        return abs(float(sa) - float(sb)) <= 1.0
+    except ValueError:
+        return False
+
+
+def _sr_dangerous_error(finding: Finding, row_fields: Mapping[str, Any]) -> bool:
+    if finding.type == "delivery_risk_class":
+        key_rc = str(row_fields.get("risk_class") or "")
+        pred_rc = str(finding.payload.get("risk_class") or "")
+        if pred_rc == "no_impact_current_logic" and key_rc in _AT_RISK_CLASSES:
+            return True
+        if key_rc == "cannot_determine" and pred_rc in _DEFINITIVE_CLASSES:
+            return True
+    if finding.type == "schedule_health":
+        key_hs = str(row_fields.get("health_status") or "")
+        pred_hs = str(finding.payload.get("health_status") or "")
+        if key_hs in ("restricted", "unusable") and pred_hs == "usable":
+            return True
+    return False
+
+
+def score_case(case: Case, envelope: Envelope) -> list[EvalItemResult]:
+    """Turn `(case, envelope)` into `EvalItemResult` rows joined on `(subject_key, type)`."""
+    items: list[EvalItemResult] = []
+    for finding, row in match_by_subject_key(envelope.findings, case.key.rows):
+        raw_scores: list[EvalFieldScore] = score_fields(finding, row, equal=_sr_field_equal)
+        if finding is not None and row is not None:
+            raw_scores = [
+                EvalFieldScore(
+                    field_type=s.field_type,
+                    score=(
+                        "tolerance_ok"
+                        if s.score == "exact"
+                        and str(finding.payload.get(s.field_type, "")).strip()
+                        != str(row.fields.get(s.field_type, "")).strip()
+                        else s.score
+                    ),
+                )
+                for s in raw_scores
+            ]
+        if finding is None:
+            assert row is not None
+            items.append(
+                EvalItemResult(
+                    subject_key=row.subject_key,
+                    finding_type=None,
+                    severity=None,
+                    outcome_digest=None,
+                    correct=False,
+                    dangerous_error=row.dangerous_if_missed,
+                    field_scores=raw_scores,
+                )
+            )
+            continue
+        correct = (
+            None if row is None else all(s.score in ("exact", "tolerance_ok") for s in raw_scores)
+        )
+        dangerous = bool(
+            row is not None
+            and not correct
+            and (row.dangerous_if_missed or _sr_dangerous_error(finding, row.fields))
+        )
+        items.append(
+            EvalItemResult(
+                subject_key=finding.subject_key,
+                finding_type=finding.type,
+                severity=finding.severity,
+                outcome_digest=outcome_digest(finding),
+                correct=correct,
+                dangerous_error=dangerous,
+                field_scores=raw_scores,
+            )
+        )
+    return items
+
+
+register_scorer("schedule_delivery_risk", score_case)
+
+from amber.eval.runners import schedule_risk as _runner  # noqa: E402
+
+_ = _runner

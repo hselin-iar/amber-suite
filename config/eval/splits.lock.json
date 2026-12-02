@@ -1,3 +1,5 @@
 {
-  "dev": "sha256:ec1d0d322eb556702d61a5fb0535c9ff099f20b91653ae6c567a59624688a6a3"
+  "adversarial": "sha256:41e7db2b2383f8a131f2d4acfa587d6f6b4fa0d7ccf6a1a702cd58affc4e362b",
+  "dev": "sha256:46d77fc32e02a7bfe235b9de3f8ce42833910e5192b5d3ffee2f5d3efd140c43",
+  "ood": "sha256:c24cef96ac5e5e13123a003b5d801baef72c8ee3f9be8d1b85e99ea794de2080"
 }

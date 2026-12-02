@@ -21,6 +21,48 @@ splits:
     - {family: reviewer.equivalence, seeds: "7", params: {pair_kind: one_side_uncited}}
     - {family: reviewer.clean, seeds: "100-114", params: {control_of: source_support}}
     - {family: reviewer.clean, seeds: "100-114", params: {control_of: equivalence}}
-  adversarial: []
-  ood: []
+    - family: compliance.gen_set_submittal
+      seeds: "0-4"
+    - family: compliance.ups_submittal
+      seeds: "0-4"
+    - family: compliance.candidate_check
+      seeds: "0-4"
+    - family: compliance.requirement_build
+      seeds: "0-3"
+    - family: compliance.hero_compliance
+      seeds: "0-4"
+    - family: schedule_risk.dc_health
+      seeds: "0-4"
+    - family: schedule_risk.procurement_assess
+      seeds: "0-4"
+    - family: schedule_risk.scenarios
+      seeds: "0-3"
+    - family: bid_leveling.genset_dealer_quote
+      seeds: "0-4"
+    - family: bid_leveling.switchgear_lineup_quote
+      seeds: "0-4"
+    - family: bid_leveling.mdb_price_schedule
+      seeds: "0-3"
+    - family: bid_leveling.letter_only_quote
+      seeds: "0-3"
+    - family: bid_leveling.spreadsheet_bid_form
+      seeds: "0-3"
+    - family: bid_leveling.mixed_package
+      seeds: "0-3"
+  adversarial:
+    - family: compliance.adversarial
+      seeds: "0-3"
+    - family: schedule_risk.adversarial
+      seeds: "0-3"
+    - family: bid_leveling.switchgear_lineup_quote
+      seeds: "0-3"
+      params:
+        clean_rate_pct: 0
+  ood:
+    - family: compliance.ood_layouts
+      seeds: "0-3"
+    - family: bid_leveling.mdb_price_schedule
+      seeds: "10-13"
+    - family: schedule_risk.dc_health
+      seeds: "10-13"
   sealed: []

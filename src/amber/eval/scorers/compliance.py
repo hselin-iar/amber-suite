@@ -13,6 +13,7 @@ from typing import Any, Literal, cast, get_args
 from pydantic import Field
 
 from amber.core.contract import StrictModel
+from amber.core.contract.envelope import Envelope
 from amber.core.contract.evidence import Evidence, Locator
 from amber.core.contract.finding import Finding
 from amber.core.contract.ids import canonical_json, subject_key
@@ -25,7 +26,11 @@ from amber.core.contract.tasks.compliance import (
     RequiredValue,
     Verdict,
 )
-from amber.eval.scorers._stats import AbstentionStats, RateCI, jaccard_set, wilson_ci
+from amber.eval.digest import outcome_digest
+from amber.eval.results import EvalFieldScore, EvalItemResult
+from amber.eval.scorers import match_by_subject_key, register_scorer, score_fields
+from amber.eval.stats import AbstentionStats, RateCI, jaccard_set, wilson_ci
+from amber.generator.case import Case
 
 __all__ = [
     "AnswerKeyCompliance",
@@ -42,6 +47,7 @@ __all__ = [
     "match_requirements",
     "package_check_recall",
     "planted_type_recall",
+    "score_case",
     "staleness_correctness",
     "undisclosed_as_declared_rate",
     "verdict_confusion",
@@ -52,6 +58,7 @@ _ALL_VERDICTS: tuple[Verdict, ...] = cast("tuple[Verdict, ...]", get_args(Verdic
 _ABSTAIN_VERDICTS: frozenset[str] = frozenset(
     {"missing_evidence", "cannot_assess", "conflicting_evidence"}
 )
+_NONCOMPLIANT_VERDICTS: frozenset[str] = frozenset({"deviation_declared", "deviation_undisclosed"})
 _BAND_ORDER: dict[str, int] = {"high": 0, "medium": 1, "low": 2, "unknown": 3}
 
 
@@ -620,3 +627,64 @@ def write_sc14_calibration(dev_matches: Sequence[PairMatch], path: Path) -> None
         }
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(out, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+
+def _sc_dangerous_error(finding: Finding | None, row_fields: Mapping[str, Any]) -> bool:
+    if finding is None:
+        return True
+    key_verdict = str(row_fields.get("verdict") or "")
+    pred_verdict = str(
+        finding.payload.get("verdict")
+        or next((v.value for v in finding.values if v.field == "verdict"), "")
+    )
+    if pred_verdict == "compliant" and key_verdict in _NONCOMPLIANT_VERDICTS:
+        return True
+    if pred_verdict == "deviation_declared" and key_verdict == "deviation_undisclosed":
+        return True
+    return finding.severity == "info" and key_verdict in _NONCOMPLIANT_VERDICTS
+
+
+def score_case(case: Case, envelope: Envelope) -> list[EvalItemResult]:
+    """Turn `(case, envelope)` into `EvalItemResult` rows joined on `(subject_key, type)`."""
+    items: list[EvalItemResult] = []
+    for finding, row in match_by_subject_key(envelope.findings, case.key.rows):
+        fields: list[EvalFieldScore] = score_fields(finding, row)
+        if finding is None:
+            assert row is not None
+            items.append(
+                EvalItemResult(
+                    subject_key=row.subject_key,
+                    finding_type=None,
+                    severity=None,
+                    outcome_digest=None,
+                    correct=False,
+                    dangerous_error=row.dangerous_if_missed,
+                    field_scores=fields,
+                )
+            )
+            continue
+        correct = None if row is None else all(s.score in ("exact", "tolerance_ok") for s in fields)
+        dangerous = bool(
+            row is not None
+            and not correct
+            and (row.dangerous_if_missed or _sc_dangerous_error(finding, row.fields))
+        )
+        items.append(
+            EvalItemResult(
+                subject_key=finding.subject_key,
+                finding_type=finding.type,
+                severity=finding.severity,
+                outcome_digest=outcome_digest(finding),
+                correct=correct,
+                dangerous_error=dangerous,
+                field_scores=fields,
+            )
+        )
+    return items
+
+
+register_scorer("spec_submittal_compliance", score_case)
+
+from amber.eval.runners import compliance as _runner  # noqa: E402
+
+_ = _runner
