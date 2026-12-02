@@ -1,15 +1,41 @@
 """Deterministic reevaluation of stored pre-qualification facts."""
 
 from collections.abc import Sequence
+from dataclasses import dataclass, replace
 from datetime import date
+from decimal import Decimal
+from pathlib import Path
 from typing import Self
 
 from pydantic import model_validator
 
-from amber.core.contract import StrictModel
-from amber.core.contract.tasks.prequal import CriterionTemplate, NotAssessedReason
-from amber.specialists.prequal.models import Criterion
+from amber.core.agent import PipelineSpec, Step, UnitState
+from amber.core.contract import Confidence, DataClass, Evidence, Finding, StrictModel
+from amber.core.contract.tasks.prequal import (
+    AssessVendorsTask,
+    CheckExpiryTask,
+    CriterionResultPayload,
+    CriterionStatus,
+    CriterionTemplate,
+    ExpiryBeforeMilestonePayload,
+    NotAssessedReason,
+    ScreenCounts,
+    ScreenResult,
+    VendorScreenSummaryPayload,
+)
+from amber.core.specialist import RunContext
+from amber.core.store import EvidenceRepo, ResultRepo, ScopeGuard, ScopeViolation, Store
+from amber.specialists.prequal.domain.expiry import expiries_before_milestones
+from amber.specialists.prequal.facts_builder import certificate_facts
+from amber.specialists.prequal.findings import FindingFactory
+from amber.specialists.prequal.models import CriteriaSet, Criterion
+from amber.specialists.prequal.prepass.classify_guess import FormLayout, load_form_families
+from amber.specialists.prequal.repo import PrequalRepo, StoredVendorScreen
+from amber.specialists.prequal.rules.aggregate import CriterionAssessment, screen_result
 from amber.specialists.prequal.rules.criteria import CriterionEval, CriterionFacts, check_criterion
+from amber.specialists.prequal.tools import read_vendor_prepasses
+
+FORM_FAMILIES = Path(__file__).resolve().parents[4] / "config" / "prequal" / "form_families"
 
 DATE_SENSITIVE_TEMPLATES = frozenset(
     {
@@ -39,6 +65,12 @@ class SavedCriterionEvaluation(StrictModel):
         return self
 
 
+class StoredExpiryFacts(StrictModel):
+    evaluations: tuple[SavedCriterionEvaluation, ...]
+    open_adverse: bool = False
+    package_id: str | None = None
+
+
 def recheck_saved_evaluations(
     rows: Sequence[SavedCriterionEvaluation], as_of: date
 ) -> tuple[CriterionEval, ...]:
@@ -53,3 +85,328 @@ def recheck_saved_evaluations(
         facts = row.facts.model_copy(update={"as_of": as_of, "registry_status": registry_status})
         evaluations.append(check_criterion(row.criterion, facts))
     return tuple(evaluations)
+
+
+_EXPIRY_CONFIDENCE = Confidence(
+    band="low", kind="extraction", calibration="uncalibrated", method="prequal.expiry"
+)
+
+
+def _computed(finding: Finding) -> Finding:
+    # The underlying saved claim is reverified, while state and counts are derived in code.
+    return finding.model_copy(
+        update={
+            "values": [value.model_copy(update={"evidence_ids": []}) for value in finding.values]
+        }
+    )
+
+
+def _verified_ids(
+    ctx: RunContext,
+    state: UnitState,
+    evidence_repo: EvidenceRepo,
+    guard: ScopeGuard,
+    evidence_ids: tuple[str, ...],
+) -> tuple[str, ...]:
+    for evidence_id in evidence_ids:
+        try:
+            evidence = evidence_repo.get(guard, evidence_id)
+        except (KeyError, ScopeViolation):
+            return ()
+        if (
+            not evidence.verified
+            or evidence.data_class == DataClass.PRICE
+            or not ctx.verifier.verify(evidence).verified
+        ):
+            return ()
+        state.evidence[evidence_id] = evidence
+    return evidence_ids
+
+
+def _append_recheck(
+    ctx: RunContext,
+    state: UnitState,
+    task: CheckExpiryTask,
+    saved: StoredVendorScreen,
+    facts: StoredExpiryFacts,
+    guard: ScopeGuard,
+    evidence_repo: EvidenceRepo,
+    factory: FindingFactory,
+    *,
+    rechecking: bool = True,
+) -> VendorScreenSummaryPayload | None:
+    summary = saved.screen
+    evals = recheck_saved_evaluations(facts.evaluations, task.as_of_date)
+    scope = guard.narrow([saved.scope_id])
+    cited = {
+        row.criterion_id: _verified_ids(ctx, state, evidence_repo, scope, row.evidence_ids)
+        for row in evals
+    }
+    expiries = {
+        row.criterion_id: row.expires_on
+        for row in evals
+        if row.expires_on is not None and cited[row.criterion_id]
+    }
+    ahead = {
+        key: (expires, milestone)
+        for key, expires, milestone in expiries_before_milestones(expiries, task.milestones)
+    }
+    assessments: list[CriterionAssessment] = []
+    count_data: dict[str, int] = {}
+    criterion_findings: list[Finding] = []
+    for original, row in zip(facts.evaluations, evals, strict=True):
+        criterion = original.criterion
+        ids = cited[row.criterion_id]
+        status = CriterionStatus.unverified if row.evidence_ids and not ids else row.status
+        assessments.append(
+            CriterionAssessment(
+                status=status,
+                hard=criterion.hard,
+                required=criterion.required,
+                info_only=criterion.info_only,
+                not_assessed_reason=row.not_assessed_reason,
+                has_verified_evidence=bool(ids),
+                expires_before_milestone=row.criterion_id in ahead,
+            )
+        )
+        if status is None:
+            continue
+        count_data[status.value] = count_data.get(status.value, 0) + 1
+        if not ids:
+            continue
+        threshold = criterion.threshold
+        if isinstance(threshold, bool):
+            threshold = str(threshold).lower()
+        elif isinstance(threshold, int):
+            threshold = Decimal(threshold)
+        body = CriterionResultPayload(
+            criteria_set_id=summary.criteria_set_id,
+            company_id=summary.company_id,
+            criterion_id=criterion.criterion_id,
+            template=criterion.template,
+            pqc_id=criterion.pqc_id,
+            criterion_status=status,
+            observed_value=row.observed_value,
+            threshold=threshold,
+            operator=criterion.operator,
+            unit=criterion.unit,
+            hard=criterion.hard,
+            required=criterion.required,
+            evidence_rank=row.evidence_rank,
+            expires_on=row.expires_on,
+            not_assessed_reason=row.not_assessed_reason,
+            flags=list(row.flags),
+            rule_ids=list(row.rule_ids),
+        )
+        criterion_findings.append(
+            _computed(
+                factory.build(
+                    "criterion_result",
+                    body.model_dump(mode="json"),
+                    statement=(
+                        "The criterion was rechecked on the requested date."
+                        if rechecking
+                        else "The criterion was evaluated using the cited certificate."
+                    ),
+                    severity="review" if status != CriterionStatus.met else "info",
+                    confidence=_EXPIRY_CONFIDENCE,
+                    evidence_ids=ids,
+                )
+            )
+        )
+        if row.criterion_id in ahead:
+            expires, milestone = ahead[row.criterion_id]
+            expiry = ExpiryBeforeMilestonePayload(
+                criteria_set_id=summary.criteria_set_id,
+                company_id=summary.company_id,
+                criterion_id=row.criterion_id,
+                expires_on=expires,
+                milestone_label=milestone.label,
+                milestone_date=milestone.date,
+                hard=criterion.hard,
+            )
+            state.findings.append(
+                _computed(
+                    factory.build(
+                        "expiry_before_milestone",
+                        expiry.model_dump(mode="json"),
+                        statement="The cited evidence expires before the milestone.",
+                        severity="review",
+                        confidence=_EXPIRY_CONFIDENCE,
+                        evidence_ids=ids,
+                    )
+                )
+            )
+    state.findings.extend(criterion_findings)
+    all_ids = sorted({ident for ids in cited.values() for ident in ids})
+    if not all_ids:
+        return None
+    current_expiries = [
+        expires
+        for key, expires in expiries.items()
+        if any(row.criterion_id == key and row.status == CriterionStatus.met for row in evals)
+    ]
+    refreshed = VendorScreenSummaryPayload(
+        criteria_set_id=summary.criteria_set_id,
+        company_id=summary.company_id,
+        criteria_set_hash=summary.criteria_set_hash,
+        screen_result=screen_result(
+            assessments,
+            restricted=summary.restricted,
+            open_adverse=facts.open_adverse,
+        ),
+        counts=ScreenCounts.model_validate(count_data),
+        valid_until=min(current_expiries, default=None),
+        restricted=summary.restricted,
+        missing_items=summary.missing_items,
+        pending_human_checks=summary.pending_human_checks,
+        criterion_result_ids=[f.finding_id for f in criterion_findings],
+    )
+    state.findings.append(
+        _computed(
+            factory.build(
+                "vendor_screen_summary",
+                refreshed.model_dump(mode="json"),
+                statement=(
+                    "The vendor screen reflects the rechecked criterion dates."
+                    if rechecking
+                    else "The vendor screen reflects the available verified evidence."
+                ),
+                severity="info",
+                confidence=_EXPIRY_CONFIDENCE,
+                evidence_ids=all_ids,
+            )
+        )
+    )
+
+    return refreshed
+
+
+def _check_expiry(ctx: RunContext, state: UnitState) -> None:
+    task = state.data
+    if not isinstance(task, CheckExpiryTask):
+        raise TypeError("Pre-qualification expiry task is missing")
+    guard, repo = assessment_repo(ctx)
+    ids = [result_id for result_id in task.result_ids if not result_id.startswith("RUN-")]
+    results = ctx.store.repo(ResultRepo)
+    for result_id in task.result_ids:
+        try:
+            envelope = results.get(guard, result_id)
+        except (KeyError, ScopeViolation):
+            continue
+        if envelope.specialist.id == "vendor_prequalification" and any(
+            finding.type == "vendor_screen_summary" for finding in envelope.findings
+        ):
+            ids.append(envelope.run.run_id)
+    evidence = ctx.store.repo(EvidenceRepo)
+    factory = FindingFactory()
+    seen: set[tuple[str, str]] = set()
+    for saved in repo.screens_for_results(ids):
+        summary = saved.screen
+        key = (summary.criteria_set_id, summary.company_id)
+        if key in seen:
+            continue
+        facts = repo.load_vendor_facts(
+            saved.result_id, summary.company_id, StoredExpiryFacts, scope_id=saved.scope_id
+        )
+        if facts.package_id is not None and facts.package_id != ctx.request.package_id:
+            raise ScopeViolation("The saved vendor assessment belongs to another package")
+        seen.add(key)
+        _append_recheck(ctx, state, task, saved, facts, guard, evidence, factory)
+
+
+CHECK_EXPIRY_PIPELINE = PipelineSpec(steps=(Step("check_expiry", _check_expiry),))
+
+
+@dataclass(frozen=True)
+class AssessmentState:
+    task: AssessVendorsTask
+    criteria: CriteriaSet
+    layouts: tuple[FormLayout, ...]
+    as_of: date
+
+
+def assessment_repo(ctx: RunContext) -> tuple[ScopeGuard, PrequalRepo]:
+    guard = ScopeGuard.for_run(ctx.scope_ids, ctx.access.model_copy(update={"price_view": False}))
+
+    def build_repo(store: Store) -> PrequalRepo:
+        return PrequalRepo.for_run(store, guard, ctx.clock)
+
+    return guard, ctx.store.repo(build_repo)
+
+
+def assessment_state(
+    ctx: RunContext, task: AssessVendorsTask, criteria: CriteriaSet
+) -> AssessmentState:
+    return AssessmentState(
+        task=task,
+        criteria=criteria,
+        layouts=load_form_families(FORM_FAMILIES),
+        as_of=task.as_of_date or ctx.clock.today(),
+    )
+
+
+async def _assess_vendors(ctx: RunContext, state: UnitState) -> None:
+    data = state.data
+    if not isinstance(data, AssessmentState):
+        raise TypeError("Pre-qualification assessment state is missing")
+    scope_id = ctx.store.write_scope
+    ctx = replace(
+        ctx,
+        scope_ids=frozenset({scope_id}),
+        access=ctx.access.model_copy(update={"price_view": False}),
+    )
+    guard, repo = assessment_repo(ctx)
+    evidence_repo = ctx.store.repo(EvidenceRepo)
+    factory = FindingFactory()
+    timing = CheckExpiryTask(
+        result_ids=[ctx.run_id], as_of_date=data.as_of, milestones=data.task.milestones
+    )
+    for vendor in data.task.vendors:
+        prepasses = read_vendor_prepasses(ctx, vendor.document_ids, data.layouts)
+        rows: list[SavedCriterionEvaluation] = []
+        evidence: dict[str, Evidence] = {}
+        for criterion in data.criteria.criteria:
+            facts, citations = certificate_facts(ctx, vendor, criterion, prepasses, data.as_of)
+            if data.task.restrict_mode != "none" or any(
+                criterion.template in restricted
+                for restricted in data.criteria.restricted_templates.values()
+            ):
+                facts = facts.model_copy(update={"restricted": True})
+            rows.append(
+                SavedCriterionEvaluation(
+                    criterion=criterion, facts=facts, previous=check_criterion(criterion, facts)
+                )
+            )
+            evidence.update((item.evidence_id, item) for item in citations)
+
+        await evidence_repo.add(guard, scope_id, evidence.values())
+        snapshot = StoredExpiryFacts(evaluations=tuple(rows), package_id=data.criteria.package_id)
+        screen = VendorScreenSummaryPayload(
+            criteria_set_id=data.task.criteria_set_id,
+            criteria_set_hash=data.task.criteria_set_hash,
+            company_id=vendor.company_id,
+            screen_result=ScreenResult.insufficient_evidence,
+            counts=ScreenCounts(),
+            valid_until=None,
+            restricted=data.task.restrict_mode != "none",
+        )
+        refreshed = _append_recheck(
+            ctx,
+            state,
+            timing,
+            StoredVendorScreen(result_id=ctx.run_id, scope_id=scope_id, screen=screen),
+            snapshot,
+            guard,
+            evidence_repo,
+            factory,
+            rechecking=False,
+        )
+        if refreshed is not None:
+            ref = await repo.save_vendor_facts(snapshot, scope_id=scope_id)
+            await repo.save_vendor_screen(
+                refreshed, ctx.run_id, ref, scope_id=scope_id, created_at=ctx.clock.now()
+            )
+
+
+ASSESS_VENDORS_PIPELINE = PipelineSpec(steps=(Step("assess_vendors", _assess_vendors),))
