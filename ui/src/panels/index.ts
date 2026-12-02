@@ -1,16 +1,21 @@
-/**
- * Panel registry: ONE line per specialist panel (shared line; each panel's track adds its own,
- * Nilesh merges). Panels live in `ui/src/panels/<specialist>/` and are built by their tracks
- * (B9, C11, A10 reviewer, A13 deployment). Lazy-load the component so a panel's libraries stay in
- * its own chunk, for example:
- *
- *   definePanel({ specialist: "lead_time_prediction", title: "Lead time", component: lazy(() => import("./lead_time/Panel")), domainEvents: [] }),
- */
-import { definePanel, type PanelEntry, type SpecialistId } from "./types";
+import dynamic from "next/dynamic";
+import { listenForKinds } from "@/lib/sse";
+import { definePanel, type PanelEntry, type PanelProps, type SpecialistId } from "./types";
 
+const CompliancePanel = dynamic<PanelProps>(() => import("./compliance/Panel"), { ssr: false });
+const DeliveryRiskPanel = dynamic<PanelProps>(() => import("./schedule_risk/Panel"), { ssr: false });
+const LevelingPanel = dynamic<PanelProps>(() => import("./bid_leveling/Panel"), { ssr: false });
+
+/**
+ * Specialist panels mounted in `/runs/[id]` (Track B panels registered one line each).
+ */
 export const PANELS: readonly PanelEntry[] = [
-  // one line per panel, e.g. definePanel({ ... }),
+  definePanel({ specialist: "spec_submittal_compliance", title: "Compliance matrix", component: CompliancePanel }),
+  definePanel({ specialist: "schedule_delivery_risk", title: "Schedule & delivery risk", component: DeliveryRiskPanel, domainEvents: ["cpm_crosscheck"] }),
+  definePanel({ specialist: "bid_leveling", title: "Leveling grid", component: LevelingPanel, domainEvents: ["isolation_check"] }),
 ];
+
+listenForKinds(domainKinds(PANELS));
 
 export function panelFor(specialist: string): PanelEntry | undefined {
   return PANELS.find((p) => p.specialist === specialist);
@@ -22,4 +27,4 @@ export function domainKinds(panels: readonly PanelEntry[] = PANELS): string[] {
 }
 
 export { definePanel };
-export type { PanelEntry, SpecialistId };
+export type { PanelEntry, PanelProps, SpecialistId };

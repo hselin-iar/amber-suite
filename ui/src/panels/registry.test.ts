@@ -1,12 +1,29 @@
 import { definePanel, domainKinds, PANELS, panelFor } from "./index";
 
 describe("panel registry", () => {
-  it("starts empty: panels are added by their tracks, one line each", () => {
-    expect(PANELS).toEqual([]);
-    expect(panelFor("bid_leveling")).toBeUndefined();
+  it("registers Track B specialist panels", () => {
+    expect(PANELS.map((p) => p.specialist)).toEqual([
+      "spec_submittal_compliance",
+      "schedule_delivery_risk",
+      "bid_leveling",
+    ]);
+    expect(panelFor("spec_submittal_compliance")?.title).toBe("Compliance matrix");
+    expect(panelFor("schedule_delivery_risk")?.title).toBe("Schedule & delivery risk");
+    expect(panelFor("bid_leveling")?.title).toBe("Leveling grid");
+    expect(panelFor("lead_time_prediction")).toBeUndefined();
   });
-  it("prefixes short domain keys with the specialist namespace", () => {
-    const p = definePanel({ specialist: "lead_time_prediction", title: "Lead time", component: () => null, domainEvents: ["row_accepted"] });
+
+  it("prefixes domain event keys with domain.<specialist_id>.", () => {
+    expect(domainKinds()).toEqual([
+      "domain.schedule_delivery_risk.cpm_crosscheck",
+      "domain.bid_leveling.isolation_check",
+    ]);
+    const p = definePanel({
+      specialist: "lead_time_prediction",
+      title: "Lead time",
+      component: () => null,
+      domainEvents: ["row_accepted"],
+    });
     expect(domainKinds([p])).toEqual(["domain.lead_time_prediction.row_accepted"]);
   });
 });

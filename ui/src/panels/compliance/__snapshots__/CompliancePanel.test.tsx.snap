@@ -1,0 +1,473 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`CompliancePanel > matches structural snapshot over compliance fixture 1`] = `
+<div
+  class="sp-panel"
+  data-testid="compliance-panel"
+>
+  <div
+    class="sp-kpi-row"
+  >
+    <span
+      class="sp-kpi mono"
+    >
+      submittal 
+      SUB-01
+       rev rev-2
+    </span>
+    <span
+      class="chip"
+      data-status="warn"
+      data-tone="quiet"
+    >
+      <svg
+        aria-hidden="true"
+        class="lucide lucide-circle-dot"
+        fill="none"
+        height="13"
+        stroke="currentColor"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        stroke-width="2.25"
+        viewBox="0 0 24 24"
+        width="13"
+        xmlns="http://www.w3.org/2000/svg"
+      >
+        <circle
+          cx="12"
+          cy="12"
+          r="1"
+        />
+        <circle
+          cx="12"
+          cy="12"
+          r="10"
+        />
+      </svg>
+      long lead
+    </span>
+  </div>
+  <section
+    aria-label="Verdict counts"
+    class="sp-card"
+  >
+    <div
+      class="sp-head"
+    >
+      <h3>
+        Verdict breakdown
+      </h3>
+      <span
+        class="note"
+      >
+        open blocking: 
+        1
+         · open review: 
+        0
+      </span>
+    </div>
+    <div
+      class="sp-bar-list"
+    >
+      <div
+        class="sp-bar-row"
+      >
+        <span
+          class="mono"
+        >
+          compliant
+        </span>
+        <div
+          aria-hidden="true"
+          class="sp-bar-track"
+        >
+          <div
+            class="sp-bar-fill"
+            data-tone="ok"
+            style="width: 0%;"
+          />
+        </div>
+        <span
+          class="num mono"
+        >
+          0
+        </span>
+      </div>
+      <div
+        class="sp-bar-row"
+      >
+        <span
+          class="mono"
+        >
+          deviation_undisclosed
+        </span>
+        <div
+          aria-hidden="true"
+          class="sp-bar-track"
+        >
+          <div
+            class="sp-bar-fill"
+            data-tone="bad"
+            style="width: 100%;"
+          />
+        </div>
+        <span
+          class="num mono"
+        >
+          1
+        </span>
+      </div>
+    </div>
+  </section>
+  <section
+    aria-label="SC rules fired"
+    class="sp-card"
+  >
+    <div
+      class="sp-head"
+    >
+      <h3>
+        SC gates fired
+      </h3>
+      <span
+        class="note"
+      >
+        newest first
+      </span>
+    </div>
+    <div
+      class="sp-ribbon"
+    >
+      <button
+        class="sp-pill-btn"
+        type="button"
+      >
+        <span
+          class="chip"
+          data-status="blocking"
+          data-tone="bad"
+        >
+          <svg
+            aria-hidden="true"
+            class="lucide lucide-octagon-x lucide-x-octagon"
+            fill="none"
+            height="13"
+            stroke="currentColor"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="2.25"
+            viewBox="0 0 24 24"
+            width="13"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <path
+              d="m15 9-6 6"
+            />
+            <path
+              d="M2.586 16.726A2 2 0 0 1 2 15.312V8.688a2 2 0 0 1 .586-1.414l4.688-4.688A2 2 0 0 1 8.688 2h6.624a2 2 0 0 1 1.414.586l4.688 4.688A2 2 0 0 1 22 8.688v6.624a2 2 0 0 1-.586 1.414l-4.688 4.688a2 2 0 0 1-1.414.586H8.688a2 2 0 0 1-1.414-.586z"
+            />
+            <path
+              d="m9 9 6 6"
+            />
+          </svg>
+          SC-3
+        </span>
+        <span>
+          blocking
+        </span>
+        <span
+          class="mono"
+        >
+          (
+          REQ-01
+          )
+        </span>
+      </button>
+    </div>
+  </section>
+  <section
+    aria-label="Specification coverage"
+    class="sp-card"
+  >
+    <div
+      class="sp-head"
+    >
+      <h3>
+        Coverage (SC-J1)
+      </h3>
+      <span
+        class="chip"
+        data-status="pass"
+        data-tone="quiet"
+      >
+        <svg
+          aria-hidden="true"
+          class="lucide lucide-circle-dot"
+          fill="none"
+          height="13"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="2.25"
+          viewBox="0 0 24 24"
+          width="13"
+          xmlns="http://www.w3.org/2000/svg"
+        >
+          <circle
+            cx="12"
+            cy="12"
+            r="1"
+          />
+          <circle
+            cx="12"
+            cy="12"
+            r="10"
+          />
+        </svg>
+        SC-J1: pass
+      </span>
+    </div>
+    <div
+      class="sp-kpi-row"
+    >
+      <span
+        class="sp-kpi"
+      >
+        checked: 
+        1
+      </span>
+      <span
+        class="sp-kpi"
+      >
+        unchecked: 
+        1
+      </span>
+      <span
+        class="sp-kpi"
+      >
+        REQUIREMENT_UNCHECKED items: 
+        1
+      </span>
+    </div>
+    <p
+      class="note"
+    >
+      Part 2 articles 2.1, 2.3 visited; 2.4 skipped (not applicable)
+    </p>
+    <ul
+      class="plain"
+    >
+      <li
+        class="note"
+      >
+        Skipped: 
+        2.4 skipped (not applicable)
+      </li>
+    </ul>
+    <ul
+      class="plain"
+    >
+      <li>
+        <span
+          class="mono"
+        >
+          OI-UNCHK
+        </span>
+         · 
+        Check REQ-02 enclosure paint color.
+      </li>
+    </ul>
+  </section>
+  <section
+    aria-label="Compliance matrix"
+    class="sp-card"
+  >
+    <div
+      class="sp-head"
+    >
+      <h3>
+        Requirements × Submittals matrix
+      </h3>
+      <span
+        class="note"
+      >
+        Safety requirements pinned first · select a cell for quotes and checks
+      </span>
+    </div>
+    <div
+      class="sp-matrix-wrap"
+    >
+      <div
+        class="ledger-scroll"
+      >
+        <table
+          class="ledger matrix"
+        >
+          <thead>
+            <tr>
+              <th
+                class="station"
+              >
+                Requirement
+              </th>
+              <th>
+                Text
+              </th>
+              <th>
+                PROD-SYN-2000
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td
+                class="station"
+              >
+                REQ-01
+              </td>
+              <td>
+                [SAFETY] 2.1 Generator Rating · standby_kw (REQ-01)
+              </td>
+              <td
+                data-testid="cell-REQ-01-ITEM-A"
+              >
+                <span
+                  class="chip"
+                  data-status="blocking"
+                  data-tone="bad"
+                >
+                  <svg
+                    aria-hidden="true"
+                    class="lucide lucide-octagon-x lucide-x-octagon"
+                    fill="none"
+                    height="13"
+                    stroke="currentColor"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    stroke-width="2.25"
+                    viewBox="0 0 24 24"
+                    width="13"
+                    xmlns="http://www.w3.org/2000/svg"
+                  >
+                    <path
+                      d="m15 9-6 6"
+                    />
+                    <path
+                      d="M2.586 16.726A2 2 0 0 1 2 15.312V8.688a2 2 0 0 1 .586-1.414l4.688-4.688A2 2 0 0 1 8.688 2h6.624a2 2 0 0 1 1.414.586l4.688 4.688A2 2 0 0 1 22 8.688v6.624a2 2 0 0 1-.586 1.414l-4.688 4.688a2 2 0 0 1-1.414.586H8.688a2 2 0 0 1-1.414-.586z"
+                    />
+                    <path
+                      d="m9 9 6 6"
+                    />
+                  </svg>
+                  undisclosed dev. (-150 kW) · recomputed
+                </span>
+              </td>
+            </tr>
+            <tr>
+              <td
+                class="station"
+              >
+                REQ-02
+              </td>
+              <td>
+                2.3 Enclosure · paint_color (REQ-02)
+              </td>
+              <td
+                class="note"
+              >
+                not assessed
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div
+      aria-label="Inspect cell"
+      class="sp-cell-buttons"
+      role="group"
+    >
+      <button
+        class="sp-pill-btn"
+        data-active="false"
+        data-testid="inspect-REQ-01::ITEM-A"
+        type="button"
+      >
+        <span>
+          REQ-01
+        </span>
+        <span>
+          ×
+        </span>
+        <span>
+          ITEM-A
+        </span>
+        <span>
+          :
+        </span>
+        <strong>
+          undisclosed dev. (-150 kW)
+        </strong>
+      </button>
+    </div>
+  </section>
+  <section
+    aria-label="Addenda and revision diffs"
+    class="sp-card"
+  >
+    <div
+      class="sp-head"
+    >
+      <h3>
+        Addenda & revisions
+      </h3>
+    </div>
+    <ul
+      class="plain"
+    >
+      <li>
+        <span
+          class="chip"
+          data-status="warn"
+          data-tone="quiet"
+        >
+          <svg
+            aria-hidden="true"
+            class="lucide lucide-circle-dot"
+            fill="none"
+            height="13"
+            stroke="currentColor"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="2.25"
+            viewBox="0 0 24 24"
+            width="13"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <circle
+              cx="12"
+              cy="12"
+              r="1"
+            />
+            <circle
+              cx="12"
+              cy="12"
+              r="10"
+            />
+          </svg>
+          modify
+        </span>
+         
+        <span
+          class="mono"
+        >
+          [
+          ADD-02
+          ] 
+        </span>
+        REQ-01 (standby_kw): active via ADD-02
+      </li>
+    </ul>
+  </section>
+</div>
+`;
