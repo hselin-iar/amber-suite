@@ -1,0 +1,78 @@
+"""Run deterministic form recognition, security checks, and field extraction."""
+
+from collections.abc import Sequence
+
+from amber.core.contract import Locator, StrictModel
+from amber.core.contract.tasks.prequal import DocClass, FormFamily
+from amber.core.ingest import load_ingest_config, scan_issues
+from amber.core.specialist import RunContext
+from amber.core.tools import Tool
+from amber.specialists.prequal.prepass.acroform import acroform_extract
+from amber.specialists.prequal.prepass.anchors import FieldCandidate, anchor_extract
+from amber.specialists.prequal.prepass.classify_guess import FormLayout, classify_form
+from amber.specialists.prequal.prepass.injection import InstructionHit, locate_instructions
+
+
+class PrepassResult(StrictModel):
+    document_id: str
+    document_version_hash: str
+    doc_class_guess: DocClass | None
+    form_family: FormFamily | None
+    form_edition: str | None
+    candidates: tuple[FieldCandidate, ...]
+    instruction_hits: tuple[InstructionHit, ...]
+    hidden_text_hits: tuple[Locator, ...]
+    pages_total: int
+    pages_failed: int
+    quarantined: bool
+
+
+def run_prepass(ctx: RunContext, document_id: str, layouts: Sequence[FormLayout]) -> PrepassResult:
+    Tool.check_document(ctx, document_id)
+    document = ctx.docs.document(document_id)
+    count = ctx.docs.page_count(document_id)
+    pages = [ctx.docs.page(document_id, page).text for page in range(1, count + 1)]
+    layout, edition = classify_form(pages, layouts)
+    hits = tuple(
+        hit for number, page in enumerate(pages, 1) for hit in locate_instructions(page, number)
+    )
+    issues = (
+        scan_issues(document, ctx.docs.open_original(document_id), load_ingest_config())
+        if document.path is not None
+        else ()
+    )
+    hidden = tuple(
+        Locator(page=issue.page_no, bbox=issue.bbox)
+        for issue in issues
+        if issue.kind == "hidden_text_present"
+    )
+    unavailable = {issue.page_no for issue in issues if issue.kind == "page_unreadable"}
+    quarantined = bool(hits or hidden)
+    candidates: tuple[FieldCandidate, ...] = ()
+    if layout is not None and edition is not None and not quarantined:
+        spec = layout.editions[edition]
+        anchors = anchor_extract(ctx, document_id, layout.form_family, spec.anchors)
+        widgets = (
+            acroform_extract(ctx, document_id, layout.form_family, spec.widgets)
+            if spec.widgets
+            else ()
+        )
+        selected: dict[tuple[str, int, tuple[int, int] | None], FieldCandidate] = {}
+        for candidate in (*widgets, *anchors):
+            locator = candidate.locator
+            if locator.page not in unavailable:
+                selected.setdefault((candidate.field, locator.page, locator.char_span), candidate)
+        candidates = tuple(selected.values())
+    return PrepassResult(
+        document_id=document_id,
+        document_version_hash=document.document_version_hash,
+        doc_class_guess=layout.doc_class if layout else None,
+        form_family=layout.form_family if layout else None,
+        form_edition=edition,
+        candidates=candidates,
+        instruction_hits=hits,
+        hidden_text_hits=hidden,
+        pages_total=count,
+        pages_failed=len(unavailable),
+        quarantined=quarantined,
+    )
