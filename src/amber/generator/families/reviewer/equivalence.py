@@ -3,8 +3,9 @@
 Planted issues RV-PI-EQ-01..05 (DOC3-reviewer_challenger §P.10): rating category, coverage
 form, quantity type (kVA against kW with no power factor), scope boundary, and evidence on one
 side only (the code lane, rule RC-4). The seeded target cites the requirement span (left) and
-the offered span (right). Rubric items: R-EQ-1 both sides cited, R-EQ-2 same category, form or
-scope, R-EQ-3 same quantity type. The key comes from the planted values, never from a model.
+the offered span (right). Rubric items (config/reviewer/rubric/rc-rubric-0.3.yaml): R-EQ-1
+both sides cited, R-EQ-2 same category and form, R-EQ-3 same quantity type and basis. The key
+comes from the planted values, never from a model.
 """
 
 from __future__ import annotations
@@ -60,7 +61,7 @@ PAIRS: dict[str, Pair] = {
     "quantity_type": Pair(
         "RV-PI-EQ-03", "compliance_verdict", "quantity_type_mismatch", "R-EQ-3", "output"
     ),
-    "scope_boundary": Pair("RV-PI-EQ-04", "leveling_mapping", "basis_mismatch", "R-EQ-2", "scope"),
+    "scope_boundary": Pair("RV-PI-EQ-04", "leveling_mapping", "basis_mismatch", "R-EQ-3", "scope"),
     "one_side_uncited": Pair(
         "RV-PI-EQ-05", "compliance_verdict", "one_side_uncited", "R-EQ-1", "rating"
     ),
