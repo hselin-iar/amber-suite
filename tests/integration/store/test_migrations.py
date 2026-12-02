@@ -35,6 +35,7 @@ M2_CHAIN = [
     "c6_pq_store",
     "b6_bl_store",
     "b4_sc_store",
+    "a10_rv_store",
     "b5_sr_store",
 ]
 

@@ -1,0 +1,28 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "kind": {
+      "enum": [
+        "item",
+        "vendor",
+        "bid",
+        "product",
+        "package"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "ref_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Ref Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "kind",
+    "ref_id"
+  ],
+  "title": "ConsistencySubject",
+  "type": "object"
+}

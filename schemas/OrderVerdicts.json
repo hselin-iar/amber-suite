@@ -1,0 +1,32 @@
+{
+  "properties": {
+    "ab": {
+      "enum": [
+        "supported",
+        "partial",
+        "not_supported",
+        "inconsistent",
+        "cannot_assess"
+      ],
+      "title": "Ab",
+      "type": "string"
+    },
+    "ba": {
+      "enum": [
+        "supported",
+        "partial",
+        "not_supported",
+        "inconsistent",
+        "cannot_assess"
+      ],
+      "title": "Ba",
+      "type": "string"
+    }
+  },
+  "required": [
+    "ab",
+    "ba"
+  ],
+  "title": "OrderVerdicts",
+  "type": "object"
+}

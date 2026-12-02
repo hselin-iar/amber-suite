@@ -1,0 +1,119 @@
+{
+  "$defs": {
+    "PairSide": {
+      "additionalProperties": false,
+      "properties": {
+        "evidence_ids": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 10,
+          "title": "Evidence Ids",
+          "type": "array"
+        },
+        "finding_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Finding Id"
+        }
+      },
+      "title": "PairSide",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "`reviewer.challenge_pairwise`.",
+  "properties": {
+    "comparison_finding_id": {
+      "title": "Comparison Finding Id",
+      "type": "string"
+    },
+    "left_ref": {
+      "$ref": "#/$defs/PairSide"
+    },
+    "parent_correlation_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Parent Correlation Id"
+    },
+    "question": {
+      "enum": [
+        "same_scope",
+        "same_meaning",
+        "left_better_supported",
+        "same_rating_category"
+      ],
+      "title": "Question",
+      "type": "string"
+    },
+    "right_ref": {
+      "$ref": "#/$defs/PairSide"
+    },
+    "round_no": {
+      "default": 1,
+      "maximum": 2,
+      "minimum": 1,
+      "title": "Round No",
+      "type": "integer"
+    },
+    "rubric_version": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Rubric Version"
+    },
+    "trials_per_order": {
+      "default": 1,
+      "maximum": 3,
+      "minimum": 1,
+      "title": "Trials Per Order",
+      "type": "integer"
+    },
+    "trigger_codes": {
+      "items": {
+        "enum": [
+          "TR-1",
+          "TR-2",
+          "TR-3",
+          "TR-4",
+          "TR-5",
+          "TR-6",
+          "TR-7",
+          "TR-8"
+        ],
+        "type": "string"
+      },
+      "maxItems": 8,
+      "title": "Trigger Codes",
+      "type": "array"
+    }
+  },
+  "required": [
+    "comparison_finding_id",
+    "left_ref",
+    "right_ref",
+    "question"
+  ],
+  "title": "ChallengePairwiseTask",
+  "type": "object"
+}

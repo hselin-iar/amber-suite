@@ -1,0 +1,62 @@
+# Read allowlist applied by reader.py (DOC3-RC P.5). Per producer: `prefix` is the namespace some
+# producers put on their wire type ("lead_time.lead_time_estimate"); per type the payload keys and
+# values[] fields the reviewer may see. A type not listed yields the generic header only.
+# The registry paths (consistency_registry.yaml) and check_kind_defaults predicates must be covered.
+version: rv-read-0.3
+basis: "DOC3-RC P.5 field allowlist"
+specialists:
+  vendor_prequalification:
+    prefix: prequal
+    types:
+      value_conflict: {payload: [company_id, field, values_seen, criterion_id], values: [company_id, field]}
+      vendor_screen_summary: {payload: [company_id, screen_result, valid_until], values: [company_id, screen_result, valid_until]}
+      criterion_result: {payload: [template, company_id], values: []}
+      coverage_term_issue: {payload: [company_id], values: []}
+      adverse_item: {payload: [company_id], values: []}
+      possible_alteration: {payload: [company_id], values: []}
+  vendor_discovery:
+    prefix: vendor_discovery
+    types:
+      vendor_candidate: {payload: [company_id, legal_name, role_basis], values: [company_id, legal_name]}
+      entity_resolved: {payload: [company_id, legal_name], values: [company_id, legal_name]}
+  lead_time_prediction:
+    prefix: lead_time
+    types:
+      lead_time_estimate: {payload: [item_id, p50_days, p80_days, milestone_pair], values: [item_id, lead_time_p50_weeks, lead_time_p80_weeks]}
+      needby_exceedance: {payload: [item_id, needed_by_date], values: [item_id, needed_by_date]}
+      evidence_conflict: {payload: [item_id], values: []}
+      quote_optimistic: {payload: [item_id], values: []}
+      quote_conflict: {payload: [item_id], values: []}
+  bid_leveling:
+    prefix: bid_leveling
+    types:
+      delivery_claim: {payload: [item_id, company_id, delivery_clock_start], values: [company_id, item_id, delivery_clock_start_event, delivery_weeks_low, delivery_weeks_high]}
+      line_mapping: {payload: [baseline_line_id, mapping_status, agreement], values: [mapping_status]}
+      ordering_statement: {payload: [], values: []}
+      exclusion: {payload: [], values: []}
+      qualification: {payload: [], values: []}
+      condition: {payload: [], values: []}
+      possible_material_deviation: {payload: [], values: []}
+      baseline_conflict: {payload: [], values: []}
+      adjustment: {payload: [], values: []}
+  spec_submittal_compliance:
+    prefix: compliance
+    types:
+      "verdict_*": {payload: [verdict, requirement_id, product_id, caller_finding_ids], values: [offered_value]}
+      document_identity_mismatch: {payload: [], values: []}
+  schedule_delivery_risk:
+    prefix: schedule_risk
+    types:
+      scenario_result: {payload: [], values: [prequal_screen_result, prequal_valid_until, prequal_notice_finding_ids, clock_start_used, item_id]}
+      procurement_chain: {payload: [milestone_pair, stages], values: []}
+      need_by_date: {payload: [], values: [need_by_date, item_id]}
+      date_conflict: {payload: [], values: [item_id]}
+      item_link: {payload: [], values: []}
+      delivery_risk_class: {payload: [], values: []}
+      mitigation_option: {payload: [], values: []}
+  product_discovery:
+    prefix: product_discovery
+    types:
+      matrix_cell: {payload: [requirement_id, product_id, status], values: []}
+      stale_maker_document: {payload: [], values: []}
+      candidate_completeness: {payload: [], values: []}

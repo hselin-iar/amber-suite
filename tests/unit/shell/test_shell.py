@@ -78,6 +78,9 @@ def test_register_specialist_and_domain_event_namespace() -> None:
     class Registered(ToySpecialist):
         DOMAIN_EVENTS: ClassVar[dict[str, type[BaseModel]]] = {"toy_tick": Payload}
 
+    # The real reviewer may already be registered (importing amber.specialists.reviewer does it):
+    # take it out for this test and put it back afterwards.
+    previous = SPECIALISTS.pop("reviewer_challenger", None)
     try:
         register_specialist(Registered)
         assert SPECIALISTS["reviewer_challenger"] is Registered
@@ -91,6 +94,8 @@ def test_register_specialist_and_domain_event_namespace() -> None:
     finally:
         SPECIALISTS.pop("reviewer_challenger", None)
         DOMAIN_EVENT_PAYLOADS.pop("domain.reviewer_challenger.toy_tick", None)
+        if previous is not None:
+            SPECIALISTS["reviewer_challenger"] = previous
 
 
 # --- CorePlan rules (R7, R8) ---------------------------------------------------------------------

@@ -1,0 +1,28 @@
+# Skeleton of Sohan's rubric (DOC2-RC S.3; DOC3-RC P.3.2). Statements are phrased so TRUE means
+# "the claim holds". Unsealed until Sohan signs (DOC4 A10 row 18); worked examples come with it.
+version: rc-rubric-0.3
+owner: Sohan
+status: unsealed
+basis: tune on dev
+items:
+  R-SS-1: {statement: "The span states the claimed value for the claimed attribute and entity.", maps_to: not_supported}
+  R-SS-2: {statement: "The span carries no condition or qualifier that the claim omits.", maps_to: partial}
+  R-SS-3: {statement: "The span has the same polarity as the claim (included or excluded, maximum or minimum).", maps_to: not_supported}
+  R-SS-4: {statement: "The source is the right side and kind for the claim (current document, issuing party).", maps_to: not_supported}
+  R-EQ-1: {statement: "Both sides of the claimed match cite evidence.", maps_to: not_supported}
+  R-EQ-2: {statement: "Both sides are the same category and form.", maps_to: not_supported}
+  R-EQ-3: {statement: "Both sides have the same quantity type and basis after unit conversion.", maps_to: not_supported}
+  R-CC-1: {statement: "Both findings use the same event basis and scope for the compared value.", maps_to: inconsistent}
+  R-CC-2: {statement: "The memo wording asserts no more than the cited findings' statuses.", maps_to: inconsistent}
+  R-AS-1: {statement: "A basis is cited for the assumption.", maps_to: not_supported}
+  R-SC-1: {statement: "The finding asserts only what its own specialist owns.", maps_to: not_supported}
+  R-ANY-0: {statement: "The spans are sufficient and readable to decide.", maps_to: cannot_assess}
+kinds:
+  source_support: [R-SS-1, R-SS-2, R-SS-3, R-SS-4, R-ANY-0]
+  equivalence: [R-EQ-1, R-EQ-2, R-EQ-3, R-ANY-0]
+  consistency: [R-CC-1, R-ANY-0]
+  memo_line: [R-CC-2, R-ANY-0]
+  assumption: [R-AS-1, R-ANY-0]
+  scope_creep: [R-SC-1, R-ANY-0]
+  pairwise: [R-EQ-2, R-ANY-0]
+worked_examples: []

@@ -1,0 +1,270 @@
+{
+  "$defs": {
+    "SecondSignal": {
+      "properties": {
+        "checker_id": {
+          "title": "Checker Id",
+          "type": "string"
+        },
+        "claim_sentences": {
+          "default": 0,
+          "title": "Claim Sentences",
+          "type": "integer"
+        },
+        "family": {
+          "title": "Family",
+          "type": "string"
+        },
+        "label": {
+          "enum": [
+            "supported",
+            "unsupported",
+            "n/a"
+          ],
+          "title": "Label",
+          "type": "string"
+        },
+        "raw_score": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Raw Score"
+        }
+      },
+      "required": [
+        "checker_id",
+        "family",
+        "label"
+      ],
+      "title": "SecondSignal",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "check_kind": {
+      "enum": [
+        "source_support",
+        "equivalence",
+        "consistency",
+        "pairwise",
+        "assumption",
+        "scope_creep",
+        "memo_line"
+      ],
+      "title": "Check Kind",
+      "type": "string"
+    },
+    "heterogeneity": {
+      "anyOf": [
+        {
+          "enum": [
+            "different_family",
+            "different_model_same_family",
+            "same_model"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Heterogeneity"
+    },
+    "lane": {
+      "default": "model",
+      "enum": [
+        "code",
+        "model"
+      ],
+      "title": "Lane",
+      "type": "string"
+    },
+    "owner_specialist": {
+      "enum": [
+        "bid_leveling",
+        "spec_submittal_compliance",
+        "schedule_delivery_risk",
+        "lead_time_prediction",
+        "vendor_prequalification",
+        "product_discovery",
+        "vendor_discovery",
+        "reviewer_challenger",
+        "private_deployment"
+      ],
+      "title": "Owner Specialist",
+      "type": "string"
+    },
+    "rubric_item": {
+      "pattern": "^R-(SS|EQ|CC|AS|SC|ANY)-\\d+$",
+      "title": "Rubric Item",
+      "type": "string"
+    },
+    "rubric_version": {
+      "title": "Rubric Version",
+      "type": "string"
+    },
+    "second_signal": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SecondSignal"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "self_consistency": {
+      "anyOf": [
+        {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Self Consistency"
+    },
+    "statement_answers": {
+      "patternProperties": {
+        "^R-(SS|EQ|CC|AS|SC|ANY)-\\d+$": {
+          "enum": [
+            "TRUE",
+            "FALSE",
+            "CANNOT_TELL"
+          ],
+          "type": "string"
+        }
+      },
+      "title": "Statement Answers",
+      "type": "object"
+    },
+    "suggested_action": {
+      "anyOf": [
+        {
+          "enum": [
+            "producer_recheck",
+            "request_document",
+            "human_decide",
+            "strike_word_from_summary"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Suggested Action"
+    },
+    "target_output_hash": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Target Output Hash"
+    },
+    "target_specialist": {
+      "anyOf": [
+        {
+          "enum": [
+            "bid_leveling",
+            "spec_submittal_compliance",
+            "schedule_delivery_risk",
+            "lead_time_prediction",
+            "vendor_prequalification",
+            "product_discovery",
+            "vendor_discovery",
+            "reviewer_challenger",
+            "private_deployment"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Target Specialist"
+    },
+    "target_subject_key": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Target Subject Key"
+    },
+    "target_type": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Target Type"
+    },
+    "trial_verdicts": {
+      "items": {
+        "enum": [
+          "supported",
+          "partial",
+          "not_supported",
+          "inconsistent",
+          "cannot_assess"
+        ],
+        "type": "string"
+      },
+      "maxItems": 2,
+      "title": "Trial Verdicts",
+      "type": "array"
+    },
+    "verdict": {
+      "enum": [
+        "supported",
+        "partial",
+        "not_supported",
+        "inconsistent",
+        "cannot_assess"
+      ],
+      "title": "Verdict",
+      "type": "string"
+    }
+  },
+  "required": [
+    "check_kind",
+    "rubric_version",
+    "target_specialist",
+    "target_type",
+    "target_subject_key",
+    "target_output_hash",
+    "verdict",
+    "rubric_item",
+    "owner_specialist"
+  ],
+  "title": "ScopeCreepPayload",
+  "type": "object"
+}

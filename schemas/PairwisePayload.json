@@ -1,0 +1,230 @@
+{
+  "$defs": {
+    "OrderVerdicts": {
+      "properties": {
+        "ab": {
+          "enum": [
+            "supported",
+            "partial",
+            "not_supported",
+            "inconsistent",
+            "cannot_assess"
+          ],
+          "title": "Ab",
+          "type": "string"
+        },
+        "ba": {
+          "enum": [
+            "supported",
+            "partial",
+            "not_supported",
+            "inconsistent",
+            "cannot_assess"
+          ],
+          "title": "Ba",
+          "type": "string"
+        }
+      },
+      "required": [
+        "ab",
+        "ba"
+      ],
+      "title": "OrderVerdicts",
+      "type": "object"
+    }
+  },
+  "description": "pairwise_order_flip, and no_challenge_raised for pairwise.",
+  "properties": {
+    "check_kind": {
+      "enum": [
+        "source_support",
+        "equivalence",
+        "consistency",
+        "pairwise",
+        "assumption",
+        "scope_creep",
+        "memo_line"
+      ],
+      "title": "Check Kind",
+      "type": "string"
+    },
+    "comparison_finding_id": {
+      "title": "Comparison Finding Id",
+      "type": "string"
+    },
+    "flip": {
+      "title": "Flip",
+      "type": "boolean"
+    },
+    "heterogeneity": {
+      "anyOf": [
+        {
+          "enum": [
+            "different_family",
+            "different_model_same_family",
+            "same_model"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Heterogeneity"
+    },
+    "order_verdicts": {
+      "$ref": "#/$defs/OrderVerdicts"
+    },
+    "question": {
+      "enum": [
+        "same_scope",
+        "same_meaning",
+        "left_better_supported",
+        "same_rating_category"
+      ],
+      "title": "Question",
+      "type": "string"
+    },
+    "rubric_item": {
+      "anyOf": [
+        {
+          "pattern": "^R-(SS|EQ|CC|AS|SC|ANY)-\\d+$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Rubric Item"
+    },
+    "rubric_version": {
+      "title": "Rubric Version",
+      "type": "string"
+    },
+    "self_consistency": {
+      "anyOf": [
+        {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Self Consistency"
+    },
+    "suggested_action": {
+      "anyOf": [
+        {
+          "enum": [
+            "producer_recheck",
+            "request_document",
+            "human_decide",
+            "strike_word_from_summary"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Suggested Action"
+    },
+    "target_output_hash": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Target Output Hash"
+    },
+    "target_specialist": {
+      "anyOf": [
+        {
+          "enum": [
+            "bid_leveling",
+            "spec_submittal_compliance",
+            "schedule_delivery_risk",
+            "lead_time_prediction",
+            "vendor_prequalification",
+            "product_discovery",
+            "vendor_discovery",
+            "reviewer_challenger",
+            "private_deployment"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Target Specialist"
+    },
+    "target_subject_key": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Target Subject Key"
+    },
+    "target_type": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Target Type"
+    },
+    "trial_verdicts": {
+      "items": {
+        "enum": [
+          "supported",
+          "partial",
+          "not_supported",
+          "inconsistent",
+          "cannot_assess"
+        ],
+        "type": "string"
+      },
+      "title": "Trial Verdicts",
+      "type": "array"
+    },
+    "trials_per_order": {
+      "title": "Trials Per Order",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "check_kind",
+    "rubric_version",
+    "target_specialist",
+    "target_type",
+    "target_subject_key",
+    "target_output_hash",
+    "comparison_finding_id",
+    "question",
+    "order_verdicts",
+    "trials_per_order",
+    "flip"
+  ],
+  "title": "PairwisePayload",
+  "type": "object"
+}

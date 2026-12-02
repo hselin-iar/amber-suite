@@ -1,0 +1,32 @@
+# (specialist, type, predicate) -> check kinds; first matching row wins (DOC3-RC P.3.2 table).
+# A type ending in * is a prefix. predicate: {path, op: eq|ne|in|not_in, value}; paths per domain/paths.
+version: rv-ckd-0.3
+basis: "DOC3-RC P.3.2 CheckKindDefaults (initial rows; owners extend with a test row)"
+rows:
+  - {specialist_id: vendor_prequalification, type: criterion_result, predicate: {path: payload.template, op: eq, value: experience_similar}, kinds: [source_support, assumption], basis: "PQ-HO-1 (J8)"}
+  - {specialist_id: vendor_prequalification, type: coverage_term_issue, kinds: [source_support], basis: "TR-1, PQ-17"}
+  - {specialist_id: vendor_prequalification, type: adverse_item, kinds: [source_support], basis: "TR-1"}
+  - {specialist_id: vendor_prequalification, type: possible_alteration, kinds: [source_support], basis: "TR-1"}
+  - {specialist_id: spec_submittal_compliance, type: "verdict_*", predicate: {path: confidence_kind, op: eq, value: judgment}, kinds: [source_support], basis: "TR-1, TR-3 (J6/J7)"}
+  - {specialist_id: spec_submittal_compliance, type: document_identity_mismatch, kinds: [source_support], basis: "TR-1, TR-3"}
+  - {specialist_id: lead_time_prediction, type: evidence_conflict, kinds: [source_support], basis: "lead_time REVIEW_REQUESTED"}
+  - {specialist_id: lead_time_prediction, type: lead_time_estimate, kinds: [source_support], basis: "TR-1 (J5/J6 supersession)"}
+  - {specialist_id: lead_time_prediction, type: quote_optimistic, kinds: [assumption], basis: "lead_time REVIEW_REQUESTED"}
+  - {specialist_id: lead_time_prediction, type: quote_conflict, kinds: [assumption], basis: "lead_time REVIEW_REQUESTED"}
+  - {specialist_id: bid_leveling, type: exclusion, kinds: [source_support], basis: "TR-1; BL sends the same"}
+  - {specialist_id: bid_leveling, type: qualification, kinds: [source_support], basis: "TR-1; BL sends the same"}
+  - {specialist_id: bid_leveling, type: condition, predicate: {path: confidence_kind, op: eq, value: judgment}, kinds: [source_support], basis: "TR-1"}
+  - {specialist_id: bid_leveling, type: possible_material_deviation, kinds: [source_support], basis: "TR-1"}
+  - {specialist_id: bid_leveling, type: baseline_conflict, kinds: [source_support], basis: "TR-1"}
+  - {specialist_id: bid_leveling, type: adjustment, predicate: {path: confidence_kind, op: eq, value: judgment}, kinds: [source_support, assumption], basis: "BL sends the same (P2/P3)"}
+  - {specialist_id: bid_leveling, type: line_mapping, predicate: {path: payload.agreement, op: ne, value: "3/3"}, kinds: [source_support, equivalence], basis: "TR-2 (k=3 agreement < 1)"}
+  - {specialist_id: bid_leveling, type: ordering_statement, kinds: [], basis: "TR-4: BL sends challenge_pairwise instead"}
+  - {specialist_id: schedule_delivery_risk, type: item_link, predicate: {path: confidence_kind, op: eq, value: judgment}, kinds: [source_support], basis: "TR-1, TR-3"}
+  - {specialist_id: schedule_delivery_risk, type: delivery_risk_class, kinds: [source_support], basis: "TR-1, TR-3"}
+  - {specialist_id: schedule_delivery_risk, type: scenario_result, kinds: [source_support], basis: "TR-1, TR-3"}
+  - {specialist_id: schedule_delivery_risk, type: mitigation_option, kinds: [source_support, assumption], basis: "schedule_risk sends the same"}
+  - {specialist_id: product_discovery, type: stale_maker_document, kinds: [source_support], basis: "TR-1; PD-HO-5"}
+  - {specialist_id: product_discovery, type: candidate_completeness, kinds: [source_support], basis: "TR-2"}
+  - {specialist_id: product_discovery, type: matrix_cell, kinds: [source_support], basis: "TR-2"}
+  - {specialist_id: vendor_discovery, type: vendor_candidate, predicate: {path: payload.role_basis, op: in, value: [SELF_CLAIMED, DIRECTORY_LISTED]}, kinds: [source_support], basis: "TR-1; VD-HO-3"}
+  - {specialist_id: "*", type: "*", predicate: {path: confidence_kind, op: eq, value: judgment}, kinds: [source_support], basis: "TR-1 any other judgment finding"}

@@ -1,0 +1,11 @@
+# (specialist, type) -> claim sentence templates for the checker (DOC3-RC P.3.2 atomize; RC-20).
+# {field} is a values[] field of the target; a template whose fields are absent is not rendered.
+version: rv-atomize-0.3
+basis: tune on dev
+templates:
+  lead_time_prediction:
+    lead_time_estimate: ["The median lead time is {lead_time_p50_weeks} weeks.", "The 80th percentile lead time is {lead_time_p80_weeks} weeks."]
+  bid_leveling:
+    delivery_claim: ["The bid states delivery in {delivery_weeks_low} to {delivery_weeks_high} weeks."]
+  spec_submittal_compliance:
+    "verdict_*": ["The submittal offers {offered_value} for the required parameter."]

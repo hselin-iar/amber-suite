@@ -1,0 +1,51 @@
+{
+  "properties": {
+    "document_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Document Id"
+    },
+    "page": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Page"
+    },
+    "pattern_id": {
+      "title": "Pattern Id",
+      "type": "string"
+    },
+    "quote_sha256": {
+      "title": "Quote Sha256",
+      "type": "string"
+    },
+    "source": {
+      "enum": [
+        "span",
+        "memo_line"
+      ],
+      "title": "Source",
+      "type": "string"
+    }
+  },
+  "required": [
+    "source",
+    "pattern_id",
+    "quote_sha256"
+  ],
+  "title": "InstructionHit",
+  "type": "object"
+}
