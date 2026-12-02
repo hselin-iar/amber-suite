@@ -10,7 +10,7 @@ from pydantic import ValidationError
 from amber.core.agent.pipeline import CoreOutcome, PipelineRunner, Step, UnitState
 from amber.core.contract import Evidence, FetchReceipt
 from amber.core.contract.tasks.lead_time import EvidenceRowRecord, MilestonePair
-from amber.core.fetch.gateway import FetchedPage, FetchGateway, FetchTarget
+from amber.core.fetch.gateway import FetchedPage, FetchGateway
 from amber.core.tools.base import ToolSet, evidence_ledger
 from amber.specialists.lead_time.adapters.sources_registry import SourceRegistryEntry
 from amber.specialists.lead_time.config import load_config
@@ -142,10 +142,10 @@ async def test_fetch_page_rejects_unregistered_source_before_fetching() -> None:
     harness = make_context({})
     fetch = Mock()
     ctx = replace(harness.ctx, fetch=fetch)
-    tool = FetchPageTool((), {"SYN-UNREGISTERED": "SYN-PAGE"})
+    tool = FetchPageTool(())
     with pytest.raises(ValueError, match="source_id"):
         await tool.run(FetchPageArgs(source_id="SYN-UNREGISTERED"), ctx)
-    fetch.fetch.assert_not_called()
+    fetch.fetch_snapshot_source.assert_not_called()
 
 
 @pytest.mark.asyncio
@@ -175,7 +175,7 @@ async def test_fetch_page_uses_snapshot_id_and_keeps_only_unpriced_text() -> Non
         liveness_checked_at=None,
     )
     fetch = Mock(spec=FetchGateway)
-    fetch.fetch.return_value = FetchedPage(
+    fetch.fetch_snapshot_source.return_value = FetchedPage(
         receipt=receipt,
         document_id=DOC_A,
         content_type="text/plain",
@@ -185,11 +185,9 @@ async def test_fetch_page_uses_snapshot_id_and_keeps_only_unpriced_text() -> Non
     )
     rulepack = replace(harness.ctx.rulepack, values={"page_section_max_tokens": 100})
     ctx = replace(harness.ctx, fetch=fetch, rulepack=rulepack)
-    tool = FetchPageTool((source,), {"SYN-REGISTERED": "SYN-SNAPSHOT-PAGE"})
+    tool = FetchPageTool((source,))
     result = await tool.run(FetchPageArgs(source_id="SYN-REGISTERED"), ctx)
-    fetch.fetch.assert_awaited_once_with(
-        FetchTarget(snapshot_page_id="SYN-SNAPSHOT-PAGE"), purpose="verify_candidate"
-    )
+    fetch.fetch_snapshot_source.assert_awaited_once_with("SYN-REGISTERED", url=url)
     assert result.fetch_receipt_id == receipt.receipt_id
     assert ctx.blobs.get(result.text_ref.ref) == b"Delivery in 12 weeks."
 

@@ -114,6 +114,20 @@ async def test_search_snapshot_scope():
 
 
 @pytest.mark.asyncio
+async def test_fetch_snapshot_source_matches_source_id_and_registered_url() -> None:
+    gateway, transport = setup("ONLINE")
+    result = await gateway.fetch_snapshot_source("maker", url=URL)
+    assert isinstance(result, FetchedPage)
+    assert result.receipt.provider == "snapshot"
+    assert gateway.check_receipt(result.receipt.receipt_id).valid
+    for source_id, url in [("other", URL), ("maker", URL + "/other")]:
+        refused = await gateway.fetch_snapshot_source(source_id, url=url)
+        assert isinstance(refused, FetchRefused)
+        assert refused.code == "OFFLINE_NO_SNAPSHOT"
+    assert not transport.requests
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("storage_allowed", [False, "transient"])
 async def test_fetch_refuses_before_registering_nonstorable_page(
     storage_allowed: bool | Literal["transient"],

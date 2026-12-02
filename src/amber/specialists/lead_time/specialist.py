@@ -4,21 +4,29 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import ClassVar
 
-from amber.core.agent.pipeline import PipelineSpec
-from amber.core.contract import SpecialistId, StrictModel
-from amber.core.contract.tasks.lead_time import CheckQuoteTask, EstimateLeadTimeTask
+from amber.core.agent.pipeline import CoreOutcome, PipelineSpec
+from amber.core.contract import Envelope, ErrorCode, ErrorItem, SpecialistId, StrictModel
+from amber.core.contract.tasks.lead_time import (
+    CheckQuoteTask,
+    EstimateLeadTimeTask,
+    RefreshEvidenceTask,
+)
 from amber.core.specialist import BaseSpecialist, RunContext, ToolEntry, register_specialist
+from amber.specialists.lead_time.adapters.sources_registry import load_sources_registry
 from amber.specialists.lead_time.config import load_config
 from amber.specialists.lead_time.pipeline import (
     CHECK_QUOTE_PIPELINE,
     ESTIMATE_PIPELINE,
+    REFRESH_PIPELINE,
     EstimateState,
     QuoteCheckState,
+    RefreshState,
 )
 
 _PIPELINES = {
     "lead_time.check_quote": CHECK_QUOTE_PIPELINE,
     "lead_time.estimate_lead_time": ESTIMATE_PIPELINE,
+    "lead_time.refresh_evidence": REFRESH_PIPELINE,
 }
 
 
@@ -36,6 +44,12 @@ class LeadTimeSpecialist(BaseSpecialist):
             "medium",
             "Estimate delivery lead time from verified evidence.",
         ),
+        "lead_time.refresh_evidence": ToolEntry(
+            RefreshEvidenceTask,
+            ("lead_time.evidence_row_set",),
+            "medium",
+            "Verify delivery evidence in the active snapshot.",
+        ),
     }
 
     def pipeline(self, tool: str) -> PipelineSpec:
@@ -43,10 +57,46 @@ class LeadTimeSpecialist(BaseSpecialist):
 
     async def pre_core(
         self, tool: str, task: StrictModel, ctx: RunContext
-    ) -> QuoteCheckState | EstimateState:
-        config = load_config(Path(__file__).resolve().parents[4] / "config")
+    ) -> QuoteCheckState | EstimateState | RefreshState | Envelope:
+        root = Path(__file__).resolve().parents[4] / "config"
+        config = load_config(root)
         if isinstance(task, CheckQuoteTask):
             return QuoteCheckState(task, config.clock_phrases)
         if isinstance(task, EstimateLeadTimeTask):
             return EstimateState(task, config)
+        if isinstance(task, RefreshEvidenceTask):
+            if ctx.request.mode == "ONLINE":
+                return self._envelope(
+                    ctx,
+                    CoreOutcome(
+                        mode=ctx.mode,
+                        status="blocked",
+                        errors=[
+                            ErrorItem(
+                                code=ErrorCode.EGRESS_DENIED,
+                                message="Evidence refresh requires snapshot mode.",
+                                retryable=False,
+                            )
+                        ],
+                    ),
+                )
+            snapshot_id = ctx.request.snapshot_id
+            if not snapshot_id or ctx.fetch is None or ctx.fetch.snapshot_id != snapshot_id:
+                return self._envelope(
+                    ctx,
+                    CoreOutcome(
+                        mode=ctx.mode,
+                        status="abstained",
+                        errors=[
+                            ErrorItem(
+                                code=ErrorCode.OFFLINE_NO_SNAPSHOT,
+                                message="The requested snapshot is not active for this run.",
+                                retryable=False,
+                            )
+                        ],
+                    ),
+                )
+            return RefreshState(
+                task, load_sources_registry(root / "sources.yaml"), config.clock_phrases
+            )
         raise TypeError(f"Unsupported lead-time task for {tool}")

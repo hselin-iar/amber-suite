@@ -1,4 +1,4 @@
-"""Fixed lead-time quote-check pipeline."""
+"""Fixed lead-time pipelines."""
 
 import contextlib
 import re
@@ -10,7 +10,7 @@ from typing import Literal
 from pydantic import TypeAdapter
 
 from amber.core.agent.pipeline import PipelineSpec, Step, UnitState
-from amber.core.contract import Confidence, Finding, OpenItem, OpenItemReason
+from amber.core.contract import CheckRun, Confidence, Finding, OpenItem, OpenItemReason
 from amber.core.contract.finding import Interval
 from amber.core.contract.ids import digest26, finding_id, subject_key
 from amber.core.contract.tasks.lead_time import (
@@ -18,16 +18,21 @@ from amber.core.contract.tasks.lead_time import (
     CheckQuoteTask,
     EstimateLeadTimeTask,
     EvidenceConfidence,
+    EvidenceRowRecord,
+    EvidenceRowSetPayload,
     LeadTimeEstimatePayload,
     LeadTimeItem,
     MilestonePair,
     PoolCandidates,
     QuoteCheckPayload,
     QuoteUnit,
+    RefreshEvidenceTask,
+    RowDrop,
     subject_ids_for,
 )
 from amber.core.specialist import RunContext
-from amber.core.tools.base import Tool, ToolSet
+from amber.core.tools.base import Tool, ToolArgsInvalid, ToolSet
+from amber.specialists.lead_time.adapters.sources_registry import SourceRegistryEntry
 from amber.specialists.lead_time.config import ClockPhrase, ClockPhraseTable, LeadTimeConfig
 from amber.specialists.lead_time.domain.calibration import CalibrationCfg
 from amber.specialists.lead_time.domain.classify import is_consistent, size_band
@@ -47,9 +52,19 @@ from amber.specialists.lead_time.models import (
     QuoteRecord,
 )
 from amber.specialists.lead_time.tools import (
+    FetchedSource,
+    FetchPageArgs,
+    FetchPageResult,
+    FetchPageTool,
     LtExtractQuoteArgs,
     LtExtractQuoteResult,
     LtExtractQuoteTool,
+    LtProposeRowArgs,
+    LtProposeRowResult,
+    LtProposeRowTool,
+    LtRegistrySourcesArgs,
+    LtRegistrySourcesResult,
+    LtRegistrySourcesTool,
     QuoteFieldClaim,
 )
 
@@ -561,3 +576,146 @@ async def _estimate_documents(ctx: RunContext, state: UnitState) -> None:
 
 
 ESTIMATE_PIPELINE = PipelineSpec(steps=(Step("estimate_lead_time", _estimate_documents),))
+
+
+@dataclass(frozen=True)
+class RefreshState:
+    task: RefreshEvidenceTask
+    sources: tuple[SourceRegistryEntry, ...]
+    clocks: ClockPhraseTable
+
+
+_DATED_RANGE = re.compile(
+    r"(?P<figure>(?P<low>[1-9]\d*(?:\.\d+)?)\s+to\s+"
+    r"(?P<high>[1-9]\d*(?:\.\d+)?)\s+(?P<unit>days|weeks|months))"
+    r"\s+(?:in|as of)\s+(?P<period>(?:Q[1-4]\s+)?\d{4})\b",
+    re.IGNORECASE,
+)
+
+
+def _snapshot_proposals(
+    text: str,
+    page: FetchPageResult,
+    source: SourceRegistryEntry,
+    class_key: str,
+) -> list[LtProposeRowArgs]:
+    label = class_key.split("|", 1)[0].replace("_", " ")
+    rows: list[LtProposeRowArgs] = []
+    for line in text.splitlines():
+        if label not in line.casefold() or "lead time" not in line.casefold():
+            continue
+        for match in _DATED_RANGE.finditer(line):
+            rows.append(
+                LtProposeRowArgs(
+                    page_id=page.page_id,
+                    figure_quote=match["figure"],
+                    low=Decimal(match["low"]),
+                    high=Decimal(match["high"]),
+                    unit=_QUOTE_UNIT.validate_python(match["unit"].lower()),
+                    class_key=class_key,
+                    as_of_text=match["period"],
+                    original_source=source.original_source_key_hint or source.source_id,
+                )
+            )
+    return rows
+
+
+async def _refresh_snapshot(ctx: RunContext, state: UnitState) -> None:
+    data = state.data
+    if not isinstance(data, RefreshState):
+        raise TypeError("Lead-time refresh state is missing")
+    task = data.task
+    if task.force_refetch:
+        state.checks_run.append(
+            CheckRun(
+                check_id="LT-FORCE-IGNORED",
+                result="skipped",
+                location=None,
+                message="Offline mode uses the active capture.",
+            )
+        )
+    fetched: dict[str, FetchedSource] = {}
+    rows: dict[str, EvidenceRowRecord] = {}
+    tools = ToolSet.of(
+        LtRegistrySourcesTool(data.sources),
+        FetchPageTool(data.sources, fetched=fetched),
+        LtProposeRowTool(fetched, rows, data.clocks),
+    )
+    registry = await tools.call(
+        "lt_registry_sources", LtRegistrySourcesArgs(class_key=task.class_key), ctx
+    )
+    assert isinstance(registry, LtRegistrySourcesResult)
+    attempted: list[str] = []
+    dropped: list[RowDrop] = []
+    for source in registry.sources:
+        if source.storage_allowed != "snapshot" or source.url is None:
+            continue
+        attempted.append(source.source_id)
+        try:
+            page = await tools.call("fetch_page", FetchPageArgs(source_id=source.source_id), ctx)
+        except ToolArgsInvalid as exc:
+            state.checks_run.append(
+                CheckRun(
+                    check_id="LT-01",
+                    result="fail",
+                    location=source.source_id,
+                    message=str(exc),
+                )
+            )
+            continue
+        assert isinstance(page, FetchPageResult)
+        text = ctx.blobs.get(page.text_ref.ref).decode()
+        for args in _snapshot_proposals(text, page, source, task.class_key):
+            result = await tools.call("lt_propose_row", args, ctx)
+            assert isinstance(result, LtProposeRowResult)
+            if result.reject_reason is not None:
+                dropped.append(
+                    RowDrop(
+                        ref="ROW-"
+                        + digest26([source.source_id, page.content_hash, args.figure_quote]),
+                        reason=result.reject_reason,
+                    )
+                )
+    evidence_ids = sorted(state.evidence)
+    if not rows or not evidence_ids:
+        _question(
+            state,
+            task.class_key,
+            OpenItemReason.EVIDENCE_INSUFFICIENT,
+            "Provide a snapshot with a verifiable range for this equipment class.",
+        )
+        return
+    age = (ctx.clock.now().date() - max(row.retrieved_at.date() for row in rows.values())).days
+    payload = EvidenceRowSetPayload(
+        class_key=task.class_key,
+        mode="OFFLINE_SNAPSHOT",
+        snapshot_id=ctx.request.snapshot_id,
+        rows_kept=sorted(rows),
+        rows_dropped=dropped,
+        sources_attempted=attempted,
+        force_refetch_ignored=task.force_refetch,
+        snapshot_age_days=age,
+    )
+    body = payload.model_dump(mode="json")
+    subject = {"ids": subject_ids_for("evidence_row_set", body, None)}
+    kind = "lead_time.evidence_row_set"
+    state.findings.append(
+        Finding(
+            finding_id=finding_id(kind, subject, evidence_ids),
+            subject_key=subject_key(SUBJECT_FAMILY["evidence_row_set"], subject),
+            type=kind,
+            statement="The active snapshot contains verified delivery ranges.",
+            severity="info",
+            confidence=Confidence(
+                band="low",
+                kind="extraction",
+                calibration="uncalibrated",
+                method="snapshot_rows",
+            ),
+            evidence_ids=evidence_ids,
+            payload=body,
+        )
+    )
+
+
+REFRESH_PIPELINE = PipelineSpec(steps=(Step("refresh_evidence", _refresh_snapshot),))

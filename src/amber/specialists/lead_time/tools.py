@@ -47,7 +47,7 @@ from amber.core.contract.tasks.lead_time import (
     StageCode,
 )
 from amber.core.evidence import CiteError
-from amber.core.fetch.gateway import FetchRefused, FetchTarget
+from amber.core.fetch.gateway import FetchRefused
 from amber.core.specialist import RunContext
 from amber.core.tools.base import Tool, ToolArgsInvalid, ToolSet, record_evidence
 from amber.core.tools.shared import GetFindingArgs, shared_toolset
@@ -182,7 +182,6 @@ def build_toolset(
     months_to_days: Decimal,
     estimates: Mapping[str, EstimateInputs],
     sources: Sequence[SourceRegistryEntry],
-    snapshot_pages: Mapping[str, str],
     clocks: ClockPhraseTable,
     proposed_rows: MutableMapping[str, EvidenceRowRecord],
 ) -> ToolSet:
@@ -198,7 +197,7 @@ def build_toolset(
         LtComputeEstimateTool(estimates),
         LtCheckQuoteTool(estimates),
         LtRegistrySourcesTool(sources),
-        FetchPageTool(sources, snapshot_pages, fetched=fetched),
+        FetchPageTool(sources, fetched=fetched),
         LtProposeRowTool(fetched, proposed_rows, clocks),
     )
 
@@ -266,12 +265,10 @@ class FetchPageTool(Tool[FetchPageArgs, FetchPageResult]):
     def __init__(
         self,
         sources: Sequence[SourceRegistryEntry],
-        snapshot_pages: Mapping[str, str],
         *,
         fetched: MutableMapping[str, FetchedSource] | None = None,
     ) -> None:
         self._sources = {row.source_id: row for row in sources}
-        self._snapshot_pages = dict(snapshot_pages)
         self._fetched: MutableMapping[str, FetchedSource] = fetched if fetched is not None else {}
 
     async def run(self, args: FetchPageArgs, ctx: RunContext) -> FetchPageResult:
@@ -284,17 +281,14 @@ class FetchPageTool(Tool[FetchPageArgs, FetchPageResult]):
             or not source.url
         ):
             raise ToolArgsInvalid("source_id is not eligible for snapshot fetches")
-        page_id = self._snapshot_pages.get(args.source_id)
-        if ctx.fetch is None or page_id is None:
+        if ctx.fetch is None:
             raise ToolArgsInvalid("source_id has no active snapshot page")
         budget = _INTEGER_SETTING.validate_python(
             ctx.rulepack["page_section_max_tokens"], strict=True
         )
         if budget <= 0:
             raise ValueError("page_section_max_tokens must be positive")
-        page = await ctx.fetch.fetch(
-            FetchTarget(snapshot_page_id=page_id), purpose="verify_candidate"
-        )
+        page = await ctx.fetch.fetch_snapshot_source(source.source_id, url=source.url)
         if isinstance(page, FetchRefused):
             raise ToolArgsInvalid(f"Snapshot fetch refused: {page.code}")
         if (
@@ -495,6 +489,7 @@ class LtProposeRowTool(Tool[LtProposeRowArgs, LtProposeRowResult]):
             tier="T4A_REFERENCE_ROW",
             verified=True,
             verifier_log={"flags": flags, "evidence_ids": [item.evidence_id for item in evidence]},
+            snapshot_id=ctx.request.snapshot_id,
         )
         for item in evidence:
             record_evidence(item)

@@ -123,6 +123,7 @@ class FetchGateway:
         mode: Mode,
         policies: Mapping[str, SourcePolicy],
         snapshots: SnapshotRepo,
+        snapshot_id: str | None = None,
         ledger: ReceiptLedger,
         register_web: Callable[[str, bytes, str], Awaitable[tuple[str, int]]],
         clock: Callable[[], datetime],
@@ -135,6 +136,7 @@ class FetchGateway:
         transport_error: type[Exception] = OSError,
     ) -> None:
         self.mode = mode
+        self.snapshot_id = snapshot_id
         self._policies = policies
         self._snapshots = snapshots
         self._ledger = ledger
@@ -220,6 +222,23 @@ class FetchGateway:
                     )
                 )
         return pages
+
+    async def fetch_snapshot_source(
+        self, source_id: str, *, url: str
+    ) -> FetchedPage | FetchRefused:
+        """Replay the newest capture that matches the caller's registered source and URL."""
+        page = max(
+            (
+                candidate
+                for candidate in self._snapshots.pages.values()
+                if candidate.source_id == source_id and candidate.url == url
+            ),
+            key=lambda candidate: (candidate.fetched_at, candidate.page_id),
+            default=None,
+        )
+        if page is None:
+            return _refuse("OFFLINE_NO_SNAPSHOT", url, "registered source has no active capture")
+        return await self._replay(page)
 
     async def fetch(
         self, target: FetchTarget, *, purpose: Literal["verify_candidate"]
