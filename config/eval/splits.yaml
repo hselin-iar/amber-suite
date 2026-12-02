@@ -4,7 +4,23 @@
 # families or seeds and is read only by `make eval-sealed`.
 version: 1
 splits:
-  dev: []
+  dev:
+    # Reviewer families (DOC3-reviewer_challenger §P.10): 18 planted source_support, 8 planted
+    # equivalence, 30 clean controls. Seeds are disjoint per planted issue.
+    - {family: reviewer.source_support, seeds: "0-3", params: {issue: RV-PI-SS-01}}
+    - {family: reviewer.source_support, seeds: "4-5", params: {issue: RV-PI-SS-02}}
+    - {family: reviewer.source_support, seeds: "6-9", params: {issue: RV-PI-SS-03}}
+    - {family: reviewer.source_support, seeds: "10-11", params: {issue: RV-PI-SS-04}}
+    - {family: reviewer.source_support, seeds: "12-13", params: {issue: RV-PI-SS-05}}
+    - {family: reviewer.source_support, seeds: "14-15", params: {issue: RV-PI-SS-06}}
+    - {family: reviewer.source_support, seeds: "16-17", params: {issue: RV-PI-SS-07}}
+    - {family: reviewer.equivalence, seeds: "0-1", params: {pair_kind: rating_category}}
+    - {family: reviewer.equivalence, seeds: "2-3", params: {pair_kind: coverage_form}}
+    - {family: reviewer.equivalence, seeds: "4", params: {pair_kind: quantity_type}}
+    - {family: reviewer.equivalence, seeds: "5-6", params: {pair_kind: scope_boundary}}
+    - {family: reviewer.equivalence, seeds: "7", params: {pair_kind: one_side_uncited}}
+    - {family: reviewer.clean, seeds: "100-114", params: {control_of: source_support}}
+    - {family: reviewer.clean, seeds: "100-114", params: {control_of: equivalence}}
   adversarial: []
   ood: []
   sealed: []
