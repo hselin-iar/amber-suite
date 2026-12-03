@@ -15,6 +15,11 @@ from amber.core.domain import name_match
 from amber.core.llm import LlmError
 from amber.core.specialist import RunContext
 from amber.core.store import ScopeViolation
+from amber.specialists.prequal.adapters.sam_exclusions import (
+    SAM_EXCLUSIONS,
+    ExclusionCoverage,
+    ExclusionRow,
+)
 from amber.specialists.prequal.facts_builder import CoverageCandidate, coverage_candidates
 from amber.specialists.prequal.prepass.classify_guess import FormLayout
 from amber.specialists.prequal.prepass.runner import PrepassResult, run_prepass
@@ -61,7 +66,7 @@ async def review_coverage(
     ctx: RunContext, vendor: VendorRef, prepass: PrepassResult
 ) -> CoverageReview:
     observed_terms = coverage_candidates(ctx, vendor, prepass)
-    claims = tuple(item for item in observed_terms if item.issue == "per_project_aggregate_claimed")
+    claims = tuple(item for item in observed_terms if item.issue != "claims_made_trigger")
     candidates = tuple(item for item in observed_terms if item.issue == "claims_made_trigger")
     if not candidates:
         return CoverageReview(claims)
@@ -115,32 +120,6 @@ async def review_coverage(
     return CoverageReview((*valid, *claims), unverified=rejected or cited != observed.keys())
 
 
-_SAM_EXCLUSIONS = "sam_exclusions"
-
-
-class ExclusionRow(StrictModel):
-    snapshot_id: str = Field(min_length=1)
-    record_ref: str = Field(min_length=1)
-    content_hash: str = Field(min_length=1)
-    uei: str = Field(pattern=r"^[A-Z0-9]{12}$")
-    legal_name: str | None = None
-    exclusion_status: Literal["active"]
-    effective_on: date
-    valid_until: date
-
-
-class ExclusionCoverage(StrictModel):
-    snapshot_id: str = Field(min_length=1)
-    registry_source_id: Literal["sam_exclusions"]
-    content_hash: str = Field(min_length=1)
-    uei: str = Field(pattern=r"^[A-Z0-9]{12}$")
-    query_basis: Literal["identifier"]
-    outcome: Literal["no_match"]
-    coverage_note: str = Field(min_length=1, max_length=200)
-    effective_on: date
-    valid_until: date
-
-
 @dataclass(frozen=True)
 class VerifiedExclusionCoverage:
     record: ExclusionCoverage
@@ -151,7 +130,7 @@ class VerifiedExclusionCoverage:
 class VerifiedExclusion:
     record: ExclusionRow
     evidence: tuple[Evidence, ...]
-    source_id: str = _SAM_EXCLUSIONS
+    source_id: str = SAM_EXCLUSIONS
     name_score: Decimal | None = None
 
 
@@ -176,7 +155,7 @@ def _verified_registry_fields(
 ) -> tuple[Evidence, ...]:
     evidence = [
         Evidence(
-            evidence_id=ids.evidence_id([_SAM_EXCLUSIONS, content_hash, field, value]),
+            evidence_id=ids.evidence_id([SAM_EXCLUSIONS, content_hash, field, value]),
             tier=EvidenceTier.REGISTRY,
             side=EvidenceSide.REGISTRY,
             document_id=None,
@@ -233,11 +212,11 @@ async def exact_exclusions(
         checks.mode != "snapshot"
         or not snapshot
         or not uei
-        or _SAM_EXCLUSIONS not in checks.enabled
-        or _SAM_EXCLUSIONS not in ctx.registries.sources()
+        or SAM_EXCLUSIONS not in checks.enabled
+        or SAM_EXCLUSIONS not in ctx.registries.sources()
     ):
         return (), None
-    rows = await ctx.registries.query(_SAM_EXCLUSIONS, {"snapshot_id": snapshot, "uei": uei})
+    rows = await ctx.registries.query(SAM_EXCLUSIONS, {"snapshot_id": snapshot, "uei": uei})
     matches: dict[str, VerifiedExclusion] = {}
     for raw in rows:
         try:
@@ -254,7 +233,7 @@ async def exact_exclusions(
     # An identifier query can return one coverage record in place of matching rows.
     # A missing response or a mixture with ordinary rows cannot establish absence.
     coverage = None
-    if set(checks.enabled) == {_SAM_EXCLUSIONS} and len(rows) == 1:
+    if set(checks.enabled) == {SAM_EXCLUSIONS} and len(rows) == 1:
         coverage = _verified_coverage(ctx, rows[0], snapshot, uei, as_of)
     return tuple(matches.values()), coverage
 
@@ -271,12 +250,12 @@ async def possible_exclusions(
         checks.mode != "snapshot"
         or not snapshot
         or not vendor.legal_name
-        or _SAM_EXCLUSIONS not in checks.enabled
-        or _SAM_EXCLUSIONS not in ctx.registries.sources()
+        or SAM_EXCLUSIONS not in checks.enabled
+        or SAM_EXCLUSIONS not in ctx.registries.sources()
     ):
         return (), False
     rows = await ctx.registries.query(
-        _SAM_EXCLUSIONS, {"snapshot_id": snapshot, "name": vendor.legal_name}
+        SAM_EXCLUSIONS, {"snapshot_id": snapshot, "name": vendor.legal_name}
     )
     matches: dict[str, VerifiedExclusion] = {}
     for raw in rows:

@@ -812,7 +812,9 @@ async def _record_coverage(
             if key in seen:
                 continue
             seen.add(key)
-            citations = (candidate.trigger, candidate.row, candidate.identity)
+            citations = (candidate.trigger, candidate.identity)
+            if candidate.row is not None:
+                citations = (*citations, candidate.row)
             evidence.update((item.evidence_id, item) for item in citations)
             state.evidence.update((item.evidence_id, item) for item in citations)
             payload = CoverageTermIssuePayload(
@@ -827,18 +829,18 @@ async def _record_coverage(
                 factory.build(
                     "coverage_term_issue",
                     payload.model_dump(mode="json"),
-                    statement=(
-                        "The certificate lists a claims-made trigger for this policy line."
-                        if candidate.issue == "claims_made_trigger"
-                        else "The certificate claims a per-project aggregate for this policy line."
-                    ),
+                    statement={
+                        "claims_made_trigger": "A claims-made trigger is stated.",
+                        "per_project_aggregate_claimed": "Per-project aggregate claimed.",
+                        "description_mismatch": "The certificate names a different project ID.",
+                    }[candidate.issue],
                     severity="review",
                     confidence=confidence_for(
                         "judgment", "pq_coverage_v1", "table", Decimal(1), "skipped"
                     )
                     if candidate.issue == "claims_made_trigger"
                     else _EXPIRY_CONFIDENCE.model_copy(
-                        update={"method": "prequal.explicit_aggregate_scope"}
+                        update={"method": "prequal.verified_certificate_field"}
                     ),
                     evidence_ids=[item.evidence_id for item in citations],
                 )

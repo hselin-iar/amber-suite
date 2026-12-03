@@ -258,7 +258,17 @@ def test_policy_citations_verify_against_original_pdf(tmp_path: Path, edition: s
 
 
 @pytest.mark.parametrize(
-    "case", ["matching", "wrong_holder", "wrong_policy", "expired", "conditional"]
+    "case",
+    [
+        "matching",
+        "wrong_holder",
+        "wrong_policy",
+        "expired",
+        "conditional",
+        "matched_contract",
+        "wrong_project_contract",
+        "unsigned_contract",
+    ],
 )
 def test_named_endorsement_requires_matching_policy_holder_and_dates(
     tmp_path: Path, case: str
@@ -301,11 +311,31 @@ def test_named_endorsement_requires_matching_policy_holder_and_dates(
         f"Expiration Date: {expires}",
         "The person or organization listed above is included as an additional insured.",
     ]
-    if case == "conditional":
+    if case == "conditional" or case.endswith("_contract"):
         lines.append("Coverage applies only when a written contract is in effect.")
     for index, line in enumerate(lines):
         endorsement.drawString(42, 794 - index * 16, line)
     endorsement.save()
+
+    paths = [certificate_path, endorsement_path]
+    if case.endswith("_contract"):
+        path = tmp_path / "contract.pdf"
+        contract = Canvas(str(path), invariant=1)
+        lines = [
+            "Executed Project Contract",
+            "Project ID: P-9" if case == "wrong_project_contract" else "Project ID: P-1",
+            "Contractor: Synthetic Test Company",
+            "Project Owner: Synthetic Project Owner",
+            "Effective Date: 2026-02-01",
+            "Expiration Date: 2026-11-25",
+            "Contractor Signature: /s/ Synthetic Test Company Representative",
+        ]
+        if case != "unsigned_contract":
+            lines.append("Owner Signature: /s/ Synthetic Project Owner Representative")
+        for index, line in enumerate(lines):
+            contract.drawString(42, 794 - index * 16, line)
+        contract.save()
+        paths.append(path)
 
     originals = OriginalStore(tmp_path / "originals")
     repo = InMemoryDocumentRepo()
@@ -318,7 +348,7 @@ def test_named_endorsement_requires_matching_policy_holder_and_dates(
             doc_type="vendor_document",
             provenance=Provenance(origin="synthetic", generator_version="prequal-test", seed=8),
         )
-        for path in (certificate_path, endorsement_path)
+        for path in paths
     ]
     docs = DocumentReader(
         repo, originals, load_ingest_config(), scope_ids={SCOPE_A}, temp_dir=tmp_path
@@ -338,17 +368,82 @@ def test_named_endorsement_requires_matching_policy_holder_and_dates(
     facts, evidence = certificate_facts(ctx, vendor, rule, prepasses, date(2026, 11, 6))
     evaluation = check_criterion(rule, facts)
     assert all(item.verified for item in evidence)
-    if case == "matching":
+    if case in {"matching", "matched_contract"}:
         assert evaluation.status == CriterionStatus.met
         assert facts.has_endorsement
-        assert facts.expires_on == date(2026, 11, 30)
+        assert facts.expires_on == date(2026, 11, 25 if case == "matched_contract" else 30)
         assert {item.document_id for item in evidence} == {doc.document_id for doc in documents}
         (renewal,) = recheck_saved_evaluations(
             [SavedCriterionEvaluation(criterion=rule, facts=facts, previous=evaluation)],
             date(2026, 12, 1),
         )
         assert renewal.status == CriterionStatus.flagged
+    elif case in {"conditional", "wrong_project_contract", "unsigned_contract"}:
+        assert evaluation.status == CriterionStatus.flagged
+        assert not facts.has_endorsement
+        assert facts.observed_value == "named endorsement has an unresolved condition"
+        assert any(
+            item.document_id == documents[1].document_id and "written contract" in item.quote
+            for item in evidence
+        )
     else:
         assert evaluation.status == CriterionStatus.flagged
         assert not facts.has_endorsement
         assert {item.document_id for item in evidence} == {documents[0].document_id}
+
+
+@pytest.mark.parametrize("edition", ["2016/03", "2025/12"])
+def test_generated_insurance_summary_anchors(tmp_path: Path, edition: str) -> None:
+    path = tmp_path / "summary.pdf"
+    pdf = Canvas(str(path), invariant=1)
+    lines = (
+        "Certificate of Insurance Summary",
+        f"Certificate Edition : {edition}",
+        "Producer : Synthetic Brokerage LLC",
+        "Named Insured : Synthetic Test Company",
+        "General Liability : Claims-Made $2,000,000, exp 2027-12-31",
+        "Umbrella Liability : $5,000,000 aggregate, exp 2027-12-31",
+        "Workers Compensation : Active Statutory, exp 2027-12-31",
+    )
+    for index, line in enumerate(lines):
+        pdf.drawString(42, 794 - index * 16, line)
+    pdf.save()
+    originals = OriginalStore(tmp_path / "originals")
+    repo = InMemoryDocumentRepo()
+    doc = register_document(
+        repo,
+        originals,
+        scope_id=SCOPE_A,
+        data=path,
+        doc_type="vendor_document",
+        provenance=Provenance(origin="synthetic", generator_version="prequal-test", seed=7),
+    )
+    docs = DocumentReader(
+        repo, originals, load_ingest_config(), scope_ids={SCOPE_A}, temp_dir=tmp_path
+    )
+    ctx = replace(make_context({}).ctx, docs=docs, verifier=Verifier(docs))
+    prepass = run_prepass(
+        ctx, doc.document_id, load_form_families(Path("config/prequal/form_families"))
+    )
+    assert prepass.form_edition == edition
+    assert {row.policy_line for row in prepass.policy_rows} == {"gl", "umbrella", "wc_el"}
+    gl = next(row for row in prepass.policy_rows if row.policy_line == "gl")
+    assert not gl.limits  # The summary does not identify the kind of GL limit.
+    rule = criterion(
+        CriterionTemplate.insurance_dates,
+        operator="not_expired_on",
+        policy_line="gl",
+        unit="date",
+        threshold=None,
+    )
+    vendor = VendorRef(company_id="SYN-COMPANY", legal_name="Synthetic Test Company")
+    facts, citations = certificate_facts(ctx, vendor, rule, [prepass], date(2026, 11, 6))
+    assert facts.expires_on == date(2027, 12, 31)
+    assert all(item.verified for item in citations)
+    assert {item.quote for item in citations} == {
+        "Synthetic Test Company",
+        "General Liability",
+        "2027-12-31",
+    }
+    (coverage,) = coverage_candidates(ctx, vendor, prepass)
+    assert coverage.trigger.quote == "Claims-Made"

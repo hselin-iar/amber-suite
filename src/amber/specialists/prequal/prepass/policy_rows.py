@@ -7,7 +7,7 @@ from typing import Literal
 from pydantic import Field
 
 from amber.core.contract import Locator, StrictModel
-from amber.core.ingest import Cell, TableData
+from amber.core.ingest import Cell, PageData, TableData
 from amber.specialists.prequal.prepass.anchors import FieldCandidate
 
 type PolicyLine = Literal["gl", "auto", "umbrella", "excess", "wc_el"]
@@ -167,3 +167,61 @@ def policy_rows(document_id: str, table: TableData) -> tuple[PolicyRow, ...]:
             )
         )
     return tuple(found)
+
+
+_SUMMARY_LINES: dict[str, PolicyLine] = {
+    "general liability": "gl",
+    "automobile liability": "auto",
+    "umbrella liability": "umbrella",
+    "excess liability": "excess",
+    "workers compensation": "wc_el",
+}
+_SUMMARY_ROW = re.compile(r"^[ \t]*(?P<label>[A-Za-z ]+?)[ \t]*:[ \t]*(?P<details>[^\r\n]+)", re.M)
+_SUMMARY_EXPIRY = re.compile(r"\bexp[ \t]+(?P<date>\d{4}-\d{2}-\d{2})[ \t]*$", re.I)
+_SUMMARY_TRIGGER = re.compile(r"(?<!\w)Claims-Made(?![\w-])", re.I)
+
+
+def _summary_field(
+    document_id: str, page: PageData, field: str, span: tuple[int, int], line: PolicyLine
+) -> FieldCandidate:
+    return FieldCandidate(
+        field=field,
+        raw_text=page.text[span[0] : span[1]],
+        document_id=document_id,
+        locator=Locator(page=page.page_no, bbox=None, char_span=span),
+        method="anchor",
+        score=Decimal(1),
+        form_family="coi_liability_cert",
+        row_label=line,
+    )
+
+
+def summary_policy_rows(document_id: str, page: PageData) -> tuple[PolicyRow, ...]:
+    if (
+        page.route != "text"
+        or page.text.split("\n", 1)[0].strip().casefold() != "certificate of insurance summary"
+    ):
+        return ()
+    rows: list[PolicyRow] = []
+    for match in _SUMMARY_ROW.finditer(page.text):
+        line = _SUMMARY_LINES.get(_label(match["label"]))
+        expires = _SUMMARY_EXPIRY.search(page.text, match.start("details"), match.end("details"))
+        if line is None or expires is None:
+            continue
+        trigger = _SUMMARY_TRIGGER.search(page.text, match.start("details"), expires.start())
+        rows.append(
+            PolicyRow(
+                policy_line=line,
+                label=_summary_field(document_id, page, "policy_line", match.span("label"), line),
+                expiration=_summary_field(
+                    document_id, page, "policy_expiration", expires.span("date"), line
+                ),
+                date_format="YYYY-MM-DD",
+                coverage_trigger=_summary_field(
+                    document_id, page, "coverage_trigger", trigger.span(), line
+                )
+                if trigger
+                else None,
+            )
+        )
+    return tuple(rows)

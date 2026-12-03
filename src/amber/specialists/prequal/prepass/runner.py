@@ -11,9 +11,18 @@ from amber.specialists.prequal.prepass.acroform import acroform_extract
 from amber.specialists.prequal.prepass.alteration import AlterationSignal, detect_alteration_signals
 from amber.specialists.prequal.prepass.anchors import FieldCandidate, anchor_extract
 from amber.specialists.prequal.prepass.classify_guess import FormLayout, classify_form
-from amber.specialists.prequal.prepass.endorsement import NamedEndorsement, named_endorsement
+from amber.specialists.prequal.prepass.endorsement import (
+    ExecutedProjectContract,
+    NamedEndorsement,
+    executed_project_contract,
+    named_endorsement,
+)
 from amber.specialists.prequal.prepass.injection import InstructionHit, locate_instructions
-from amber.specialists.prequal.prepass.policy_rows import PolicyRow, policy_rows
+from amber.specialists.prequal.prepass.policy_rows import (
+    PolicyRow,
+    policy_rows,
+    summary_policy_rows,
+)
 
 
 class PrepassResult(StrictModel):
@@ -25,6 +34,7 @@ class PrepassResult(StrictModel):
     candidates: tuple[FieldCandidate, ...]
     policy_rows: tuple[PolicyRow, ...] = ()
     endorsement: NamedEndorsement | None = None
+    executed_contract: ExecutedProjectContract | None = None
     instruction_hits: tuple[InstructionHit, ...]
     hidden_text_hits: tuple[Locator, ...]
     alteration_signals: tuple[AlterationSignal, ...] = ()
@@ -59,6 +69,7 @@ def run_prepass(ctx: RunContext, document_id: str, layouts: Sequence[FormLayout]
     alterations: tuple[AlterationSignal, ...] = ()
     policy_lines: tuple[PolicyRow, ...] = ()
     endorsement = None
+    executed_contract = None
     if layout is not None and edition is not None and not quarantined:
         spec = layout.editions[edition]
         anchors = anchor_extract(ctx, document_id, layout.form_family, spec.anchors)
@@ -81,6 +92,13 @@ def run_prepass(ctx: RunContext, document_id: str, layouts: Sequence[FormLayout]
                 for table in page.tables
                 for row in policy_rows(document_id, table)
             )
+            if not policy_lines:
+                policy_lines = tuple(
+                    row
+                    for page in parsed
+                    if page.page_no not in unavailable
+                    for row in summary_policy_rows(document_id, page)
+                )
         policy_fields = tuple(
             field
             for row in policy_lines
@@ -117,11 +135,19 @@ def run_prepass(ctx: RunContext, document_id: str, layouts: Sequence[FormLayout]
                     endorsement.effective,
                     endorsement.expiration,
                     endorsement.grant,
+                    *((endorsement.condition,) if endorsement.condition is not None else ()),
                 ),
             )
             if alterations:
                 endorsement = None
                 quarantined = True
+        else:
+            executed_contract = executed_project_contract(document_id, parsed[0])
+            if executed_contract is not None:
+                alterations = detect_alteration_signals(parsed[0], executed_contract.fields())
+                if alterations:
+                    executed_contract = None
+                    quarantined = True
     return PrepassResult(
         document_id=document_id,
         document_version_hash=document.document_version_hash,
@@ -133,6 +159,7 @@ def run_prepass(ctx: RunContext, document_id: str, layouts: Sequence[FormLayout]
         candidates=candidates,
         policy_rows=policy_lines,
         endorsement=endorsement,
+        executed_contract=executed_contract,
         instruction_hits=hits,
         hidden_text_hits=hidden,
         alteration_signals=alterations,
