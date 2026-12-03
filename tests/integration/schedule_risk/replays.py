@@ -493,6 +493,36 @@ SR_SCENARIOS: dict[str, SrScenario] = {
 }
 
 
+class _IndexedVerifier:
+    """Real Verifier wired with an evidence_lookup over already-verified run evidence."""
+
+    def __init__(self, docs: Any) -> None:
+        self._store: dict[str, Evidence] = {}
+        self._inner = Verifier(docs, evidence_lookup=self._store.get)
+
+    def verify(
+        self, evidence: Evidence, claim: Any = None, *, finding_id: str | None = None
+    ) -> Any:
+        res = self._inner.verify(evidence, claim, finding_id=finding_id)
+        if res.verified:
+            self._store[evidence.evidence_id] = evidence.model_copy(update={"verified": True})
+        return res
+
+    def verify_finding(
+        self, finding: Finding, evidence: dict[str, Evidence], claims: Any = None
+    ) -> list[Any]:
+        for eid, ev in evidence.items():
+            if ev.verified:
+                self._store[eid] = ev
+        results = self._inner.verify_finding(finding, evidence, claims)
+        for res in results:
+            if res.verified and res.evidence_id in evidence:
+                self._store[res.evidence_id] = evidence[res.evidence_id].model_copy(
+                    update={"verified": True}
+                )
+        return results
+
+
 def build_context(
     scenario: SrScenario,
     *,
@@ -561,7 +591,7 @@ def build_context(
         registries=None,  # type: ignore[arg-type]
         events=events,  # type: ignore[arg-type]
         blobs=_MemoryBlobs(),  # type: ignore[arg-type]
-        verifier=Verifier(docs),  # type: ignore[arg-type]
+        verifier=_IndexedVerifier(docs),  # type: ignore[arg-type]
         follow_up_parent=None,
         depth=0,
     )

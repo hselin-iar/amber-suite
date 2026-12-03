@@ -81,6 +81,7 @@ def check_sr_11(
     check_refs = sorted(set(linked_refs) | {our_cpm.finish_ref})
     mismatched: list[str] = []
     max_diff = 0
+    diff_pair = (model.data_date.isoformat(), model.data_date.isoformat())
     compared = 0
     for ref in check_refs:
         if ref not in our_cpm.ef or ref not in reference_cpm.ef:
@@ -95,6 +96,10 @@ def check_sr_11(
         diff = max(ef_diff, lf_diff)
         if diff > max_diff:
             max_diff = diff
+            if ef_diff >= lf_diff:
+                diff_pair = (our_cpm.ef[ref].isoformat(), reference_cpm.ef[ref].isoformat())
+            else:
+                diff_pair = (our_cpm.lf[ref].isoformat(), reference_cpm.lf[ref].isoformat())
         if diff > tol:
             mismatched.append(ref)
 
@@ -134,7 +139,7 @@ def check_sr_11(
         ),
         findings=(("cpm_cross_check", payload),),
         open_items=open_items,
-        metadata={"flagged": flagged, "max_diff": max_diff},
+        metadata={"flagged": flagged, "max_diff": max_diff, "diff_pair": diff_pair},
     )
 
 

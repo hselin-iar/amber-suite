@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping, Sequence
-from datetime import UTC, datetime
-from typing import Any
+from dataclasses import replace as dc_replace
+from datetime import UTC, date, datetime
+from decimal import Decimal
+from typing import Any, Literal, cast
 
 from sqlalchemy import (
     JSON,
+    BigInteger,
     Boolean,
     Column,
     Date,
@@ -22,15 +25,27 @@ from sqlalchemy import (
 from sqlalchemy.dialects.sqlite import insert
 
 from amber.core.contract.registries import DataClass
+from amber.core.contract.tasks.schedule_risk import (
+    ConstraintType,
+    LagCalendar,
+    ProgressedMode,
+    ReaderId,
+    ScheduleFormat,
+    TotalFloatMode,
+)
 from amber.core.store import ScopeGuard, Store, TraceBlobRepo
 from amber.specialists.schedule_risk.models import (
+    Activity,
     ClassDecision,
     CpmResult,
     ItemEvaluation,
     LinkRecord,
     ProcurementChain,
+    Relationship,
     RiskSummary,
+    RowRef,
     ScheduleModel,
+    WorkCalendar,
 )
 
 __all__ = ["ScheduleRiskRepo", "build_sr_tables"]
@@ -171,7 +186,7 @@ def build_sr_tables() -> dict[str, Table]:
             Column("schedule_version_id", String, nullable=False),
             Column("scenario_key", String, nullable=False),
             Column("iterations", Integer, nullable=False),
-            Column("seed", Integer, nullable=False),
+            Column("seed", BigInteger, nullable=False),
             Column("finish_p50_date", Date, nullable=False),
             Column("finish_p80_date", Date, nullable=False),
             Column("sensitivity_delta_p80_wd", Integer, nullable=False),
@@ -203,16 +218,26 @@ class ScheduleRiskRepo:
     def __init__(
         self,
         store: Store,
-        guard: ScopeGuard,
+        guard: ScopeGuard | None = None,
         *,
         blobs: TraceBlobRepo | None = None,
         clock: Any = None,
         tables: Mapping[str, Table] | None = None,
     ) -> None:
         self._store = store
-        self._guard = guard
+        self._guard = guard or ScopeGuard(scope_ids=frozenset(), price_view=False)
         self._blobs = blobs or TraceBlobRepo(store, clock or _UtcClock())
         self._tables = dict(tables) if tables is not None else build_sr_tables()
+
+    def bind(self, guard: ScopeGuard, *, clock: Any = None) -> ScheduleRiskRepo:
+        """Return a repository bound to `guard` (and optional `clock`) for `ctx.store.repo`."""
+        return ScheduleRiskRepo(
+            self._store,
+            guard,
+            blobs=TraceBlobRepo(self._store, clock) if clock is not None else self._blobs,
+            clock=clock,
+            tables=self._tables,
+        )
 
     async def save_schedule(
         self,
@@ -288,6 +313,20 @@ class ScheduleRiskRepo:
                     "baseline_finish": (
                         act.baseline_finish.isoformat() if act.baseline_finish else None
                     ),
+                    "secondary_constraint_type": (
+                        act.secondary_constraint_type.value
+                        if act.secondary_constraint_type
+                        else None
+                    ),
+                    "secondary_constraint_date": (
+                        act.secondary_constraint_date.isoformat()
+                        if act.secondary_constraint_date
+                        else None
+                    ),
+                    "notes_text": act.notes_text,
+                    "row_table": act.row.table,
+                    "row_key": act.row.row_key,
+                    "field_cols": dict(act.row.field_cols),
                 },
                 "created_at": ts,
             }
@@ -305,7 +344,12 @@ class ScheduleRiskRepo:
                 "lag_raw_unit": rel.lag_raw_unit,
                 "lag_is_elapsed": rel.lag_is_elapsed,
                 "lag_is_percent": rel.lag_is_percent,
-                "record": {"row_table": rel.row.table, "row_ordinal": rel.row.ordinal},
+                "record": {
+                    "row_table": rel.row.table,
+                    "row_key": rel.row.row_key,
+                    "row_ordinal": rel.row.ordinal,
+                    "field_cols": dict(rel.row.field_cols),
+                },
                 "created_at": ts,
             }
             for rel in model.relationships
@@ -393,6 +437,205 @@ class ScheduleRiskRepo:
                 .first()
             )
             return dict(row) if row is not None else None
+
+    def load_schedule(self, schedule_version_id: str, *, scope_id: str) -> ScheduleModel | None:
+        """Reconstruct a cached ScheduleModel from scoped `sr_*` tables."""
+        self._guard.check(scope_id)
+        ver_table = self._tables["sr_schedule_version"]
+        act_table = self._tables["sr_activity"]
+        rel_table = self._tables["sr_relationship"]
+        cal_table = self._tables["sr_calendar"]
+        with self._store.read() as conn:
+            ver = (
+                conn.execute(
+                    select(ver_table).where(
+                        ver_table.c.scope_id == scope_id,
+                        ver_table.c.schedule_version_id == schedule_version_id,
+                    )
+                )
+                .mappings()
+                .first()
+            )
+            if ver is None:
+                return None
+            act_rows = (
+                conn.execute(
+                    select(act_table)
+                    .where(
+                        act_table.c.scope_id == scope_id,
+                        act_table.c.schedule_version_id == schedule_version_id,
+                    )
+                    .order_by(act_table.c.row_ordinal)
+                )
+                .mappings()
+                .all()
+            )
+            rel_rows = (
+                conn.execute(
+                    select(rel_table).where(
+                        rel_table.c.scope_id == scope_id,
+                        rel_table.c.schedule_version_id == schedule_version_id,
+                    )
+                )
+                .mappings()
+                .all()
+            )
+            cal_rows = (
+                conn.execute(
+                    select(cal_table).where(
+                        cal_table.c.scope_id == scope_id,
+                        cal_table.c.schedule_version_id == schedule_version_id,
+                    )
+                )
+                .mappings()
+                .all()
+            )
+
+        ver_rec = dict(ver["record"])
+        activities: dict[str, Activity] = {}
+        for r in act_rows:
+            rec = dict(r["record"])
+            ctype_raw = r["constraint_type"]
+            sec_raw = rec.get("secondary_constraint_type")
+            activities[str(r["activity_ref"])] = Activity(
+                activity_ref=str(r["activity_ref"]),
+                uid=str(rec.get("uid") or r["activity_ref"]),
+                code=str(rec.get("code") or r["activity_ref"]),
+                name=str(r["name"]),
+                wbs_path=str(r["wbs_path"]),
+                activity_type=cast(
+                    Literal["task", "start_milestone", "finish_milestone", "loe", "wbs_summary"],
+                    str(r["activity_type"]),
+                ),
+                calendar_id=r["calendar_id"],
+                original_duration_wd=Decimal(str(r["original_duration_wd"])),
+                remaining_duration_wd=Decimal(str(r["remaining_duration_wd"])),
+                actual_start=date.fromisoformat(rec["actual_start"])
+                if rec.get("actual_start")
+                else None,
+                actual_finish=date.fromisoformat(rec["actual_finish"])
+                if rec.get("actual_finish")
+                else None,
+                constraint_type=ConstraintType(ctype_raw)
+                if ctype_raw
+                else ConstraintType.AS_SOON_AS_POSSIBLE,
+                constraint_date=r["constraint_date"],
+                secondary_constraint_type=ConstraintType(sec_raw) if sec_raw else None,
+                secondary_constraint_date=date.fromisoformat(rec["secondary_constraint_date"])
+                if rec.get("secondary_constraint_date")
+                else None,
+                file_es=date.fromisoformat(rec["file_es"]) if rec.get("file_es") else None,
+                file_ef=date.fromisoformat(rec["file_ef"]) if rec.get("file_ef") else None,
+                file_ls=date.fromisoformat(rec["file_ls"]) if rec.get("file_ls") else None,
+                file_lf=date.fromisoformat(rec["file_lf"]) if rec.get("file_lf") else None,
+                file_total_float_wd=Decimal(str(r["total_float_wd"]))
+                if r["total_float_wd"] is not None
+                else None,
+                baseline_start=date.fromisoformat(rec["baseline_start"])
+                if rec.get("baseline_start")
+                else None,
+                baseline_finish=date.fromisoformat(rec["baseline_finish"])
+                if rec.get("baseline_finish")
+                else None,
+                notes_text=str(rec.get("notes_text") or ""),
+                row=RowRef(
+                    table=str(rec.get("row_table") or "TASK"),
+                    row_key=str(rec.get("row_key") or r["activity_ref"]),
+                    ordinal=int(r["row_ordinal"]),
+                    field_cols=dict(rec.get("field_cols") or {}),
+                ),
+            )
+
+        relationships_list: list[Relationship] = []
+        for r in rel_rows:
+            rrec: dict[str, Any] = dict(cast(Mapping[str, Any], r["record"] or {}))
+            fcols_rel: dict[str, int] = dict(cast(Mapping[str, int], rrec.get("field_cols") or {}))
+            relationships_list.append(
+                Relationship(
+                    pred_ref=str(r["pred_ref"]),
+                    succ_ref=str(r["succ_ref"]),
+                    type=cast(Literal["FS", "SS", "FF", "SF"], str(r["rel_type"])),
+                    lag_raw=Decimal(str(r["lag_raw"])),
+                    lag_raw_unit=str(r["lag_raw_unit"]),
+                    lag_wd=Decimal(str(r["lag_wd"])),
+                    lag_is_elapsed=bool(r["lag_is_elapsed"]),
+                    lag_is_percent=bool(r["lag_is_percent"]),
+                    row=RowRef(
+                        table=str(rrec.get("row_table") or "TASKPRED"),
+                        row_key=str(rrec.get("row_key") or f"{r['pred_ref']}->{r['succ_ref']}"),
+                        ordinal=int(rrec.get("row_ordinal") or 0),
+                        field_cols=fcols_rel,
+                    ),
+                )
+            )
+        relationships = tuple(relationships_list)
+        calendars: dict[str, WorkCalendar] = {}
+        for r in cal_rows:
+            rec: dict[str, Any] = dict(cast(Mapping[str, Any], r["record"] or {}))
+            exc_raw = cast(Mapping[str, Any], rec.get("exceptions") or {})
+            weekdays_raw = cast(Sequence[Any], rec.get("work_weekdays") or ())
+            calendars[str(r["calendar_id"])] = WorkCalendar(
+                calendar_id=str(r["calendar_id"]),
+                name=str(r["name"]),
+                work_weekdays=frozenset(int(d) for d in weekdays_raw),
+                hours_per_day=Decimal(str(r["hours_per_day"])),
+                exceptions={date.fromisoformat(str(k)): bool(v) for k, v in exc_raw.items()},
+                is_default=bool(r["is_default"]),
+            )
+        default_cid = str(ver_rec.get("default_calendar_id") or "")
+        if not default_cid and calendars:
+            default_cid = next(iter(calendars))
+        raw_rc = cast(Mapping[str, Any], ver_rec.get("raw_row_counts") or {})
+        parse_warns = cast(Sequence[Any], ver_rec.get("parse_warnings") or ())
+        return dc_replace(
+            ScheduleModel(
+                schedule_version_id=str(ver["schedule_version_id"]),
+                document_id=str(ver["document_id"]),
+                document_version_hash=str(ver["document_version_hash"]),
+                format=cast(ScheduleFormat, str(ver["format"])),
+                reader=cast(ReaderId, str(ver["reader"])),
+                mpxj_version=ver_rec.get("mpxj_version"),
+                project_short_name=ver_rec.get("project_short_name"),
+                data_date=ver["data_date"],
+                project_finish_ref=str(ver["project_finish_ref"]),
+                baseline_present=bool(ver["baseline_present"]),
+                lag_calendar=LagCalendar(str(ver["lag_calendar"])),
+                progressed_mode=ProgressedMode(str(ver["progressed_mode"])),
+                total_float_mode=TotalFloatMode(str(ver["total_float_mode"])),
+                activities=activities,
+                relationships=relationships,
+                calendars=calendars,
+                default_calendar_id=default_cid,
+                parse_warnings=tuple(str(w) for w in parse_warns),
+                raw_row_counts={str(k): int(v) for k, v in raw_rc.items()},
+                reader_agreement=bool(ver["reader_agreement"]),
+            )
+        )
+
+    def latest_evaluation_hash(
+        self,
+        item_id: str,
+        scenario_label: str | None,
+        schedule_version_id: str,
+        *,
+        scope_id: str,
+    ) -> str | None:
+        """Return the most recently persisted output_hash for early-cutoff checks (§P.5)."""
+        self._guard.check(scope_id)
+        table = self._tables["sr_item_evaluation"]
+        scenario_key = scenario_label or ""
+        with self._store.read() as conn:
+            row = conn.execute(
+                select(table.c.output_hash)
+                .where(
+                    table.c.scope_id == scope_id,
+                    table.c.schedule_version_id == schedule_version_id,
+                    table.c.item_id == item_id,
+                    table.c.scenario_key == scenario_key,
+                )
+                .order_by(table.c.created_at.desc())
+            ).first()
+            return str(row[0]) if row is not None else None
 
     async def save_cpm_run(
         self,

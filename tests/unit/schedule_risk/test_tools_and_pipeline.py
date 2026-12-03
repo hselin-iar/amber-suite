@@ -10,10 +10,13 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from amber.core.agent.budget import BudgetHandle, budget_for
 from amber.core.contract import Confidence, Interval, ids
 from amber.core.contract.envelope import Access, Finding, Request
 from amber.core.contract.events import TraceBlobRef
+from amber.core.contract.evidence import Evidence
 from amber.core.contract.tasks.schedule_risk import (
     ChainStage,
     LinkBasis,
@@ -169,6 +172,34 @@ class _FixedClock:
         return date(2026, 11, 20)
 
 
+class _IndexedVerifier:
+    def __init__(self, docs: Any) -> None:
+        self._store: dict[str, Evidence] = {}
+        self._inner = Verifier(docs, evidence_lookup=self._store.get)
+
+    def verify(
+        self, evidence: Evidence, claim: Any = None, *, finding_id: str | None = None
+    ) -> Any:
+        res = self._inner.verify(evidence, claim, finding_id=finding_id)
+        if res.verified:
+            self._store[evidence.evidence_id] = evidence.model_copy(update={"verified": True})
+        return res
+
+    def verify_finding(
+        self, finding: Finding, evidence: dict[str, Evidence], claims: Any = None
+    ) -> list[Any]:
+        for eid, ev in evidence.items():
+            if ev.verified:
+                self._store[eid] = ev
+        results = self._inner.verify_finding(finding, evidence, claims)
+        for res in results:
+            if res.verified and res.evidence_id in evidence:
+                self._store[res.evidence_id] = evidence[res.evidence_id].model_copy(
+                    update={"verified": True}
+                )
+        return results
+
+
 def _make_ctx(
     *,
     tool: str,
@@ -234,7 +265,7 @@ def _make_ctx(
         registries=None,  # type: ignore[arg-type]
         events=events,  # type: ignore[arg-type]
         blobs=_FakeBlobs(),  # type: ignore[arg-type]
-        verifier=Verifier(None),  # type: ignore[arg-type]
+        verifier=_IndexedVerifier(None),  # type: ignore[arg-type]
         follow_up_parent=None,
         depth=0,
     )
@@ -551,3 +582,217 @@ def test_run_delivery_scenarios_golden_run(tmp_path: Path) -> None:
     assert any(oi.reason_code == "MILESTONE_PAIR_NEEDED" for oi in env.open_items)
     sc_findings = [f for f in env.findings if f.type == "scenario_result"]
     assert {f.payload["scenario_label"] for f in sc_findings} == {"BID_FAST", "BID_UNKNOWN_CLK"}
+    unk_variants = {
+        str(f.payload["clock_variant"])
+        for f in sc_findings
+        if f.payload["scenario_label"] == "BID_UNKNOWN_CLK"
+    }
+    assert unk_variants == {"stated", "assumed_alternative"}
+    assert any(ev.verifier_log and ev.verifier_log.get("inputs") for ev in env.evidence)
+
+
+class _TestStoreHandle:
+    def __init__(self, store: Any, write_scope: str) -> None:
+        self._store = store
+        self.write_scope = write_scope
+
+    def repo(self, repo_type: Any) -> Any:
+        return repo_type(self._store)
+
+
+def test_schedule_risk_repo_wiring_cache_and_early_cutoff(tmp_path: Path) -> None:
+    from dataclasses import replace as dc_replace
+
+    from amber.core.store import ScopeGuard, Store, migrate, sqlite_url
+    from amber.specialists.schedule_risk.repo import ScheduleRiskRepo
+
+    xer_path = tmp_path / "scen.xer"
+    xer_path.write_text(TEST_XER_WITH_LOE_AND_SET, encoding="utf-8")
+    docs = _FakeDocs({"DOC-S": (xer_path, "SCOPE-1", "schedule")})
+    task = {
+        "schedule_document_id": "DOC-S",
+        "items": [
+            {
+                "item_id": "ITM-GEN",
+                "description": "Standby Generator",
+                "activity_refs": ["A-4110", "A-4120"],
+                "actual_dates": [
+                    {"event": "PO_PLACED", "date": "2026-11-16", "evidence_id": "E-PO-1"}
+                ],
+            }
+        ],
+        "scenarios": [
+            {
+                "scenario_label": "BID_UNK",
+                "item_id": "ITM-GEN",
+                "delivery_weeks_low": "2",
+                "delivery_weeks_high": "3",
+                "delivery_clock_start": "UNKNOWN",
+                "delivery_evidence_id": "E-BID-UNK",
+            }
+        ],
+    }
+
+    db_path = tmp_path / "sr_wire.db"
+    url = sqlite_url(db_path)
+    migrate(url)
+
+    async def _run() -> None:
+        store = Store(url)
+        await store.start()
+        try:
+            guard = ScopeGuard(scope_ids=frozenset({"SCOPE-1"}), price_view=False)
+            repo = ScheduleRiskRepo(store, guard)
+            handle = _TestStoreHandle(store, "SCOPE-1")
+            spec = ScheduleRiskSpecialist()
+
+            base_ctx1, _evs1 = _make_ctx(
+                tool="schedule_risk.run_delivery_scenarios",
+                task=task,
+                doc_ids=["DOC-S"],
+                docs=docs,
+            )
+            ctx1 = dc_replace(base_ctx1, store=handle)  # type: ignore[arg-type]
+            env1 = await spec.run("schedule_risk.run_delivery_scenarios", ctx1.request, ctx1)
+            assert env1.status == "needs_human", env1.errors
+            doc_hash = docs.document("DOC-S").document_version_hash
+            assert repo.find_schedule_by_hash(doc_hash, scope_id="SCOPE-1") is not None
+
+            base_ctx2, evs2 = _make_ctx(
+                tool="schedule_risk.run_delivery_scenarios",
+                task=task,
+                doc_ids=["DOC-S"],
+                docs=docs,
+            )
+            ctx2 = dc_replace(
+                base_ctx2,
+                run_id="RUN-SR-TEST-2",
+                store=handle,  # type: ignore[arg-type]
+            )
+            await spec.run("schedule_risk.run_delivery_scenarios", ctx2.request, ctx2)
+            recomp = [e for e in evs2.events if e[0] == "finding.recomputed"]
+            assert recomp
+            assert all(bool(p["early_cutoff"]) for _, p in recomp)
+        finally:
+            await store.stop()
+            store.close()
+
+    asyncio.run(_run())
+
+
+def test_pipeline_deduplicates_register_rows(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from collections.abc import Sequence
+
+    from amber.core.contract.tasks.schedule_risk import AssessDeliveryRiskTask
+    from amber.core.ingest import Cell, TableData
+    from amber.specialists.schedule_risk.models import RegisterRow
+    from amber.specialists.schedule_risk.pipeline import (
+        _code_link_phase,  # pyright: ignore[reportPrivateUsage]
+    )
+
+    xer_path = tmp_path / "scen.xer"
+    xer_path.write_text(TEST_XER_WITH_LOE_AND_SET, encoding="utf-8")
+
+    class _RegDocs(_FakeDocs):
+        def tables(self, document_id: str) -> tuple[TableData, ...]:
+            return (
+                TableData(
+                    table_id="REG",
+                    page_no=1,
+                    header=tuple(
+                        Cell(text=h) for h in ("Submittal", "Description", "Status", "Revision")
+                    ),
+                    rows=(
+                        tuple(
+                            Cell(text=v)
+                            for v in ("SUB-1", "Deliver Generator 263213", "Approved", "Rev 1")
+                        ),
+                    ),
+                ),
+            )
+
+    docs = _RegDocs(
+        {
+            "DOC-S": (xer_path, "SCOPE-1", "schedule"),
+            "DOC-LOG-1": (xer_path, "SCOPE-1", "register"),
+            "DOC-LOG-2": (xer_path, "SCOPE-1", "register"),
+        }
+    )
+    task_dict = {
+        "schedule_document_id": "DOC-S",
+        "items": [
+            {
+                "item_id": "ITM-GEN",
+                "description": "Standby Generator",
+                "submittal_id": "SUB-1",
+                "procurement_log_document_ids": ["DOC-LOG-1", "DOC-LOG-2"],
+            }
+        ],
+    }
+    ctx, _ = _make_ctx(
+        tool="schedule_risk.assess_delivery_risk",
+        task=task_dict,
+        doc_ids=["DOC-S", "DOC-LOG-1", "DOC-LOG-2"],
+        docs=docs,
+    )
+    spec = ScheduleRiskSpecialist()
+    task_model = AssessDeliveryRiskTask.model_validate(task_dict)
+    session = ScheduleSession(
+        run_id=ctx.run_id,
+        request_id=ctx.request.request_id,
+        tool="schedule_risk.assess_delivery_risk",
+        task=task_model,
+        cfg=spec.cfg,
+        dcma_cfg=spec.dcma_cfg,
+        mitigation_cfg=spec.mitigation_cfg,
+        clock_anchors_cfg=spec.clock_anchors_cfg,
+        readers=spec.readers,
+        items=list(task_model.items),
+        schedule_document_id="DOC-S",
+        schedule_source_path=xer_path,
+        document_version_hash=docs.document("DOC-S").document_version_hash,
+    )
+    session.register_schedule(
+        parse_xer_to_model(
+            TEST_XER_WITH_LOE_AND_SET,
+            document_id="DOC-S",
+            document_version_hash=docs.document("DOC-S").document_version_hash,
+        )
+    )
+    seen_reg_lens: list[int] = []
+    import amber.specialists.schedule_risk.pipeline as sr_pipe
+
+    orig_cand = sr_pipe.candidate_activities
+
+    def _spy(
+        model: Any,
+        item: Any,
+        *,
+        k: int = 5,
+        register_rows: Sequence[RegisterRow] = (),
+    ) -> Any:
+        seen_reg_lens.append(len(register_rows))
+        return orig_cand(model, item, k=k, register_rows=register_rows)
+
+    monkeypatch.setattr(sr_pipe, "candidate_activities", _spy)
+
+    class _State:
+        unit_id = "run"
+        data = session
+
+    asyncio.run(_code_link_phase(ctx, _State()))  # type: ignore[arg-type]
+    # Distinct document_ids stay distinct; identical doc/submittal/revision rows are deduped.
+    assert seen_reg_lens == [2]
+
+    # Duplicate doc_id in procurement_log_document_ids produces only 1 RegisterRow
+    seen_reg_lens.clear()
+    dup_item = task_model.items[0].model_copy(
+        update={"procurement_log_document_ids": ["DOC-LOG-1", "DOC-LOG-1"]}
+    )
+    session.items = [dup_item]
+    session.link_sets.clear()
+    session.register_rows.clear()
+    asyncio.run(_code_link_phase(ctx, _State()))  # type: ignore[arg-type]
+    assert seen_reg_lens == [1]

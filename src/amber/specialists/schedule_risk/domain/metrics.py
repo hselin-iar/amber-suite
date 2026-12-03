@@ -220,7 +220,12 @@ def compute_dcma_metrics(
             shift = finish_effect(cal, cpm, probe_cpm)
             diff = abs(shift - delay_wd)
             results["DCMA-12"] = MetricResult(
-                "DCMA-12", Decimal(diff), shift, delay_wd, (probe_ref,) if diff else ()
+                "DCMA-12",
+                Decimal(diff),
+                shift,
+                delay_wd,
+                (probe_ref,) if diff else (),
+                operands=(shift, delay_wd),
             )
         except ValueError:
             results["DCMA-12"] = MetricResult("DCMA-12", None, None, None, (), skip_reason="cycle")
@@ -260,10 +265,15 @@ def compute_pc_metrics(
     pc07_refs: list[str] = []
     pc08_refs: list[str] = []
     min_pc03_margin: int | None = None
+    min_pc03_ops: tuple[int, int] | None = None
     min_pc04_margin: int | None = None
+    min_pc04_ops: tuple[int, int] | None = None
     max_pc05_dur: Decimal = Decimal("0")
+    pc05_durs: list[str] = []
     min_pc06_margin: Decimal | None = None
+    min_pc06_ops: tuple[str, str] | None = None
     min_gap_found: int | None = None
+    min_pc07_dates: tuple[str, str] | None = None
 
     for item_id, chain in chains.items():
         stage_refs = {row.stage: row.activity_ref for row in chain.stages if row.activity_ref}
@@ -283,7 +293,9 @@ def compute_pc_metrics(
                 pc01_refs.append(del_ref)
             if del_ref in cpm.ef and set_ref in cpm.es:
                 gap = workdays_between(cal, cpm.ef[del_ref], cpm.es[set_ref])
-                min_gap_found = gap if min_gap_found is None else min(min_gap_found, gap)
+                if min_gap_found is None or gap < min_gap_found:
+                    min_gap_found = gap
+                    min_pc07_dates = (cpm.ef[del_ref].isoformat(), cpm.es[set_ref].isoformat())
                 if gap < gap_limit_wd:
                     pc07_refs.append(del_ref)
         elif del_ref and not set_ref:
@@ -299,16 +311,17 @@ def compute_pc_metrics(
             sched_wd = workdays_between(cal, model.data_date, cpm.ef[del_ref])
             p50_wd = round(lt.p50_days * 5 / 7)
             pc03_margin = sched_wd - p50_wd
-            min_pc03_margin = (
-                pc03_margin if min_pc03_margin is None else min(min_pc03_margin, pc03_margin)
-            )
+            if min_pc03_margin is None or pc03_margin < min_pc03_margin:
+                min_pc03_margin = pc03_margin
+                min_pc03_ops = (sched_wd, p50_wd)
             if pc03_margin < 0:
                 pc03_refs.append(del_ref)
             spread_wd = max(0, round((lt.p80_days - lt.p50_days) * 5 / 7))
-            pc04_margin = cpm.total_float_wd.get(del_ref, 0) - spread_wd
-            min_pc04_margin = (
-                pc04_margin if min_pc04_margin is None else min(min_pc04_margin, pc04_margin)
-            )
+            del_tf = cpm.total_float_wd.get(del_ref, 0)
+            pc04_margin = del_tf - spread_wd
+            if min_pc04_margin is None or pc04_margin < min_pc04_margin:
+                min_pc04_margin = pc04_margin
+                min_pc04_ops = (del_tf, spread_wd)
             if pc04_margin < 0:
                 pc04_refs.append(del_ref)
 
@@ -319,6 +332,7 @@ def compute_pc_metrics(
                 and (chain.single_bar or row.stage in (ChainStage.FABRICATION, ChainStage.DELIVER))
             ):
                 dur_wd = model.activities[row.activity_ref].original_duration_wd
+                pc05_durs.append(str(dur_wd))
                 if dur_wd > max_pc05_dur:
                     max_pc05_dur = dur_wd
                 if dur_wd > high_dur_wd:
@@ -331,12 +345,12 @@ def compute_pc_metrics(
             and rev_ref is not None
             and rev_ref in model.activities
         ):
-            pc06_margin = (
-                model.activities[rev_ref].original_duration_wd - spec_review_periods_wd[item_id]
-            )
-            min_pc06_margin = (
-                pc06_margin if min_pc06_margin is None else min(min_pc06_margin, pc06_margin)
-            )
+            rev_dur = model.activities[rev_ref].original_duration_wd
+            spec_dur = spec_review_periods_wd[item_id]
+            pc06_margin = rev_dur - spec_dur
+            if min_pc06_margin is None or pc06_margin < min_pc06_margin:
+                min_pc06_margin = pc06_margin
+                min_pc06_ops = (str(rev_dur), str(spec_dur))
             if pc06_margin < 0:
                 pc06_refs.append(rev_ref)
 
@@ -372,6 +386,7 @@ def compute_pc_metrics(
         len(chains),
         tuple(sorted(set(pc03_refs))[:20]),
         skip_reason=None if min_pc03_margin is not None else "no_lead_time_or_deliver",
+        operands=min_pc03_ops or (),
     )
     results["PC-04"] = MetricResult(
         "PC-04",
@@ -380,6 +395,7 @@ def compute_pc_metrics(
         len(chains),
         tuple(sorted(set(pc04_refs))[:20]),
         skip_reason=None if min_pc04_margin is not None else "no_lead_time_or_deliver",
+        operands=min_pc04_ops or (),
     )
     results["PC-05"] = MetricResult(
         "PC-05",
@@ -387,6 +403,7 @@ def compute_pc_metrics(
         len(pc05_refs),
         len(chains),
         tuple(sorted(set(pc05_refs))[:20]),
+        operands=tuple(pc05_durs) if pc05_durs else ("0",),
     )
     if min_pc06_margin is None:
         results["PC-06"] = MetricResult(
@@ -399,6 +416,7 @@ def compute_pc_metrics(
             len(pc06_refs),
             len(chains),
             tuple(sorted(set(pc06_refs))[:20]),
+            operands=min_pc06_ops or (),
         )
     results["PC-07"] = MetricResult(
         "PC-07",
@@ -407,6 +425,7 @@ def compute_pc_metrics(
         len(chains),
         tuple(sorted(set(pc07_refs))[:20]),
         skip_reason=None if min_gap_found is not None else "no_deliver_set_pair",
+        operands=min_pc07_dates or (),
     )
     results["PC-08"] = MetricResult(
         "PC-08",

@@ -1,6 +1,6 @@
 """Scoped schedule delivery risk tables (DOC3 schedule_delivery_risk §P.5, §S.6)."""
 
-from sqlalchemy import JSON, Boolean, Column, Date, Index, Integer, String, Table
+from sqlalchemy import JSON, BigInteger, Boolean, Column, Date, Index, Integer, String, Table
 
 from amber.core.store.schema import UtcDateTime, metadata
 
@@ -145,7 +145,7 @@ sr_risk_run = Table(
     Column("schedule_version_id", String, nullable=False),
     Column("scenario_key", String, nullable=False),
     Column("iterations", Integer, nullable=False),
-    Column("seed", Integer, nullable=False),
+    Column("seed", BigInteger, nullable=False),
     Column("finish_p50_date", Date, nullable=False),
     Column("finish_p80_date", Date, nullable=False),
     Column("sensitivity_delta_p80_wd", Integer, nullable=False),
