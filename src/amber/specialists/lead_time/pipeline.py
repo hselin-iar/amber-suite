@@ -26,8 +26,11 @@ from amber.core.contract.tasks.lead_time import (
     MilestonePair,
     PoolCandidates,
     QuoteCheckPayload,
+    QuoteConflictPayload,
+    QuoteScenario,
     QuoteUnit,
     Rank,
+    RefById,
     RefreshEvidenceTask,
     RowDrop,
     subject_ids_for,
@@ -41,6 +44,7 @@ from amber.specialists.lead_time.domain.classify import is_consistent, size_band
 from amber.specialists.lead_time.domain.clock import (
     map_end_phrase,
     map_start_phrase,
+    normalize_range,
     resolve_day_type,
 )
 from amber.specialists.lead_time.domain.confidence import ConfidenceCfg
@@ -310,7 +314,7 @@ async def _read_document_quote(
         treated_as_tier="T2_MAKER_ESTIMATE" if missing else "T1_QUOTE",
         lead_time_value=duration,
         lead_time_unit=unit,
-        day_type="unstated",
+        day_type=day_type,
         clock_phrase_quote=start_words,
         end_phrase_quote=end_words,
         incoterm=incoterm,
@@ -393,19 +397,13 @@ async def _estimate_quote_inputs(
     state: UnitState,
     data: EstimateState,
     item: LeadTimeItem,
+    quote_ref: RefById,
+    clock: ClockContext,
 ) -> tuple[QuoteRecord, NormalizedRange, list[str]] | None:
-    if len(item.quote_refs) != 1:
-        _question(
-            state,
-            item.item_id,
-            OpenItemReason.DOCUMENT_MISSING,
-            "Provide one current quote document for the estimate.",
-        )
-        return None
     task = data.task
     quote_task = CheckQuoteTask(
         item=item,
-        quote_ref=item.quote_refs[0],
+        quote_ref=quote_ref,
         milestones=task.milestones,
         accept_default_milestones=task.accept_default_milestones,
         ship_to_region=task.ship_to_region,
@@ -426,7 +424,37 @@ async def _estimate_quote_inputs(
         )
         return None
     pair, days = checked.milestone_pair, checked.normalized_days
-    if pair is None or days is None:
+    bridge = None
+    explicit_lag = task.approval_lag_days
+    if (
+        days is None
+        and pair is not None
+        and pair.calendar == "CALENDAR_DAYS"
+        and checked.day_type == "calendar"
+        and pair.start_event == "PO_PLACED"
+        and checked.clock_start_event == "SUBMITTAL_APPROVED"
+        and checked.clock_end_event == pair.end_event
+        and explicit_lag is not None
+        and explicit_lag.p50 == explicit_lag.p80
+    ):
+        month_days = TypeAdapter(Decimal).validate_python(ctx.rulepack["months_to_days"])
+        raw_days = round_days(
+            to_days(checked.lead_time_value, checked.lead_time_unit, months_to_days=month_days),
+            kind="p50",
+        )
+        bridge = normalize_range(
+            checked.quote_id,
+            raw_days,
+            raw_days,
+            checked.clock_start_event,
+            checked.clock_end_event,
+            pair,
+            clock,
+            checked.clock_phrase_quote,
+        )
+        if bridge.bridge_impossible is None:
+            days = bridge.low_days
+    if pair is None or days is None or days <= 0:
         _question(
             state,
             item.item_id,
@@ -460,7 +488,7 @@ async def _estimate_quote_inputs(
         tier="T1_QUOTE",
         origin="document",
     )
-    timing = NormalizedRange(quote.quote_id, days, days, (), frozenset(), None)
+    timing = bridge or NormalizedRange(quote.quote_id, days, days, (), frozenset(), None)
     return quote, timing, source.evidence_ids
 
 
@@ -500,18 +528,15 @@ async def _estimate_item(
             "Confirm the calendar-day milestone pair for this estimate.",
         )
         return
-    quote_inputs = await _estimate_quote_inputs(ctx, state, data, item) if item.quote_refs else None
-    if item.quote_refs and quote_inputs is None:
-        return
-    quotes = [(quote_inputs[0], quote_inputs[1])] if quote_inputs else []
     today = ctx.clock.now().date()
     stages = data.config.stage_defaults
     integer = TypeAdapter(int)
     optional_int = TypeAdapter(int | None)
+    lag = task.approval_lag_days
     clock = ClockContext(
-        approval_p50=integer.validate_python(stages["approval_p50_days"].value),
-        approval_p80=integer.validate_python(stages["approval_p80_days"].value),
-        approval_source="config:approval_p50_days",
+        approval_p50=lag.p50 if lag else integer.validate_python(stages["approval_p50_days"].value),
+        approval_p80=lag.p80 if lag else integer.validate_python(stages["approval_p80_days"].value),
+        approval_source="request:approval_lag_days" if lag else "config:approval_p50_days",
         release_days=None,
         witness_fat_days=optional_int.validate_python(stages["witness_fat_stage_days"].value),
         shipping_p50=0,
@@ -520,6 +545,30 @@ async def _estimate_item(
         customs_included=False,
         acceptance_days=None,
     )
+    verified_quotes: dict[str, tuple[QuoteRecord, NormalizedRange, list[str]]] = {}
+    for ref in item.quote_refs:
+        sourced = await _estimate_quote_inputs(ctx, state, data, item, ref, clock)
+        if sourced:
+            verified_quotes[sourced[0].quote_id] = sourced
+    if item.quote_refs and not verified_quotes:
+        return
+    scenarios = len(verified_quotes) > 1
+    threshold = None
+    ratio = None
+    if scenarios:
+        threshold = TypeAdapter(Decimal | None).validate_python(
+            ctx.rulepack["a2_c1_quote_conflict_ratio"]
+        )
+        if threshold is None:
+            _question(
+                state,
+                item.item_id,
+                OpenItemReason.VALUE_CONFLICT,
+                "Choose the quote to use or supply the configured conflict ratio.",
+            )
+            return
+        days = [entry[1].low_days for entry in verified_quotes.values()]
+        ratio = Decimal(max(days)) / Decimal(min(days))
     construction = "standard" if item.construction == "unknown" else item.construction
     key = ClassKey(subclass, band.band, construction, item.origin, item.testing)
     references: dict[str, EvidenceRowRecord] = {}
@@ -563,7 +612,7 @@ async def _estimate_item(
             )
             for row in selected
         ]
-    if not references and (not quotes or slip is None):
+    if not references and (not verified_quotes or slip is None):
         _question(
             state,
             item.item_id,
@@ -610,117 +659,187 @@ async def _estimate_item(
         ),
         extended_window_used=extended,
     )
-    draft = compute_estimate(
-        context,
-        durations,
-        references,
-        quotes,
-        [],
-        cfg,
-    )
-    q = draft.quantiles
-    reference_ids: set[str] = set()
-    row_views: list[EvidenceRowView] = []
-    for row_id in draft.rows_used:
-        row = references[row_id]
-        ids = TypeAdapter(list[str]).validate_python(row.verifier_log["evidence_ids"])
-        reference_ids.update(ids)
-        row_views.append(
-            EvidenceRowView(
-                row_id=row_id,
-                evidence_id=ids[0] if ids else None,
-                rank=row.rank,
-                tier=row.tier,
-                low_weeks=row.low_weeks,
-                high_weeks=row.high_weeks,
-                point_value=row.point_value,
-                open_ended=row.open_ended,
-                as_of_end=row.as_of_end,
-                publisher=row.publisher,
-                original_source_key=row.original_source_key,
-                clock_start_event=row.clock_start_event,
-                clock_end_event=row.clock_end_event,
-                included=True,
+    released: list[QuoteScenario] = []
+    scenario_evidence: set[str] = set()
+    paths = list(verified_quotes.values()) if verified_quotes else [None]
+    for quote_inputs in paths:
+        draft = compute_estimate(
+            context,
+            durations,
+            references,
+            [(quote_inputs[0], quote_inputs[1])] if quote_inputs else [],
+            [],
+            cfg,
+        )
+        q = draft.quantiles
+        reference_ids: set[str] = set()
+        row_views: list[EvidenceRowView] = []
+        for row_id in draft.rows_used:
+            row = references[row_id]
+            ids = TypeAdapter(list[str]).validate_python(row.verifier_log["evidence_ids"])
+            reference_ids.update(ids)
+            row_views.append(
+                EvidenceRowView(
+                    row_id=row_id,
+                    evidence_id=ids[0] if ids else None,
+                    rank=row.rank,
+                    tier=row.tier,
+                    low_weeks=row.low_weeks,
+                    high_weeks=row.high_weeks,
+                    point_value=row.point_value,
+                    open_ended=row.open_ended,
+                    as_of_end=row.as_of_end,
+                    publisher=row.publisher,
+                    original_source_key=row.original_source_key,
+                    clock_start_event=row.clock_start_event,
+                    clock_end_event=row.clock_end_event,
+                    included=True,
+                )
+            )
+        evidence_ids = sorted(reference_ids.union(quote_inputs[2] if quote_inputs else ()))
+        valid = today + timedelta(days=integer.validate_python(ctx.rulepack["result_valid_days"]))
+        payload = LeadTimeEstimatePayload(
+            item_id=item.item_id,
+            scenario_quote_id=quote_inputs[0].quote_id if scenarios and quote_inputs else None,
+            p10_days=q.p10,
+            p50_days=q.p50,
+            p80_days=q.p80,
+            milestone_pair=pair,
+            lead_time_p50_weeks=days_to_weeks(q.p50),
+            lead_time_p80_weeks=days_to_weeks(q.p80),
+            clock_start_event=pair.start_event,
+            clock_end_event=pair.end_event,
+            calendar=pair.calendar,
+            calendar_id=pair.calendar_id,
+            baseline_b0_days=draft.b0_days,
+            method=draft.method,
+            pool_method=method,
+            pool_candidates=PoolCandidates(
+                linear_pool=draft.pool.linear_pool if draft.pool else None,
+                quantile_average=draft.pool.quantile_average if draft.pool else None,
+            ),
+            class_key=str(key),
+            equipment_class=coarse,
+            equipment_subclass=subclass,
+            origin=item.origin,
+            origin_country=item.origin_country,
+            as_of=draft.as_of,
+            valid_until=min(valid, quote_inputs[0].valid_until)
+            if quote_inputs and quote_inputs[0].valid_until
+            else valid,
+            evidence_count_used=len(evidence_ids),
+            evidence_count_excluded=excluded_count + len(draft.rows_excluded),
+            stages=list(draft.stages),
+            conversions=list(quote_inputs[1].lines) if quote_inputs else [],
+            drivers=list(draft.drivers),
+            needed_by_date=task.needed_by_date,
+            date_p50_if_start=task.start_date_assumed + timedelta(days=q.p50)
+            if task.start_date_assumed
+            else None,
+            date_p80_if_start=task.start_date_assumed + timedelta(days=q.p80)
+            if task.start_date_assumed
+            else None,
+            evidence_confidence=EvidenceConfidence(band=draft.band, rubric_inputs=draft.rubric),
+            evidence_rows=row_views[:50],
+        )
+        body = payload.model_dump(mode="json")
+        subject = {"ids": subject_ids_for("lead_time_estimate", body, pair)}
+        kind = "lead_time.lead_time_estimate"
+        state.findings.append(
+            Finding(
+                finding_id=finding_id(kind, subject, evidence_ids),
+                subject_key=subject_key(SUBJECT_FAMILY["lead_time_estimate"], subject),
+                type=kind,
+                statement=(
+                    "The verified quote anchors the delivery estimate."
+                    if quote_inputs
+                    else "The estimate uses verified class reference ranges."
+                ),
+                severity="info",
+                evidence_ids=evidence_ids,
+                values=payload.to_values(),
+                payload=body,
+                confidence=Confidence(
+                    band=draft.band,
+                    kind="judgment",
+                    calibration="uncalibrated",
+                    method=draft.method,
+                    interval=Interval(
+                        p10=Decimal(q.p10),
+                        p50=Decimal(q.p50),
+                        p80=Decimal(q.p80),
+                        unit="days",
+                        level=Decimal("0.7"),
+                        method=draft.interval_method,
+                        calibrated=False,
+                        calibration_reason=draft.calibration_reason,
+                        n_comparable=draft.n_comparable,
+                    ),
+                ),
             )
         )
-    evidence_ids = sorted(reference_ids.union(quote_inputs[2] if quote_inputs else ()))
-    valid = today + timedelta(days=integer.validate_python(ctx.rulepack["result_valid_days"]))
-    payload = LeadTimeEstimatePayload(
-        item_id=item.item_id,
-        p10_days=q.p10,
-        p50_days=q.p50,
-        p80_days=q.p80,
-        milestone_pair=pair,
-        lead_time_p50_weeks=days_to_weeks(q.p50),
-        lead_time_p80_weeks=days_to_weeks(q.p80),
-        clock_start_event=pair.start_event,
-        clock_end_event=pair.end_event,
-        calendar=pair.calendar,
-        calendar_id=pair.calendar_id,
-        baseline_b0_days=draft.b0_days,
-        method=draft.method,
-        pool_method=method,
-        pool_candidates=PoolCandidates(
-            linear_pool=draft.pool.linear_pool if draft.pool else None,
-            quantile_average=draft.pool.quantile_average if draft.pool else None,
-        ),
-        class_key=str(key),
-        equipment_class=coarse,
-        equipment_subclass=subclass,
-        origin=item.origin,
-        origin_country=item.origin_country,
-        as_of=draft.as_of,
-        valid_until=min(valid, quote_inputs[0].valid_until)
-        if quote_inputs and quote_inputs[0].valid_until
-        else valid,
-        evidence_count_used=len(evidence_ids),
-        evidence_count_excluded=excluded_count + len(draft.rows_excluded),
-        stages=list(draft.stages),
-        drivers=list(draft.drivers),
-        needed_by_date=task.needed_by_date,
-        date_p50_if_start=task.start_date_assumed + timedelta(days=q.p50)
-        if task.start_date_assumed
-        else None,
-        date_p80_if_start=task.start_date_assumed + timedelta(days=q.p80)
-        if task.start_date_assumed
-        else None,
-        evidence_confidence=EvidenceConfidence(band=draft.band, rubric_inputs=draft.rubric),
-        evidence_rows=row_views[:50],
-    )
-    body = payload.model_dump(mode="json")
-    subject = {"ids": subject_ids_for("lead_time_estimate", body, pair)}
-    kind = "lead_time.lead_time_estimate"
-    state.findings.append(
-        Finding(
+        if scenarios and quote_inputs is not None:
+            released.append(
+                QuoteScenario(
+                    quote_id=quote_inputs[0].quote_id,
+                    normalized_days=quote_inputs[1].low_days,
+                    estimate_finding_id=state.findings[-1].finding_id,
+                )
+            )
+            scenario_evidence.update(evidence_ids)
+
+    if scenarios and ratio is not None and threshold is not None:
+        _quote_scenario_review(
+            state, item.item_id, pair, released, sorted(scenario_evidence), ratio, threshold
+        )
+
+
+def _quote_scenario_review(
+    state: UnitState,
+    item_id: str,
+    pair: MilestonePair,
+    scenarios: list[QuoteScenario],
+    evidence_ids: list[str],
+    ratio: Decimal,
+    threshold: Decimal,
+) -> None:
+    finding_ids = [scenario.estimate_finding_id for scenario in scenarios]
+    if ratio >= threshold:
+        payload = QuoteConflictPayload(
+            item_id=item_id, scenarios=scenarios, ratio=ratio, threshold=threshold
+        )
+        body = payload.model_dump(mode="json")
+        subject = {"ids": subject_ids_for("quote_conflict", body, pair)}
+        kind = "lead_time.quote_conflict"
+        finding = Finding(
             finding_id=finding_id(kind, subject, evidence_ids),
-            subject_key=subject_key(SUBJECT_FAMILY["lead_time_estimate"], subject),
+            subject_key=subject_key(SUBJECT_FAMILY["quote_conflict"], subject),
             type=kind,
-            statement=(
-                "The verified quote anchors the delivery estimate."
-                if quote_inputs
-                else "The estimate uses verified class reference ranges."
-            ),
-            severity="info",
+            statement="The normalized quotes differ by at least the configured conflict ratio.",
+            severity="review",
             evidence_ids=evidence_ids,
-            values=payload.to_values(),
             payload=body,
             confidence=Confidence(
-                band=draft.band,
-                kind="judgment",
+                band="medium",
+                kind="extraction",
                 calibration="uncalibrated",
-                method=draft.method,
-                interval=Interval(
-                    p10=Decimal(q.p10),
-                    p50=Decimal(q.p50),
-                    p80=Decimal(q.p80),
-                    unit="days",
-                    level=Decimal("0.7"),
-                    method=draft.interval_method,
-                    calibrated=False,
-                    calibration_reason=draft.calibration_reason,
-                    n_comparable=draft.n_comparable,
-                ),
+                method="verified_quote_comparison",
             ),
+        )
+        state.findings.append(finding)
+        finding_ids.append(finding.finding_id)
+    state.open_items.append(
+        OpenItem(
+            open_item_id="OI-" + digest26([item_id, "VALUE_CONFLICT", *finding_ids]),
+            reason_code=OpenItemReason.VALUE_CONFLICT,
+            needed="Choose the quote for the lead-time estimate.",
+            from_role="procurement_lead",
+            question="Which verified quote should the estimate use?",
+            answer_schema={"chosen_quote_id": "string", "accept_scenarios": "boolean"},
+            blocking=True,
+            deadline=None,
+            finding_ids=finding_ids,
+            owner_role="procurement_lead",
         )
     )
 

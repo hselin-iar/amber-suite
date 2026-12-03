@@ -3,15 +3,17 @@ from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from datetime import datetime
 from hashlib import sha256
 from html.parser import HTMLParser
+from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
 
 from pydantic import Field, model_validator
 
 from amber.core.contract import FetchReceipt, Mode, StrictModel
+from amber.core.store import SnapshotRecord
 
 from .fetch_http import REDIRECTS, HttpFetch, domain, redirect_target, unavailable
-from .fetch_snapshot import SnapshotPage, SnapshotRepo, read_response
+from .fetch_snapshot import SnapshotPage, SnapshotRepo, read_response, snapshot_from_manifest
 from .receipts import ReceiptCheck, ReceiptLedger, content_hash
 from .registry_energystar import RegistryRecordView, query_snapshot
 from .search_brave import BRAVE_HOST, brave_policy, search_brave
@@ -151,6 +153,30 @@ class FetchGateway:
         self._transport_error = transport_error
         self._hits: dict[str, Hit] = {}
         self._links: dict[str, str] = {}
+
+    @classmethod
+    def from_stored_snapshot(
+        cls,
+        snapshot: SnapshotRecord,
+        *,
+        root: Path,
+        policies: Mapping[str, SourcePolicy],
+        ledger: ReceiptLedger,
+        register_web: Callable[[str, bytes, str], Awaitable[tuple[str, int]]],
+        clock: Callable[[], datetime],
+    ) -> "FetchGateway":
+        """Bind a run's gateway to a validated snapshot returned by the store."""
+        if not snapshot.snapshot_id:
+            raise ValueError("A stored snapshot needs a snapshot ID")
+        return cls(
+            mode="OFFLINE_SNAPSHOT",
+            policies=policies,
+            snapshots=snapshot_from_manifest(snapshot.manifest, root),
+            snapshot_id=snapshot.snapshot_id,
+            ledger=ledger,
+            register_web=register_web,
+            clock=clock,
+        )
 
     def source_policy(self, host: str) -> SourcePolicy:
         host = host.lower().rstrip(".")

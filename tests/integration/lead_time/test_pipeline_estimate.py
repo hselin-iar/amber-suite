@@ -7,12 +7,12 @@ import pytest
 from warcio.statusandheaders import StatusAndHeaders  # pyright: ignore[reportMissingTypeStubs]
 from warcio.warcwriter import WARCWriter  # pyright: ignore[reportMissingTypeStubs]
 
-from amber.core.fetch.fetch_snapshot import SnapshotPage, SnapshotRepo
 from amber.core.fetch.gateway import FetchGateway
 from amber.core.fetch.receipts import content_hash
 from amber.core.fetch.terms import SourcePolicy
 from amber.core.llm import ReplayTransport
 from amber.core.specialist import RulePackView
+from amber.core.store import SnapshotRecord, SnapshotRepo, open_store, sqlite_url
 from amber.specialists.lead_time.adapters.sources_registry import load_sources_registry
 from amber.specialists.lead_time.specialist import LeadTimeSpecialist
 from tests.fakes.fake_fetch_receipt_repo import FakeFetchReceiptRepo
@@ -90,38 +90,54 @@ async def test_estimate_pools_verified_reference_ranges(
 
     host = urlsplit(source.url).hostname
     assert host
-    fetch = FetchGateway(
-        mode="OFFLINE_SNAPSHOT",
-        policies={
-            host: SourcePolicy(
-                host=host,
-                source_id=source.source_id,
-                terms_checked_at=source.terms_checked_at,
-                automation_allowed=source.automation_allowed,
-                storage_allowed=True,
+    store = await open_store(sqlite_url(tmp_path / "snapshot.db"))
+    snapshots = SnapshotRepo(store)
+    snapshot_id = "SYN-ESTIMATE"
+    try:
+        await snapshots.add(
+            SnapshotRecord(
+                snapshot_id,
+                harness.clock.now(),
+                {
+                    "pages": [
+                        {
+                            "page_id": "SYN-PAGE",
+                            "source_id": source.source_id,
+                            "url": source.url,
+                            "title": "Synthetic",
+                            "text": text,
+                            "path": archive.name,
+                            "archive_hash": content_hash(archive.read_bytes()),
+                            "warc_record_id": capture_id,
+                            "fetched_at": harness.clock.now().isoformat(),
+                            "content_hash": content_hash(body),
+                            "robots": "allowed",
+                        }
+                    ],
+                },
             )
-        },
-        snapshots=SnapshotRepo(
-            [
-                SnapshotPage(
-                    page_id="SYN-PAGE",
+        )
+        stored = snapshots.get(snapshot_id)
+        assert stored is not None
+        fetch = FetchGateway.from_stored_snapshot(
+            stored,
+            root=tmp_path,
+            policies={
+                host: SourcePolicy(
+                    host=host,
                     source_id=source.source_id,
-                    url=source.url,
-                    title="Synthetic",
-                    text=text,
-                    path=archive,
-                    warc_record_id=capture_id,
-                    fetched_at=harness.clock.now(),
-                    content_hash=content_hash(body),
-                    robots="allowed",
+                    terms_checked_at=source.terms_checked_at,
+                    automation_allowed=source.automation_allowed,
+                    storage_allowed=True,
                 )
-            ]
-        ),
-        snapshot_id="SYN-ESTIMATE",
-        ledger=FakeFetchReceiptRepo(),
-        register_web=register_web,
-        clock=harness.clock.now,
-    )
+            },
+            ledger=FakeFetchReceiptRepo(),
+            register_web=register_web,
+            clock=harness.clock.now,
+        )
+    finally:
+        await store.stop()
+        store.close()
     rulepack = RulePackView.load(Path("config/rulepacks/lead_time.yaml"))
     rulepack = replace(rulepack, values={**rulepack.values, "rank_weights": {"R1": 1.0}})
     ctx = replace(
@@ -139,6 +155,17 @@ async def test_estimate_pools_verified_reference_ranges(
     assert finding.payload["evidence_rows"][0]["included"]
     assert any(evidence.document_id == DOC_B for evidence in result.evidence)
     assert all(evidence.verified for evidence in result.evidence)
+
+    archive.write_bytes(b"changed capture")
+    with pytest.raises(ValueError, match="archive failed hash validation"):
+        FetchGateway.from_stored_snapshot(
+            stored,
+            root=tmp_path,
+            policies={},
+            ledger=FakeFetchReceiptRepo(),
+            register_web=register_web,
+            clock=harness.clock.now,
+        )
 
 
 @pytest.mark.asyncio
@@ -189,6 +216,115 @@ async def test_quote_only_estimate_requires_configured_spread(signed_spread: boo
         assert finding.payload["p50_days"] == 84
         assert finding.payload["p80_days"] == 97
         assert result.evidence
+        assert all(item.verified for item in result.evidence)
+    else:
+        assert result.status == "needs_human"
+        assert not result.findings
+
+
+@pytest.mark.asyncio
+async def test_conflicting_quotes_release_distinct_scenarios() -> None:
+    task = {
+        "items": [
+            {
+                "item_id": "SYN-LT",
+                "equipment_class": "generator_diesel",
+                "equipment_subclass": "generator_diesel",
+                "rating": {"value": 2000, "unit": "kW"},
+                "quantity": 1,
+                "quote_refs": [{"document_id": DOC_A}, {"document_id": DOC_B}],
+            }
+        ],
+        "ship_to_region": {"country": "US", "postal_code": "20101"},
+        "accept_default_milestones": True,
+    }
+    validity = make_context(task).clock.today().isoformat()
+    harness = make_context(
+        task,
+        texts={
+            DOC_A: (
+                SCOPE_A,
+                f"Delivery in 10 weeks from order to site.\n"
+                f"Valid until: {validity}\nQuantity: 1\nTerms: DAP",
+            ),
+            DOC_B: (
+                SCOPE_B,
+                f"Delivery in 16 weeks from order to site.\n"
+                f"Valid until: {validity}\nQuantity: 1\nTerms: DAP",
+            ),
+        },
+    )
+    rules = RulePackView.load(Path("config/rulepacks/lead_time.yaml"))
+    rules = replace(
+        rules,
+        values={**rules.values, "quote_slip_default": 0.15, "a2_c1_quote_conflict_ratio": 1.5},
+    )
+    ctx = replace(
+        harness.ctx,
+        specialist_id="lead_time_prediction",
+        tool="lead_time.estimate_lead_time",
+        rulepack=rules,
+        request=harness.ctx.request.model_copy(update={"document_ids": [DOC_A, DOC_B]}),
+    )
+    result = await LeadTimeSpecialist().run(ctx.tool, ctx.request, ctx)
+    assert result.status == "needs_human", result.errors
+    scenarios = [item for item in result.findings if item.type == "lead_time.lead_time_estimate"]
+    assert {item.payload["p50_days"] for item in scenarios} == {70, 112}
+    assert len({item.subject_key for item in scenarios}) == 2
+    assert all(item.payload["scenario_quote_id"] for item in scenarios)
+    (conflict,) = [item for item in result.findings if item.type == "lead_time.quote_conflict"]
+    assert {row["estimate_finding_id"] for row in conflict.payload["scenarios"]} == {
+        item.finding_id for item in scenarios
+    }
+    assert any(item.reason_code == "VALUE_CONFLICT" for item in result.open_items)
+    assert all(evidence.verified for evidence in result.evidence)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("explicit_lag", [False, True])
+async def test_quote_clock_bridges_only_a_supplied_fixed_approval_lag(explicit_lag: bool) -> None:
+    task: dict[str, object] = {
+        "items": [
+            {
+                "item_id": "SYN-LT",
+                "equipment_class": "generator_diesel",
+                "equipment_subclass": "generator_diesel",
+                "rating": {"value": 2000, "unit": "kW"},
+                "quantity": 1,
+                "quote_refs": [{"document_id": DOC_A}],
+            }
+        ],
+        "ship_to_region": {"country": "US", "postal_code": "20101"},
+        "accept_default_milestones": True,
+    }
+    if explicit_lag:
+        task["approval_lag_days"] = {"p50": 14, "p80": 14}
+    validity = make_context(task).clock.today().isoformat()
+    harness = make_context(
+        task,
+        texts={
+            DOC_A: (
+                SCOPE_A,
+                "Delivery in 12 weeks after approved drawings to site.\n"
+                f"Valid until: {validity}\nQuantity: 1\nTerms: DAP",
+            ),
+        },
+    )
+    rules = RulePackView.load(Path("config/rulepacks/lead_time.yaml"))
+    ctx = replace(
+        harness.ctx,
+        specialist_id="lead_time_prediction",
+        tool="lead_time.estimate_lead_time",
+        rulepack=replace(rules, values={**rules.values, "quote_slip_default": 0.15}),
+        request=harness.ctx.request.model_copy(update={"document_ids": [DOC_A]}),
+    )
+    result = await LeadTimeSpecialist().run(ctx.tool, ctx.request, ctx)
+    if explicit_lag:
+        (finding,) = result.findings
+        assert finding.payload["p50_days"] == 98
+        assert finding.payload["stages"][0]["stage"] == "APPROVAL"
+        assert finding.payload["stages"][0]["p50_days"] == 14
+        assert finding.payload["conversions"][0]["days_added"] == 14
         assert all(item.verified for item in result.evidence)
     else:
         assert result.status == "needs_human"
