@@ -6,7 +6,16 @@ from pathlib import Path
 from typing import Literal
 
 from amber.core.agent import PipelineSpec, Step, UnitState
-from amber.core.contract import CheckRun, Confidence, Evidence, Finding, OpenItem, ids
+from amber.core.contract import (
+    CheckRun,
+    Confidence,
+    DataClass,
+    Evidence,
+    EvidenceSide,
+    Finding,
+    OpenItem,
+    ids,
+)
 from amber.core.contract.registries import OpenItemReason
 from amber.core.contract.tasks.vendor_discovery import (
     DocumentSourceRef,
@@ -14,20 +23,27 @@ from amber.core.contract.tasks.vendor_discovery import (
     EntityResolvedPayload,
     EntityStatus,
     EntityStatusChangedPayload,
+    FindVendorsTask,
     IdentityStatus,
     RecheckEntitiesTask,
     RegistryRefOut,
     ResolveEntityTask,
     ResolveIdentifier,
+    RoleBasis,
+    SourceClass,
+    VendorLeadUnrankedPayload,
 )
 from amber.core.domain import name_match
+from amber.core.evidence import CiteError
 from amber.core.specialist import RunContext
 from amber.core.store import CompanyRepo, SchemaInvalid
 from amber.core.tools import Tool
 from amber.specialists.vendor_discovery.config import DiscoveryConfig
 from amber.specialists.vendor_discovery.findings import FindingFactory
-from amber.specialists.vendor_discovery.ids import record_ref
+from amber.specialists.vendor_discovery.ids import lead_id, record_ref
 from amber.specialists.vendor_discovery.mint import CompanyMinter, MintBlocked
+from amber.specialists.vendor_discovery.prepass.listing_extract import extract_listings
+from amber.specialists.vendor_discovery.prepass.source_scan import scan_source
 from amber.specialists.vendor_discovery.tools import VerifiedIdentity, lookup_identifier
 
 
@@ -276,3 +292,85 @@ async def _recheck(ctx: RunContext, state: UnitState) -> None:
 
 
 RECHECK_PIPELINE = PipelineSpec(steps=(Step("recheck_entities", _recheck),))
+
+
+def _find_project_list(ctx: RunContext, state: UnitState) -> None:
+    task = state.data
+    if not isinstance(task, FindVendorsTask):
+        raise TypeError("Vendor discovery task is missing")
+    if ctx.request.mode != "OFFLINE_SNAPSHOT" or not ctx.request.snapshot_id:
+        return
+    if task.source_classes is not None and SourceClass.PROJECT_LIST not in task.source_classes:
+        return
+
+    factory = FindingFactory()
+    seen: set[str] = set()
+    confidence = Confidence(
+        band="low", kind="extraction", calibration="uncalibrated", method="project_vendor_list"
+    )
+    for document_id in dict.fromkeys(ctx.request.document_ids):
+        Tool.check_document(ctx, document_id)
+        document = ctx.docs.document(document_id)
+        if document.doc_type != "project_vendor_list":
+            continue
+        pages = tuple(
+            ctx.docs.page(document_id, number)
+            for number in range(1, ctx.docs.page_count(document_id) + 1)
+        )
+        if scan_source(ctx, document, pages, is_pdf=True) is not None:
+            state.checks_run.append(
+                CheckRun(
+                    check_id="A3-H6",
+                    result="fail",
+                    location=document_id,
+                    message="The source was quarantined during the document scan.",
+                )
+            )
+            continue
+        for row in extract_listings(pages):
+            normalized = name_match(row.surface_name, row.surface_name).normalised_a
+            ident = lead_id(normalized, SourceClass.PROJECT_LIST, document_id)
+            if ident in seen:
+                continue
+            try:
+                evidence = ctx.docs.cite(
+                    document_id, row.locator, row.surface_name, side=EvidenceSide.CLAIM
+                )
+            except CiteError:
+                continue
+            if evidence.data_class == DataClass.PRICE or not ctx.verifier.verify(evidence).verified:
+                continue
+            body = VendorLeadUnrankedPayload(
+                lead_id=ident,
+                surface_name=row.surface_name,
+                role_basis=RoleBasis.PROJECT_LIST,
+                reason="fewer_than_m_features",
+                source_ids=[document_id],
+                rule_ids=["A3-H10"],
+            )
+            finding = factory.build(
+                "vendor_lead_unranked",
+                body.model_dump(mode="json"),
+                statement="The project list names this company.",
+                confidence=confidence,
+                evidence_ids=[evidence.evidence_id],
+            )
+            state.findings.append(
+                finding.model_copy(
+                    update={
+                        "values": [
+                            value
+                            if value.field == "surface_name"
+                            else value.model_copy(update={"evidence_ids": []})
+                            for value in finding.values
+                        ]
+                    }
+                )
+            )
+            state.evidence[evidence.evidence_id] = evidence
+            seen.add(ident)
+            if len(seen) == task.target_count:
+                return
+
+
+FIND_PIPELINE = PipelineSpec(steps=(Step("find_project_list", _find_project_list),))

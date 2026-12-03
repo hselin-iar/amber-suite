@@ -1,16 +1,29 @@
 """Vendor identity entry point for the deterministic discovery pipeline."""
 
 from collections.abc import Mapping
+from decimal import Decimal
 from typing import ClassVar
 
 from amber.core.agent import CoreOutcome, GateEffect, PipelineSpec
 from amber.core.contract import ErrorItem, SpecialistId, StrictModel
 from amber.core.contract.registries import ErrorCode
-from amber.core.contract.tasks.vendor_discovery import RecheckEntitiesTask, ResolveEntityTask
-from amber.core.specialist import BaseSpecialist, RunContext, ToolEntry, register_specialist
+from amber.core.contract.tasks.vendor_discovery import (
+    FindVendorsTask,
+    RecheckEntitiesTask,
+    ResolveEntityTask,
+)
+from amber.core.specialist import (
+    BaseSpecialist,
+    CorePlan,
+    Phase,
+    RunContext,
+    ToolEntry,
+    register_specialist,
+)
 from amber.specialists.vendor_discovery.config import load_config
 from amber.specialists.vendor_discovery.pipeline import (
     CONFIG_ROOT,
+    FIND_PIPELINE,
     RECHECK_PIPELINE,
     RESOLVE_PIPELINE,
     ResolveState,
@@ -22,6 +35,12 @@ class VendorDiscoverySpecialist(BaseSpecialist):
     id: ClassVar[SpecialistId] = "vendor_discovery"
     version: ClassVar[str] = "0.1.0"
     tools: ClassVar[Mapping[str, ToolEntry]] = {
+        "vendor_discovery.find_vendors": ToolEntry(
+            FindVendorsTask,
+            ("vendor_discovery.vendor_lead_unranked",),
+            "medium",
+            "Find source-backed company leads for discovery.",
+        ),
         "vendor_discovery.resolve_entity": ToolEntry(
             ResolveEntityTask,
             ("vendor_discovery.entity_resolved",),
@@ -37,16 +56,34 @@ class VendorDiscoverySpecialist(BaseSpecialist):
     }
 
     def pipeline(self, tool: str) -> PipelineSpec:
+        if tool == "vendor_discovery.find_vendors":
+            return FIND_PIPELINE
         if tool == "vendor_discovery.recheck_entities":
             return RECHECK_PIPELINE
         return RESOLVE_PIPELINE
 
-    async def pre_core(self, tool: str, task: StrictModel, ctx: RunContext) -> ResolveState:
+    def plan_core(self, ctx: RunContext) -> CorePlan:
+        if ctx.tool != "vendor_discovery.find_vendors":
+            return super().plan_core(ctx)
+        return CorePlan(
+            phases=[
+                Phase(name="find", toolset_phase="find", prompt_ids=[], budget_share=Decimal(1))
+            ]
+        )
+
+    async def pre_core(
+        self, tool: str, task: StrictModel, ctx: RunContext
+    ) -> ResolveState | FindVendorsTask:
+        if isinstance(task, FindVendorsTask):
+            return task
         if not isinstance(task, ResolveEntityTask | RecheckEntitiesTask):
             raise TypeError("Vendor identity resolution requires ResolveEntityTask")
         return ResolveState(task=task, config=load_config(CONFIG_ROOT))
 
     async def post_core(self, tool: str, outcome: CoreOutcome, ctx: RunContext) -> CoreOutcome:
+        if tool == "vendor_discovery.find_vendors" and outcome.findings:
+            outcome.gates.append(GateEffect("A3-H10", "partial"))
+            return outcome
         if tool == "vendor_discovery.recheck_entities" and outcome.checks_run:
             if any(check.result != "pass" for check in outcome.checks_run):
                 outcome.gates.append(GateEffect("A3-H10", "partial"))
