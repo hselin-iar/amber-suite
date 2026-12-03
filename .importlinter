@@ -1,6 +1,6 @@
 [importlinter]
 root_package = amber
-include_external_packages = False
+include_external_packages = True
 
 # DOC3-overall §3.0 Dependency Rule: contract and domain import nothing from infrastructure.
 [importlinter:contract:contract-domain-pure]
@@ -197,6 +197,7 @@ source_modules =
     amber.specialists.schedule_risk.rules
 forbidden_modules =
     amber.specialists.schedule_risk.adapters
+    amber.specialists.schedule_risk.tools
 
 [importlinter:contract:schedule_risk-adapters-no-rules]
 name = schedule_risk adapters do not import rules
@@ -206,3 +207,16 @@ source_modules =
     amber.specialists.schedule_risk.adapters
 forbidden_modules =
     amber.specialists.schedule_risk.rules
+
+[importlinter:contract:schedule_risk-jpype-adapter-only]
+name = only schedule_risk adapters.jvm imports jpype
+type = forbidden
+source_modules =
+    amber
+forbidden_modules =
+    jpype
+    jpype1
+ignore_imports =
+    amber.specialists.schedule_risk.adapters.jvm -> jpype
+    amber.specialists.schedule_risk.adapters.jvm -> jpype1
+unmatched_ignore_imports_alerting = none

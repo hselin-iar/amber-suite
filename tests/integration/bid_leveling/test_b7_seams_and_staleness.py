@@ -344,6 +344,31 @@ def test_staleness_edges_early_cutoff_and_company_redirect(tmp_path: Path) -> No
             assert out.early_cutoff is True
             assert ord_f.finding_id in out.revived
             assert ord_f.finding_id not in set(frepo.stale(sys_guard))
+
+            # Peer doc change invalidates price_screen (if emitted), and config invalidates range
+            stale_peer = await st.invalidate(
+                Ref(id="DOC-BID-B", kind="document"),
+                StaleCause(kind="document", ref="DOC-BID-B", version_hash="v2"),
+                ev_ctx,
+            )
+            stale_peer_ids = {r.id for r in stale_peer}
+            scr_a = [
+                f
+                for f in env.findings
+                if f.type == "price_screen" and f.payload.get("bidder_id") == "BID-A"
+            ]
+            for sf in scr_a:
+                assert sf.finding_id in stale_peer_ids
+
+            stale_alias = await st.invalidate(
+                Ref(id="config:index_aliases.yaml", kind="config"),
+                StaleCause(kind="config", ref="config:index_aliases.yaml", version_hash="v2"),
+                ev_ctx,
+            )
+            stale_alias_ids = {r.id for r in stale_alias}
+            esc_f = [f for f in env.findings if f.type == "commercial_risk"]
+            for cf in esc_f:
+                assert cf.finding_id in stale_alias_ids
         finally:
             await store.stop()
 

@@ -72,6 +72,7 @@ def evaluate_check(
             ),
         ),
         findings=((finding_type, payload),),
+        metadata={"operands": list(metric.operands)},
     )
 
 

@@ -13,6 +13,7 @@ from amber.core.contract.envelope import HandoffRequest
 from amber.core.contract.finding import Finding
 from amber.core.contract.registries import OpenItemReason
 from amber.core.contract.tasks.product_discovery import FindAlternativesTask
+from amber.core.contract.tasks.reviewer import ReviewFindingsTask
 from amber.core.contract.tasks.schedule_risk import AssessDeliveryRiskTask
 from amber.specialists.compliance.models import (
     CheckRun,
@@ -23,7 +24,7 @@ from amber.specialists.compliance.models import (
 from amber.specialists.compliance.rules.ids import REVIEW_REQUESTED, SC_20, SC_HO_1, SC_HO_2
 
 __all__ = [
-    "ReviewRequestTask",
+    "ReviewFindingsTask",
     "ScHo1Item",
     "ScHo1Task",
     "ScHo2Task",
@@ -51,12 +52,6 @@ class ScHo2Task(StrictModel):
     reason: Literal["DEVIATION_FOUND"] = "DEVIATION_FOUND"
     unmet_requirement_ids: Annotated[list[str], Field(min_length=1)]
     origin_finding_ids: list[FindingId] = Field(default_factory=list)
-
-
-# TODO(SP9): Replace local ReviewRequestTask with tasks/reviewer.py when A10 merges.
-class ReviewRequestTask(StrictModel):
-    target_finding_ids: Annotated[list[FindingId], Field(min_length=1, max_length=40)]
-    trigger_codes: list[Literal["TR-6"]] = Field(default_factory=lambda: ["TR-6"])
 
 
 def build_sc_ho1(items: list[dict[str, Any]], finding_ids: list[str]) -> HandoffRequest:
@@ -105,11 +100,11 @@ def build_sc_ho2(
 
 def build_review_request(target_finding_ids: list[str]) -> HandoffRequest:
     """REVIEW_REQUESTED -> `reviewer.review_findings` (same_run, Large)."""
-    task = ReviewRequestTask(target_finding_ids=target_finding_ids)
+    task = ReviewFindingsTask(target_finding_ids=target_finding_ids, trigger_codes=["TR-6"])
     return HandoffRequest(
         target_specialist="reviewer_challenger",
         tool="reviewer.review_findings",
-        task=task.model_dump(mode="json"),
+        task=task.model_dump(mode="json", exclude_none=True),
         reason_code=REVIEW_REQUESTED,
         finding_ids=target_finding_ids,
         mode="same_run",
@@ -256,12 +251,10 @@ def plan(
         for f in findings:
             rid = f.payload.get("requirement_id")
             low_ag = isinstance(rid, str) and rid in low_agreement_reqs
-            if f.confidence.kind == "judgment" or low_ag:
-                if f.finding_id not in target_ids:
-                    target_ids.append(f.finding_id)
-                if len(target_ids) >= max_review_targets:
-                    break
-        if target_ids:
-            handoffs.append(build_review_request(target_ids))
+            if (f.confidence.kind == "judgment" or low_ag) and f.finding_id not in target_ids:
+                target_ids.append(f.finding_id)
+        batch_size = max(1, min(40, max_review_targets))
+        for start in range(0, len(target_ids), batch_size):
+            handoffs.append(build_review_request(target_ids[start : start + batch_size]))
 
     return handoffs, open_items, checks

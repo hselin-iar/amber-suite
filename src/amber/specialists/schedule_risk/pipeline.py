@@ -138,6 +138,7 @@ async def _code_link_phase(ctx: RunContext, state: UnitState) -> dict[str, Any]:
     for item in target_items:
         # Resolve optional submittal register row & upstream lead-time/compliance if IDs are given.
         reg_rows: list[RegisterRow] = []
+        seen_reg_keys: set[tuple[str, str | None, str | None]] = set()
         if item.submittal_id:
             for doc_id in item.procurement_log_document_ids:
                 res = await GetRegisterRowTool(session).run(
@@ -146,8 +147,12 @@ async def _code_link_phase(ctx: RunContext, state: UnitState) -> dict[str, Any]:
                     ),
                     ctx,
                 )
-                if res.found and item.item_id in session.register_rows:
-                    reg_rows.append(session.register_rows[item.item_id])
+                row = session.register_rows.get(item.item_id)
+                if res.found and row is not None and row.document_id == doc_id:
+                    rkey = (row.document_id, row.submittal_id, row.revision)
+                    if rkey not in seen_reg_keys:
+                        seen_reg_keys.add(rkey)
+                        reg_rows.append(row)
         if item.lead_time_result_id and item.item_id not in session.lead_times:
             await GetLeadTimeTool(session).run(
                 GetLeadTimeArgs(result_id=item.lead_time_result_id, item_id=item.item_id), ctx
@@ -354,8 +359,8 @@ async def _code_mitigate_phase(ctx: RunContext, state: UnitState) -> dict[str, A
     max_items = int(rulepack_value(session.cfg, "max_mitigation_items", default=10))
     at_risk: list[tuple[date, str, RiskClass]] = []
     for item in session.items:
-        dec = session.decisions.get((item.item_id, None))
-        ev = session.evaluations.get((item.item_id, None))
+        dec = session.decisions.get((item.item_id, None, "stated"))
+        ev = session.evaluations.get((item.item_id, None, "stated"))
         if dec is None or ev is None:
             continue
         if dec.risk_class in (RiskClass.can_delay_finish, RiskClass.watch):

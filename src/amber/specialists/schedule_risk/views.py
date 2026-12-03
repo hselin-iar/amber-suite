@@ -273,7 +273,9 @@ def extract_register_row(
     """Find a submittal register table row by submittal_id."""
     target = re.sub(r"[^a-z0-9]+", "", submittal_id.lower())
     for tbl in tables:
-        header = [str(h).strip().lower() for h in (getattr(tbl, "header", None) or ())]
+        header = [
+            str(getattr(h, "text", h)).strip().lower() for h in (getattr(tbl, "header", None) or ())
+        ]
         if not any("submittal" in h for h in header):
             continue
         rows = getattr(tbl, "rows", None) or ()
@@ -286,7 +288,7 @@ def extract_register_row(
         if sub_idx is None:
             continue
         for row in rows:
-            cells = [str(c).strip() for c in row]
+            cells = [str(getattr(c, "text", c)).strip() for c in row]
             if sub_idx < len(cells) and re.sub(r"[^a-z0-9]+", "", cells[sub_idx].lower()) == target:
                 return RegisterRow(
                     document_id=document_id,

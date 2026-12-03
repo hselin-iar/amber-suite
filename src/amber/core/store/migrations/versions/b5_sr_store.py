@@ -150,7 +150,7 @@ def upgrade() -> None:
         sa.Column("schedule_version_id", sa.String(), nullable=False),
         sa.Column("scenario_key", sa.String(), nullable=False),
         sa.Column("iterations", sa.Integer(), nullable=False),
-        sa.Column("seed", sa.Integer(), nullable=False),
+        sa.Column("seed", sa.BigInteger(), nullable=False),
         sa.Column("finish_p50_date", sa.Date(), nullable=False),
         sa.Column("finish_p80_date", sa.Date(), nullable=False),
         sa.Column("sensitivity_delta_p80_wd", sa.Integer(), nullable=False),

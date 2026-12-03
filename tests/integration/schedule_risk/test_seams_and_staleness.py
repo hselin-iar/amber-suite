@@ -9,8 +9,10 @@ from decimal import Decimal
 from pathlib import Path
 
 from amber.core.contract import Access, Region
+from amber.core.contract.decisions import HumanDecision
 from amber.core.contract.envelope import HandoffRequest
 from amber.core.contract.events import StaleCause
+from amber.core.contract.registries import DecisionKind
 from amber.core.contract.tasks.compliance import CheckCandidateTask, CheckSubmittalTask
 from amber.core.contract.tasks.lead_time import CheckQuoteTask, EstimateLeadTimeTask
 from amber.core.contract.tasks.product_discovery import FindAlternativesTask
@@ -21,6 +23,7 @@ from amber.core.contract.tasks.schedule_risk import (
 )
 from amber.core.contract.tasks.vendor_discovery import FindVendorsTask
 from amber.core.store import (
+    DecisionRepo,
     EventContext,
     FindingRepo,
     ParentRef,
@@ -350,6 +353,124 @@ def test_item_staleness_invalidates_one_item_and_scenarios_only(tmp_path: Path) 
             rec = await st.recomputed(gen_cls.finding_id, output_hash(gen_cls), ev_ctx)
             assert rec.early_cutoff is True
             assert gen_scen.finding_id in rec.revived
+        finally:
+            await store.stop()
+            store.close()
+
+    asyncio.run(_run())
+
+
+def test_sr_staleness_distinct_config_hashes_decisions_and_po_logs(tmp_path: Path) -> None:
+    from datetime import UTC, datetime
+
+    from sqlalchemy import select
+
+    from amber.core.store import schema as core_schema
+
+    async def _run() -> None:
+        store = await open_store(sqlite_url(tmp_path / "sr_dec_stale.db"))
+        try:
+            guard = ScopeGuard.for_run(["SCOPE-1"], Access(roles=["scheduler"], price_view=False))
+            sh = StoreHandle(store, guard, "SCOPE-1")
+            drepo = DecisionRepo(store)
+            await drepo.append(
+                guard,
+                "SCOPE-1",
+                HumanDecision(
+                    decision_id="DEC-LINK-1",
+                    kind=DecisionKind.LINK_CONFIRMATION,
+                    subject_ref="ITM-GEN-1",
+                    subject_hash="h-gen",
+                    decided_by="user@test",
+                    decided_at=datetime(2026, 11, 20, 12, 0, tzinfo=UTC),
+                    decision={
+                        "item_id": "ITM-GEN-1",
+                        "chain_stage": "DELIVER",
+                        "activity_ref": "A-4110",
+                        "schedule_version_id": "SCH-V1",
+                    },
+                    reasons=["Confirmed delivery milestone"],
+                ),
+            )
+            docs = _MemoryDocs(tmp_path / "xer", _dual_item_xer())
+            findings_reader = _MemoryFindings({"RES-LT-1": [_lt_finding(14, 21)]})
+            task = {
+                "schedule_document_id": DOC_SCHED,
+                "items": [
+                    {
+                        "item_id": "ITM-GEN-1",
+                        "description": "Deliver Generator",
+                        "spec_section": "26 32 13",
+                        "equipment_class": "generator_diesel",
+                        "quantity": 1,
+                        "activity_refs": ["A-4110"],
+                        "lead_time_result_id": "RES-LT-1",
+                        "procurement_log_document_ids": [DOC_LOG],
+                    }
+                ],
+            }
+            base_ctx, _ = build_context(
+                SR_SCENARIOS["assess_no_impact"], mode="pipeline", llm=None, work_dir=tmp_path
+            )
+            ctx = dataclasses.replace(
+                base_ctx,
+                tool="schedule_risk.assess_delivery_risk",
+                request=base_ctx.request.model_copy(
+                    update={
+                        "request_id": "REQ-SR-DEC",
+                        "document_ids": [DOC_SCHED, DOC_LOG],
+                        "task": task,
+                    }
+                ),
+                docs=docs,
+                findings=findings_reader,
+                store=sh,
+                run_id="RUN-SR-DEC",
+            )
+            spec = ScheduleRiskSpecialist()
+            env = await spec.run("schedule_risk.assess_delivery_risk", ctx.request, ctx)
+            assert env.errors == []
+            assert any(d.kind == "decision" and d.ref_id == "DEC-LINK-1" for d in env.depends_on)
+
+            await ResultRepo(store).save(guard, "SCOPE-1", env)
+
+            # Distinct config hashes for schedule_risk.yaml vs dcma_pam_200_1.yaml
+            edge_tbl = core_schema.edge
+            with store.read() as conn:
+                cfg_rows = conn.execute(
+                    select(edge_tbl.c.parent_id, edge_tbl.c.parent_hash).where(
+                        edge_tbl.c.parent_kind == "config"
+                    )
+                ).all()
+            cfg_hashes = {str(pid): str(ph) for pid, ph in cfg_rows}
+            assert "config/rulepacks/schedule_risk.yaml" in cfg_hashes
+            assert "config/schedule_risk/dcma_pam_200_1.yaml" in cfg_hashes
+            assert (
+                cfg_hashes["config/rulepacks/schedule_risk.yaml"]
+                != cfg_hashes["config/schedule_risk/dcma_pam_200_1.yaml"]
+            )
+
+            gen_cls = next(
+                f
+                for f in env.findings
+                if f.type == "delivery_risk_class" and f.payload.get("item_id") == "ITM-GEN-1"
+            )
+            st = Staleness(store)
+            ev_ctx = EventContext(
+                correlation_id=env.correlation_id,
+                request_id=env.request_id,
+                run_id=env.run.run_id,
+                span_id="SP-SR",
+                specialist="schedule_delivery_risk",
+                scope_id="SCOPE-1",
+                clock=_FixedClock(),
+            )
+            stale_po = await st.invalidate(
+                Ref(id=DOC_LOG, kind="document"),
+                StaleCause(kind="document", ref=DOC_LOG, version_hash="po-v2"),
+                ev_ctx,
+            )
+            assert gen_cls.finding_id in {r.id for r in stale_po}
         finally:
             await store.stop()
             store.close()

@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from amber.core.contract import MilestoneEvent
 from amber.core.contract.base import StrictModel
@@ -93,8 +93,12 @@ class ScheduleSession:
     compliance_views: dict[str, ComplianceView] = field(default_factory=lambda: {})
     prequal_views: dict[str, PrequalView] = field(default_factory=lambda: {})
     register_rows: dict[str, RegisterRow] = field(default_factory=lambda: {})
-    evaluations: dict[tuple[str, str | None], ItemEvaluation] = field(default_factory=lambda: {})
-    decisions: dict[tuple[str, str | None], ClassDecision] = field(default_factory=lambda: {})
+    evaluations: dict[
+        tuple[str, str | None, Literal["stated", "assumed_alternative"]], ItemEvaluation
+    ] = field(default_factory=lambda: {})
+    decisions: dict[
+        tuple[str, str | None, Literal["stated", "assumed_alternative"]], ClassDecision
+    ] = field(default_factory=lambda: {})
     mitigation_picks: dict[str, list[MitigationCode]] = field(default_factory=lambda: {})
     sra_summary: RiskSummary | None = None
 
@@ -154,6 +158,9 @@ class ScheduleSession:
         if self.base_cpm_handle is None:
             return None
         return self._cpm_runs.get(self.base_cpm_handle)
+
+    def cpm_runs(self) -> tuple[CpmResult, ...]:
+        return tuple(self._cpm_runs.values())
 
     def choose_lead_time(self, item_id: str) -> LeadTimeView | None:
         views = self.lead_times.get(item_id) or []

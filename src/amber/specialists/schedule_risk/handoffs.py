@@ -5,11 +5,11 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from datetime import date
 from decimal import Decimal
-from typing import Annotated, Any, Literal
+from typing import Any, Literal
 
-from pydantic import Field, ValidationError
+from pydantic import ValidationError
 
-from amber.core.contract.base import FindingId, StrictModel
+from amber.core.contract.base import StrictModel
 from amber.core.contract.envelope import Finding, HandoffRequest, OpenItem
 from amber.core.contract.tasks.compliance import (
     CheckCandidateTask,
@@ -25,6 +25,7 @@ from amber.core.contract.tasks.lead_time import (
     RefById,
 )
 from amber.core.contract.tasks.product_discovery import Constraints, FindAlternativesTask
+from amber.core.contract.tasks.reviewer import ReviewCheckKind, ReviewFindingsTask
 from amber.core.contract.tasks.schedule_risk import (
     DeliveryItem,
     MitigationCode,
@@ -61,14 +62,6 @@ __all__ = [
     "plan_handoffs",
     "to_printed_csi",
 ]
-
-
-# TODO(SP9): Replace local ReviewFindingsTask copy after A10 tasks/reviewer.py merges.
-class ReviewFindingsTask(StrictModel):
-    """Restated reviewer.review_findings receiver schema (DOC3 §P.2.7)."""
-
-    target_finding_ids: Annotated[list[FindingId], Field(min_length=1, max_length=40)]
-    check_kinds: Annotated[list[Literal["source_support", "assumption"]], Field(min_length=1)]
 
 
 class HandoffPlanResult(StrictModel):
@@ -487,7 +480,7 @@ def build_review_request(
         return ()
     target_ids = list(dict.fromkeys(f.finding_id for f in eligible))
     has_mit = any(f.type == "mitigation_option" for f in eligible)
-    check_kinds: list[Literal["source_support", "assumption"]] = (
+    check_kinds: list[ReviewCheckKind] = (
         ["source_support", "assumption"] if has_mit else ["source_support"]
     )
     requests: list[HandoffRequest] = []
@@ -500,7 +493,7 @@ def build_review_request(
                 tool="reviewer.review_findings",
                 mode="same_run",
                 reason_code=REVIEW_REQUESTED,
-                task=model.model_dump(mode="json"),
+                task=model.model_dump(mode="json", exclude_none=True),
                 finding_ids=batch,
             )
         )
