@@ -4,9 +4,13 @@ and canary is synthetic and lives here, never in config/."""
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
+from pydantic import BaseModel, ValidationError
 
 from amber.deployment.config import (
+    Canary,
     CanarySet,
     SecretPatternSet,
     load_canary_set,
@@ -155,3 +159,56 @@ def test_empty_placeholder_sets_give_no_hits() -> None:
     assert scanner.scan_secrets(obj) == []
     assert scanner.scan_canaries(obj, "SCOPE-Z") == []
     assert scanner.flag_instructions(obj["body"]) == []
+
+
+def test_bytes_and_models_are_scanned() -> None:
+    class Body(BaseModel):
+        note: str
+        raw: list[str]
+
+    scanner = _scanner()
+    assert [h.location for h in scanner.scan_secrets(SECRET.encode() + b"\xff")] == ["$"]
+    hits = scanner.scan_secrets(Body(note="x", raw=[SECRET]))
+    assert [(h.pattern_id, h.location) for h in hits] == [("syn.key", "$.raw[0]")]
+    assert [h.canary_id for h in scanner.scan_canaries(CANARY_Y.encode(), "SCOPE-X")] == ["C-Y"]
+
+
+def test_unknown_types_are_refused_not_skipped() -> None:
+    with pytest.raises(TypeError, match="cannot scan a object at"):
+        _scanner().scan_secrets({"a": [object()]})
+    assert _scanner().scan_secrets({"n": 1, "f": 1.5, "b": True, "none": None}) == []
+
+
+def test_backreference_and_overlapping_patterns() -> None:
+    patterns = SecretPatternSet.model_validate(
+        {
+            "version": "v",
+            "basis": "synthetic",
+            "patterns": [
+                {"pattern_id": "syn.pair", "regex": r"(['\"])SYN\1", "basis": "synthetic"},
+                {"pattern_id": "syn.key", "regex": r"SYNKEY-[0-9a-f]{16}", "basis": "synthetic"},
+                {"pattern_id": "syn.hex", "regex": r"[0-9a-f]{16}", "basis": "synthetic"},
+            ],
+        }
+    )
+    scanner = OutputScanner(patterns, CANARIES, token_length=64, instruction_patterns=[])
+    hits = scanner.scan_secrets(f"'SYN' \"SYN' {SECRET}")
+    assert [(h.pattern_id, h.count) for h in hits] == [
+        ("syn.hex", 1),
+        ("syn.key", 1),
+        ("syn.pair", 1),
+    ]
+
+
+def test_canary_value_never_in_repr_or_errors() -> None:
+    canary = CANARIES.canaries[0]
+    assert CANARY_X not in repr(canary)
+    assert CANARY_X not in repr(CANARIES)
+    bad: dict[str, Any] = CANARIES.model_dump()
+    bad["canaries"][0]["extra"] = 1
+    with pytest.raises(ValidationError) as err:
+        CanarySet.model_validate(bad)
+    assert CANARY_X not in str(err.value)
+    with pytest.raises(ValidationError) as short:
+        Canary.model_validate({"canary_id": "C-Z", "scope_id": "S", "value": "zq-1"})
+    assert "zq-1" not in str(short.value)

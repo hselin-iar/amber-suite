@@ -3,9 +3,9 @@
 Each check returns a list of `InvariantViolation` (empty = holds). `ProfileFile` runs INV-1, INV-4
 and INV-7 at load; `check_profile_file` runs every static check and the loader refuses a profile
 with any violation. INV-2, INV-3 and INV-5 are enforced by mechanism (single client factory,
-no retry on EGRESS_DENIED, log before act); what of them is visible in a profile file is checked
-here. INV-8 is a runtime property: `inv_8` compares the profile a run started with to the one it
-sees now.
+no retry on EGRESS_DENIED, log before act): INV-2 and INV-5 have a profile-level part checked
+here; INV-3 has none (12b tests it on the guard). INV-8 is a runtime property: `inv_8` compares
+the profile a run started with to the one it sees now.
 """
 
 from __future__ import annotations
@@ -67,15 +67,16 @@ def inv_2(profile: ProfileFile, *, ctx_reserve_tokens: int) -> list[InvariantVio
     return out
 
 
-def inv_3(profile: ProfileFile) -> list[InvariantViolation]:
-    """A block is final: one registry entry per alias, so there is no second model to reroute
-    a blocked call to (PD-2 "no retry, no reroute", PD-10)."""
+def unique_aliases(profile: ProfileFile) -> list[InvariantViolation]:
+    """One registry entry per alias (code `SCHEMA`), so PD-10 has a single model per alias.
+    INV-3 ("a block is final") is a runtime property of the guard, tested in 12b
+    (`test_no_retry_attached_to_block`)."""
     seen: set[str] = set()
     out: list[InvariantViolation] = []
     for i, entry in enumerate(profile.model_registry):
         if entry.alias in seen:
             out.append(
-                InvariantViolation("INV-3", "alias_registered_twice", f"/model_registry/{i}/alias")
+                InvariantViolation("SCHEMA", "alias_registered_twice", f"/model_registry/{i}/alias")
             )
         seen.add(entry.alias)
     return out
@@ -152,14 +153,14 @@ def private_web_mode(profile: ProfileFile) -> list[InvariantViolation]:
 def check_profile_file(
     profile: ProfileFile, rulepack: DeploymentRulePack
 ) -> list[InvariantViolation]:
-    """Every static check (INV-1..INV-7 and the private web-mode rule), in INV order."""
+    """Every static check (INV-1, 2, 4-7, alias uniqueness, private web mode), in INV order."""
     reserve = rulepack.values.get(CTX_RESERVE_KEY)
     if not isinstance(reserve, int) or isinstance(reserve, bool):
         raise ValueError(f"rule pack: {CTX_RESERVE_KEY} must be an integer")
     return [
         *inv_1(profile),
         *inv_2(profile, ctx_reserve_tokens=reserve),
-        *inv_3(profile),
+        *unique_aliases(profile),
         *inv_4(profile),
         *inv_5(profile),
         *inv_6(rulepack),

@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any, Literal, Self, cast
 
 import yaml
-from pydantic import Field, model_validator
+from pydantic import ConfigDict, Field, ValidationInfo, model_validator
 
 from amber.core.contract.base import SpecialistId, StrictModel
 from amber.core.contract.ids import canonical_json
@@ -91,15 +91,20 @@ class SecretPatternSet(StrictModel):
 
 class Canary(StrictModel):
     """PD-11 canary. `value` is the planted string: it never appears in a log, finding, event or
-    exception; only `canary_id` does (§P.2.4 CanaryDetectedPayload)."""
+    exception; only `canary_id` does (§P.2.4 CanaryDetectedPayload): it is left out of repr and
+    validation errors never echo their input."""
+
+    model_config = ConfigDict(hide_input_in_errors=True)
 
     canary_id: str = Field(pattern=r"^[A-Za-z0-9_.-]{1,64}$")
     scope_id: str = Field(min_length=1)
     """The home scope (project/bidder) the canary was planted in."""
-    value: str = Field(min_length=8)
+    value: str = Field(min_length=8, repr=False)
 
 
 class CanarySet(StrictModel):
+    model_config = ConfigDict(hide_input_in_errors=True)
+
     canary_set_id: str = Field(
         pattern=r"^SYN-CANARY-[0-9A-Za-z_-]{1,32}$|^CANARY-[0-9A-Za-z_-]{1,32}$"
     )
@@ -170,7 +175,12 @@ class ProfileFile(StrictModel):
     decision_ref: str
 
     @model_validator(mode="after")
-    def _static_invariants(self) -> Self:
+    def _static_invariants(self, info: ValidationInfo) -> Self:
+        """`load_profile` defers these (context `defer_invariants`) and runs every static check
+        itself, so it can refuse with `ProfileInvalidError`."""
+        context: object = info.context
+        if isinstance(context, dict) and cast("dict[str, object]", context).get("defer_invariants"):
+            return self
         from amber.deployment.rules.invariants import inv_1, inv_4, inv_7
 
         violations = [*inv_1(self), *inv_4(self), *inv_7(self)]
@@ -260,8 +270,10 @@ def load_private_capabilities(path: Path) -> PrivateCapabilities:
     return PrivateCapabilities.model_validate(read_yaml(path))
 
 
-def load_profile_file(path: Path) -> ProfileFile:
-    profile = ProfileFile.model_validate(read_yaml(path))
+def load_profile_file(path: Path, *, defer_invariants: bool = False) -> ProfileFile:
+    profile = ProfileFile.model_validate(
+        read_yaml(path), context={"defer_invariants": defer_invariants}
+    )
     if profile.profile_id != path.stem:
         raise ValueError(f"{path.name}: profile_id must equal the file name ({path.stem})")
     return profile

@@ -74,8 +74,7 @@ def test_input_is_not_mutated() -> None:
     assert before == PAYLOAD
 
 
-def test_shipped_placeholder_table_masks_nothing() -> None:
+def test_placeholder_table_is_refused() -> None:
     table = load_hybrid_redaction(CONFIG / "deployment" / "hybrid_redaction.yaml")
-    result = apply(PAYLOAD, table, profile_kind="hybrid")
-    assert result.payload == PAYLOAD
-    assert result.fields_masked == 0
+    with pytest.raises(RedactionRefused, match="unsigned placeholder"):
+        apply(PAYLOAD, table, profile_kind="hybrid")

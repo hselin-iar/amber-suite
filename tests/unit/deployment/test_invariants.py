@@ -77,11 +77,13 @@ def test_inv_2_ctx_tokens_leave_the_reserve() -> None:
     )
 
 
-def test_inv_3_one_registry_entry_per_alias() -> None:
+def test_alias_is_registered_once() -> None:
+    """A SCHEMA check; INV-3 ("a block is final") is tested on the guard in 12b
+    (`test_no_retry_attached_to_block`)."""
     private = read(PRIVATE)
     private["model_registry"].append(private["model_registry"][0] | {"model_id": "TBD-other"})
     profile = ProfileFile.model_validate(private)
-    assert _codes(inv.inv_3(profile)) == [("INV-3", "alias_registered_twice")]
+    assert _codes(inv.unique_aliases(profile)) == [("SCHEMA", "alias_registered_twice")]
 
 
 CLOUD_ENTRY = {
@@ -166,6 +168,35 @@ def test_inv_8_in_flight_run_keeps_its_profile(tmp_path: Path) -> None:
     ]
     assert _codes(inv.inv_8(run_profile, ("cloud", started.hash))) == [
         ("INV-8", "profile_changed_in_flight")
+    ]
+
+
+@pytest.mark.parametrize(
+    ("update", "code"),
+    [
+        ({"allowlist": [ALLOW]}, "INV-1"),
+        ({"telemetry": {"otel_endpoint": "http://otel:4317", "sinks": []}}, "INV-7"),
+    ],
+)
+def test_load_profile_refuses_load_time_invariants_with_profile_invalid(
+    tmp_path: Path, update: dict[str, Any], code: str
+) -> None:
+    root = copy_config(tmp_path)
+    write(root / "profiles" / "private.yaml", read(root / "profiles" / "private.yaml") | update)
+    with pytest.raises(ProfileInvalidError) as err:
+        load_profile(root / "profiles" / "private.yaml", FakeDecisions(), now=NOW)
+    assert code in [v.violation_code for v in err.value.violations]
+
+
+def test_load_profile_refuses_inv_4_with_profile_invalid(tmp_path: Path) -> None:
+    root = copy_config(tmp_path)
+    private = read(root / "profiles" / "private.yaml")
+    private["model_registry"] = [e for e in private["model_registry"] if e["alias"] != "checker"]
+    write(root / "profiles" / "private.yaml", private)
+    with pytest.raises(ProfileInvalidError) as err:
+        load_profile(root / "profiles" / "private.yaml", FakeDecisions(), now=NOW)
+    assert [(v.violation_code, v.detail_code) for v in err.value.violations] == [
+        ("INV-4", "alias_unresolved")
     ]
 
 

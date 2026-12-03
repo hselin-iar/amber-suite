@@ -126,7 +126,39 @@ def test_decision_ref_resolution(tmp_path: Path) -> None:
     assert issues["allow:byok-primary"] is None
     # one decision cannot cover a second subject
     assert issues["allow:byok-reviewer"] == "subject_mismatch"
-    assert issues["model:small"] == "subject_mismatch"
+    # an approve_endpoint decision cannot back a model ref
+    assert issues["model:small"] == "wrong_change_kind"
+
+
+def test_decision_must_fit_the_kind_of_ref() -> None:
+    model_decision = FakeDecisions(
+        decision("HD-M", change_kind="approve_model", subject_id="byok-primary")
+    )
+    result = resolve_decision_ref(
+        model_decision, "HD-M", owner="allow:byok-primary", subject_id="byok-primary"
+    )
+    assert result.issue == "wrong_change_kind"
+    selection = FakeDecisions(
+        decision("HD-S", change_kind="record_model_selection", subject_id="mid")
+    )
+    assert (
+        resolve_decision_ref(selection, "HD-S", owner="model:mid", subject_id="mid").issue is None
+    )
+
+
+def test_approval_fields_are_not_hashed(tmp_path: Path) -> None:
+    root = copy_config(tmp_path)
+    path = root / "profiles" / "private.yaml"
+    before = load_profile(path, FakeDecisions(), now=NOW).hash
+    signed = read(path) | {
+        "decision_ref": "HD-SYN-9",
+        "approved_by": "human:synthetic_owner",
+        "approved_at": "2026-12-05T09:00:00Z",
+    }
+    write(path, signed)
+    assert load_profile(path, FakeDecisions(), now=NOW).hash == before
+    write(path, signed | {"max_parallel_units": 2})
+    assert load_profile(path, FakeDecisions(), now=NOW).hash != before
 
 
 @pytest.mark.parametrize(

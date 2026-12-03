@@ -2,7 +2,7 @@
 
 Inputs are StrictModel, outputs and payloads OpenModel. Shared types come from
 `amber.core.contract` and are never redefined: `RoleAlias` and `ErrorCode` are the locked registry
-enums (DOC3 restates the same values as Literals). Accepted CRs built here (docs/adr/0001):
+enums (DOC3 restates the same values as Literals). CRs built here, as recorded in docs/adr/0001:
 CR-DOC3-private_deployment-02 (`ProfileView` field list; `RunContext.profile` imports it) and
 CR-DOC3-private_deployment-03 (`PolicyChangePayload`, registered for `policy_change` at import).
 

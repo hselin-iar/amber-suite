@@ -1,7 +1,8 @@
 """Payload classification for the egress guard (DOC3-private_deployment §P.2.6, §P.3.2 step 5).
 
 `classify(field_paths, doc_types)` looks each path up in the class registry: an exact key first,
-then the longest `prefix.*` subtree key. Ambiguity resolves to confidential, never lower:
+then the longest `prefix.*` subtree key; a path also takes the class of every row below it (a
+parent object carries its children). Ambiguity resolves to confidential, never lower:
 - a path with no row is `unclassified` (PD-4; the guard treats it as confidential, PD-3);
 - document text is free text, so every doc type is `unclassified` (`doc:<type>` in
   `unclassified_paths`), whether or not `free_text_doc_types` lists it;
@@ -49,6 +50,22 @@ def lookup(path: str, registry: ClassRegistry) -> ClassRow | None:
     return best[1] if best else None
 
 
+def covered_rows(path: str, registry: ClassRegistry) -> list[ClassRow]:
+    """Rows for data a path can carry: its own row (`lookup`) plus every row at or below it
+    (a key that, without `.*`, equals the path or starts with `path.`). Sending a parent object
+    sends its children, so the parent is never classed below them. Empty when the path itself
+    has no row (unclassified)."""
+    own = lookup(path, registry)
+    if own is None:
+        return []
+    below = [
+        row
+        for key, row in registry.rows.items()
+        if (stem := key.removesuffix(".*")) == path or stem.startswith(path + ".")
+    ]
+    return [own, *below]
+
+
 def trace_class(row: ClassRow) -> TraceDataClass:
     if row.policy_class == "confidential":
         return "price" if row.price else "vendor_confidential"
@@ -68,14 +85,15 @@ def classify(
     policy_class: PolicyClass = "public"
     data_class: TraceDataClass = "public"
     for path in field_paths:
-        row = lookup(path, registry)
-        if row is None:
+        rows = covered_rows(path, registry)
+        if not rows:
             unclassified.append(path)
             continue
-        if POLICY_ORDER[row.policy_class] > POLICY_ORDER[policy_class]:
-            policy_class = row.policy_class
-        if TRACE_ORDER[trace_class(row)] > TRACE_ORDER[data_class]:
-            data_class = trace_class(row)
+        for row in rows:
+            if POLICY_ORDER[row.policy_class] > POLICY_ORDER[policy_class]:
+                policy_class = row.policy_class
+            if TRACE_ORDER[trace_class(row)] > TRACE_ORDER[data_class]:
+                data_class = trace_class(row)
     unclassified.extend(f"doc:{doc_type}" for doc_type in doc_types)
     if unclassified or not (field_paths or doc_types):
         policy_class = "unclassified"

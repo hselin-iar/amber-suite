@@ -32,7 +32,12 @@ class ProfileInvalidError(ValueError):
 
 
 DecisionRefIssue = Literal[
-    "unresolved", "not_policy_change", "not_a_named_human", "not_affirmed", "subject_mismatch"
+    "unresolved",
+    "not_policy_change",
+    "wrong_change_kind",
+    "not_a_named_human",
+    "not_affirmed",
+    "subject_mismatch",
 ]
 
 

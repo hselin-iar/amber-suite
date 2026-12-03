@@ -1,11 +1,12 @@
 """PD-18 hybrid redaction (DOC3-private_deployment §P.3.2 step 9, §P.3.3).
 
 `apply(payload, table, profile_kind=...)` runs in `hybrid` only: `private` sends nothing
-outside and `cloud` has no redaction table, so both are refused. A rule's `field_path` matches
-the dotted path of a mapping key (list items share their parent's path), exactly or under a
-`prefix.*` rule. `mask` replaces the value with `MASK_TOKEN`; `drop` removes the key. The input
-is never mutated. `redaction_map_hash` hashes the sorted `{path, action}` pairs applied, never a
-value.
+outside and `cloud` has no redaction table, so both are refused; an unsigned placeholder table
+is refused too, so nothing passes as redacted before the table is signed. A rule's `field_path`
+matches the dotted path of a mapping key (list items share their parent's path), exactly or
+under a `prefix.*` rule. `mask` replaces the value with `MASK_TOKEN`; `drop` removes the key.
+The input is never mutated. `redaction_map_hash` hashes the sorted `{path, action}` pairs
+applied, never a value.
 """
 
 from __future__ import annotations
@@ -15,7 +16,12 @@ from dataclasses import dataclass
 from typing import Any, cast
 
 from amber.core.contract.tasks.deployment import ProfileKind
-from amber.deployment.config import HybridRedactionTable, RedactionRule, config_hash
+from amber.deployment.config import (
+    HybridRedactionTable,
+    RedactionRule,
+    config_hash,
+    is_placeholder,
+)
 
 MASK_TOKEN = "[REDACTED]"
 
@@ -47,6 +53,8 @@ def apply(
 ) -> RedactionResult:
     if profile_kind != "hybrid":
         raise RedactionRefused(f"redaction runs in hybrid only, not {profile_kind}")
+    if is_placeholder(table.basis):
+        raise RedactionRefused("the hybrid redaction table is an unsigned placeholder")
     applied: set[tuple[str, str]] = set()
     count = 0
 

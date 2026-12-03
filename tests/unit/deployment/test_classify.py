@@ -29,10 +29,13 @@ REGISTRY = ClassRegistry.model_validate(
 )
 POLICY = ClassPolicy(registry_version="syn-1", free_text_doc_types=["spec", "rfi"])
 PATHS = [
+    "project",
     "project.name",
     "project.site",
+    "project.bids",
     "project.bids.vendor",
     "project.bids.total",
+    "spec",
     "spec.section",
     "unknown.field",
 ]
@@ -49,6 +52,31 @@ def test_classify_registry() -> None:
     # exact key wins over a subtree key, the longest subtree wins over a shorter one
     assert _classify(["project.name", "spec.section"]).data_class == "public"
     assert _classify(["project.bids.x.y"]).policy_class == "confidential"
+
+
+def test_parent_path_takes_the_class_of_its_children() -> None:
+    parent = _classify(["project.bids"])
+    assert parent.policy_class == "confidential"
+    assert parent.data_class == "price"
+    registry = ClassRegistry.model_validate(
+        {
+            "version": "syn-1",
+            "basis": "synthetic",
+            "rows": {
+                "project": {"policy_class": "public", "basis": "synthetic"},
+                "project.bids.total": {
+                    "policy_class": "confidential",
+                    "price": True,
+                    "basis": "synthetic",
+                },
+            },
+        }
+    )
+    result = classify(["project"], [], registry=registry, policy=POLICY)
+    assert result.policy_class == "confidential"
+    assert result.data_class == "price"
+    sibling = classify(["projectx"], [], registry=registry, policy=POLICY)
+    assert sibling.policy_class == "unclassified"
 
 
 def test_unknown_field_is_unclassified() -> None:

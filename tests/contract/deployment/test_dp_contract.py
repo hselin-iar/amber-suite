@@ -456,11 +456,26 @@ def test_families_are_outcome_free() -> None:
 
 
 def test_no_deployment_forbidden_vocabulary() -> None:
-    """deployment/AGENTS.md: none of these words in an enum, finding, disclosure or doc string."""
-    source = Path(inspect.getfile(dp)).read_text(encoding="utf-8")
-    hits = re.findall(
-        r"\b(guaranteed|approved|secure|compliant|certified|air-gapped)\b", source, re.IGNORECASE
+    """deployment/AGENTS.md: none of these words in an enum, finding, disclosure or doc string,
+    across the contract module, `amber.deployment` and its config files."""
+    root = Path(inspect.getfile(dp)).parents[5]
+    files = [
+        Path(inspect.getfile(dp)),
+        *(root / "src" / "amber" / "deployment").rglob("*.py"),
+        *(root / "config" / "profiles").glob("*.yaml"),
+        *(root / "config" / "deployment").rglob("*.yaml"),
+        *(root / "config" / "egress_manifests").glob("*.yaml"),
+        root / "config" / "rulepacks" / "deployment.yaml",
+    ]
+    assert len(files) > 20
+    pattern = re.compile(
+        r"\b(guaranteed|approved|secure|compliant|certified|air-gapped)\b", re.IGNORECASE
     )
+    hits = [
+        f"{path.relative_to(root)}: {m.group(0)}"
+        for path in files
+        for m in pattern.finditer(path.read_text(encoding="utf-8"))
+    ]
     assert hits == []
 
 

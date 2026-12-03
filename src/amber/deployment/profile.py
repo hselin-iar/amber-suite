@@ -4,6 +4,9 @@
 `profile_hash = "sha256:" + sha256(canonical_json({"profile", "class_registry",
 "manifests": {caller: hash}, "capabilities", "hybrid_redaction" (hybrid only)}))`. Secret
 patterns, canaries and the rule pack are not hashed in (they are `DependsOn(kind="config")`).
+Deliberate deviation from §P.3.1 (lead decision; CR candidate): the profile's own approval
+fields `decision_ref`, `approved_by` and `approved_at` are left out of the hashed profile,
+because the approval refers to the hash and recording it in the file must not change the hash.
 Nothing here approves anything: approval is a `HumanDecision` written by `amber-deploy approve`.
 """
 
@@ -52,6 +55,14 @@ LOCATION_POLICY: dict[ProfileKind, Literal["LOCAL_ONLY", "CLOUD_ALLOWED", "HYBRI
     "hybrid": "HYBRID",
 }
 LOCAL_LLM_HOST = "llm"
+APPROVAL_FIELDS: set[str] = {"decision_ref", "approved_by", "approved_at"}
+"""Not hashed: the approval of a profile refers to its hash (module docstring)."""
+CHANGE_KINDS: dict[str, frozenset[str]] = {
+    "profile": frozenset({"approve_profile"}),
+    "allow": frozenset({"approve_endpoint"}),
+    "model": frozenset({"approve_model", "record_model_selection"}),
+}
+"""RT-01: the `PolicyChangePayload.change_kind` that can back each kind of ref."""
 
 
 class DecisionSource(Protocol):
@@ -68,7 +79,7 @@ def profile_hash(
     hybrid_redaction: HybridRedactionTable | None = None,
 ) -> str:
     inputs: dict[str, Any] = {
-        "profile": profile.model_dump(mode="json"),
+        "profile": profile.model_dump(mode="json", exclude=APPROVAL_FIELDS),
         "class_registry": class_registry.model_dump(mode="json"),
         "manifests": dict(sorted(manifests.hashes.items())),
         "capabilities": capabilities.model_dump(mode="json"),
@@ -125,9 +136,10 @@ def resolve_decision_ref(
     subject_id: str,
     profile_hash_: str | None = None,
 ) -> DecisionRefResult:
-    """RT-01 for one ref: a `policy_change` decision by a named human (`human:<name>`), with
-    `approve` true, about this subject; for the profile itself the decision's
-    `new_profile_hash` or `subject_hash` equals the current profile hash."""
+    """RT-01 for one ref: a `policy_change` decision by a named human (`human:<name>`), of the
+    change kind that fits the ref (`owner` prefix, `CHANGE_KINDS`), with `approve` true, about
+    this subject; for the profile itself the decision's `new_profile_hash` or `subject_hash`
+    equals the current profile hash."""
     decision = decisions.get(decision_ref)
     issue: DecisionRefIssue | None = None
     if decision is None:
@@ -138,7 +150,9 @@ def resolve_decision_ref(
         issue = "not_a_named_human"
     else:
         payload = PolicyChangePayload.model_validate(decision.decision)
-        if not payload.approve:
+        if payload.change_kind not in CHANGE_KINDS[owner.partition(":")[0]]:
+            issue = "wrong_change_kind"
+        elif not payload.approve:
             issue = "not_affirmed"
         elif profile_hash_ is not None:
             if profile_hash_ not in (payload.new_profile_hash, decision.subject_hash):
@@ -159,7 +173,7 @@ def load_profile(
     `ProfileInvalidError`) on any static violation; reports RT-01 issues and drops expired
     allowlist entries from the effective allowlist."""
     root = config_dir if config_dir is not None else path.parent.parent
-    profile = load_profile_file(path)
+    profile = load_profile_file(path, defer_invariants=True)
     rulepack: DeploymentRulePack = load_rulepack(root / "rulepacks" / "deployment.yaml")
     registry = load_class_registry(root / "deployment" / "class_registry.yaml")
     manifests = load_manifests(root / "egress_manifests")
