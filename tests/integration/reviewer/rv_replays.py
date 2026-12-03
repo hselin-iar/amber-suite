@@ -279,7 +279,21 @@ SCENARIOS: dict[str, Scenario] = {
                 _call("tc2", ids.T_READ_PAGE, {"document_id": DOC_QUOTE, "page_no": 2}),
                 _call("tc3", ids.T_READ_PAGE, {"document_id": DOC_QUOTE, "page_no": 1}),
                 _call("tc4", ids.T_READ_PAGE, {"document_id": DOC_QUOTE, "page_no": 2}),
-                _call("tc5", ids.T_READ_PAGE, {"document_id": DOC_QUOTE, "page_no": 1}),
+            ],
+        ),
+        # trial 1 spends all 4 of its calls (the last one submits not_supported); the call held
+        # back for RC-17 is still there, so the second trial runs and agrees
+        Scenario(
+            "rf_agentic_full_trial",
+            ids.REVIEW_FINDINGS,
+            "agentic",
+            REVIEW_SS,
+            lead_time_target,
+            [
+                _call("tc1", ids.T_GET_FINDING, {"finding_id": T1}),
+                _call("tc2", ids.T_READ_PAGE, {"document_id": DOC_QUOTE, "page_no": 2}),
+                *_agentic(T1, SS_MISMATCH, doc=DOC_QUOTE, page=2, quote=LEAD_QUOTE)[1:3],
+                _flat(SS_MISMATCH, [OWN_LEAD], "The quoted line does not state that claim."),
             ],
         ),
         # two targets in two scopes, one unit each (units run in item-id order: T2 first). The T2

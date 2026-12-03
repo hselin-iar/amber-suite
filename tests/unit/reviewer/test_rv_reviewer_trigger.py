@@ -178,10 +178,20 @@ class FakeStore:
             if (r, target_finding_id) not in self.link_states
         ]
 
+    def link_state(self, review_finding_id: str, target_finding_id: str) -> Any:
+        key = (review_finding_id, target_finding_id)
+        if key in self.link_states:
+            return self.link_states[key]
+        known = any(r == review_finding_id for r, _ in self.links.get(target_finding_id, []))
+        return "open" if known else None
+
     async def set_link_state(
         self, review_finding_id: str, target_finding_id: str, state: Any
-    ) -> None:
+    ) -> bool:
+        if self.link_state(review_finding_id, target_finding_id) != "open":
+            return False
         self.link_states[(review_finding_id, target_finding_id)] = state
+        return True
 
 
 def _env(findings: list[Finding]) -> Envelope:

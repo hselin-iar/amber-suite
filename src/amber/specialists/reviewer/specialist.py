@@ -276,16 +276,25 @@ class ReviewerSpecialist(BaseSpecialist):
         for item in items:
             # `budget.tools_per_trial` is per finding the item reads: a consistency pair or a
             # pairwise comparison reads two or three findings in the same trial (§P.3.8)
+            first = per_trial * len(item.targets)
+            wanted = 0 if item.check_kind == "pairwise" else second
+            trial_cap = max(1, min(first, caps.tools))
+            # trial 1 (AgentLoop or pipeline) is capped at its own allowance; the reserved calls
+            # are spent only by `second_trial` (`_second_trials`), within the run's tool cap
+            reserve = max(0, min(first + wanted, caps.tools) - trial_cap)
+            if wanted and reserve < wanted:
+                state.checks_run.append(
+                    _check(
+                        ids.RC_17,
+                        "skipped",
+                        item.item_id,
+                        f"{reserve} of {wanted} second-trial tool call(s) reserved: the unit cap "
+                        f"{first + wanted} is clamped to the run's {caps.tools}",
+                    )
+                )
             sub = ctx.budget.child(
                 Budget(
-                    tools=max(
-                        1,
-                        min(
-                            per_trial * len(item.targets)
-                            + (0 if item.check_kind == "pairwise" else second),
-                            caps.tools,
-                        ),
-                    ),
+                    tools=trial_cap,
                     tokens=max(1, caps.tokens // n),
                     cost=None if caps.cost is None else caps.cost / n,
                     wall_ms=caps.wall_ms,
@@ -293,6 +302,7 @@ class ReviewerSpecialist(BaseSpecialist):
             )
             state.unit_of_budget[id(sub)] = item.item_id
             state.budget_of_unit[item.item_id] = sub
+            state.reserve_of_unit[item.item_id] = reserve
             state.sessions[item.item_id] = ItemSession(item=item)
             units.append(CoreUnit(unit_id=item.item_id, scope_ids=item.scope_ids, sub_budget=sub))
         return CorePlan(phases=[review], units=units)
@@ -351,8 +361,17 @@ class ReviewerSpecialist(BaseSpecialist):
             ):
                 continue
             session.second_wanted = True
-            budget = state.budget_of_unit.get(item_id, ctx.budget)
-            if budget.exhausted or budget.remaining().tools < 1:
+            # the reserved tool call(s), with what is left of the unit's tokens, cost and time
+            unit_budget = state.budget_of_unit[item_id]
+            reserve = state.reserve_of_unit.get(item_id, 0)
+            left = unit_budget.remaining()
+            if (
+                reserve < 1
+                or ctx.budget.exhausted
+                or left.tokens < 1
+                or left.wall_ms < 1
+                or (left.cost is not None and left.cost <= 0)
+            ):
                 session.second_cut = True
                 for k, unit in enumerate(outcome.units):
                     if unit.unit_id == item_id:
@@ -361,6 +380,9 @@ class ReviewerSpecialist(BaseSpecialist):
                         )
                 continue
             assert state.rubric is not None
+            budget = ctx.budget.child(
+                Budget(tools=reserve, tokens=left.tokens, cost=left.cost, wall_ms=left.wall_ms)
+            )
             unit_ctx = replace(ctx, budget=budget, scope_ids=item.scope_ids)
             trial = await second_trial(session, state.rubric, unit_ctx)
             session.second_verdict = trial.verdict

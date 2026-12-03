@@ -6,8 +6,8 @@ from __future__ import annotations
 import pytest
 
 from amber.core.contract.tasks.reviewer import InconclusivePayload, JudgedPayload
-from tests.integration.reviewer.rv_model_harness import ModelRun, replay_gateway
-from tests.integration.reviewer.rv_replays import T1, profile_id, run_scenario
+from tests.integration.reviewer.rv_model_harness import ModelRun, replay_gateway, run_model_tool
+from tests.integration.reviewer.rv_replays import SCENARIOS, T1, profile_id, run_scenario
 
 
 async def _replay(name: str) -> ModelRun:
@@ -70,3 +70,23 @@ async def test_agreeing_trials_release_the_flag_with_medium_band() -> None:
     (finding,) = run.envelope.findings
     assert finding.type == "source_mismatch"
     assert finding.confidence.band == "medium"
+
+
+@pytest.mark.asyncio
+async def test_a_run_cap_with_no_room_for_the_second_trial_says_so() -> None:
+    """The run's 4 tool calls are all trial 1's (`tools_per_trial` x 1 target): no call is held
+    for RC-17, a checks_run row says so, and the negative first verdict is not released."""
+    name = "rf_pipeline_trials_disagree"
+    s = SCENARIOS[name]
+    gateway, replay = replay_gateway(name, profile_id(name))
+    run = await run_model_tool(
+        s.store(), s.task, tool=s.tool, mode=s.mode, llm=gateway, tools=4, settings=s.settings
+    )
+    env = run.envelope
+    assert replay.remaining == 1  # the recorded second trial is never asked
+    rc17 = [c for c in env.checks_run if c.check_id == "RC-17"]
+    assert [c.result for c in rc17] == ["skipped"]
+    assert "0 of 1 second-trial tool call(s) reserved" in rc17[0].message
+    (finding,) = env.findings
+    payload = InconclusivePayload.model_validate(finding.payload)
+    assert (finding.type, payload.reason) == ("review_inconclusive", "budget_exhausted")

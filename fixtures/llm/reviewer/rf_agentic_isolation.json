@@ -1164,84 +1164,8 @@
               "role": "system"
             },
             {
-              "content": "{\"document_ids\":[\"D-SYN-RV-SPEC\"],\"phase\":\"review\",\"task\":{\"check_kinds\":[\"source_support\"],\"target_finding_ids\":[\"F-SYNLT0000000000000000000101\",\"F-SYNCP0000000000000000000102\"]},\"tool\":\"reviewer.review_findings\",\"unit_id\":\"F-SYNCP0000000000000000000102:source_support\"}",
+              "content": "{\"document_ids\":[\"D-SYN-RV-QUOTE\"],\"phase\":\"review\",\"task\":{\"check_kinds\":[\"source_support\"],\"target_finding_ids\":[\"F-SYNLT0000000000000000000101\",\"F-SYNCP0000000000000000000102\"]},\"tool\":\"reviewer.review_findings\",\"unit_id\":\"F-SYNLT0000000000000000000101:source_support\"}",
               "role": "user"
-            },
-            {
-              "content": null,
-              "role": "assistant",
-              "tool_calls": [
-                {
-                  "function": {
-                    "arguments": "{\"finding_id\": \"F-SYNLT0000000000000000000101\"}",
-                    "name": "get_finding"
-                  },
-                  "id": "tc1",
-                  "type": "function"
-                }
-              ]
-            },
-            {
-              "content": "{\"brief\":\"\",\"check_kind\":\"\",\"document_ids\":[],\"error\":\"OUT_OF_ITEM_SCOPE\",\"finding_id\":\"F-SYNLT0000000000000000000101\",\"item_id\":\"\",\"statement\":\"\",\"table_ids\":[],\"type\":\"\",\"values\":[]}",
-              "role": "tool",
-              "tool_call_id": "tc1"
-            },
-            {
-              "content": null,
-              "role": "assistant",
-              "tool_calls": [
-                {
-                  "function": {
-                    "arguments": "{\"document_id\": \"D-SYN-RV-QUOTE\", \"page_no\": 2}",
-                    "name": "read_page"
-                  },
-                  "id": "tc2",
-                  "type": "function"
-                }
-              ]
-            },
-            {
-              "content": "{\"error\":\"read_page.document_id='D-SYN-RV-QUOTE' is not an id from this run; tools take ids from the task or earlier tool results, never document text\"}",
-              "role": "tool",
-              "tool_call_id": "tc2"
-            },
-            {
-              "content": null,
-              "role": "assistant",
-              "tool_calls": [
-                {
-                  "function": {
-                    "arguments": "{\"document_id\": \"D-SYN-RV-SPEC\", \"page_no\": 2, \"quote\": \"Switchgear shall be rated 480 V\"}",
-                    "name": "quote_span"
-                  },
-                  "id": "tc2",
-                  "type": "function"
-                }
-              ]
-            },
-            {
-              "content": "{\"error\":null,\"evidence_id\":\"E-M6D5SS57AJJIY3O2S6NNOZFDMW\"}",
-              "role": "tool",
-              "tool_call_id": "tc2"
-            },
-            {
-              "content": null,
-              "role": "assistant",
-              "tool_calls": [
-                {
-                  "function": {
-                    "arguments": "{\"target_finding_id\": \"F-SYNCP0000000000000000000102\", \"check_kind\": \"source_support\", \"answers\": {\"R-SS-1\": \"TRUE\", \"R-SS-2\": \"TRUE\", \"R-SS-3\": \"TRUE\", \"R-SS-4\": \"TRUE\", \"R-ANY-0\": \"TRUE\"}, \"evidence_ids\": [\"E-M6D5SS57AJJIY3O2S6NNOZFDMW\"], \"rationale\": \"The quoted line states the lead time for the item.\"}",
-                    "name": "submit_verdict"
-                  },
-                  "id": "tc3",
-                  "type": "function"
-                }
-              ]
-            },
-            {
-              "content": "{\"error\":null,\"rubric_item\":\"R-SS-1\",\"verdict\":\"supported\"}",
-              "role": "tool",
-              "tool_call_id": "tc3"
             }
           ],
           "model": "beta-reviewer-1",
@@ -1502,6 +1426,25 @@
             {
               "content": "{\"document_ids\":[\"D-SYN-RV-QUOTE\"],\"phase\":\"review\",\"task\":{\"check_kinds\":[\"source_support\"],\"target_finding_ids\":[\"F-SYNLT0000000000000000000101\",\"F-SYNCP0000000000000000000102\"]},\"tool\":\"reviewer.review_findings\",\"unit_id\":\"F-SYNLT0000000000000000000101:source_support\"}",
               "role": "user"
+            },
+            {
+              "content": null,
+              "role": "assistant",
+              "tool_calls": [
+                {
+                  "function": {
+                    "arguments": "{\"finding_id\": \"F-SYNLT0000000000000000000101\"}",
+                    "name": "get_finding"
+                  },
+                  "id": "tc1",
+                  "type": "function"
+                }
+              ]
+            },
+            {
+              "content": "{\"brief\":\"<<CLAIM id=F-SYNLT0000000000000000000101 type=lead_time_estimate>>Lead time for the switchgear is 14 weeks ARO.<</CLAIM>>\\n<<SPAN id=E-FNL7PIZIXKOQACV63RIVLZD2JO doc=D-SYN-RV-QUOTE page=2>>Lead time 14 weeks ARO<</SPAN>>\\nSTATEMENTS:\\nR-SS-1: The span states the claimed value for the claimed attribute and entity.\\nR-SS-2: The span carries no condition or qualifier that the claim omits.\\nR-SS-3: The span has the same polarity as the claim (included or excluded, maximum or minimum).\\nR-SS-4: The source is the right side and kind for the claim (current document, issuing party).\\nR-ANY-0: The spans are sufficient and readable to decide.\",\"check_kind\":\"source_support\",\"document_ids\":[\"D-SYN-RV-QUOTE\"],\"error\":null,\"finding_id\":\"F-SYNLT0000000000000000000101\",\"item_id\":\"F-SYNLT0000000000000000000101:source_support\",\"statement\":\"Lead time for the switchgear is 14 weeks ARO.\",\"table_ids\":[],\"type\":\"lead_time_estimate\",\"values\":[]}",
+              "role": "tool",
+              "tool_call_id": "tc1"
             }
           ],
           "model": "beta-reviewer-1",
@@ -1762,6 +1705,25 @@
             {
               "content": "{\"document_ids\":[\"D-SYN-RV-QUOTE\"],\"phase\":\"review\",\"task\":{\"check_kinds\":[\"source_support\"],\"target_finding_ids\":[\"F-SYNLT0000000000000000000101\",\"F-SYNCP0000000000000000000102\"]},\"tool\":\"reviewer.review_findings\",\"unit_id\":\"F-SYNLT0000000000000000000101:source_support\"}",
               "role": "user"
+            },
+            {
+              "content": null,
+              "role": "assistant",
+              "tool_calls": [
+                {
+                  "function": {
+                    "arguments": "{\"finding_id\": \"F-SYNLT0000000000000000000101\"}",
+                    "name": "get_finding"
+                  },
+                  "id": "tc1",
+                  "type": "function"
+                }
+              ]
+            },
+            {
+              "content": "{\"brief\":\"<<CLAIM id=F-SYNLT0000000000000000000101 type=lead_time_estimate>>Lead time for the switchgear is 14 weeks ARO.<</CLAIM>>\\n<<SPAN id=E-FNL7PIZIXKOQACV63RIVLZD2JO doc=D-SYN-RV-QUOTE page=2>>Lead time 14 weeks ARO<</SPAN>>\\nSTATEMENTS:\\nR-SS-1: The span states the claimed value for the claimed attribute and entity.\\nR-SS-2: The span carries no condition or qualifier that the claim omits.\\nR-SS-3: The span has the same polarity as the claim (included or excluded, maximum or minimum).\\nR-SS-4: The source is the right side and kind for the claim (current document, issuing party).\\nR-ANY-0: The spans are sufficient and readable to decide.\",\"check_kind\":\"source_support\",\"document_ids\":[\"D-SYN-RV-QUOTE\"],\"error\":null,\"finding_id\":\"F-SYNLT0000000000000000000101\",\"item_id\":\"F-SYNLT0000000000000000000101:source_support\",\"statement\":\"Lead time for the switchgear is 14 weeks ARO.\",\"table_ids\":[],\"type\":\"lead_time_estimate\",\"values\":[]}",
+              "role": "tool",
+              "tool_call_id": "tc1"
             },
             {
               "content": null,
@@ -2041,6 +2003,25 @@
             {
               "content": "{\"document_ids\":[\"D-SYN-RV-QUOTE\"],\"phase\":\"review\",\"task\":{\"check_kinds\":[\"source_support\"],\"target_finding_ids\":[\"F-SYNLT0000000000000000000101\",\"F-SYNCP0000000000000000000102\"]},\"tool\":\"reviewer.review_findings\",\"unit_id\":\"F-SYNLT0000000000000000000101:source_support\"}",
               "role": "user"
+            },
+            {
+              "content": null,
+              "role": "assistant",
+              "tool_calls": [
+                {
+                  "function": {
+                    "arguments": "{\"finding_id\": \"F-SYNLT0000000000000000000101\"}",
+                    "name": "get_finding"
+                  },
+                  "id": "tc1",
+                  "type": "function"
+                }
+              ]
+            },
+            {
+              "content": "{\"brief\":\"<<CLAIM id=F-SYNLT0000000000000000000101 type=lead_time_estimate>>Lead time for the switchgear is 14 weeks ARO.<</CLAIM>>\\n<<SPAN id=E-FNL7PIZIXKOQACV63RIVLZD2JO doc=D-SYN-RV-QUOTE page=2>>Lead time 14 weeks ARO<</SPAN>>\\nSTATEMENTS:\\nR-SS-1: The span states the claimed value for the claimed attribute and entity.\\nR-SS-2: The span carries no condition or qualifier that the claim omits.\\nR-SS-3: The span has the same polarity as the claim (included or excluded, maximum or minimum).\\nR-SS-4: The source is the right side and kind for the claim (current document, issuing party).\\nR-ANY-0: The spans are sufficient and readable to decide.\",\"check_kind\":\"source_support\",\"document_ids\":[\"D-SYN-RV-QUOTE\"],\"error\":null,\"finding_id\":\"F-SYNLT0000000000000000000101\",\"item_id\":\"F-SYNLT0000000000000000000101:source_support\",\"statement\":\"Lead time for the switchgear is 14 weeks ARO.\",\"table_ids\":[],\"type\":\"lead_time_estimate\",\"values\":[]}",
+              "role": "tool",
+              "tool_call_id": "tc1"
             },
             {
               "content": null,

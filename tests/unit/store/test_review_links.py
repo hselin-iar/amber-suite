@@ -136,3 +136,77 @@ async def test_another_scope_can_neither_read_nor_write_links(store: Store) -> N
     with pytest.raises(KeyError):
         await ReviewLinkRepo(store, _guard(OWNER)).set_link_state("RF-X", target, "superseded")
     assert _states(store) == {"RF-1": "open"}
+
+
+def _disputing(rid: str, target: str) -> Any:
+    return make_envelope([], []).model_copy(
+        update={
+            "findings": [
+                make_finding("test.delivery", "line-1", []).model_copy(
+                    update={
+                        "finding_id": rid,
+                        "type": "cross_specialist_inconsistency",
+                        "severity": "review",
+                        "target_finding_ids": [target],
+                    }
+                )
+            ]
+        }
+    )
+
+
+@pytest.mark.asyncio
+async def test_a_closed_link_never_moves_again(store: Store) -> None:
+    """superseded -> resolved_by_human is a no-op, and the dispute is not resolved by it."""
+    target = await _plant(store)
+    await _link(store, "RF-1", target)
+    repo = ReviewLinkRepo(store, _guard(OWNER))
+    await repo.set_dispute_state(target, "disputed")
+    assert await repo.set_link_state("RF-1", target, "superseded") is True
+    assert await resolve_by_human(repo, target, review_finding_id="RF-1") is False
+    assert await repo.set_link_state("RF-1", target, "cleared_by_rerun") is False
+    assert _states(store) == {"RF-1": "superseded"}
+    assert _dispute(store, target) == "disputed"
+
+
+@pytest.mark.asyncio
+async def test_a_link_never_moves_back_to_open(store: Store) -> None:
+    target = await _plant(store)
+    await _link(store, "RF-1", target)
+    repo = ReviewLinkRepo(store, _guard(OWNER))
+    with pytest.raises(ValueError, match="only moves out of 'open'"):
+        await repo.set_link_state("RF-1", target, "open")
+    await repo.set_link_state("RF-1", target, "resolved_by_human")
+    with pytest.raises(ValueError, match="only moves out of 'open'"):
+        await repo.set_link_state("RF-1", target, "open")
+    assert _states(store) == {"RF-1": "resolved_by_human"}
+
+
+@pytest.mark.asyncio
+async def test_resolve_then_supersede_keeps_the_human_resolution(store: Store) -> None:
+    """A later round superseding a link a person already resolved writes nothing."""
+    target = await _plant(store)
+    await _link(store, "RF-1", target)
+    await _link(store, "RF-2", target, round_no=2)
+    repo = ReviewLinkRepo(store, _guard(OWNER))
+    assert await resolve_by_human(repo, target, review_finding_id="RF-1") is True
+    assert await repo.set_link_state("RF-1", target, "superseded") is False
+    fx = await apply_review_effects(_disputing("RF-2", target), repo, round_info=RoundInfo(2))
+    assert fx.superseded_links == []
+    assert _states(store) == {"RF-1": "resolved_by_human", "RF-2": "open"}
+
+
+@pytest.mark.asyncio
+async def test_a_settled_review_finding_never_reopens_the_dispute(store: Store) -> None:
+    """The same review finding applied again (a replay) leaves a resolved dispute resolved."""
+    target = await _plant(store)
+    await _link(store, "RF-1", target)
+    repo = ReviewLinkRepo(store, _guard(OWNER))
+    fx = await apply_review_effects(_disputing("RF-1", target), repo)
+    assert fx.disputed == [target]
+    assert _dispute(store, target) == "disputed"
+    assert await resolve_by_human(repo, target, review_finding_id="RF-1") is True
+    assert _dispute(store, target) == "resolved"
+    again = await apply_review_effects(_disputing("RF-1", target), repo)
+    assert again.disputed == []
+    assert _dispute(store, target) == "resolved"

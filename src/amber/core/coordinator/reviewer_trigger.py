@@ -292,9 +292,15 @@ class ReviewEffectsStore(Protocol):
         """(review_finding_id, round_no) of the target's open review links."""
         ...
 
+    def link_state(self, review_finding_id: str, target_finding_id: str) -> LinkState | None:
+        """The link's state, or None when the reviewer stored no such link."""
+        ...
+
     async def set_link_state(
         self, review_finding_id: str, target_finding_id: str, state: LinkState
-    ) -> None: ...
+    ) -> bool:
+        """Move an open link out of `open`; False (nothing written) if it already left it."""
+        ...
 
 
 @dataclass
@@ -321,9 +327,14 @@ async def apply_review_effects(
         targets = list(f.target_finding_ids)
         if f.type in DISPUTING:
             for t in targets:
-                if t not in fx.disputed:
-                    await store.set_dispute_state(t, "disputed")
-                    fx.disputed.append(t)
+                if t in fx.disputed:
+                    continue
+                if store.link_state(f.finding_id, t) not in (None, "open"):
+                    # this review finding's challenge was already settled (resolved, cleared or
+                    # superseded): it never reopens the target's dispute
+                    continue
+                await store.set_dispute_state(t, "disputed")
+                fx.disputed.append(t)
         if f.type in NOT_FLAGS:
             continue
         flagged.update(targets)
@@ -337,8 +348,8 @@ async def apply_review_effects(
             if review_id in current:
                 continue
             # an earlier round's link on a target this round flagged again
-            await store.set_link_state(review_id, t, "superseded")
-            fx.superseded_links.append((review_id, t))
+            if await store.set_link_state(review_id, t, "superseded"):
+                fx.superseded_links.append((review_id, t))
     if round_info.round_no >= 2:
         fx.escalated = sorted(flagged)
         fx.follow_up_allowed = False
@@ -348,9 +359,11 @@ async def apply_review_effects(
 async def clear_by_rerun(store: ReviewEffectsStore, target_finding_id: str) -> list[str]:
     """A re-run of the producer that clears the challenge: its open links become
     `cleared_by_rerun` and `dispute_state` becomes `resolved`."""
-    cleared = [rid for rid, _ in store.open_links(target_finding_id)]
-    for rid in cleared:
-        await store.set_link_state(rid, target_finding_id, "cleared_by_rerun")
+    cleared = [
+        rid
+        for rid, _ in store.open_links(target_finding_id)
+        if await store.set_link_state(rid, target_finding_id, "cleared_by_rerun")
+    ]
     if cleared:
         await store.set_dispute_state(target_finding_id, "resolved")
     return cleared
@@ -358,11 +371,14 @@ async def clear_by_rerun(store: ReviewEffectsStore, target_finding_id: str) -> l
 
 async def resolve_by_human(
     store: ReviewEffectsStore, target_finding_id: str, *, review_finding_id: str
-) -> None:
-    """A `HumanDecision` of kind dispute_resolution on the link."""
-    await store.set_link_state(review_finding_id, target_finding_id, "resolved_by_human")
+) -> bool:
+    """A `HumanDecision` of kind dispute_resolution on the link. Returns False, writing
+    nothing, when the link is no longer open (superseded or cleared meanwhile)."""
+    if not await store.set_link_state(review_finding_id, target_finding_id, "resolved_by_human"):
+        return False
     if not store.open_links(target_finding_id):
         await store.set_dispute_state(target_finding_id, "resolved")
+    return True
 
 
 def readiness_cap(

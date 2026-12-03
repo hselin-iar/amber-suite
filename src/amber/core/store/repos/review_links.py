@@ -7,7 +7,7 @@ coordinator, through this repo (it satisfies `coordinator.reviewer_trigger.Revie
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Literal, cast
 
 from sqlalchemy import Connection, select, update
 
@@ -46,10 +46,27 @@ class ReviewLinkRepo:
             out.append((str(r.review_finding_id), int(r.round_no)))
         return out
 
+    def link_state(self, review_finding_id: str, target_finding_id: str) -> LinkState | None:
+        q = select(link.c.state, link.c.scope_id).where(
+            link.c.review_finding_id == review_finding_id,
+            link.c.target_finding_id == target_finding_id,
+        )
+        with self._store.read() as conn:
+            row = conn.execute(q).one_or_none()
+        if row is None:
+            return None
+        self._guard.check(row.scope_id)
+        return cast(LinkState, row.state)
+
     async def set_link_state(
         self, review_finding_id: str, target_finding_id: str, state: LinkState
-    ) -> None:
-        def op(conn: Connection) -> None:
+    ) -> bool:
+        """Move an `open` link to `state`. Returns False (nothing written) when the link has
+        already left `open`; links never move back to `open` or between closed states."""
+        if state == "open":
+            raise ValueError("a review link only moves out of 'open'")
+
+        def op(conn: Connection) -> bool:
             scope_id = conn.execute(
                 select(link.c.scope_id).where(
                     link.c.review_finding_id == review_finding_id,
@@ -59,13 +76,15 @@ class ReviewLinkRepo:
             if scope_id is None:
                 raise KeyError((review_finding_id, target_finding_id))
             self._guard.check_write(scope_id)
-            conn.execute(
+            done = conn.execute(
                 update(link)
                 .where(
                     link.c.review_finding_id == review_finding_id,
                     link.c.target_finding_id == target_finding_id,
+                    link.c.state == "open",
                 )
                 .values(state=state)
             )
+            return done.rowcount > 0
 
-        await self._store.write(op)
+        return await self._store.write(op)

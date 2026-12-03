@@ -101,11 +101,29 @@ async def test_budget_exhaustion_ends_the_item_partial_never_error() -> None:
     payload = InconclusivePayload.model_validate(finding.payload)
     assert (finding.type, payload.reason) == ("review_inconclusive", "budget_exhausted")
     assert finding.confidence.method == "inconclusive:budget_exhausted"
-    # budget.tools_per_trial for one target, plus one call held for an RC-17 second trial
-    assert len(_tool_calls(run)) == 5
+    # trial 1 gets budget.tools_per_trial for one target; the RC-17 call is not its to spend
+    assert len(_tool_calls(run)) == 4
     reasons = sorted(str(i.reason_code) for i in env.open_items)
     assert reasons == ["EVIDENCE_INSUFFICIENT", "EVIDENCE_INSUFFICIENT"]  # loop's and RC-17's
     assert not any(i.blocking for i in env.open_items)
+
+
+@pytest.mark.asyncio
+async def test_trial_one_spending_its_allowance_still_leaves_the_second_trial() -> None:
+    """RC-17: trial 1 uses all 4 of its calls and submits not_supported; the held-back call is
+    still there, so the second trial runs (not `budget_exhausted`) and agrees."""
+    run = await _replay("rf_agentic_full_trial")
+    env = run.envelope
+    assert len(_tool_calls(run)) == 4
+    (finding,) = env.findings
+    assert finding.type == "source_mismatch"
+    payload = JudgedPayload.model_validate(finding.payload)
+    assert payload.trial_verdicts == ["not_supported", "not_supported"]
+    assert finding.confidence.method == "rubric+2_trials_agree"
+    assert not any(str(e.code) == "BUDGET_EXHAUSTED" for e in env.errors)
+    rc17 = [c for c in env.checks_run if c.check_id == "RC-17"]
+    assert [c.result for c in rc17] == ["pass"]
+    assert env.run.budget_used["tools"] == 5  # 4 by trial 1, 1 by the second trial
 
 
 @pytest.mark.asyncio

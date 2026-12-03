@@ -30,7 +30,7 @@ import logging
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from typing import TYPE_CHECKING, Any, Literal, Protocol, cast
 
 from amber.core.agent.budget import Budget, BudgetHandle
@@ -158,6 +158,8 @@ class LiveRun:
     review_scheduled: bool = False
     """The coordinator's reviewer trigger ran for this run (once, after the producers)."""
     review_effects: list[ReviewEffects] = field(default_factory=lambda: [])
+    replayed_nodes: set[str] = field(default_factory=lambda: set())
+    """Node ids whose envelope came from the node ledger (completed by an earlier call)."""
     finished: bool = False
     status: Status | None = None
     started_at: datetime | None = None
@@ -250,8 +252,16 @@ class Scheduler:
                             live.notes.errors.append(error_item(exc))
                             continue
                         self._finish_node(live, node_id, env)
-                        if live.plan.nodes[node_id].specialist == REVIEWER:
-                            await self._apply_review(live, env)
+                        if (
+                            live.plan.nodes[node_id].specialist == REVIEWER
+                            and node_id not in live.replayed_nodes
+                        ):
+                            # a replayed review was applied by the call that ran it
+                            try:
+                                await self._apply_review(live, env)
+                            except Exception as exc:
+                                # a failed review write is recorded; the run goes on
+                                live.notes.errors.append(error_item(exc))
         finally:
             for task in running.values():
                 task.cancel()
@@ -275,13 +285,22 @@ class Scheduler:
         ]
         hits = evaluate_triggers(produced, live.size, live.profile)
         rules = load_rulepack("reviewer")
-        for fid in sample_spot_checks(
-            produced,
-            Decimal(str(rules.get("spot_check.rate"))),
-            live.request.correlation_id,
-            large=live.size == "large",
-        ):
-            hits.append(TriggerHit("TR-8", fid))
+        rate = _spot_check_rate(rules.get("spot_check.rate"))
+        if rate is None:
+            live.notes.checks.append(
+                CheckRun(
+                    check_id="TR-8",
+                    result="skipped",
+                    location="spot_check.rate",
+                    message=f"no valid spot_check.rate in the reviewer rule pack "
+                    f"({rules.get('spot_check.rate')!r}): no spot checks sampled",
+                )
+            )
+        else:
+            sampled = sample_spot_checks(
+                produced, rate, live.request.correlation_id, large=live.size == "large"
+            )
+            hits.extend(TriggerHit("TR-8", fid) for fid in sampled)
         asked: set[str] = set()
         for node in live.plan.nodes.values():
             if node.specialist == REVIEWER:
@@ -370,6 +389,7 @@ class Scheduler:
         done = live.memory.nodes.get(key)
         if done is not None:
             # Completed by an earlier call or before a pause: never run twice (F3).
+            live.replayed_nodes.add(node.node_id)
             node_emitter.emit(
                 "step.finished",
                 {
@@ -724,6 +744,17 @@ def _not_reviewed(finding_id: str, hits: list[TriggerHit]) -> OpenItem:
         finding_ids=[finding_id],
         owner_role="procurement_manager",
     )
+
+
+def _spot_check_rate(value: Any) -> Decimal | None:
+    """`spot_check.rate` as a share in [0, 1], or None when it is missing or not a number."""
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        rate = Decimal(str(value))
+    except InvalidOperation:
+        return None
+    return rate if rate.is_finite() and Decimal(0) <= rate <= Decimal(1) else None
 
 
 def error_item(exc: BaseException) -> ErrorItem:

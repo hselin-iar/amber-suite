@@ -225,9 +225,12 @@ class RunState:
     """Model items by item_id = CoreUnit.unit_id (code-lane items are decided in pre_core)."""
     sessions: dict[str, ItemSession] = field(default_factory=lambda: dict[str, ItemSession]())
     unit_of_budget: dict[int, str] = field(default_factory=lambda: dict[int, str]())
-    budget_of_unit: dict[str, Any] = field(default_factory=lambda: dict[str, Any]())
-    """Item id -> the unit's own `BudgetHandle` (the second trial is charged to it, RC-17)."""
     """id(CoreUnit.sub_budget) -> item_id: the locked `toolset(ctx)` sees only the unit's ctx."""
+    budget_of_unit: dict[str, Any] = field(default_factory=lambda: dict[str, Any]())
+    """Item id -> trial 1's `BudgetHandle` (`tools_per_trial` x targets; its tokens, cost and
+    time left are the second trial's)."""
+    reserve_of_unit: dict[str, int] = field(default_factory=lambda: dict[str, int]())
+    """Item id -> tool calls held back for the RC-17 second trial (trial 1 cannot spend them)."""
     factory: Any = None
     """The run's `FindingFactory` (uniqueness spans pre_core and post_core findings)."""
     reviewed: int = 0
