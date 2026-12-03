@@ -241,10 +241,57 @@ def _matching_endorsements(
         )
         if any(item is None for item in cites):
             continue
-        matches[(effective, min(expiration, end_of_policy), endorsement.condition is not None)] = (
-            tuple(item for item in (*certificate_evidence, *cites) if item is not None)
+        conditional = endorsement.condition is not None
+        contract_citations: tuple[Evidence, ...] = ()
+        if (
+            endorsement.condition is not None
+            and _name(endorsement.condition.raw_text)
+            == "coverage applies only when a written contract is in effect."
+        ):
+            contract = _active_contract(ctx, prepasses, insured, holder.raw_text, as_of)
+            if contract is not None:
+                contract_start, contract_end, contract_citations = contract
+                effective = max(effective, contract_start)
+                expiration = min(expiration, contract_end)
+                conditional = False
+        matches[(effective, min(expiration, end_of_policy), conditional)] = tuple(
+            item
+            for item in (*certificate_evidence, *cites, *contract_citations)
+            if item is not None
         )
     return matches
+
+
+def _active_contract(
+    ctx: RunContext,
+    prepasses: Sequence[PrepassResult],
+    insured: str,
+    holder: str,
+    as_of: date,
+) -> tuple[date, date, tuple[Evidence, ...]] | None:
+    matches: dict[tuple[date, date], tuple[Evidence, ...]] = {}
+    for prepass in prepasses:
+        contract = prepass.executed_contract
+        if prepass.quarantined or contract is None:
+            continue
+        if (
+            contract.project_id.raw_text.strip() != ctx.request.project_id
+            or _name(contract.contractor.raw_text) != insured
+            or _name(contract.owner.raw_text) != _name(holder)
+        ):
+            continue
+        start = parse_date(contract.effective.raw_text, "unknown", None).value
+        end = parse_date(contract.expiration.raw_text, "unknown", None).value
+        if start is None or end is None or not start <= as_of <= end:
+            continue
+        citations = tuple(_verified_citation(ctx, field) for field in contract.fields())
+        if any(item is None for item in citations):
+            continue
+        matches[(start, end)] = tuple(item for item in citations if item is not None)
+    if len(matches) != 1:
+        return None
+    (start, end), citations = next(iter(matches.items()))
+    return start, end, citations
 
 
 @dataclass(frozen=True)
