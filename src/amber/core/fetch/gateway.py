@@ -527,13 +527,9 @@ class FetchGateway:
             terms_decision="allowed",
             liveness_checked_at=None,
         )
-        if self._register_snapshot is not None:
-            if archive is None:
-                return _refuse("SOURCE_UNAVAILABLE", final_url, "snapshot archive is unavailable")
+        if register_snapshot is not None and archive is not None:
             try:
-                document_id, page_count = self._register_snapshot(
-                    receipt, archive, body, content_type
-                )
+                registration = register_snapshot(receipt, archive, body, content_type)
             except PermissionError:
                 return _refuse(
                     "EGRESS_DENIED", final_url, "captured document is outside the run scope"
