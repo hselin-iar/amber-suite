@@ -6,7 +6,7 @@ from unittest.mock import Mock
 import pytest
 
 from amber.core.contract.tasks.prequal import CriterionTemplate, TradeScope
-from amber.core.ingest import PageData
+from amber.core.ingest import Cell, PageData, TableData
 from amber.core.store import ResultRepo, ScopeGuard, open_store, sqlite_url
 from amber.core.store.schema import metadata
 from amber.core.wiring import StoreHandle
@@ -26,6 +26,15 @@ async def test_assessment_supplies_facts_to_expiry(
     rule = criterion(
         CriterionTemplate.insurance_dates, operator="not_expired_on", unit="date", threshold=None
     )
+    ai_rule = criterion(
+        CriterionTemplate.additional_insured,
+        criterion_id="SYN-AI",
+        parameter="insurance.require_ai_endorsement",
+        policy_line="gl",
+        operator="present",
+        unit="enum",
+        threshold=True,
+    )
     if surety:
         rule = criterion(
             CriterionTemplate.bonding_single,
@@ -44,7 +53,7 @@ async def test_assessment_supplies_facts_to_expiry(
         package_value_usd=None,
         naics_code=None,
         trade_scope=TradeScope(work_states=["VA"]),
-        criteria=(rule,),
+        criteria=(rule,) if surety else (rule, ai_rule),
         source_document_hashes={},
         restricted_templates={},
         frozen_at=None,
@@ -67,6 +76,7 @@ async def test_assessment_supplies_facts_to_expiry(
     text = (
         "Certificate of Liability Insurance\nACORD 25 (2016/03)\n"
         "Insured: Synthetic Test Company\nPolicy expiration: 2026-11-30\n"
+        "Commercial General Liability 2026-11-30 Y\n"
     )
     if surety:
         text = (
@@ -74,6 +84,20 @@ async def test_assessment_supplies_facts_to_expiry(
             "Issuer role: surety\nSingle project limit: USD 2,000,000"
         )
     harness = make_context(task, texts={DOC_A: (SCOPE_A, text)})
+    base_page = harness.ctx.docs.page
+
+    def policy_page(_reader: object, document_id: str, number: int) -> PageData:
+        page = base_page(document_id, number)
+        table = TableData(
+            table_id="SYN-COI",
+            page_no=number,
+            header=(Cell("TYPE OF INSURANCE"), Cell("POLICY EXP"), Cell("ADDL INSR")),
+            rows=((Cell("Commercial General Liability"), Cell("2026-11-30"), Cell("Y")),),
+        )
+        return replace(page, tables=(table,))
+
+    if not surety:
+        monkeypatch.setattr(type(harness.ctx.docs), "page", policy_page)
     store = await open_store(sqlite_url(tmp_path / "assessment.db"))
     llm = Mock()
     try:
@@ -159,11 +183,25 @@ async def test_assessment_supplies_facts_to_expiry(
         await store.stop()
         store.close()
 
-    assert [
-        f.payload["criterion_status"] for f in assessed.findings if f.type == "criterion_result"
-    ] == ["met"]
-    assert [
-        f.payload["criterion_status"] for f in result.findings if f.type == "criterion_result"
-    ] == (["met"] if surety else ["flagged"])
+    assessed_status = {
+        f.payload["criterion_id"]: f.payload["criterion_status"]
+        for f in assessed.findings
+        if f.type == "criterion_result"
+    }
+    assert assessed_status == (
+        {rule.criterion_id: "met"}
+        if surety
+        else {rule.criterion_id: "met", ai_rule.criterion_id: "flagged"}
+    )
+    rechecked_status = {
+        f.payload["criterion_id"]: f.payload["criterion_status"]
+        for f in result.findings
+        if f.type == "criterion_result"
+    }
+    assert rechecked_status == (
+        {rule.criterion_id: "met"}
+        if surety
+        else {rule.criterion_id: "flagged", ai_rule.criterion_id: "flagged"}
+    )
     assert all(item.verified for item in [*assessed.evidence, *result.evidence])
     llm.chat.assert_not_called()
