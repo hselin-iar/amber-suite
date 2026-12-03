@@ -1,9 +1,11 @@
 """Code-first vendor identity resolution for the fixed pipeline runner."""
 
+from base64 import b32encode
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
+from hashlib import sha256
 from pathlib import Path
 from typing import Literal
 
@@ -50,7 +52,7 @@ from amber.core.contract.tasks.vendor_discovery import (
     VendorCandidatePayload,
     VendorLeadUnrankedPayload,
 )
-from amber.core.domain import name_match
+from amber.core.domain import name_match, split_name
 from amber.core.evidence import CiteError
 from amber.core.specialist import RunContext
 from amber.core.store import CompanyRepo, SchemaInvalid
@@ -207,16 +209,19 @@ def _release_identity_conflict(
     _review(state, ctx, ref, finding.finding_id)
 
 
-async def _resolve_name(
+def _resolve_name(
     ctx: RunContext,
     state: UnitState,
     config: DiscoveryConfig,
     factory: FindingFactory,
-    record: EntityRecord,
+    name: str,
     ref: str,
-    jurisdiction: str | None,
+    rows: Sequence[VerifiedIdentity],
+    *,
+    postal_code: str | None = None,
+    domain: str | None = None,
+    identifiers: Sequence[ResolveIdentifier] = (),
 ) -> VerifiedIdentity | None:
-    rows = await lookup_registry_name(ctx, config, record, jurisdiction)
     if not rows:
         return None
     rules = config.rules.vendor_discovery
@@ -233,15 +238,19 @@ async def _resolve_name(
     scored: list[tuple[VerifiedIdentity, PairScore, str]] = []
     for verified in rows:
         row = verified.row
-        postal_match = "postal_code" in verified.evidence and record.postal_code == row.postal_code
+        shared = {
+            field
+            for field, stated in (("postal_code", postal_code), ("domain", domain))
+            if stated and field in verified.evidence and stated == getattr(row, field)
+        }
         score = PairScore(
-            name_score=name_match(record.surface_name, row.legal_name).score,
-            shared_fields=frozenset({"postal_code"}) if postal_match else frozenset(),
+            name_score=name_match(name, row.legal_name).score,
+            shared_fields=frozenset(shared),
             contradicting_identifier=any(
                 identifier.scheme == row.scheme
                 and identifier.jurisdiction == row.jurisdiction
                 and identifier.value != row.number
-                for identifier in record.identifiers
+                for identifier in identifiers
             ),
         )
         if score.name_score >= params.t_near:
@@ -268,7 +277,7 @@ async def _resolve_name(
         evidence.update((item.evidence_id, item) for item in verified.evidence.values())
     payload = MatchCandidatesPayload(
         record_ref=ref,
-        surface_name=record.surface_name,
+        surface_name=name,
         candidates=candidates,
         reason=(
             "several_close"
@@ -310,71 +319,102 @@ async def _resolve(ctx: RunContext, state: UnitState) -> None:
             continue
         verified = next(iter(matches.values()), None)
         if verified is None:
-            verified = await _resolve_name(
-                ctx, state, data.config, factory, record, ref, data.task.jurisdiction_hint
+            rows = await lookup_registry_name(
+                ctx, data.config, record.surface_name, data.task.jurisdiction_hint
+            )
+            verified = _resolve_name(
+                ctx,
+                state,
+                data.config,
+                factory,
+                record.surface_name,
+                ref,
+                rows,
+                postal_code=record.postal_code,
+                domain=record.domain,
+                identifiers=record.identifiers,
             )
         if verified is not None:
-            row = verified.row
-            mint = await minter.mint_or_reuse(
-                IdentityStatus.REGISTRY_MATCHED,
-                [(row.scheme, row.jurisdiction or "", row.number)],
-                unresolved_match=False,
-                legal_name=row.legal_name,
-                source_id=verified.source_id,
-                observed_at=ctx.clock.now(),
-                evidence_id=verified.evidence["number"].evidence_id,
+            await _release_resolved(
+                ctx,
+                state,
+                factory,
+                minter,
+                verified,
+                ref,
+                record.surface_name,
+                postal_code=record.postal_code,
+                identifier_match=bool(matches),
             )
-            if isinstance(mint, MintBlocked):
-                _review(state, ctx, ref)
-                continue
-            score = name_match(record.surface_name, row.legal_name)
-            differences: list[Literal["name", "address", "postal_code", "identifier"]] = []
-            if score.normalised_a != score.normalised_b:
-                differences.append("name")
-            if (
-                record.postal_code
-                and "postal_code" in verified.evidence
-                and record.postal_code != row.postal_code
-            ):
-                differences.append("postal_code")
-            registry_status = EntityStatus.STATUS_UNKNOWN
-            # Provider-specific status vocabularies are not implied by identifier verification.
-            body = EntityResolvedPayload(
-                record_ref=ref,
-                surface_name=record.surface_name,
-                company_id=mint.company_id,
-                legal_name=row.legal_name,
-                identity_status="REGISTRY_MATCHED",
-                entity_status=registry_status,
-                registry_refs=[
-                    RegistryRefOut.model_validate(
-                        {
-                            "scheme": row.scheme,
-                            "jurisdiction": row.jurisdiction,
-                            "number": row.number,
-                            "source_id": verified.source_id,
-                            "evidence_id": verified.evidence["number"].evidence_id,
-                        }
-                    )
-                ],
-                matched_via="identifier" if matches else "name_corroborated",
-                stated_name_score=score.score,
-                stated_differences=differences,
+
+
+async def _release_resolved(
+    ctx: RunContext,
+    state: UnitState,
+    factory: FindingFactory,
+    minter: CompanyMinter,
+    verified: VerifiedIdentity,
+    ref: str,
+    name: str,
+    *,
+    postal_code: str | None = None,
+    identifier_match: bool = False,
+) -> None:
+    row = verified.row
+    mint = await minter.mint_or_reuse(
+        IdentityStatus.REGISTRY_MATCHED,
+        [(row.scheme, row.jurisdiction or "", row.number)],
+        unresolved_match=False,
+        legal_name=row.legal_name,
+        source_id=verified.source_id,
+        observed_at=ctx.clock.now(),
+        evidence_id=verified.evidence["number"].evidence_id,
+    )
+    if isinstance(mint, MintBlocked):
+        _review(state, ctx, ref)
+        return
+    score = name_match(name, row.legal_name)
+    differences: list[Literal["name", "address", "postal_code", "identifier"]] = []
+    if score.normalised_a != score.normalised_b:
+        differences.append("name")
+    if postal_code and "postal_code" in verified.evidence and postal_code != row.postal_code:
+        differences.append("postal_code")
+    evidence = verified.evidence
+    body = EntityResolvedPayload(
+        record_ref=ref,
+        surface_name=name,
+        company_id=mint.company_id,
+        legal_name=row.legal_name,
+        identity_status="REGISTRY_MATCHED",
+        entity_status=EntityStatus.STATUS_UNKNOWN,
+        registry_refs=[
+            RegistryRefOut.model_validate(
+                {
+                    "scheme": row.scheme,
+                    "jurisdiction": row.jurisdiction,
+                    "number": row.number,
+                    "source_id": verified.source_id,
+                    "evidence_id": evidence["number"].evidence_id,
+                }
             )
-            evidence = verified.evidence
-            finding = factory.build(
-                "entity_resolved",
-                body.model_dump(mode="json"),
-                statement=(
-                    "The supplied identifier matched a verified registry record."
-                    if matches
-                    else "The supplied name and postal code matched a verified registry record."
-                ),
-                confidence=_CONFIDENCE,
-                evidence_ids=[item.evidence_id for item in evidence.values()],
-            )
-            state.findings.append(_with_name_evidence(finding, evidence["legal_name"]))
-            state.evidence.update((item.evidence_id, item) for item in evidence.values())
+        ],
+        matched_via="identifier" if identifier_match else "name_corroborated",
+        stated_name_score=score.score,
+        stated_differences=differences,
+    )
+    finding = factory.build(
+        "entity_resolved",
+        body.model_dump(mode="json"),
+        statement=(
+            "The supplied identifier matched a verified registry record."
+            if identifier_match
+            else "The supplied name and corroborating field matched a verified registry record."
+        ),
+        confidence=_CONFIDENCE,
+        evidence_ids=[item.evidence_id for item in evidence.values()],
+    )
+    state.findings.append(_with_name_evidence(finding, evidence["legal_name"]))
+    state.evidence.update((item.evidence_id, item) for item in evidence.values())
 
 
 RESOLVE_PIPELINE = PipelineSpec(steps=(Step("resolve_entities", _resolve),))
@@ -549,6 +589,53 @@ def _log_rechecks(
 RECHECK_PIPELINE = PipelineSpec(steps=(Step("recheck_entities", _recheck),))
 
 
+async def _resolve_maker(ctx: RunContext, state: UnitState) -> None:
+    data = state.data
+    if not isinstance(data, FindState):
+        return
+    need = data.task.need
+    if need.maker_company_id:
+        companies = ctx.store.repo(CompanyRepo)
+        live = companies.resolve_id(need.maker_company_id)
+        known = len(live) == 1 and companies.get(live[0]) is not None
+        state.checks_run.append(
+            CheckRun(
+                check_id="A3-H4",
+                result="pass" if known else "skipped",
+                location=need.maker_company_id,
+                message=(
+                    "The stored maker company was found."
+                    if known
+                    else "The maker company is unresolved."
+                ),
+            )
+        )
+        return
+    name = need.maker_entity_text
+    if not name:
+        return
+    core = split_name(name).core
+    if not core:
+        return
+    ref = "MK-" + b32encode(sha256(core.encode()).digest()).decode("ascii")[:12]
+    rows = await lookup_registry_name(ctx, data.config, name, None, maker_only=True)
+    factory = FindingFactory()
+    verified = _resolve_name(
+        ctx, state, data.config, factory, name, ref, rows, domain=need.maker_domain
+    )
+    if verified is not None:
+        await _release_resolved(
+            ctx, state, factory, ctx.store.repo(CompanyMinter), verified, ref, name
+        )
+
+
+def _vendor_count(state: UnitState) -> int:
+    return sum(
+        item.type in {"vendor_discovery.vendor_lead_unranked", "vendor_discovery.vendor_candidate"}
+        for item in state.findings
+    )
+
+
 async def _find_project_list(ctx: RunContext, state: UnitState) -> None:
     data = state.data
     if not isinstance(data, FindState):
@@ -558,7 +645,7 @@ async def _find_project_list(ctx: RunContext, state: UnitState) -> None:
         return
     if task.source_classes is not None and SourceClass.PROJECT_LIST not in task.source_classes:
         return
-    if len(state.findings) >= task.target_count:
+    if _vendor_count(state) >= task.target_count:
         return
 
     factory = FindingFactory()
@@ -621,7 +708,7 @@ async def _find_project_list(ctx: RunContext, state: UnitState) -> None:
             state.findings.append(_with_name_evidence(finding, evidence, field="surface_name"))
             state.evidence[evidence.evidence_id] = evidence.model_copy(update={"verified": True})
             seen.add(ident)
-            if len(state.findings) >= task.target_count:
+            if _vendor_count(state) >= task.target_count:
                 return
 
 
@@ -630,7 +717,7 @@ async def _find_snapshot_listings(ctx: RunContext, state: UnitState) -> None:
     if (
         not isinstance(data, FindState)
         or ctx.fetch is None
-        or len(state.findings) >= data.task.target_count
+        or _vendor_count(state) >= data.task.target_count
     ):
         return
     gateway = ctx.fetch
@@ -656,7 +743,7 @@ async def _find_snapshot_listings(ctx: RunContext, state: UnitState) -> None:
             continue
         maker = channel.source_class == SourceClass.MAKER_CHANNEL
         for row in prepared.listings:
-            if len(state.findings) >= data.task.target_count:
+            if _vendor_count(state) >= data.task.target_count:
                 return
             normalized = name_match(row.surface_name, row.surface_name).normalised_a
             ident = lead_id(normalized, channel.source_class, channel.source_id)
@@ -699,13 +786,13 @@ async def _find_snapshot_listings(ctx: RunContext, state: UnitState) -> None:
             state.findings.append(_with_name_evidence(finding, evidence, field="surface_name"))
             state.evidence[evidence.evidence_id] = evidence.model_copy(update={"verified": True})
             seen.add(ident)
-            if len(state.findings) >= data.task.target_count:
+            if _vendor_count(state) >= data.task.target_count:
                 return
 
 
 async def _find_dataset_listings(ctx: RunContext, state: UnitState) -> None:
     data = state.data
-    if not isinstance(data, FindState) or len(state.findings) >= data.task.target_count:
+    if not isinstance(data, FindState) or _vendor_count(state) >= data.task.target_count:
         return
     factory = FindingFactory()
     seen: set[str] = set()
@@ -740,7 +827,7 @@ async def _find_dataset_listings(ctx: RunContext, state: UnitState) -> None:
         )
         state.evidence.update((ev.evidence_id, ev) for ev in item.evidence.values())
         seen.add(ident)
-        if len(state.findings) >= data.task.target_count:
+        if _vendor_count(state) >= data.task.target_count:
             return
 
 
@@ -927,6 +1014,7 @@ async def _rank_registry(ctx: RunContext, state: UnitState) -> None:
 
 FIND_PIPELINE = PipelineSpec(
     steps=(
+        Step("resolve_maker", _resolve_maker),
         Step("rank_registry", _rank_registry),
         Step("find_project_list", _find_project_list),
         Step("find_snapshot_listings", _find_snapshot_listings),

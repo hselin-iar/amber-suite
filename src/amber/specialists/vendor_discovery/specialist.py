@@ -38,7 +38,12 @@ class VendorDiscoverySpecialist(BaseSpecialist):
     tools: ClassVar[Mapping[str, ToolEntry]] = {
         "vendor_discovery.find_vendors": ToolEntry(
             FindVendorsTask,
-            ("vendor_discovery.vendor_candidate", "vendor_discovery.vendor_lead_unranked"),
+            (
+                "vendor_discovery.vendor_candidate",
+                "vendor_discovery.vendor_lead_unranked",
+                "vendor_discovery.entity_resolved",
+                "vendor_discovery.match_candidates",
+            ),
             "medium",
             "Find source-backed company leads for discovery.",
         ),
