@@ -492,7 +492,7 @@ class RequirementsPlan:
     requirements: tuple[SourcedRequirement, ...]
 
 
-def _load_requirements(ctx: RunContext, state: UnitState) -> RequirementsPlan | None:
+async def _load_requirements(ctx: RunContext, state: UnitState) -> RequirementsPlan | None:
     task = state.data
     if not isinstance(task, FindAlternativesTask) or _clause_holds(state) or state.open_items:
         return None
@@ -500,7 +500,22 @@ def _load_requirements(ctx: RunContext, state: UnitState) -> RequirementsPlan | 
     if task.requirement_set_id or task.spec_ref is None:
         requirements = forwarded_requirements(ctx, task, config)
     else:
-        requirements = inline_requirements(ctx, task.spec_ref, config)
+        extracted = await inline_requirements(ctx, task.spec_ref, config)
+        requirements = extracted.requirements
+        for citation in extracted.unresolved:
+            state.evidence[citation.evidence_id] = citation
+            state.open_items.append(
+                evidence_open_item(
+                    "OI-"
+                    + ids.digest26([ctx.run_id, citation.evidence_id, "REQUIREMENT_AMBIGUOUS"]),
+                    OpenItemReason.REQUIREMENT_AMBIGUOUS,
+                    needed="A confirmed interpretation of a requirement in the cited Part 2 text.",
+                    question="Which requirement should be used to compare products?",
+                    owner="spec_author",
+                    blocking=True,
+                    finding_ids=[],
+                )
+            )
     return RequirementsPlan(config, requirements)
 
 

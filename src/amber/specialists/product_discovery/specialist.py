@@ -136,13 +136,15 @@ class ProductDiscoverySpecialist(BaseSpecialist):
 
     def assemble(self, tool: str, outcome: CoreOutcome, ctx: RunContext) -> Envelope:
         task = outcome.data
-        clause_review = any(
-            item.reason_code == "SUBSTITUTION_CLAUSE" for item in outcome.open_items
+        pending_spec_review = any(
+            item.reason_code == "SUBSTITUTION_CLAUSE"
+            or (item.blocking and item.reason_code == "REQUIREMENT_AMBIGUOUS")
+            for item in outcome.open_items
         )
         if (
             isinstance(task, FindAlternativesTask)
             and outcome.status != "blocked"
-            and not clause_review
+            and not pending_spec_review
         ):
             makers: list[tuple[CandidateProductPayload, Evidence]] = []
             for finding in outcome.findings:

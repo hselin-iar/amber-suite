@@ -203,7 +203,7 @@ async def run_snapshot_case(
                 "destination_region": {"country": "US", "iso_3166_2": "US-VA"},
             },
         }
-    if case in {"inline", "article"}:
+    if case in {"inline", "article", "requirements_prose", "conditional_requirement"}:
         del task["requirement_set_id"]
         del task["origin_finding_ids"]
         task["spec_ref"] = {"document_id": DOC_B, "section": "26 36 00"}
@@ -235,6 +235,18 @@ async def run_snapshot_case(
             "2.02 SELECTED EQUIPMENT\n" + requirement_text + "\n"
             "Topology should be double conversion.\nCertification shall be UL 1778.\n"
             "PART 3 - EXECUTION\nVoltage shall be at least 600 V."
+        )
+    if case in {"requirements_prose", "conditional_requirement"}:
+        task["spec_ref"] = {"document_id": DOC_B, "section": "26 36 00", "articles": ["2.02"]}
+        qualifier = (
+            "\nwhen the auxiliary circuit is enabled." if case == "conditional_requirement" else "."
+        )
+        spec_text = (
+            "SECTION 26 36 00\nPART 2 - PRODUCTS\n"
+            "2.01 OTHER EQUIPMENT\nThe voltage of the unit shall not be less than 600 V.\n"
+            "2.02 SELECTED EQUIPMENT\nThe voltage of the unit shall not be less than\n"
+            f"460 V{qualifier}\n"
+            "PART 3 - EXECUTION\nThe voltage of the unit shall not be less than 700 V."
         )
     texts = {DOC_A: (SCOPE_A, maker_page), DOC_B: (SCOPE_A, spec_text)}
     if case == "basis":
@@ -347,7 +359,7 @@ async def run_snapshot_case(
             update={
                 "snapshot_id": "SYN-SNAPSHOT",
                 "document_ids": [DOC_B]
-                if case in {"inline", "article"}
+                if case in {"inline", "article", "requirements_prose", "conditional_requirement"}
                 else ["DOC-SYN-BASIS"]
                 if case == "basis"
                 else [],
