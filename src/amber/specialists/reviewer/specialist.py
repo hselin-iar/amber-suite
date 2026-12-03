@@ -58,10 +58,12 @@ from amber.core.specialist import (
 from amber.core.tools import ToolSet
 from amber.specialists.reviewer import ids, prompts
 from amber.specialists.reviewer.asking import prompt_id_for
+from amber.specialists.reviewer.checker import check_claims
 from amber.specialists.reviewer.confidence import confidence_for
 from amber.specialists.reviewer.config import ReviewerConfig
 from amber.specialists.reviewer.consistency.extractors import pair_row
 from amber.specialists.reviewer.consistency.registry import ConsistencyRow
+from amber.specialists.reviewer.domain.atomize import atomize_claim
 from amber.specialists.reviewer.domain.check_kinds import applicable, derive_check_kinds
 from amber.specialists.reviewer.domain.compare import compare_pair
 from amber.specialists.reviewer.domain.heterogeneity import label
@@ -88,10 +90,11 @@ from amber.specialists.reviewer.open_items import open_item
 from amber.specialists.reviewer.outcomes import build_model_outcomes, memo_sha
 from amber.specialists.reviewer.pipeline import PIPELINES
 from amber.specialists.reviewer.reader import ReviewerFindingReader
-from amber.specialists.reviewer.rules import RULEPACK, gates
+from amber.specialists.reviewer.rules import RULEPACK, abstain, gates, second_signal
 from amber.specialists.reviewer.rules.consistency import FieldOutcome, code_compare
 from amber.specialists.reviewer.rules.injection import scan
 from amber.specialists.reviewer.tools import build_toolset
+from amber.specialists.reviewer.trials import second_trial
 
 __all__ = [
     "DESC_CONSISTENCY",
@@ -263,7 +266,10 @@ class ReviewerSpecialist(BaseSpecialist):
         )
         if state is None or not items:
             return CorePlan(phases=[review], units=[])
-        per_trial = int(ReviewerConfig.from_views(ctx.rulepack).settings["budget.tools_per_trial"])
+        cfg = ReviewerConfig.from_views(ctx.rulepack)
+        per_trial = int(cfg.settings["budget.tools_per_trial"])
+        # RC-17: a single item may need a second trial; it costs one tool call (`trials.py`)
+        second = max(0, int(cfg.settings["trials.negative"]) - 1)
         caps = ctx.budget.caps
         n = len(items)
         units: list[CoreUnit] = []
@@ -272,13 +278,21 @@ class ReviewerSpecialist(BaseSpecialist):
             # pairwise comparison reads two or three findings in the same trial (§P.3.8)
             sub = ctx.budget.child(
                 Budget(
-                    tools=max(1, min(per_trial * len(item.targets), caps.tools)),
+                    tools=max(
+                        1,
+                        min(
+                            per_trial * len(item.targets)
+                            + (0 if item.check_kind == "pairwise" else second),
+                            caps.tools,
+                        ),
+                    ),
                     tokens=max(1, caps.tokens // n),
                     cost=None if caps.cost is None else caps.cost / n,
                     wall_ms=caps.wall_ms,
                 )
             )
             state.unit_of_budget[id(sub)] = item.item_id
+            state.budget_of_unit[item.item_id] = sub
             state.sessions[item.item_id] = ItemSession(item=item)
             units.append(CoreUnit(unit_id=item.item_id, scope_ids=item.scope_ids, sub_budget=sub))
         return CorePlan(phases=[review], units=units)
@@ -289,6 +303,9 @@ class ReviewerSpecialist(BaseSpecialist):
         if state.sessions:
             cfg = ReviewerConfig.from_views(ctx.rulepack)
             self._terminal_submit(outcome, state, ctx)
+            partial = frozenset(u.unit_id for u in outcome.units if u.status == "partial")
+            await self._second_trials(outcome, state, cfg, ctx, partial)
+            await self._second_signals(state, cfg, ctx, partial)
             partial = frozenset(u.unit_id for u in outcome.units if u.status == "partial")
             assert state.factory is not None
             result = build_model_outcomes(state, cfg, state.factory, partial_units=partial)
@@ -304,6 +321,107 @@ class ReviewerSpecialist(BaseSpecialist):
         outcome.checks_run.extend(state.checks_run)
         outcome.errors.extend(state.errors)
         return outcome
+
+    async def _second_trials(
+        self,
+        outcome: CoreOutcome,
+        state: RunState,
+        cfg: ReviewerConfig,
+        ctx: RunContext,
+        partial: frozenset[str],
+    ) -> None:
+        """RC-17 (§P.3.5): one code-driven second trial for a negative first verdict or a
+        blocking target, charged to the item's own budget; never a third (E20)."""
+        trials_negative = int(cfg.settings["trials.negative"])
+        for item_id in sorted(state.sessions):
+            session = state.sessions[item_id]
+            item, sub = session.item, session.submitted
+            if item.check_kind == "pairwise" or sub is None or item_id in partial:
+                continue
+            first = gates.model_abstain_reason(
+                submitted=True,
+                verdict=sub.verdict,
+                minted=len(sub.evidence_ids),
+                budget_cut=False,
+                format_failed=item_id in state.format_failed,
+            )
+            blocking = any(t.severity == "blocking" for t in item.targets)
+            if first is not None or not abstain.needs_second_trial(
+                sub.verdict, target_blocking=blocking, trials_negative=trials_negative
+            ):
+                continue
+            session.second_wanted = True
+            budget = state.budget_of_unit.get(item_id, ctx.budget)
+            if budget.exhausted or budget.remaining().tools < 1:
+                session.second_cut = True
+                for k, unit in enumerate(outcome.units):
+                    if unit.unit_id == item_id:
+                        outcome.units[k] = UnitResult(
+                            unit.unit_id, unit.phase, "partial", ("second_trial",)
+                        )
+                continue
+            assert state.rubric is not None
+            unit_ctx = replace(ctx, budget=budget, scope_ids=item.scope_ids)
+            trial = await second_trial(session, state.rubric, unit_ctx)
+            session.second_verdict = trial.verdict
+            session.second_answers = {str(k): str(v) for k, v in trial.answers.items()}
+            state.checks_run.append(
+                _check(
+                    ids.RC_17,
+                    "pass" if trial.verdict == sub.verdict else "fail",
+                    item_id,
+                    f"second trial: {sub.verdict} then {trial.verdict or 'no answer'}",
+                )
+            )
+
+    async def _second_signals(
+        self, state: RunState, cfg: ReviewerConfig, ctx: RunContext, partial: frozenset[str]
+    ) -> None:
+        """RC-19/RC-20 (§P.3.5 step 4): only for `source_support` and only when
+        `second_signal.enabled`; the checker never decides, it routes a disagreement to a person."""
+        if not bool(cfg.settings["second_signal.enabled"]):
+            return
+        limit = cfg.settings["second_signal.max_span_tokens"]
+        max_sentences = int(cfg.settings["second_signal.max_sentences"])
+        max_calls = int(cfg.settings["checker_max_calls_per_target"])
+        for item_id in sorted(state.sessions):
+            session = state.sessions[item_id]
+            item, sub = session.item, session.submitted
+            if item.check_kind != "source_support" or sub is None or item_id in partial:
+                continue
+            target = item.targets[0]
+            quotes = [
+                session.minted[e].quote or "" for e in sub.evidence_ids if e in session.minted
+            ]
+            evidence_text = "\n".join(q for q in quotes if q)
+            sentences = atomize_claim(target, cfg.atomize_templates, max_sentences=max_sentences)
+            table_only = bool(target.evidence) and all(
+                e.locator is not None and e.locator.table_id for e in target.evidence
+            )
+            skip = second_signal.skip_reason(
+                sentences,
+                table_only=table_only,
+                span_tokens=len(evidence_text.split()),
+                max_span_tokens=None if limit is None else int(limit),
+            )
+            if skip is None and not evidence_text:
+                skip = "no_own_quote"
+            if skip is not None:
+                session.signal_skip = skip
+                state.checks_run.append(
+                    _check(ids.RC_20, "skipped", item_id, f"second signal n/a: {skip}")
+                )
+                continue
+            assert sentences is not None
+            unit_ctx = replace(ctx, scope_ids=item.scope_ids)
+            run = await check_claims(sentences, evidence_text, unit_ctx, max_calls=max_calls)
+            session.signal = run
+            if run.error is not None:
+                state.errors.append(run.error)
+            if run.label == "n/a":
+                state.checks_run.append(
+                    _check(ids.RC_20, "skipped", item_id, f"second signal n/a: {run.reason}")
+                )
 
     @staticmethod
     def _terminal_submit(outcome: CoreOutcome, state: RunState, ctx: RunContext) -> None:

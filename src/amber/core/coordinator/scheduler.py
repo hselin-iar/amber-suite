@@ -30,7 +30,8 @@ import logging
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import TYPE_CHECKING, Any, Literal, Protocol
+from decimal import Decimal
+from typing import TYPE_CHECKING, Any, Literal, Protocol, cast
 
 from amber.core.agent.budget import Budget, BudgetHandle
 from amber.core.agent.loop import pause_run as pause_agent_units
@@ -60,13 +61,26 @@ from amber.core.coordinator.handoffs import (
     complete_task,
     route,
 )
-from amber.core.coordinator.plans import CycleRejected, Node, Plan
+from amber.core.coordinator.plans import CycleRejected, Node, Plan, node_id_for
+from amber.core.coordinator.reviewer_trigger import (
+    REVIEW_FINDINGS,
+    REVIEWER,
+    ProducedFinding,
+    ReviewEffects,
+    ReviewEffectsStore,
+    TriggerHit,
+    apply_review_effects,
+    complete_review_task,
+    evaluate_triggers,
+    reviewer_enabled,
+    sample_spot_checks,
+)
 from amber.core.errors import map_exception
 from amber.core.events.emit import Emitter
 from amber.core.events.reducer import NODE_STEP_PREFIX
 from amber.core.specialist import BaseSpecialist, EventHandle, ProfileView, RunContext
 from amber.core.store.ledger import StepKey
-from amber.core.wiring import RunEvents
+from amber.core.wiring import RunEvents, load_rulepack
 
 if TYPE_CHECKING:
     from amber.core.coordinator.api import RunWiring
@@ -141,6 +155,9 @@ class LiveRun:
     notes: CoordinatorNotes = field(default_factory=CoordinatorNotes)
     resumed: asyncio.Event = field(default_factory=asyncio.Event)
     wake: asyncio.Event = field(default_factory=asyncio.Event)
+    review_scheduled: bool = False
+    """The coordinator's reviewer trigger ran for this run (once, after the producers)."""
+    review_effects: list[ReviewEffects] = field(default_factory=lambda: [])
     finished: bool = False
     status: Status | None = None
     started_at: datetime | None = None
@@ -190,7 +207,9 @@ class Scheduler:
         factory: SpecialistFactory,
         guard_envelope: Callable[[Envelope, ProfileView], Envelope],
         run_child: Callable[[LiveRun, Node, FollowUp], Any],
+        review_store: Callable[[frozenset[str]], ReviewEffectsStore] | None = None,
     ) -> None:
+        self._review_store = review_store
         self._registry = registry
         self._wiring = wiring
         self._completion = completion
@@ -210,6 +229,8 @@ class Scheduler:
                         live.started_nodes.add(node.node_id)
                         running[node.node_id] = asyncio.create_task(self._run_node(live, node))
                 if not running and not live.paused:
+                    if self._schedule_review(live):
+                        continue
                     break
                 live.wake.clear()
                 waiters: set[asyncio.Future[Any]] = set(running.values())
@@ -229,10 +250,91 @@ class Scheduler:
                             live.notes.errors.append(error_item(exc))
                             continue
                         self._finish_node(live, node_id, env)
+                        if live.plan.nodes[node_id].specialist == REVIEWER:
+                            await self._apply_review(live, env)
         finally:
             for task in running.values():
                 task.cancel()
         self._close_gates(live)
+
+    # --- reviewer trigger (DOC3-reviewer_challenger §P.3.6) -------------------------------------
+
+    def _schedule_review(self, live: LiveRun) -> bool:
+        """Once per top-level run, after every producer node: evaluate TR-1..TR-5 and the TR-8
+        sample over the package's findings and add `review_findings` nodes. Targets a sender
+        already handed to the reviewer (TR-6) are not asked again. Returns True if nodes were
+        added. With `reviewer.enabled` false (A2) the hits become `needs_human` open items."""
+        if live.review_scheduled or live.depth != 0 or REVIEWER not in self._registry:
+            return False
+        live.review_scheduled = True
+        produced = [
+            ProducedFinding(live.plan.nodes[nid].specialist, f, env.result_id)
+            for nid, env in live.envelopes.items()
+            for f in env.findings
+            if live.plan.nodes[nid].specialist != REVIEWER
+        ]
+        hits = evaluate_triggers(produced, live.size, live.profile)
+        rules = load_rulepack("reviewer")
+        for fid in sample_spot_checks(
+            produced,
+            Decimal(str(rules.get("spot_check.rate"))),
+            live.request.correlation_id,
+            large=live.size == "large",
+        ):
+            hits.append(TriggerHit("TR-8", fid))
+        asked: set[str] = set()
+        for node in live.plan.nodes.values():
+            if node.specialist == REVIEWER:
+                sent = cast(list[Any], node.task.get("target_finding_ids") or [])
+                asked.update(str(t) for t in sent)
+        review = [h for h in hits if h.tool == REVIEW_FINDINGS and h.finding_id not in asked]
+        for h in hits:
+            if h.tool != REVIEW_FINDINGS:
+                # TR-4 / TR-5 tasks carry the senders' seam payloads: routed at the seams
+                live.notes.checks.append(
+                    CheckRun(
+                        check_id=h.code,
+                        result="skipped",
+                        location=h.finding_id,
+                        message=f"{h.tool} is requested by the sender's handoff, not the trigger",
+                    )
+                )
+        if not review:
+            return False
+        if not reviewer_enabled(live.profile):
+            for fid in sorted({h.finding_id for h in review}):
+                live.notes.open_items.append(
+                    _not_reviewed(fid, [h for h in review if h.finding_id == fid])
+                )
+            return False
+        tasks = complete_review_task(
+            {}, review, producers={}, current_rubric=str(rules.get("rubric.current"))
+        )
+        after = tuple(sorted(live.envelopes))
+        for task in tasks:
+            node = Node(
+                node_id_for(REVIEWER, REVIEW_FINDINGS, task), REVIEWER, REVIEW_FINDINGS, task, after
+            )
+            live.plan.add(node)
+        self.plan_event(live)
+        return True
+
+    async def _apply_review(self, live: LiveRun, env: Envelope) -> None:
+        """RC-21/RC-5/RC-4/RC-6: the coordinator-owned writes after a reviewer envelope."""
+        if env.status == "error":
+            return
+        if self._review_store is None:
+            live.notes.checks.append(
+                CheckRun(
+                    check_id="RC-21",
+                    result="skipped",
+                    location=env.result_id,
+                    message="no review store wired: dispute_state and review links not written",
+                )
+            )
+            return
+        store = self._review_store(self._wiring.scopes(live.request, live.access))
+        live.review_effects.append(await apply_review_effects(env, store))
 
     def _ready(self, live: LiveRun) -> list[Node]:
         out: list[Node] = []
@@ -604,6 +706,23 @@ def _size_open_item(live: LiveRun, source: Source, handoff: HandoffRequest, hid:
         handoff,
         hid,
         f"a {live.size} plan runs at most {limit} specialist(s); re-run with a larger size_hint",
+    )
+
+
+def _not_reviewed(finding_id: str, hits: list[TriggerHit]) -> OpenItem:
+    """A2 (`reviewer.enabled=false`): a triggered target goes to a person instead."""
+    codes = ", ".join(h.code for h in hits)
+    return OpenItem(
+        open_item_id="OI-" + digest26(["reviewer_disabled", finding_id]),
+        reason_code=OpenItemReason.REVIEW_CHALLENGE,
+        needed=f"A person to check {finding_id} against its evidence ({codes}).",
+        from_role="coordinator",
+        question="Not reviewed by the model (reviewer disabled): does this finding hold?",
+        answer_schema={"type": "object"},
+        blocking=False,
+        deadline=None,
+        finding_ids=[finding_id],
+        owner_role="procurement_manager",
     )
 
 

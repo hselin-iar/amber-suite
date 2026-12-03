@@ -77,6 +77,13 @@ async def test_agentic_false_statement_maps_to_source_mismatch_in_code() -> None
     assert finding.type == "source_mismatch"
     payload = JudgedPayload.model_validate(finding.payload)
     assert (payload.verdict, payload.rubric_item) == ("not_supported", "R-SS-1")
+    # RC-17: a negative first verdict is released only when the second trial agrees
+    assert payload.trial_verdicts == ["not_supported", "not_supported"]
+    assert payload.self_consistency == 1
+    assert (finding.confidence.band, finding.confidence.method) == (
+        "medium",
+        "rubric+2_trials_agree",
+    )
     assert finding.severity == "blocking"  # severity.map: source_mismatch on a review target
     (item,) = env.open_items
     assert (item.reason_code, item.blocking) == ("REVIEW_CHALLENGE", True)
@@ -94,7 +101,8 @@ async def test_budget_exhaustion_ends_the_item_partial_never_error() -> None:
     payload = InconclusivePayload.model_validate(finding.payload)
     assert (finding.type, payload.reason) == ("review_inconclusive", "budget_exhausted")
     assert finding.confidence.method == "inconclusive:budget_exhausted"
-    assert len(_tool_calls(run)) == 4  # budget.tools_per_trial for one target
+    # budget.tools_per_trial for one target, plus one call held for an RC-17 second trial
+    assert len(_tool_calls(run)) == 5
     reasons = sorted(str(i.reason_code) for i in env.open_items)
     assert reasons == ["EVIDENCE_INSUFFICIENT", "EVIDENCE_INSUFFICIENT"]  # loop's and RC-17's
     assert not any(i.blocking for i in env.open_items)
@@ -145,7 +153,7 @@ async def test_pairwise_runs_both_orders_and_a_flip_releases_no_verdict() -> Non
 async def test_needs_interpretation_pair_goes_to_one_r_cc_1_unit() -> None:
     run = await _replay("cc_pipeline_inconsistent")
     env = run.envelope
-    assert _llm_calls(run) == 1
+    assert _llm_calls(run) == 2  # trial 1, then the RC-17 second trial (inconsistent)
     (finding,) = env.findings
     assert finding.type == "cross_specialist_inconsistency"
     payload = ConsistencyPayload.model_validate(finding.payload)
@@ -155,6 +163,7 @@ async def test_needs_interpretation_pair_goes_to_one_r_cc_1_unit() -> None:
         "inconsistent",
     )
     assert payload.rubric_item == "R-CC-1"
+    assert payload.trial_verdicts == ["inconsistent", "inconsistent"]
     # the model cited no evidence id: the pipeline falls back to the item's own quotes
     assert len(finding.evidence_ids) == 2
     assert all(e.side == "reviewer" for e in env.evidence)
@@ -168,6 +177,7 @@ async def test_memo_line_that_asserts_more_than_its_finding_is_flagged() -> None
     payload = MemoMismatchPayload.model_validate(finding.payload)
     assert (payload.memo_line_id, payload.cited_finding_ids) == ("ML-1", [T1])
     assert payload.verdict == "inconsistent"
+    assert payload.trial_verdicts == ["inconsistent", "inconsistent"]
     assert finding.severity == "blocking"
 
 

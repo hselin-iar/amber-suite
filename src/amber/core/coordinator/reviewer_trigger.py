@@ -1,18 +1,32 @@
-"""Reviewer triggers, coordinator side (DOC3-reviewer_challenger §P.3.6) — A8 skeleton.
+"""Reviewer triggers, coordinator side (DOC3-reviewer_challenger §P.3.6; A10 row 12).
 
-A8 ships the four entry points with no trigger firing and nothing calls them yet; A10 row 12
-wires them into the scheduler (before the package returns) and fills TR-1..TR-8, task
-completion (split by producer family and 40 targets), the seeded spot-check sample and the
-review effects (RC-4/5/6/21, ReviewLink).
-`LEAF_SPECIALISTS` lives in `handoffs.py`.
+The reviewer is a leaf (`LEAF_SPECIALISTS` in `handoffs.py`): it never asks for work. The
+coordinator decides what it reviews and owns every write a review causes:
+
+- `evaluate_triggers` picks targets from the package's findings by plan size (TR-1..TR-5);
+- `sample_spot_checks` adds the seeded TR-8 sample of verified-band findings (RC-8);
+- `complete_review_task` fills the coordinator-owned task fields and splits the call by producer
+  model and by 40 targets;
+- `apply_review_effects` writes `Finding.dispute_state` (RC-21) and `ReviewLink.state`, pauses
+  items (RC-5), strikes uncited equivalence words (RC-4) and stops at round 2 (RC-6);
+- `readiness_cap` is RC-15: a read-time cap (an open review link makes the target band `Check`
+  and not ready); nothing is written on the target.
+
+Pure functions except `apply_review_effects`, which writes only through `ReviewEffectsStore`.
+TR-6 arrives as a sender's handoff (routed by `handoffs.route`); TR-4 and TR-5 tasks need the
+senders' seam payloads and are built at the seams (A10 10d), so here they are reported, not run.
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+import hashlib
+import math
+import random
+import re
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from decimal import Decimal
-from typing import Any
+from decimal import Decimal, InvalidOperation
+from typing import Any, Literal, Protocol, cast
 
 from amber.core.contract.base import TaskSize
 from amber.core.contract.envelope import Envelope
@@ -20,50 +34,341 @@ from amber.core.contract.finding import Finding
 from amber.core.specialist import ProfileView
 
 __all__ = [
+    "MAX_TARGETS",
+    "REVIEWER",
+    "RULE_TRIGGER_ORDER",
+    "ProducedFinding",
+    "ProducerModel",
     "ReviewEffects",
+    "ReviewEffectsStore",
+    "RoundInfo",
     "TriggerHit",
     "apply_review_effects",
+    "clear_by_rerun",
     "complete_review_task",
     "evaluate_triggers",
+    "readiness_cap",
+    "resolve_by_human",
+    "reviewer_enabled",
     "sample_spot_checks",
 ]
+
+REVIEWER = "reviewer_challenger"
+REVIEW_FINDINGS = "reviewer.review_findings"
+CHECK_CONSISTENCY = "reviewer.check_consistency"
+CHALLENGE_PAIRWISE = "reviewer.challenge_pairwise"
+MAX_TARGETS = 40
+"""`ReviewFindingsTask.target_finding_ids` max_length (§P.2.2)."""
+RULE_TRIGGER_ORDER = ("TR-1", "TR-2", "TR-3", "TR-4", "TR-5", "TR-6", "TR-7", "TR-8")
+
+ToolName = Literal[
+    "reviewer.review_findings", "reviewer.check_consistency", "reviewer.challenge_pairwise"
+]
+
+# RC-21: reviewer finding types that dispute their targets (coordinator writes dispute_state)
+DISPUTING = frozenset(
+    {"cross_specialist_inconsistency", "memo_status_mismatch", "reviewer_disagreement"}
+)
+# Reviewer outcome types that are flags (an open ReviewLink); the rest are not
+NOT_FLAGS = frozenset(
+    {"no_challenge_raised", "review_inconclusive", "spot_check_selected", "instruction_text_quoted"}
+)
+# TR-5: lead_time types schedule_risk consumes that need a cross-specialist check
+TR5_LEAD_TIME_TYPES = frozenset({"quote_optimistic", "quote_conflict", "evidence_conflict"})
+_AGREEMENT = re.compile(r"agreement\s*[=:]\s*([0-9]*\.?[0-9]+)")
+
+
+@dataclass(frozen=True)
+class ProducedFinding:
+    """A finding with the specialist and result that produced it (the coordinator's view)."""
+
+    specialist: str
+    finding: Finding
+    result_id: str = ""
 
 
 @dataclass(frozen=True)
 class TriggerHit:
     code: str
     finding_id: str
+    tool: ToolName = REVIEW_FINDINGS
     check_kinds: tuple[str, ...] | None = None
+
+
+@dataclass(frozen=True)
+class ProducerModel:
+    """The model behind a target finding (`ResolvedModel` family and id); unknown -> None."""
+
+    family: str | None
+    model_id: str | None
+
+
+@dataclass(frozen=True)
+class RoundInfo:
+    round_no: int = 1
+    parent_correlation_id: str | None = None
+
+
+# --- triggers -------------------------------------------------------------------------------------
+
+
+def reviewer_enabled(profile: ProfileView) -> bool:
+    """Profile flag `reviewer.enabled` (A2 ablation); on unless the profile turns it off."""
+    return profile.flags.get("reviewer.enabled", True) is not False
+
+
+def _agreement_below_one(method: str) -> bool:
+    m = _AGREEMENT.search(method)
+    if m is None:
+        return False
+    try:
+        return Decimal(m.group(1)) < 1
+    except InvalidOperation:
+        return False
+
+
+def _tr4(p: ProducedFinding) -> bool:
+    f = p.finding
+    if p.specialist != "bid_leveling" or f.type != "ordering_statement":
+        return False
+    return (
+        f.payload.get("too_close_to_call") is True
+        or f.payload.get("rank_robust_to_commercial") is False
+    )
+
+
+def _tr5(p: ProducedFinding, consumed_by_schedule: frozenset[str]) -> bool:
+    f = p.finding
+    return (
+        p.specialist == "lead_time_prediction"
+        and f.type in TR5_LEAD_TIME_TYPES
+        and f.finding_id in consumed_by_schedule
+    )
+
+
+def evaluate_triggers(
+    findings: Sequence[ProducedFinding], plan_size: TaskSize, profile: ProfileView
+) -> list[TriggerHit]:
+    """Small plans: none. Medium: TR-5 only (cross-specialist, RC-13). Large: TR-1..TR-5.
+    Reviewer findings are never targets (E2). Sorted by (finding id, trigger order)."""
+    if plan_size == "small" or not findings:
+        return []
+    consumed = frozenset(
+        ref
+        for p in findings
+        if p.specialist == "schedule_risk"
+        for ref in _upstream_refs(p.finding)
+    )
+    hits: list[TriggerHit] = []
+    for p in findings:
+        f = p.finding
+        if p.specialist == REVIEWER:
+            continue
+        if _tr5(p, consumed):
+            hits.append(TriggerHit("TR-5", f.finding_id, CHECK_CONSISTENCY, ("consistency",)))
+        if plan_size != "large":
+            continue
+        if f.confidence.kind == "judgment":
+            hits.append(TriggerHit("TR-1", f.finding_id))
+        if _agreement_below_one(f.confidence.method):
+            hits.append(TriggerHit("TR-2", f.finding_id))
+        if f.severity == "blocking":
+            hits.append(TriggerHit("TR-3", f.finding_id))
+        if _tr4(p):
+            hits.append(TriggerHit("TR-4", f.finding_id, CHALLENGE_PAIRWISE, ("pairwise",)))
+    return sorted(hits, key=lambda h: (h.finding_id, RULE_TRIGGER_ORDER.index(h.code)))
+
+
+def _upstream_refs(f: Finding) -> list[str]:
+    """Finding ids a schedule_risk finding consumed (`payload.stages[*].source_ref`)."""
+    stages: Any = f.payload.get("stages")
+    if not isinstance(stages, list):
+        return []
+    out: list[str] = []
+    for stage in cast(list[Any], stages):
+        if isinstance(stage, Mapping):
+            ref: Any = cast(Mapping[str, Any], stage).get("source_ref")
+            if isinstance(ref, str):
+                out.append(ref)
+    return out
+
+
+def sample_spot_checks(
+    findings: Sequence[ProducedFinding],
+    rate: Decimal,
+    seed: str,
+    *,
+    large: bool,
+    already_reviewed: Iterable[str] = (),
+) -> list[str]:
+    """RC-8 (TR-8): `ceil(rate x n)` of the verified-band (`high`) findings and earlier
+    `no_challenge_raised` targets, at least one on a Large package; the same seed gives the
+    same sample (the reviewer's `domain.sampling.spot_check_pick` algorithm)."""
+    if not large:
+        return []
+    pool = sorted(
+        {
+            p.finding.finding_id
+            for p in findings
+            if p.specialist != REVIEWER and p.finding.confidence.band == "high"
+        }
+        | set(already_reviewed)
+    )
+    if not pool:
+        return []
+    n = max(math.ceil(rate * len(pool)), 1)
+    rng = random.Random(int(hashlib.sha256(seed.encode()).hexdigest()[:16], 16))
+    return sorted(rng.sample(pool, min(n, len(pool))))
+
+
+# --- task completion ----------------------------------------------------------------------------
+
+
+def _codes(partial: Mapping[str, Any], hits: Iterable[TriggerHit]) -> list[str]:
+    sent: Any = partial.get("trigger_codes") or []
+    codes = {str(c) for c in sent} | {h.code for h in hits}
+    return sorted(codes, key=RULE_TRIGGER_ORDER.index)
+
+
+def complete_review_task(
+    partial: Mapping[str, Any],
+    hits: Sequence[TriggerHit],
+    *,
+    producers: Mapping[str, ProducerModel | None],
+    current_rubric: str,
+    round_info: RoundInfo = RoundInfo(),
+) -> list[dict[str, Any]]:
+    """Fill the coordinator-owned `review_findings` fields (§P.2.6) and split the call by
+    distinct (producer family, producer model id) and by 40 targets. Trigger codes are the union
+    of the sender's and the coordinator's, in trigger order. A sender's explicit values win."""
+    sent = cast(list[str], partial.get("target_finding_ids") or [])
+    targets: list[str] = list(dict.fromkeys(sent))
+    for h in hits:
+        if h.tool == REVIEW_FINDINGS and h.finding_id not in targets:
+            targets.append(h.finding_id)
+    groups: dict[tuple[str | None, str | None], list[str]] = {}
+    for t in targets:
+        p = producers.get(t)
+        key = (None, None) if p is None else (p.family, p.model_id)
+        groups.setdefault(key, []).append(t)
+    codes = _codes(partial, [h for h in hits if h.finding_id in targets])
+    out: list[dict[str, Any]] = []
+    for (family, model_id), ids in sorted(groups.items(), key=lambda kv: (str(kv[0]), kv[1])):
+        for start in range(0, len(ids), MAX_TARGETS):
+            chunk = ids[start : start + MAX_TARGETS]
+            memo_lines = cast(list[Mapping[str, Any]], partial.get("memo_lines") or [])
+            memo = [m for m in memo_lines if set(m.get("cited_finding_ids") or []) <= set(chunk)]
+            task = {
+                **dict(partial),
+                "target_finding_ids": chunk,
+                "trigger_codes": codes,
+                "rubric_version": partial.get("rubric_version") or current_rubric,
+                "round_no": round_info.round_no,
+                "parent_correlation_id": round_info.parent_correlation_id,
+                "producer_model_family": partial.get("producer_model_family") or family,
+                "producer_model_id": partial.get("producer_model_id") or model_id,
+            }
+            if "memo_lines" in partial:
+                task["memo_lines"] = memo
+            out.append(task)
+    return out
+
+
+# --- effects ------------------------------------------------------------------------------------
+
+
+LinkState = Literal["open", "resolved_by_human", "cleared_by_rerun", "superseded"]
+
+
+class ReviewEffectsStore(Protocol):
+    """The coordinator's writes after a review. `dispute_state` and `ReviewLink.state` have
+    exactly one writer (this port); `ReviewerRepo` only creates links as `open`."""
+
+    async def set_dispute_state(
+        self, finding_id: str, state: Literal["none", "disputed", "resolved"]
+    ) -> None: ...
+
+    def open_links(self, target_finding_id: str) -> list[tuple[str, int]]:
+        """(review_finding_id, round_no) of the target's open review links."""
+        ...
+
+    async def set_link_state(
+        self, review_finding_id: str, target_finding_id: str, state: LinkState
+    ) -> None: ...
 
 
 @dataclass
 class ReviewEffects:
-    disputed: list[str] = field(default_factory=lambda: [])
-    paused_items: list[str] = field(default_factory=lambda: [])
-    escalated: bool = False
+    disputed: list[str] = field(default_factory=lambda: list[str]())
+    paused_items: list[str] = field(default_factory=lambda: list[str]())
+    """Target finding ids whose item is paused (RC-5: a blocking reviewer flag)."""
+    struck_equivalence: list[str] = field(default_factory=lambda: list[str]())
+    """Targets whose "equivalent" wording is struck from the package summary (RC-4)."""
+    superseded_links: list[tuple[str, str]] = field(default_factory=lambda: list[tuple[str, str]]())
+    escalated: list[str] = field(default_factory=lambda: list[str]())
+    """Targets flagged again in round 2: escalated to procurement_manager, no third round (RC-6)."""
+    follow_up_allowed: bool = True
 
 
-def evaluate_triggers(
-    findings: Sequence[Finding], plan_size: TaskSize, profile: ProfileView
-) -> list[TriggerHit]:
-    """Small plans: none. Medium: RC-13 only. Large: TR-1..TR-8 (A10). A8: none fire."""
-    return []
+async def apply_review_effects(
+    env: Envelope, store: ReviewEffectsStore, *, round_info: RoundInfo = RoundInfo()
+) -> ReviewEffects:
+    """The coordinator-owned effects of one reviewer envelope (§P.3.6). RC-15 is not written:
+    readiness reads the open links (`readiness_cap`)."""
+    fx = ReviewEffects()
+    flagged: set[str] = set()
+    for f in env.findings:
+        targets = list(f.target_finding_ids)
+        if f.type in DISPUTING:
+            for t in targets:
+                if t not in fx.disputed:
+                    await store.set_dispute_state(t, "disputed")
+                    fx.disputed.append(t)
+        if f.type in NOT_FLAGS:
+            continue
+        flagged.update(targets)
+        if f.severity == "blocking":
+            fx.paused_items.extend(t for t in targets if t not in fx.paused_items)
+        if f.type == "equivalence_unsupported" and f.payload.get("cause") == "one_side_uncited":
+            fx.struck_equivalence.extend(t for t in targets if t not in fx.struck_equivalence)
+    current = {f.finding_id for f in env.findings}
+    for t in sorted(flagged):
+        for review_id, _round in store.open_links(t):
+            if review_id in current:
+                continue
+            # an earlier round's link on a target this round flagged again
+            await store.set_link_state(review_id, t, "superseded")
+            fx.superseded_links.append((review_id, t))
+    if round_info.round_no >= 2:
+        fx.escalated = sorted(flagged)
+        fx.follow_up_allowed = False
+    return fx
 
 
-def complete_review_task(
-    partial: dict[str, Any], hits: Sequence[TriggerHit], **_: Any
-) -> list[dict[str, Any]]:
-    """A10 splits by producer and 40 targets and fills producer/rubric/round fields."""
-    return [dict(partial)]
+async def clear_by_rerun(store: ReviewEffectsStore, target_finding_id: str) -> list[str]:
+    """A re-run of the producer that clears the challenge: its open links become
+    `cleared_by_rerun` and `dispute_state` becomes `resolved`."""
+    cleared = [rid for rid, _ in store.open_links(target_finding_id)]
+    for rid in cleared:
+        await store.set_link_state(rid, target_finding_id, "cleared_by_rerun")
+    if cleared:
+        await store.set_dispute_state(target_finding_id, "resolved")
+    return cleared
 
 
-def sample_spot_checks(
-    findings: Sequence[Finding], rate: Decimal, seed: str, *, large: bool
-) -> list[str]:
-    """A10: seeded TR-8 sample of verified-band findings. A8: none."""
-    return []
+async def resolve_by_human(
+    store: ReviewEffectsStore, target_finding_id: str, *, review_finding_id: str
+) -> None:
+    """A `HumanDecision` of kind dispute_resolution on the link."""
+    await store.set_link_state(review_finding_id, target_finding_id, "resolved_by_human")
+    if not store.open_links(target_finding_id):
+        await store.set_dispute_state(target_finding_id, "resolved")
 
 
-def apply_review_effects(env: Envelope) -> ReviewEffects:
-    """A10: coordinator-owned writes after a review (dispute_state, ReviewLink). A8: none."""
-    return ReviewEffects()
+def readiness_cap(
+    findings: Sequence[Finding], open_link_targets: Iterable[str]
+) -> dict[str, Literal["Check"]]:
+    """RC-15 (read time): a finding with an open review link shows band `Check` and does not
+    count towards "ready". Returns the capped finding ids; the findings are not changed."""
+    open_ids = set(open_link_targets)
+    return {f.finding_id: "Check" for f in findings if f.finding_id in open_ids}

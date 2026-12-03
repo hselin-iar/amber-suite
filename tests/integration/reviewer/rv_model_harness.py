@@ -9,11 +9,15 @@ Replays live in `fixtures/llm/reviewer/` and are recorded, never hand-written:
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any, cast
+
+import httpx
 
 from amber.core.contract.base import SCHEMA_VERSION
 from amber.core.contract.envelope import Access, Envelope, Request
@@ -256,6 +260,28 @@ def request(task: Mapping[str, Any], *, profile_id: str = "cloud") -> Request:
     )
 
 
+class CheckerRouter(httpx.AsyncBaseTransport):
+    """Sends `checker` service calls to the fake checker and every other call to `inner`, so
+    one `RecordingTransport` keeps both and the replay serves both."""
+
+    def __init__(self, inner: httpx.AsyncBaseTransport, checker: httpx.AsyncBaseTransport) -> None:
+        self._inner, self._checker = inner, checker
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        target = self._checker if request.url.host == "checker" else self._inner
+        return await target.handle_async_request(request)
+
+
+def rulepack(settings: Mapping[str, Any] | None = None) -> Any:
+    """The reviewer rule pack, with test overrides (a new hash, so the config cache reloads)."""
+    view = load_rulepack("reviewer")
+    if not settings:
+        return view
+    values = {**view.values, **settings}
+    digest = hashlib.sha256(repr(sorted(values.items())).encode()).hexdigest()
+    return replace(view, values=MappingProxyType(values), hash=digest)
+
+
 def gateway_over(transport: Any, profile_id: str) -> LLMGateway:
     return LLMGateway(
         standard_models(),
@@ -289,6 +315,7 @@ def make_ctx(
     private: bool = False,
     tools: int = 20,
     sink: FakeEventSink | None = None,
+    settings: Mapping[str, Any] | None = None,
 ) -> RunContext:
     clock = FakeClock()
     sink = sink if sink is not None else FakeEventSink()
@@ -321,7 +348,7 @@ def make_ctx(
         scope_ids=findings.scopes,
         profile=profile(private=private, tools=tools),
         jurisdiction=load_jurisdiction("private_us_conservative"),
-        rulepack=load_rulepack("reviewer"),
+        rulepack=rulepack(settings),
         clock=clock,
         llm=llm,
         docs=docs,
@@ -344,10 +371,19 @@ async def run_model_tool(
     llm: LLMGateway,
     private: bool = False,
     tools: int = 20,
+    settings: Mapping[str, Any] | None = None,
 ) -> ModelRun:
     sink = FakeEventSink()
     ctx = make_ctx(
-        findings, task, tool=tool, mode=mode, llm=llm, private=private, tools=tools, sink=sink
+        findings,
+        task,
+        tool=tool,
+        mode=mode,
+        llm=llm,
+        private=private,
+        tools=tools,
+        sink=sink,
+        settings=settings,
     )
     env = await ReviewerSpecialist().run(tool, ctx.request, ctx)
     return ModelRun(envelope=env, sink=sink, ctx=ctx)
@@ -359,6 +395,7 @@ __all__ = [
     "FIXTURES",
     "SCOPE_A",
     "SCOPE_B",
+    "CheckerRouter",
     "EvidenceFindings",
     "MixedVerifier",
     "ModelRun",
@@ -367,5 +404,6 @@ __all__ = [
     "gateway_over",
     "make_ctx",
     "replay_gateway",
+    "rulepack",
     "run_model_tool",
 ]

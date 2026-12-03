@@ -192,6 +192,15 @@ class ItemSession:
     submitted: Submitted | None = None
     refusals: int = 0
     """Tool calls refused as out of the item (OUT_OF_ITEM_SCOPE / page window)."""
+    second_wanted: bool = False
+    """RC-17: the first verdict is negative or the target blocking, so trial 2 decides release."""
+    second_verdict: str | None = None
+    second_answers: dict[str, str] = field(default_factory=lambda: dict[str, str]())
+    second_cut: bool = False
+    """The item's budget had no tool call left for the second trial."""
+    signal: Any = None
+    """`checker.CheckerRun` of the second signal (RC-19/RC-20), when the checker was consulted."""
+    signal_skip: str | None = None
 
 
 @dataclass
@@ -216,6 +225,8 @@ class RunState:
     """Model items by item_id = CoreUnit.unit_id (code-lane items are decided in pre_core)."""
     sessions: dict[str, ItemSession] = field(default_factory=lambda: dict[str, ItemSession]())
     unit_of_budget: dict[int, str] = field(default_factory=lambda: dict[int, str]())
+    budget_of_unit: dict[str, Any] = field(default_factory=lambda: dict[str, Any]())
+    """Item id -> the unit's own `BudgetHandle` (the second trial is charged to it, RC-17)."""
     """id(CoreUnit.sub_budget) -> item_id: the locked `toolset(ctx)` sees only the unit's ctx."""
     factory: Any = None
     """The run's `FindingFactory` (uniqueness spans pre_core and post_core findings)."""
