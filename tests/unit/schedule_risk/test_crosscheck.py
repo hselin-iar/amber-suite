@@ -36,7 +36,7 @@ from amber.specialists.schedule_risk.ids import computation_id
 from amber.specialists.schedule_risk.models import CpmResult, ScheduleModel
 from amber.specialists.schedule_risk.session import ScheduleSession
 from amber.specialists.schedule_risk.tools import CrossCheckCpmArgs, CrossCheckCpmTool
-from tests.unit.schedule_risk.test_adapters import MINIMAL_XER
+from tests.unit.schedule_risk.test_sr_adapters import MINIMAL_XER
 
 
 class _DummyClock:

@@ -48,7 +48,7 @@ from amber.specialists.schedule_risk.models import (
 from amber.specialists.schedule_risk.repo import ScheduleRiskRepo
 from amber.specialists.schedule_risk.rules.output_lint import check_sr_8, check_sr_19
 from amber.specialists.schedule_risk.status import decide_envelope_status
-from tests.unit.schedule_risk.test_adapters import MINIMAL_XER
+from tests.unit.schedule_risk.test_sr_adapters import MINIMAL_XER
 
 
 def _make_item(*, complete: bool = True) -> DeliveryItem:
