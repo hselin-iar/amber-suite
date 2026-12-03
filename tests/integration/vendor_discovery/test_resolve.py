@@ -86,7 +86,12 @@ async def test_resolve_and_recheck_exact_registry_identity(
         assert company.legal_name == "Synthetic Supply"
         assert envelope.evidence
         assert all(item.verified for item in envelope.evidence)
-        changed = {**row, "legal_name": "Synthetic Supply West", "content_hash": "sha256:renamed"}
+        changed = {
+            **row,
+            "legal_name": "Synthetic Supply West",
+            "status": "INACTIVE_PER_REGISTRY",
+            "content_hash": "sha256:renamed",
+        }
         registries.query.return_value = [changed]
         recheck = replace(
             ctx,
@@ -96,16 +101,25 @@ async def test_resolve_and_recheck_exact_registry_identity(
                 update={
                     "task": {
                         "company_ids": [company_id],
-                        "checks": ["NAME"],
+                        "checks": ["NAME", "STATUS"],
                     }
                 }
             ),
         )
         checked = await specialist.run(recheck.tool, recheck.request, recheck)
         assert checked.status == "complete", checked.errors
-        (change,) = checked.findings
-        assert change.payload["before"] == {"name": "Synthetic Supply"}
-        assert change.payload["after"] == {"name": "Synthetic Supply West"}
+        change, inactive = checked.findings
+        assert change.payload["before"] == {"name": "Synthetic Supply", "status": "STATUS_UNKNOWN"}
+        assert change.payload["after"] == {
+            "name": "Synthetic Supply West",
+            "status": "INACTIVE_PER_REGISTRY",
+        }
+        assert inactive.type == "vendor_discovery.inactive_entity"
+        assert inactive.payload["company_id"] == company_id
+        assert inactive.payload["status_text"] == "INACTIVE_PER_REGISTRY"
+        assert inactive.evidence_ids == [
+            item.evidence_id for item in checked.evidence if item.quote == "INACTIVE_PER_REGISTRY"
+        ]
         assert checked.evidence
         assert all(item.verified for item in checked.evidence)
         assert CompanyRepo(store).get(company_id) == company
@@ -114,6 +128,75 @@ async def test_resolve_and_recheck_exact_registry_identity(
         assert refused.status == "abstained"
         assert not refused.findings
         assert not refused.evidence
+        llm.chat.assert_not_called()
+    finally:
+        await store.stop()
+        store.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("postal_code", [None, "20101"])
+async def test_resolve_snapshot_name_requires_corroboration(
+    tmp_path: Path, postal_code: str | None
+) -> None:
+    task = {
+        "jurisdiction_hint": "us_va",
+        "records": [
+            {
+                "record_ref": "SYN-RECORD",
+                "surface_name": "Synthetic Supply",
+                "postal_code": postal_code,
+                "source_ref": {"document_id": DOC_A, "locator": {"page": 1, "bbox": None}},
+            }
+        ],
+    }
+    harness = make_context(task)
+    row = {
+        "legal_name": "Synthetic Supply",
+        "scheme": "SOS",
+        "jurisdiction": "us_va",
+        "number": "SYN-123",
+        "postal_code": "20101",
+        "snapshot_id": "SYN-SNAPSHOT",
+        "record_ref": "SYN-ROW",
+        "content_hash": "sha256:synthetic-row",
+    }
+    source = "synthetic_vendor_discovery"
+    registries = Mock(sources=Mock(return_value=[source]), query=AsyncMock(return_value=[row]))
+    llm = Mock()
+    store = await open_store(sqlite_url(tmp_path / "name.db"))
+    try:
+        guard = ScopeGuard.for_run({SCOPE_A}, harness.ctx.access)
+        ctx = replace(
+            harness.ctx,
+            specialist_id="vendor_discovery",
+            tool="vendor_discovery.resolve_entity",
+            scope_ids=frozenset({SCOPE_A}),
+            store=StoreHandle(store, guard, SCOPE_A),
+            registries=registries,
+            verifier=Verifier(None, manifest={"sha256:synthetic-row": row}),
+            llm=llm,
+            request=harness.ctx.request.model_copy(
+                update={"snapshot_id": "SYN-SNAPSHOT", "document_ids": [DOC_A]}
+            ),
+        )
+        outcome = await VendorDiscoverySpecialist().run(ctx.tool, ctx.request, ctx)
+        assert not outcome.errors
+        (finding,) = outcome.findings
+        assert outcome.evidence
+        assert all(item.verified for item in outcome.evidence)
+        if postal_code:
+            assert finding.type == "vendor_discovery.entity_resolved"
+            assert finding.payload["matched_via"] == "name_corroborated"
+            assert CompanyRepo(store).get(str(finding.payload["company_id"])) is not None
+        else:
+            assert finding.type == "vendor_discovery.match_candidates"
+            assert finding.payload["reason"] == "uncorroborated"
+            assert "company_id" not in finding.payload
+        registries.query.assert_awaited_once_with(
+            source,
+            {"snapshot_id": "SYN-SNAPSHOT", "jurisdiction": "us_va", "name": "Synthetic Supply"},
+        )
         llm.chat.assert_not_called()
     finally:
         await store.stop()

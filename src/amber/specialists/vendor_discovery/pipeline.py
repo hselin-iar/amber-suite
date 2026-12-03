@@ -33,6 +33,9 @@ from amber.core.contract.tasks.vendor_discovery import (
     FitItem,
     GeoPoint,
     IdentityStatus,
+    InactiveEntityPayload,
+    MatchCandidate,
+    MatchCandidatesPayload,
     NearestSite,
     RecheckEntitiesTask,
     RegistryRefOut,
@@ -55,6 +58,7 @@ from amber.specialists.vendor_discovery.domain.geo import (
     haversine_km,
     local_offsets_km,
 )
+from amber.specialists.vendor_discovery.domain.pairs import PairScore, ResolutionParams, decide_pair
 from amber.specialists.vendor_discovery.domain.ranking import (
     SortKey,
     evidence_completeness,
@@ -72,6 +76,7 @@ from amber.specialists.vendor_discovery.tools import (
     VerifiedIdentity,
     VerifiedTrade,
     lookup_identifier,
+    lookup_registry_name,
     ranked_trade_rows,
 )
 
@@ -94,7 +99,7 @@ _CONFIDENCE = Confidence(
 )
 
 
-def _review(state: UnitState, ctx: RunContext, ref: str) -> None:
+def _review(state: UnitState, ctx: RunContext, ref: str, finding_id: str | None = None) -> None:
     state.open_items.append(
         OpenItem(
             open_item_id="OI-" + ids.digest26([ctx.run_id, ref, "POSSIBLE_MATCH"]),
@@ -105,7 +110,7 @@ def _review(state: UnitState, ctx: RunContext, ref: str) -> None:
             answer_schema={"identifier": "string"},
             blocking=True,
             deadline=None,
-            finding_ids=[],
+            finding_ids=[finding_id] if finding_id else [],
             owner_role="vendor_master_data_owner",
         )
     )
@@ -120,12 +125,6 @@ def _reference(ctx: RunContext, record: EntityRecord) -> str:
         source_key = source.url
     normalized = name_match(record.surface_name, record.surface_name).normalised_a
     return record_ref(normalized, source_key, record.record_ref)
-
-
-async def _match(
-    ctx: RunContext, config: DiscoveryConfig, record: EntityRecord
-) -> Mapping[tuple[str, str, str], VerifiedIdentity]:
-    return await _lookup_all(ctx, config, record.identifiers)
 
 
 async def _lookup_all(
@@ -156,6 +155,92 @@ def _with_name_evidence(finding: Finding, evidence: Evidence | None = None) -> F
     )
 
 
+async def _resolve_name(
+    ctx: RunContext,
+    state: UnitState,
+    config: DiscoveryConfig,
+    factory: FindingFactory,
+    record: EntityRecord,
+    ref: str,
+    jurisdiction: str | None,
+) -> VerifiedIdentity | None:
+    rows = await lookup_registry_name(ctx, config, record, jurisdiction)
+    if not rows:
+        return None
+    rules = config.rules.vendor_discovery
+    decimal = TypeAdapter(Decimal)
+    low, high = TypeAdapter(tuple[Decimal, Decimal]).validate_python(
+        rules["resolution.splink_band"].value
+    )
+    params = ResolutionParams(
+        decimal.validate_python(rules["resolution.t_match"].value),
+        decimal.validate_python(rules["resolution.t_near"].value),
+        low,
+        high,
+    )
+    scored: list[tuple[VerifiedIdentity, PairScore, str]] = []
+    for verified in rows:
+        row = verified.row
+        postal_match = "postal_code" in verified.evidence and record.postal_code == row.postal_code
+        score = PairScore(
+            name_score=name_match(record.surface_name, row.legal_name).score,
+            shared_fields=frozenset({"postal_code"}) if postal_match else frozenset(),
+            contradicting_identifier=any(
+                identifier.scheme == row.scheme
+                and identifier.jurisdiction == row.jurisdiction
+                and identifier.value != row.number
+                for identifier in record.identifiers
+            ),
+        )
+        if score.name_score >= params.t_near:
+            scored.append((verified, score, decide_pair(score, params)))
+    scored.sort(key=lambda item: (-item[1].name_score, item[0].source_id, item[0].row.record_ref))
+    if len(scored) == 1 and scored[0][2] == "same":
+        return scored[0][0]
+    if not scored:
+        return None
+
+    candidates: list[MatchCandidate] = []
+    evidence: dict[str, Evidence] = {}
+    for verified, score, _ in scored[:10]:
+        candidates.append(
+            MatchCandidate(
+                source_id=verified.source_id,
+                record_ref=verified.row.record_ref,
+                legal_name=verified.row.legal_name,
+                name_match_score=score.name_score,
+                shared_fields=sorted(score.shared_fields),
+                evidence_id=verified.evidence["legal_name"].evidence_id,
+            )
+        )
+        evidence.update((item.evidence_id, item) for item in verified.evidence.values())
+    payload = MatchCandidatesPayload(
+        record_ref=ref,
+        surface_name=record.surface_name,
+        candidates=candidates,
+        reason=(
+            "several_close"
+            if len(scored) > 1
+            else "below_t_match"
+            if scored[0][1].name_score < params.t_match
+            else "uncorroborated"
+        ),
+    )
+    finding = factory.build(
+        "match_candidates",
+        payload.model_dump(mode="json"),
+        statement="A registry name match needs identity confirmation.",
+        confidence=Confidence(
+            band="low", kind="match", calibration="uncalibrated", method="registry_name_match"
+        ),
+        evidence_ids=list(evidence),
+    )
+    state.findings.append(_with_name_evidence(finding))
+    state.evidence.update(evidence)
+    _review(state, ctx, ref, finding.finding_id)
+    return None
+
+
 async def _resolve(ctx: RunContext, state: UnitState) -> None:
     data = state.data
     if not isinstance(data, ResolveState) or not isinstance(data.task, ResolveEntityTask):
@@ -167,11 +252,16 @@ async def _resolve(ctx: RunContext, state: UnitState) -> None:
         raise ValueError("Vendor records need distinct record references")
 
     for ref, record in records:
-        matches = await _match(ctx, data.config, record)
+        matches = await _lookup_all(ctx, data.config, record.identifiers)
         if len(matches) > 1:
             _review(state, ctx, ref)
-        elif matches:
-            verified = next(iter(matches.values()))
+            continue
+        verified = next(iter(matches.values()), None)
+        if verified is None:
+            verified = await _resolve_name(
+                ctx, state, data.config, factory, record, ref, data.task.jurisdiction_hint
+            )
+        if verified is not None:
             row = verified.row
             mint = await minter.mint_or_reuse(
                 IdentityStatus.REGISTRY_MATCHED,
@@ -215,7 +305,7 @@ async def _resolve(ctx: RunContext, state: UnitState) -> None:
                         }
                     )
                 ],
-                matched_via="identifier",
+                matched_via="identifier" if matches else "name_corroborated",
                 stated_name_score=score.score,
                 stated_differences=differences,
             )
@@ -223,7 +313,11 @@ async def _resolve(ctx: RunContext, state: UnitState) -> None:
             finding = factory.build(
                 "entity_resolved",
                 body.model_dump(mode="json"),
-                statement="The supplied identifier matched a verified registry record.",
+                statement=(
+                    "The supplied identifier matched a verified registry record."
+                    if matches
+                    else "The supplied name and postal code matched a verified registry record."
+                ),
                 confidence=_CONFIDENCE,
                 evidence_ids=[item.evidence_id for item in evidence.values()],
             )
@@ -324,6 +418,22 @@ async def _recheck(ctx: RunContext, state: UnitState) -> None:
             )
             state.findings.append(_with_name_evidence(finding))
             state.evidence.update((item.evidence_id, item) for item in evidence.values())
+            if after.get("status") == EntityStatus.INACTIVE_PER_REGISTRY:
+                payload = InactiveEntityPayload(
+                    company_id=company_id,
+                    registry_source_id=verified.source_id,
+                    record_ref=row.record_ref,
+                    status_text=EntityStatus.INACTIVE_PER_REGISTRY,
+                    observed_on=ctx.clock.now().date(),
+                )
+                inactive = factory.build(
+                    "inactive_entity",
+                    payload.model_dump(mode="json"),
+                    statement="The verified registry status marks this entity inactive.",
+                    confidence=_CONFIDENCE,
+                    evidence_ids=[evidence["status"].evidence_id],
+                )
+                state.findings.append(_with_name_evidence(inactive))
 
 
 RECHECK_PIPELINE = PipelineSpec(steps=(Step("recheck_entities", _recheck),))

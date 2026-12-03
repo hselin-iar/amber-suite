@@ -13,6 +13,7 @@ from sqlalchemy.exc import IntegrityError
 
 from amber.core.contract import Evidence, EvidenceSide, EvidenceTier, FetchReceipt, StrictModel, ids
 from amber.core.contract.tasks.vendor_discovery import (
+    EntityRecord,
     EntityStatus,
     FindVendorsTask,
     ResolveIdentifier,
@@ -225,6 +226,37 @@ async def lookup_identifier(
             if required <= evidence.keys():
                 found.append(VerifiedIdentity(source_id, row, evidence))
     return tuple(found)
+
+
+async def lookup_registry_name(
+    ctx: RunContext, config: DiscoveryConfig, record: EntityRecord, jurisdiction: str | None
+) -> tuple[VerifiedIdentity, ...]:
+    snapshot = ctx.request.snapshot_id
+    if ctx.request.mode != "OFFLINE_SNAPSHOT" or not snapshot or not jurisdiction:
+        return ()
+
+    query = {"snapshot_id": snapshot, "jurisdiction": jurisdiction, "name": record.surface_name}
+    found: dict[tuple[str, str, str], VerifiedIdentity] = {}
+    for source_id in sorted(ctx.registries.sources()):
+        source = config.sources.get(source_id)
+        if source is None or not source.offline_snapshot or "identity" not in source.confers:
+            continue
+        for value in await ctx.registries.query(source_id, query):
+            try:
+                row = RegistryIdentityRow.model_validate(value)
+                ResolveIdentifier.model_validate(
+                    {"scheme": row.scheme, "jurisdiction": row.jurisdiction, "value": row.number}
+                )
+            except ValidationError:
+                continue
+            if row.snapshot_id != snapshot or row.jurisdiction != jurisdiction:
+                continue
+            evidence = _registry_evidence(ctx, source_id, row)
+            if {"legal_name", "number", "scheme", "jurisdiction"} <= evidence.keys():
+                found[(source_id, row.record_ref, row.content_hash)] = VerifiedIdentity(
+                    source_id, row, evidence
+                )
+    return tuple(found.values())
 
 
 class RegistryTradeRow(RegistryIdentityRow):

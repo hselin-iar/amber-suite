@@ -44,13 +44,13 @@ class VendorDiscoverySpecialist(BaseSpecialist):
         ),
         "vendor_discovery.resolve_entity": ToolEntry(
             ResolveEntityTask,
-            ("vendor_discovery.entity_resolved",),
+            ("vendor_discovery.entity_resolved", "vendor_discovery.match_candidates"),
             "small",
             "Resolve stated company records against verified registry evidence.",
         ),
         "vendor_discovery.recheck_entities": ToolEntry(
             RecheckEntitiesTask,
-            ("vendor_discovery.entity_status_changed",),
+            ("vendor_discovery.entity_status_changed", "vendor_discovery.inactive_entity"),
             "small",
             "Compare stored company records with verified registry evidence.",
         ),

@@ -3,6 +3,7 @@ from unittest.mock import Mock
 
 import pytest
 
+from amber.core.contract.base import TaskSize
 from amber.core.ingest import Cell, DocumentRecord, PageData, TableData
 from amber.specialists.vendor_discovery.specialist import VendorDiscoverySpecialist
 from tests.integration.toy.toy import DOC_A, SCOPE_A, make_context
@@ -10,8 +11,9 @@ from tests.integration.toy.toy import DOC_A, SCOPE_A, make_context
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("injected", [False, True])
-async def test_find_project_list_returns_only_verified_unranked_leads(
-    monkeypatch: pytest.MonkeyPatch, injected: bool
+@pytest.mark.parametrize("size", ["medium", "large"])
+async def test_pipeline_parity_of_project_list_results_across_sizes(
+    monkeypatch: pytest.MonkeyPatch, injected: bool, size: TaskSize
 ) -> None:
     task = {
         "need": {
@@ -49,6 +51,8 @@ async def test_find_project_list_returns_only_verified_unranked_leads(
         harness.ctx,
         specialist_id="vendor_discovery",
         tool="vendor_discovery.find_vendors",
+        mode="pipeline",
+        size=size,
         scope_ids=frozenset({SCOPE_A}),
         llm=llm,
         request=harness.ctx.request.model_copy(
@@ -69,5 +73,9 @@ async def test_find_project_list_returns_only_verified_unranked_leads(
         (lead,) = envelope.findings
         assert lead.type == "vendor_discovery.vendor_lead_unranked"
         assert lead.payload["surface_name"] == "Synthetic Supply"
+        assert lead.payload["identity_status"] == "UNVERIFIED"
+        assert lead.payload["role_basis"] == "PROJECT_LIST"
+        assert lead.payload["source_ids"] == [DOC_A]
+        assert [item.quote for item in envelope.evidence] == ["Synthetic Supply"]
         assert all(item.verified for item in envelope.evidence)
     llm.chat.assert_not_called()
