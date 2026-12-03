@@ -1,6 +1,7 @@
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
+from io import BytesIO
 from pathlib import Path
 from typing import BinaryIO, Protocol, cast
 
@@ -26,6 +27,7 @@ class SnapshotPage:
     fetched_at: datetime
     content_hash: str
     robots: Robots
+    archive_hash: str | None = None
 
 
 class _RecordHeaders(Protocol):
@@ -62,8 +64,10 @@ class _Manifest(StrictModel):
     pages: list[_ManifestPage]
 
 
-def read_response(page: SnapshotPage) -> tuple[int, str | None, bytes] | None:
-    with page.path.open("rb") as stream:
+def read_response(
+    page: SnapshotPage, archive: bytes | None = None
+) -> tuple[int, str | None, bytes] | None:
+    with page.path.open("rb") if archive is None else BytesIO(archive) as stream:
         for record in cast("Iterable[_ArchiveRecord]", ArchiveIterator(stream)):
             if (
                 record.rec_type == "response"
@@ -127,6 +131,7 @@ def snapshot_from_manifest(manifest: object, root: Path) -> SnapshotRepo:
                 fetched_at=row.fetched_at,
                 content_hash=row.content_hash,
                 robots=row.robots,
+                archive_hash=row.archive_hash,
             )
         )
     return SnapshotRepo(pages)

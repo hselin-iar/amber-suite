@@ -1,18 +1,23 @@
 from dataclasses import replace
 from io import BytesIO
 from pathlib import Path
+from typing import Any
+from unittest.mock import Mock
 from urllib.parse import urlsplit
 
 import pytest
 from warcio.statusandheaders import StatusAndHeaders  # pyright: ignore[reportMissingTypeStubs]
 from warcio.warcwriter import WARCWriter  # pyright: ignore[reportMissingTypeStubs]
 
-from amber.core.fetch.gateway import FetchGateway
+from amber.core.evidence import DocumentReader
+from amber.core.fetch.gateway import FetchGateway, FetchRefused, FetchTarget
 from amber.core.fetch.receipts import content_hash
 from amber.core.fetch.terms import SourcePolicy
+from amber.core.ingest import InMemoryDocumentRepo, OriginalStore, load_ingest_config
 from amber.core.llm import ReplayTransport
 from amber.core.specialist import RulePackView
 from amber.core.store import SnapshotRecord, SnapshotRepo, open_store, sqlite_url
+from amber.core.verifier import Verifier
 from amber.specialists.lead_time.adapters.sources_registry import load_sources_registry
 from amber.specialists.lead_time.specialist import LeadTimeSpecialist
 from tests.fakes.fake_fetch_receipt_repo import FakeFetchReceiptRepo
@@ -23,11 +28,16 @@ from tests.integration.toy.toy import DOC_A, DOC_B, SCOPE_A, SCOPE_B, make_conte
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    ("with_quote", "quantiles"),
-    [(True, (420, 456, 519)), (False, (420, 504, 567))],
+    ("with_quote", "scoped", "quantiles"),
+    [
+        (True, False, (420, 456, 519)),
+        (False, False, (420, 504, 567)),
+        (True, True, (420, 456, 519)),
+    ],
 )
 async def test_estimate_pools_verified_reference_ranges(
     with_quote: bool,
+    scoped: bool,
     quantiles: tuple[int, int, int],
     tmp_path: Path,
 ) -> None:
@@ -67,12 +77,17 @@ async def test_estimate_pools_verified_reference_ranges(
     source = load_sources_registry(Path("config/sources.yaml"))[0]
     assert source.url
     text = harness.ctx.docs.page(DOC_B, 1).text
-    body = text.encode()
+    body = (
+        f"<html><body><article><p>{text}</p></article></body></html>".encode()
+        if scoped
+        else text.encode()
+    )
+    media = "text/html" if scoped else "text/plain"
     archive = tmp_path / "synthetic-reference.warc"
     capture_id = "<urn:uuid:00000000-0000-0000-0000-000000000007>"
     with archive.open("wb") as stream:
         writer = WARCWriter(stream, gzip=False)
-        headers = StatusAndHeaders("200 OK", [("Content-Type", "text/plain")], protocol="HTTP/1.1")
+        headers = StatusAndHeaders("200 OK", [("Content-Type", media)], protocol="HTTP/1.1")
         record = writer.create_warc_record(  # pyright: ignore[reportUnknownMemberType]
             source.url,
             "response",
@@ -93,6 +108,27 @@ async def test_estimate_pools_verified_reference_ranges(
     store = await open_store(sqlite_url(tmp_path / "snapshot.db"))
     snapshots = SnapshotRepo(store)
     snapshot_id = "SYN-ESTIMATE"
+    request = harness.ctx.request.model_copy(
+        update={
+            "snapshot_id": snapshot_id,
+            "document_ids": [DOC_A] if scoped else harness.ctx.request.document_ids,
+        }
+    )
+    repository = InMemoryDocumentRepo()
+    originals = OriginalStore(tmp_path / "originals")
+    docs = DocumentReader(
+        repository, originals, load_ingest_config(), scope_ids={SCOPE_A}, temp_dir=tmp_path
+    )
+    policies = {
+        host: SourcePolicy(
+            host=host,
+            source_id=source.source_id,
+            terms_checked_at=source.terms_checked_at,
+            automation_allowed=source.automation_allowed,
+            storage_allowed=True,
+        )
+    }
+    other_fetch = None
     try:
         await snapshots.add(
             SnapshotRecord(
@@ -119,42 +155,110 @@ async def test_estimate_pools_verified_reference_ranges(
         )
         stored = snapshots.get(snapshot_id)
         assert stored is not None
-        fetch = FetchGateway.from_stored_snapshot(
-            stored,
-            root=tmp_path,
-            policies={
-                host: SourcePolicy(
-                    host=host,
-                    source_id=source.source_id,
-                    terms_checked_at=source.terms_checked_at,
-                    automation_allowed=source.automation_allowed,
-                    storage_allowed=True,
+        if scoped:
+            fetch = FetchGateway.from_scoped_snapshot(
+                request,
+                snapshots=snapshots,
+                root=tmp_path,
+                policies=policies,
+                ledger=FakeFetchReceiptRepo(),
+                documents=repository,
+                originals=originals,
+                scope_id=SCOPE_A,
+                clock=harness.clock.now,
+            )
+            assert fetch is not None
+            other_request = request.model_copy(update={"snapshot_id": "SYN-MISSING"})
+            assert (
+                FetchGateway.from_scoped_snapshot(
+                    other_request,
+                    snapshots=snapshots,
+                    root=tmp_path,
+                    policies=policies,
+                    ledger=FakeFetchReceiptRepo(),
+                    documents=repository,
+                    originals=originals,
+                    scope_id=SCOPE_A,
+                    clock=harness.clock.now,
                 )
-            },
-            ledger=FakeFetchReceiptRepo(),
-            register_web=register_web,
-            clock=harness.clock.now,
-        )
+                is None
+            )
+            other_fetch = FetchGateway.from_scoped_snapshot(
+                request,
+                snapshots=snapshots,
+                root=tmp_path,
+                policies=policies,
+                ledger=FakeFetchReceiptRepo(),
+                documents=repository,
+                originals=originals,
+                scope_id=SCOPE_B,
+                clock=harness.clock.now,
+            )
+            assert other_fetch is not None
+        else:
+            fetch = FetchGateway.from_stored_snapshot(
+                stored,
+                root=tmp_path,
+                policies=policies,
+                ledger=FakeFetchReceiptRepo(),
+                register_web=register_web,
+                clock=harness.clock.now,
+            )
     finally:
         await store.stop()
         store.close()
     rulepack = RulePackView.load(Path("config/rulepacks/lead_time.yaml"))
     rulepack = replace(rulepack, values={**rulepack.values, "rank_weights": {"R1": 1.0}})
+    reader = harness.ctx.docs
+    if scoped:
+
+        def routed(name: str) -> Mock:
+            def route(doc_id: str, *args: Any, **kwargs: Any) -> Any:
+                target = harness.ctx.docs if doc_id == DOC_A else docs
+                return getattr(target, name)(doc_id, *args, **kwargs)
+
+            return Mock(side_effect=route)
+
+        reader = Mock(**{name: routed(name) for name in ("document", "page", "page_count", "cite")})
     ctx = replace(
         harness.ctx,
+        docs=reader,
+        scope_ids=frozenset({SCOPE_A}) if scoped else harness.ctx.scope_ids,
         specialist_id="lead_time_prediction",
         tool="lead_time.estimate_lead_time",
         fetch=fetch,
         rulepack=rulepack,
-        request=harness.ctx.request.model_copy(update={"snapshot_id": "SYN-ESTIMATE"}),
+        request=request,
     )
     result = await LeadTimeSpecialist().run(ctx.tool, ctx.request, ctx)
     assert not result.errors
     assert replay.remaining == 0
+    assert result.findings, result.open_items
     (finding,) = result.findings
     assert tuple(finding.payload[key] for key in ("p10_days", "p50_days", "p80_days")) == quantiles
     assert finding.payload["evidence_rows"][0]["included"]
-    assert any(evidence.document_id == DOC_B for evidence in result.evidence)
+    if scoped:
+        (registered,) = repository.list(SCOPE_A)
+        web_evidence = [
+            item for item in result.evidence if item.document_id == registered.document_id
+        ]
+        assert web_evidence
+        assert registered.provenance is not None
+        assert all(
+            item.fetch_receipt_id == registered.provenance["fetch_receipt_id"]
+            for item in web_evidence
+        )
+        assert all(Verifier(docs).verify(item).verified for item in web_evidence)
+        assert other_fetch is not None
+        assert isinstance(
+            await other_fetch.fetch(
+                FetchTarget(snapshot_page_id="SYN-PAGE"), purpose="verify_candidate"
+            ),
+            FetchRefused,
+        )
+        assert not repository.list(SCOPE_B)
+    else:
+        assert any(evidence.document_id == DOC_B for evidence in result.evidence)
     assert all(evidence.verified for evidence in result.evidence)
 
     archive.write_bytes(b"changed capture")
