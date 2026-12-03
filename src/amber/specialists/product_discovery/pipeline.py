@@ -5,11 +5,13 @@ from hashlib import sha256
 from pathlib import Path
 
 from amber.core.agent import PipelineSpec, Step, UnitState
-from amber.core.contract import CheckRun, Confidence, DataClass
+from amber.core.contract import CheckRun, Confidence, DataClass, OpenItem, ids
+from amber.core.contract.registries import OpenItemReason
 from amber.core.contract.tasks.product_discovery import (
     CandidateProductPayload,
     CandidateVerificationPayload,
     FindAlternativesTask,
+    InjectionQuarantinedPayload,
     MatrixCellPayload,
     OfferedValue,
     RequirementExtractedPayload,
@@ -19,6 +21,7 @@ from amber.core.contract.tasks.product_discovery import (
     SubstitutionClausePayload,
 )
 from amber.core.specialist import RunContext
+from amber.core.store import ScopeViolation
 
 from .config import load_config
 from .domain.cells import compute_cell
@@ -26,12 +29,14 @@ from .domain.identity import product_id
 from .domain.normalize import normalize_text
 from .findings import FindingFactory
 from .tools import (
+    QuarantineSignal,
     SearchUnavailable,
     blocking_clause,
     find_snapshot_candidates,
     forwarded_requirements,
     inline_requirements,
-    read_numeric_offers,
+    quarantine_reason,
+    read_offers,
     resolve_datasheet,
     resolve_snapshot_product,
 )
@@ -39,6 +44,58 @@ from .tools import (
 _CONFIDENCE = Confidence(
     band="medium", kind="extraction", calibration="uncalibrated", method="product_document_text"
 )
+
+
+def _quarantine(
+    state: UnitState, ctx: RunContext, document_id: str, signal: QuarantineSignal
+) -> None:
+    if any(
+        check.check_id == "A1-H8" and check.location == document_id for check in state.checks_run
+    ):
+        return
+    state.checks_run.append(
+        CheckRun(
+            check_id="A1-H8",
+            result="fail",
+            location=document_id,
+            message="The source was quarantined during document screening.",
+        )
+    )
+    finding_ids: list[str] = []
+    if evidence := signal.evidence:
+        payload = InjectionQuarantinedPayload(document_id=document_id, reason=signal.reason)
+        finding = FindingFactory().build(
+            "injection_quarantined",
+            payload.model_dump(mode="json"),
+            statement="The source was quarantined by the document security check.",
+            confidence=_CONFIDENCE,
+            evidence_ids=[evidence.evidence_id],
+        )
+        state.evidence[evidence.evidence_id] = evidence
+        state.findings.append(
+            finding.model_copy(
+                update={
+                    "values": [
+                        value.model_copy(update={"evidence_ids": []}) for value in finding.values
+                    ]
+                }
+            )
+        )
+        finding_ids.append(finding.finding_id)
+    state.open_items.append(
+        OpenItem(
+            open_item_id="OI-" + ids.digest26([ctx.run_id, document_id, "A1-H8"]),
+            reason_code=OpenItemReason.REVIEW_CHALLENGE,
+            needed="Review the quarantined product discovery source.",
+            from_role="security_reviewer",
+            question="Can a clean source be supplied?",
+            answer_schema={"document_id": "string"},
+            blocking=True,
+            deadline=None,
+            finding_ids=finding_ids,
+            owner_role="security_reviewer",
+        )
+    )
 
 
 def _find_preflight(ctx: RunContext, state: UnitState) -> None:
@@ -51,7 +108,15 @@ def _find_preflight(ctx: RunContext, state: UnitState) -> None:
         docs.insert(0, substitution.clause_document_id)
     if task.spec_ref:
         docs.append(task.spec_ref.document_id)
-    blocked = blocking_clause(ctx, docs)
+    clean: list[str] = []
+    for document_id in dict.fromkeys(docs):
+        if document_id not in ctx.request.document_ids:
+            raise ScopeViolation("Product evidence must be listed on the request")
+        if reason := quarantine_reason(ctx, document_id):
+            _quarantine(state, ctx, document_id, reason)
+        else:
+            clean.append(document_id)
+    blocked = blocking_clause(ctx, clean)
     if blocked is None:
         return
     span, evidence = blocked
@@ -90,11 +155,21 @@ async def _resolve_product(ctx: RunContext, state: UnitState) -> None:
         if not mention.maker_text or not mention.model_text:
             continue
         evidence = resolve_datasheet(
-            ctx, task.datasheet_document_ids, mention.maker_text, mention.model_text
+            ctx,
+            task.datasheet_document_ids,
+            mention.maker_text,
+            mention.model_text,
+            on_quarantine=lambda document_id, reason: _quarantine(state, ctx, document_id, reason),
         )
         observed = (
             await resolve_snapshot_product(
-                ctx, task.equipment_class, mention.maker_text, mention.model_text
+                ctx,
+                task.equipment_class,
+                mention.maker_text,
+                mention.model_text,
+                on_quarantine=lambda document_id, reason: _quarantine(
+                    state, ctx, document_id, reason
+                ),
             )
             if evidence is None
             else None
@@ -154,9 +229,13 @@ async def _search_alternatives(ctx: RunContext, state: UnitState) -> None:
     task = state.data
     if not isinstance(task, FindAlternativesTask):
         raise TypeError("Product discovery task is missing")
-    if state.findings or (
-        task.search.source_tiers_allowed
-        and "manufacturer_web" not in task.search.source_tiers_allowed
+    if (
+        state.findings
+        or any(check.check_id == "A1-H8" for check in state.checks_run)
+        or (
+            task.search.source_tiers_allowed
+            and "manufacturer_web" not in task.search.source_tiers_allowed
+        )
     ):
         return
 
@@ -166,7 +245,10 @@ async def _search_alternatives(ctx: RunContext, state: UnitState) -> None:
     factory = FindingFactory()
     seen: set[str] = set()
     async for candidate in find_snapshot_candidates(
-        ctx, task.equipment_class, 2 * task.search.max_candidates
+        ctx,
+        task.equipment_class,
+        2 * task.search.max_candidates,
+        on_quarantine=lambda document_id, reason: _quarantine(state, ctx, document_id, reason),
     ):
         maker = normalize_text(candidate.maker)
         model = normalize_text(candidate.model)
@@ -240,7 +322,7 @@ _NUMERIC_RULES = {
 }
 
 
-def _record_matrix(ctx: RunContext, state: UnitState) -> None:
+async def _record_matrix(ctx: RunContext, state: UnitState) -> None:
     task = state.data
     if not isinstance(task, FindAlternativesTask):
         return
@@ -269,14 +351,14 @@ def _record_matrix(ctx: RunContext, state: UnitState) -> None:
                     "value": req.value,
                     "unit_ucum": req.unit,
                     "requirement_class": req.requirement_class,
-                    "modal_words": [sourced.modal_word] if sourced.modal_word else [],
+                    "modal_words": list(sourced.modal_words),
                     "kind": req.kind,
                 }
             )
             finding = factory.build(
                 "requirement_extracted",
                 payload.model_dump(mode="json"),
-                statement="The cited specification states this numeric requirement.",
+                statement="The cited specification states this requirement or preference.",
                 confidence=_CONFIDENCE,
                 evidence_ids=[sourced.evidence.evidence_id],
             )
@@ -294,20 +376,33 @@ def _record_matrix(ctx: RunContext, state: UnitState) -> None:
     for candidate in candidates:
         for sourced in requirements:
             req = sourced.requirement
-            if req.kind != "numeric":
-                continue
-            offers = read_numeric_offers(ctx, candidate, sourced.parameter, config)
+            offers = await read_offers(ctx, candidate, sourced.parameter, req, config)
             result = compute_cell(
                 req, [row.offer for row in offers], near_miss_pct=near_miss, item_id=task.item_id
             )
             if result.status == "NOT_APPLICABLE":
                 continue
             offered = None
-            matching = next((row for row in offers if row.offer.unit_kind == req.unit_kind), None)
+            matching = (
+                next(
+                    (
+                        row
+                        for row in offers
+                        if compute_cell(
+                            req, [row.offer], near_miss_pct=near_miss, item_id=task.item_id
+                        )
+                        == result
+                    ),
+                    None,
+                )
+                if result.offered_value is not None
+                else None
+            )
             if matching is not None and result.offered_value is not None:
                 offered = OfferedValue(
                     value=matching.offer.value,
                     unit_ucum=matching.offer.unit,
+                    condition=matching.offer.condition,
                     original_string=matching.evidence.quote,
                     evidence_id=matching.evidence.evidence_id,
                     document_id=candidate.source_document_id,
@@ -330,7 +425,13 @@ def _record_matrix(ctx: RunContext, state: UnitState) -> None:
                 delta_pct=result.delta_pct,
                 evidence_level=result.evidence_level,
                 comparison_rule_id=result.comparison_rule_id
-                or _NUMERIC_RULES.get(req.operator, "PD-U1"),
+                or (
+                    "A1-H4"
+                    if req.kind == "certification"
+                    else _NUMERIC_RULES.get(req.operator, "PD-U1")
+                    if req.kind == "numeric"
+                    else "CELL-ENUM-IN"
+                ),
                 reason_codes=list(result.reason_codes),
                 requirement_class=req.requirement_class,
                 must_match=req.must_match,

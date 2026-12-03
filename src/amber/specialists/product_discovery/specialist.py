@@ -33,13 +33,17 @@ class ProductDiscoverySpecialist(BaseSpecialist):
                 "product_discovery.candidate_product",
                 "product_discovery.matrix_cell",
                 "product_discovery.requirement_extracted",
+                "product_discovery.injection_quarantined",
             ),
             "medium",
             "Check substitution constraints before seeking alternatives.",
         ),
         "product_discovery.resolve_product": ToolEntry(
             ResolveProductTask,
-            ("product_discovery.specified_product_identity",),
+            (
+                "product_discovery.specified_product_identity",
+                "product_discovery.injection_quarantined",
+            ),
             "small",
             "Identify products from verified maker and model text.",
         ),
@@ -70,6 +74,8 @@ class ProductDiscoverySpecialist(BaseSpecialist):
                     ),
                 )
             )
+        elif any(check.check_id == "A1-H8" for check in outcome.checks_run):
+            outcome.gates.append(GateEffect("A1-H8", "needs_human"))
         elif any(
             check.check_id == "PD-S3" and check.result == "fail" for check in outcome.checks_run
         ):
