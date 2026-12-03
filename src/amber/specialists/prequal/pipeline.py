@@ -840,7 +840,7 @@ async def _record_coverage(
                     )
                     if candidate.issue == "claims_made_trigger"
                     else _EXPIRY_CONFIDENCE.model_copy(
-                        update={"method": "prequal.verified_certificate_field"}
+                        update={"kind": "judgment", "method": "prequal.verified_certificate_field"}
                     ),
                     evidence_ids=[item.evidence_id for item in citations],
                 )

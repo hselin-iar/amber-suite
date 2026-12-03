@@ -226,6 +226,7 @@ async def test_per_project_aggregate_remains_a_coverage_claim(tmp_path: Path) ->
     assert not result.errors, result.errors
     (notice,) = [finding for finding in result.findings if finding.type == "coverage_term_issue"]
     assert notice.payload["issue"] == "per_project_aggregate_claimed"
+    assert notice.confidence.kind == "judgment"
     assert notice.payload["policy_line"] == "gl"
     assert any(item.reason_code == "COVERAGE_TERM" for item in result.open_items)
     (limit,) = [finding for finding in result.findings if finding.type == "criterion_result"]

@@ -16,6 +16,11 @@ from amber.specialists.prequal.adapters.base import SnapshotManifest
 from amber.specialists.prequal.adapters.sam_exclusions import SamExclusionSnapshot
 from amber.specialists.prequal.domain.criteria_hash import criteria_set_hash
 from amber.specialists.prequal.models import CriteriaSet
+from amber.specialists.prequal.pipeline import (
+    StoredExpiryFacts,
+    assessment_repo,
+    recheck_saved_evaluations,
+)
 from amber.specialists.prequal.repo import PrequalRepo
 from amber.specialists.prequal.specialist import PrequalSpecialist
 from tests.integration.toy.toy import SCOPE_A, make_context
@@ -180,6 +185,13 @@ async def test_exact_exclusion_requires_verified_snapshot_row(tmp_path: Path, ca
             assert all(item.verified for item in outcome.evidence)
             if case == "covered_empty":
                 gateway.query.assert_awaited_once()
+                _, assessment = assessment_repo(ctx)
+                saved = assessment.load_vendor_facts(
+                    outcome.run.run_id, "SYN-COMPANY", StoredExpiryFacts, scope_id=SCOPE_A
+                )
+                (rechecked,) = recheck_saved_evaluations(saved.evaluations, date(2025, 12, 31))
+                assert rechecked.status == "not_assessed"
+                assert rechecked.not_assessed_reason == "out_of_scope"
         elif case == "name_only":
             by_type = {item.type: item.payload for item in outcome.findings}
             assert by_type["criterion_result"]["criterion_status"] == "flagged"
