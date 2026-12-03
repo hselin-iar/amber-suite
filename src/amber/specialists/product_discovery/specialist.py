@@ -1,7 +1,7 @@
 """Published product discovery entry points for fixed pipeline mode."""
 
 from collections.abc import Mapping
-from typing import ClassVar
+from typing import Any, ClassVar
 
 from amber.core.agent import CoreOutcome, GateEffect, PipelineSpec
 from amber.core.contract import Envelope, ErrorItem, Evidence, SpecialistId, StrictModel
@@ -30,10 +30,14 @@ class ProductDiscoverySpecialist(BaseSpecialist):
             FindAlternativesTask,
             (
                 "product_discovery.substitution_clause",
+                "product_discovery.specified_product_identity",
                 "product_discovery.candidate_product",
                 "product_discovery.matrix_cell",
                 "product_discovery.requirement_extracted",
                 "product_discovery.injection_quarantined",
+                "product_discovery.evidence_conflict",
+                "product_discovery.claim_only_certification",
+                "product_discovery.human_lookup_required",
             ),
             "medium",
             "Check substitution constraints before seeking alternatives.",
@@ -52,6 +56,19 @@ class ProductDiscoverySpecialist(BaseSpecialist):
     def pipeline(self, tool: str) -> PipelineSpec:
         return FIND_PIPELINE if tool == "product_discovery.find_alternatives" else RESOLVE_PIPELINE
 
+    def pre_validate(self, raw_task: dict[str, Any], ctx: RunContext) -> Envelope | None:
+        if ctx.request.mode != "ONLINE":
+            return None
+        if ctx.profile.flags.get("eval_mode") is True or ctx.request.caller.startswith("eval"):
+            return self.policy_blocked(
+                ctx, "Product discovery evaluations require an offline snapshot."
+            )
+        if ctx.profile.location_policy == "LOCAL_ONLY" or ctx.profile.web_mode != "ONLINE":
+            return self.policy_blocked(
+                ctx, "The selected profile prohibits online product discovery."
+            )
+        return None
+
     async def pre_core(self, tool: str, task: StrictModel, ctx: RunContext) -> StrictModel:
         return task
 
@@ -60,6 +77,8 @@ class ProductDiscoverySpecialist(BaseSpecialist):
             finding
             for finding in outcome.findings
             if finding.type == "product_discovery.substitution_clause"
+            and finding.payload.get("rule_id") == "A1-H1"
+            and finding.payload.get("outcome") in ("NOT_PERMITTED", "SOLE_SOURCE")
         ]
         if clauses:
             outcome.gates.append(
@@ -87,7 +106,15 @@ class ProductDiscoverySpecialist(BaseSpecialist):
                     retryable=True,
                 )
             )
-        elif not outcome.findings:
+        elif not any(item.blocking for item in outcome.open_items) and (
+            not outcome.findings
+            or (
+                isinstance(outcome.data, FindAlternativesTask)
+                and not any(
+                    item.type == "product_discovery.candidate_product" for item in outcome.findings
+                )
+            )
+        ):
             outcome.gates.append(
                 GateEffect(
                     "A1-H9",
@@ -109,7 +136,14 @@ class ProductDiscoverySpecialist(BaseSpecialist):
 
     def assemble(self, tool: str, outcome: CoreOutcome, ctx: RunContext) -> Envelope:
         task = outcome.data
-        if isinstance(task, FindAlternativesTask) and outcome.status != "blocked":
+        clause_review = any(
+            item.reason_code == "SUBSTITUTION_CLAUSE" for item in outcome.open_items
+        )
+        if (
+            isinstance(task, FindAlternativesTask)
+            and outcome.status != "blocked"
+            and not clause_review
+        ):
             makers: list[tuple[CandidateProductPayload, Evidence]] = []
             for finding in outcome.findings:
                 if finding.type != "product_discovery.candidate_product":

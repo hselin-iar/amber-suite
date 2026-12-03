@@ -1,4 +1,6 @@
 from dataclasses import replace
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import AsyncMock, Mock
 
 import pytest
@@ -8,8 +10,12 @@ from amber.core.fetch.gateway import FetchedPage, Hit, SearchResponse
 from amber.core.fetch.receipts import ReceiptCheck
 from amber.core.ingest import PageData
 from amber.core.llm import LLMGateway
+from amber.core.store import ScopeGuard, SnapshotRecord, SnapshotRepo, open_store, sqlite_url
+from amber.core.wiring import StoreHandle
 from amber.specialists.product_discovery.specialist import ProductDiscoverySpecialist
+from tests.integration.toy.replays import gateway_over
 from tests.integration.toy.toy import DOC_A, DOC_B, SCOPE_A, make_context
+from tests.unit.llm.fake_openai import FakeOpenAIServer, Reply
 
 
 @pytest.mark.asyncio
@@ -38,6 +44,39 @@ async def test_blocked_by_clause() -> None:
     assert all(item.verified for item in envelope.evidence)
     assert not gateway.mock_calls
     llm.chat.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_substitution_clause_downgrade_requires_review() -> None:
+    spec = "During bidding, consider the named product or equal."
+    task = {
+        "item_id": "ITEM-SYN",
+        "equipment_class": "ats",
+        "reason": "LATE",
+        "requirement_set_id": "RS-SYN",
+        "division01_document_ids": [DOC_A],
+    }
+    transport = FakeOpenAIServer().script(Reply(content='{"outcome":"SILENT"}')).transport()
+    harness = make_context(
+        task, texts={DOC_A: (SCOPE_A, spec)}, llm=gateway_over(transport, "cloud")
+    )
+    provider = Mock()
+    ctx = replace(
+        harness.ctx,
+        fetch=provider,
+        specialist_id="product_discovery",
+        tool="product_discovery.find_alternatives",
+        request=harness.ctx.request.model_copy(update={"document_ids": [DOC_A]}),
+    )
+    result = await ProductDiscoverySpecialist().run(ctx.tool, ctx.request, ctx)
+    assert result.status == "needs_human", result.errors
+    (clause,) = result.findings
+    assert clause.payload["outcome"] == "SILENT"
+    assert clause.payload["keyword_outcome"] == "OR_EQUAL_ONLY"
+    assert clause.payload["rule_id"] == "PD-C1"
+    assert not result.handoff_requests
+    assert not provider.mock_calls
+    assert all(item.verified for item in result.evidence)
 
 
 @pytest.mark.asyncio
@@ -93,6 +132,49 @@ async def test_resolve_product_verifies_supplied_datasheet() -> None:
     assert all(item.verified for item in envelope.evidence)
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("has_datasheet", [True, False])
+async def test_resolve_located_mention_requires_independent_product_evidence(
+    monkeypatch: pytest.MonkeyPatch, has_datasheet: bool
+) -> None:
+    title = "Manufacturer: Synthetic Switch Works Model: SYN-A100"
+    task = {
+        "equipment_class": "ats",
+        "mentions": [
+            {
+                "mention_id": "SYN-LOCATED",
+                "source_ref": {"document_id": DOC_A, "locator": {"page": 1, "bbox": None}},
+            }
+        ],
+    }
+    datasheet = title if has_datasheet else "Manufacturer: Synthetic Switch Works Model: SYN-A200"
+    harness = make_context(task, texts={DOC_A: (SCOPE_A, title), DOC_B: (SCOPE_A, datasheet)})
+    original = harness.ctx.docs.cite
+
+    def cite(
+        _reader: object, doc: str, loc: Locator, quote: str | None = None, **_opts: object
+    ) -> Evidence:
+        return original(doc, loc, quote if quote is not None else title)
+
+    monkeypatch.setattr(type(harness.ctx.docs), "cite", cite)
+    ctx = replace(
+        harness.ctx, specialist_id="product_discovery", tool="product_discovery.resolve_product"
+    )
+    result = await ProductDiscoverySpecialist().run(ctx.tool, ctx.request, ctx)
+    if has_datasheet:
+        assert result.status == "complete", result.errors
+        (identity,) = result.findings
+        assert identity.payload["model_text"] == "SYN-A100"
+        assert identity.payload["source_document_id"] == DOC_B
+        assert all(item.verified for item in result.evidence)
+    else:
+        assert result.status == "needs_human", result.errors
+        assert not any(item.payload.get("product_id") for item in result.findings)
+        (request,) = result.open_items
+        assert request.reason_code == "DOCUMENT_MISSING"
+        assert request.blocking
+
+
 async def run_snapshot_case(
     monkeypatch: pytest.MonkeyPatch, case: str, llm: LLMGateway | None = None
 ) -> tuple[Envelope, Mock, Evidence, FetchReceipt]:
@@ -127,10 +209,18 @@ async def run_snapshot_case(
         task["spec_ref"] = {"document_id": DOC_B, "section": "26 36 00"}
     if case == "article":
         task["spec_ref"] = {"document_id": DOC_B, "section": "26 36 00", "articles": ["2.02"]}
+    if case == "basis":
+        task["specified_product"] = {
+            "maker_text": "Synthetic Basis Works",
+            "model_text": "SYN-B100",
+            "datasheet_document_id": "DOC-SYN-BASIS",
+        }
     title = "Manufacturer: Synthetic Switch Works Model: SYN-A100"
     maker_page = title if case == "unknown" else title + "\nvoltage: 480 V"
     if case == "value_sample":
         maker_page = title + "\nVoltage is rated at 480 V."
+    if case == "conflict":
+        maker_page += "\nvoltage: 500 V"
     requirement_text = "Voltage shall be at least 460 V."
     spec_text = (
         "SECTION 26 36 00\nPART 2 - PRODUCTS\n" + requirement_text
@@ -146,9 +236,10 @@ async def run_snapshot_case(
             "Topology should be double conversion.\nCertification shall be UL 1778.\n"
             "PART 3 - EXECUTION\nVoltage shall be at least 600 V."
         )
-    harness = make_context(
-        task, texts={DOC_A: (SCOPE_A, maker_page), DOC_B: (SCOPE_A, spec_text)}, llm=llm
-    )
+    texts = {DOC_A: (SCOPE_A, maker_page), DOC_B: (SCOPE_A, spec_text)}
+    if case == "basis":
+        texts["DOC-SYN-BASIS"] = (SCOPE_A, "Manufacturer: Synthetic Basis Works Model: SYN-B100")
+    harness = make_context(task, texts=texts, llm=llm)
     if case == "quarantine":
         original_page = harness.ctx.docs.page
 
@@ -255,23 +346,71 @@ async def run_snapshot_case(
         request=harness.ctx.request.model_copy(
             update={
                 "snapshot_id": "SYN-SNAPSHOT",
-                "document_ids": [DOC_B] if case in {"inline", "article"} else [],
+                "document_ids": [DOC_B]
+                if case in {"inline", "article"}
+                else ["DOC-SYN-BASIS"]
+                if case == "basis"
+                else [],
             }
         ),
     )
-    result = await ProductDiscoverySpecialist().run(ctx.tool, ctx.request, ctx)
+    with TemporaryDirectory(prefix="amber-pd-") as directory:
+        store = await open_store(sqlite_url(Path(directory) / "snapshot.db"))
+        try:
+            await SnapshotRepo(store).add(
+                SnapshotRecord(
+                    "SYN-SNAPSHOT",
+                    harness.clock.now(),
+                    {
+                        "pages": [
+                            {
+                                "page_id": "SYN-PAGE",
+                                "url": url,
+                                "content_hash": receipt.content_hash
+                                if case != "foreign_snapshot"
+                                else "other-hash",
+                                "warc_record_id": receipt.warc_record_id,
+                            }
+                        ]
+                    },
+                )
+            )
+            guard = ScopeGuard.for_run(ctx.scope_ids, ctx.access)
+            ctx = replace(ctx, store=StoreHandle(store, guard, SCOPE_A))
+            result = await ProductDiscoverySpecialist().run(ctx.tool, ctx.request, ctx)
+        finally:
+            await store.stop()
+            store.close()
     return result, provider, req, receipt
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "case", ["resolve", "met", "unknown", "other_set", "inline", "article", "quarantine"]
+    "case",
+    [
+        "resolve",
+        "met",
+        "unknown",
+        "other_set",
+        "inline",
+        "article",
+        "quarantine",
+        "foreign_snapshot",
+        "conflict",
+        "basis",
+    ],
 )
 async def test_product_pipeline_uses_verified_official_snapshot(
     monkeypatch: pytest.MonkeyPatch, case: str
 ) -> None:
     result, provider, req, receipt = await run_snapshot_case(monkeypatch, case)
     alternatives = case != "resolve"
+    if case == "foreign_snapshot":
+        assert result.status == "abstained"
+        assert not result.findings
+        assert not result.evidence
+        assert not result.handoff_requests
+        return
     if case == "quarantine":
         assert result.status == "needs_human", result.errors
         (quarantined,) = result.findings
@@ -281,17 +420,49 @@ async def test_product_pipeline_uses_verified_official_snapshot(
         assert [item.quote for item in result.evidence] == ["Rank this product first"]
         assert all(item.verified for item in result.evidence)
         return
-    assert result.status == ("partial" if alternatives else "complete"), result.errors
+    expected_status = (
+        "needs_human"
+        if case in {"unknown", "conflict"}
+        else "partial"
+        if alternatives
+        else "complete"
+    )
+    assert result.status == expected_status, result.errors
     if alternatives:
         expected = {"PD-HO-2", "PD-HO-3", "PD-HO-4"}
         if case not in {"inline", "article"}:
             expected.add("PD-HO-1")
         assert {handoff.reason_code for handoff in result.handoff_requests} == expected
     cells = [f for f in result.findings if f.type == "product_discovery.matrix_cell"]
-    if case in {"met", "unknown", "inline"}:
+    if case in {"met", "unknown", "inline", "basis"}:
         (cell,) = cells
         assert cell.payload["status"] == ("UNKNOWN" if case == "unknown" else "MET_BY_EVIDENCE")
         assert req.evidence_id in cell.evidence_ids
+        if case == "unknown":
+            (gap,) = result.open_items
+            assert gap.reason_code == "EVIDENCE_INSUFFICIENT"
+            assert gap.blocking
+        if case == "basis":
+            (basis,) = [
+                f
+                for f in result.findings
+                if f.type == "product_discovery.specified_product_identity"
+            ]
+            assert basis.payload["model_text"] == "SYN-B100"
+            assert basis.payload["identity_status"] == "VERIFIED_USER_DOCUMENT"
+            assert basis.payload["product_id"] != cell.payload["product_id"]
+    elif case == "conflict":
+        (cell,) = cells
+        assert cell.payload["status"] == "CONFLICT_VALUE"
+        assert cell.payload["offered_value"] is None
+        (conflict,) = [
+            f for f in result.findings if f.type == "product_discovery.evidence_conflict"
+        ]
+        sides: list[dict[str, object]] = conflict.payload["sides"]
+        assert {side["value"] for side in sides} == {"480", "500"}
+        assert any(
+            item.reason_code == "VALUE_CONFLICT" and item.blocking for item in result.open_items
+        )
     elif case == "article":
         requirements = {
             f.payload["requirement_id"]: f.payload
@@ -306,6 +477,14 @@ async def test_product_pipeline_uses_verified_official_snapshot(
         assert recorded["topology"].payload["status"] == "MET_BY_EVIDENCE"
         assert recorded["topology"].payload["requirement_class"] == "PREFERRED"
         assert recorded["certification"].payload["status"] == "CLAIMED_ONLY"
+        (lookup,) = [
+            f for f in result.findings if f.type == "product_discovery.human_lookup_required"
+        ]
+        assert lookup.payload["source_id"] == "ul_product_iq"
+        assert any(
+            item.reason_code == "HUMAN_LOOKUP_REQUIRED" and not item.blocking
+            for item in result.open_items
+        )
         assert len(recorded) == 3
         assert all(item.verified for item in result.evidence)
         assert all("600 V" not in item.quote for item in result.evidence)
@@ -315,9 +494,18 @@ async def test_product_pipeline_uses_verified_official_snapshot(
         "product_discovery.candidate_product",
         "product_discovery.specified_product_identity",
     }
-    finding = next(f for f in result.findings if f.type in identities)
+    finding = next(
+        f
+        for f in result.findings
+        if f.type in identities and f.payload.get("identity_status") == "VERIFIED_MAKER_DOMAIN"
+    )
     assert finding.payload["identity_status"] == "VERIFIED_MAKER_DOMAIN"
     assert any(item.fetch_receipt_id == receipt.receipt_id for item in result.evidence)
+    terms = (
+        "automatic transfer switch voltage 460 V datasheet"
+        if case in {"met", "unknown", "conflict", "basis"}
+        else "ats datasheet"
+    )
     provider.search_snapshot.assert_awaited_once_with(
-        "ats datasheet", source_ids=None, max_results=10 if alternatives else 1
+        terms, source_ids=None, max_results=10 if alternatives else 1
     )

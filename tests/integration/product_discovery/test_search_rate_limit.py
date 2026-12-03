@@ -64,3 +64,44 @@ async def test_search_rate_limit_returns_partial_after_gateway_backoff() -> None
     assert not result.findings
     assert not result.evidence
     llm.chat.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("gate", ["eval_flag", "eval_caller", "local_only"])
+async def test_discovery_blocks_online_before_search(gate: str) -> None:
+    task = {
+        "item_id": "ITEM-SYN",
+        "equipment_class": "ats",
+        "requirement_set_id": "RS-SYN",
+        "reason": "LATE",
+    }
+    harness = make_context(task)
+    gateway, llm = Mock(), Mock()
+    profile = harness.ctx.profile.model_copy(
+        update={
+            "web_mode": "ONLINE",
+            "flags": {"eval_mode": gate == "eval_flag"},
+            "location_policy": "LOCAL_ONLY" if gate == "local_only" else "CLOUD_ALLOWED",
+        }
+    )
+    req = harness.ctx.request.model_copy(
+        update={
+            "mode": "ONLINE",
+            "document_ids": [],
+            "caller": "eval.harness" if gate == "eval_caller" else "amber",
+        }
+    )
+    ctx = replace(
+        harness.ctx,
+        fetch=gateway,
+        llm=llm,
+        profile=profile,
+        request=req,
+        specialist_id="product_discovery",
+        tool="product_discovery.find_alternatives",
+    )
+    result = await ProductDiscoverySpecialist().run(ctx.tool, ctx.request, ctx)
+    assert result.status == "blocked"
+    assert [error.code for error in result.errors] == ["POLICY_BLOCKED"]
+    assert not gateway.mock_calls
+    assert not llm.mock_calls

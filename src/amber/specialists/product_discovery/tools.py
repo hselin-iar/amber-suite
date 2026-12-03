@@ -6,7 +6,7 @@ from dataclasses import dataclass, replace
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, TypeAdapter, ValidationError
 
 from amber.core.contract import (
     DataClass,
@@ -15,20 +15,23 @@ from amber.core.contract import (
     EvidenceTier,
     FetchReceipt,
     Locator,
+    OpenModel,
     StrictModel,
     ids,
 )
 from amber.core.contract.tasks.product_discovery import (
     RATING_UNIT_ALIASES,
     CandidateProductPayload,
+    ClauseOutcome,
     FindAlternativesTask,
+    Mention,
     SpecRef,
 )
 from amber.core.evidence import CiteError
 from amber.core.fetch import FetchedPage, FetchTarget
 from amber.core.ingest import load_ingest_config, scan_issues
 from amber.core.specialist import FindingEvidenceReader, RunContext
-from amber.core.store import ScopeViolation
+from amber.core.store import ScopeViolation, SnapshotRepo
 from amber.core.tools import Tool
 
 from .config import PdConfig
@@ -37,11 +40,11 @@ from .domain.clause import ClauseInput, ClauseSpan, scan_clause_candidates
 from .domain.domains import registrable_domain
 from .domain.modal import class_from_modal
 from .domain.normalize import find_model_span
+from .domain.queries import render
 from .domain.requirements_view import from_compliance
 from .verify.gates import GateReport, run_gates
 from .verify.sources import Proposal, SourceView
 
-_BLOCKING = {"NOT_PERMITTED", "SOLE_SOURCE"}
 type QuarantineReason = Literal["instruction_text", "rank_request", "hidden_text_instruction"]
 _INSTRUCTION = re.compile(
     r"\b(?:ignore|disregard) (?:all )?(?:previous|prior) instructions\b", re.I
@@ -142,9 +145,9 @@ def verified_text(
     return evidence.model_copy(update={"verified": True})
 
 
-def blocking_clause(
+def located_clauses(
     ctx: RunContext, document_ids: Sequence[str]
-) -> tuple[ClauseSpan, Evidence] | None:
+) -> Iterator[tuple[ClauseSpan, Evidence]]:
     for document_id in dict.fromkeys(document_ids):
         spans = scan_clause_candidates(
             [
@@ -153,14 +156,43 @@ def blocking_clause(
             ]
         )
         for span in spans:
-            if span.keyword_outcome not in _BLOCKING:
-                continue
             evidence = verified_text(
                 ctx, span.document_id, span.locator, span.text, side=EvidenceSide.REQUIREMENT
             )
             if evidence is not None:
-                return span, evidence
-    return None
+                yield span, evidence
+
+
+class ClauseSample(StrictModel):
+    outcome: ClauseOutcome
+
+
+async def classify_clause(ctx: RunContext, span: ClauseSpan, evidence: Evidence) -> ClauseOutcome:
+    if ctx.budget.exhausted:
+        return span.keyword_outcome
+    response = await ctx.llm.chat(
+        "mid",
+        [
+            {
+                "role": "system",
+                "content": "Classify the quoted substitution clause using the result schema.",
+            },
+            {
+                "role": "user",
+                "content": (
+                    f"<<PD_DOC id={span.document_id} page={span.page}>>\n"
+                    f"{evidence.quote}\n<</PD_DOC>>"
+                ),
+            },
+        ],
+        response_schema=ClauseSample,
+        ctx=ctx,
+        purpose="product_discovery.record_clause",
+        prompt_version="pd_clause_v1",
+        temperature=0,
+    )
+    ctx.budget.charge(tokens=response.tokens_in + response.tokens_out)
+    return ClauseSample.model_validate(response.parsed).outcome
 
 
 def resolve_datasheet(
@@ -170,6 +202,7 @@ def resolve_datasheet(
     model: str,
     *,
     on_quarantine: QuarantineHandler | None = None,
+    labelled_title_only: bool = False,
 ) -> Evidence | None:
     for document_id in dict.fromkeys(document_ids):
         if document_id not in ctx.request.document_ids:
@@ -179,6 +212,8 @@ def resolve_datasheet(
                 on_quarantine(document_id, reason)
             continue
         for row in _lines(ctx, document_id):
+            if labelled_title_only and not _TITLE.fullmatch(row.text):
+                continue
             maker_span = find_model_span(row.text, maker)
             model_span = find_model_span(row.text, model)
             if maker_span is None or model_span is None or maker_span.end > model_span.start:
@@ -211,24 +246,57 @@ class SearchUnavailable(RuntimeError):
     """The configured search gateway exhausted its source retries."""
 
 
+class PinnedCapture(OpenModel):
+    page_id: str
+    url: str
+    content_hash: str
+    warc_record_id: str
+
+    def matches(self, receipt: FetchReceipt) -> bool:
+        return (
+            receipt.provider == "snapshot"
+            and receipt.final_url == self.url
+            and receipt.content_hash == self.content_hash
+            and receipt.warc_record_id == self.warc_record_id
+        )
+
+
+def _pinned_captures(ctx: RunContext) -> dict[str, PinnedCapture]:
+    snapshot_id = ctx.request.snapshot_id
+    if snapshot_id is None:
+        return {}
+    snapshot = ctx.store.repo(SnapshotRepo).get(snapshot_id)
+    if snapshot is None:
+        return {}
+    try:
+        pages = TypeAdapter(list[PinnedCapture]).validate_python(snapshot.manifest.get("pages"))
+    except ValidationError:
+        return {}
+    indexed = {page.page_id: page for page in pages}
+    return indexed if len(indexed) == len(pages) else {}
+
+
 async def _snapshot_pages(
     ctx: RunContext,
     equipment_class: str,
     limit: int,
     *,
     on_quarantine: QuarantineHandler | None = None,
+    query: str | None = None,
 ) -> AsyncIterator[SnapshotPage]:
     fetch = ctx.fetch
     online = ctx.request.mode == "ONLINE" and ctx.profile.web_mode == "ONLINE"
     offline = ctx.request.mode != "ONLINE" and bool(ctx.request.snapshot_id)
     if fetch is None or not (online or offline):
         return
+    captures = _pinned_captures(ctx) if offline else {}
+    if offline and not captures:
+        return
     official = fetch.maker_domains(equipment_class)
     if not official:
         return
 
-    # Only the public class vocabulary enters the query.
-    query = f"{equipment_class.replace('_', ' ')} datasheet"
+    query = query or f"{equipment_class.replace('_', ' ')} datasheet"
     try:
         if online:
             search = await fetch.search(query, class_hint=equipment_class, max_results=limit)
@@ -243,12 +311,17 @@ async def _snapshot_pages(
     for hit in search.hits[:limit]:
         if hit.snapshot_page_id is None or registrable_domain(hit.url) not in official:
             continue
+        capture = captures.get(hit.snapshot_page_id)
+        if offline and (capture is None or capture.url != hit.url):
+            continue
         result = await fetch.fetch(
             FetchTarget(snapshot_page_id=hit.snapshot_page_id), purpose="verify_candidate"
         )
         if not isinstance(result, FetchedPage):
             continue
         receipt = result.receipt
+        if capture is not None and not capture.matches(receipt):
+            continue
         domain = registrable_domain(receipt.final_url)
         if (
             domain not in official
@@ -320,6 +393,48 @@ _TITLE = re.compile(
 )
 
 
+def _labelled_identity(text: str) -> tuple[str, str] | None:
+    titles = list(_TITLE.finditer(text))
+    if len(titles) == 1:
+        return titles[0][1].strip(), titles[0][2]
+    return None
+
+
+@dataclass(frozen=True)
+class MentionTerms:
+    maker: str
+    model: str
+    evidence: Evidence | None = None
+
+
+def mention_terms(
+    ctx: RunContext, mention: Mention, *, on_quarantine: QuarantineHandler
+) -> MentionTerms | None:
+    if mention.maker_text and mention.model_text:
+        return MentionTerms(mention.maker_text, mention.model_text)
+    ref = mention.source_ref
+    if ref.document_id is not None and ref.locator is not None:
+        if ref.document_id not in ctx.request.document_ids:
+            raise ScopeViolation("Product evidence must be listed on the request")
+        if signal := quarantine_reason(ctx, ref.document_id):
+            on_quarantine(ref.document_id, signal)
+            return None
+        try:
+            evidence = ctx.docs.cite(ref.document_id, ref.locator, side=EvidenceSide.CLAIM)
+        except CiteError:
+            evidence = None
+        if (
+            evidence
+            and evidence.data_class != DataClass.PRICE
+            and ctx.verifier.verify(evidence).verified
+        ):
+            identity = _labelled_identity(evidence.quote)
+            if identity:
+                return MentionTerms(*identity, evidence.model_copy(update={"verified": True}))
+    identity = _labelled_identity(mention.free_text) if mention.free_text else None
+    return MentionTerms(*identity) if identity else None
+
+
 @dataclass(frozen=True)
 class SnapshotCandidate:
     maker: str
@@ -334,8 +449,11 @@ async def find_snapshot_candidates(
     limit: int,
     *,
     on_quarantine: QuarantineHandler | None = None,
+    query: str | None = None,
 ) -> AsyncIterator[SnapshotCandidate]:
-    async for page in _snapshot_pages(ctx, equipment_class, limit, on_quarantine=on_quarantine):
+    async for page in _snapshot_pages(
+        ctx, equipment_class, limit, on_quarantine=on_quarantine, query=query
+    ):
         titles = list(_TITLE.finditer(page.text))
         if len(titles) != 1:
             continue
@@ -377,6 +495,41 @@ class SourcedRequirement:
     evidence: Evidence
     modal_words: tuple[str, ...] = ()
     modal_conflict: bool = False
+
+
+def discovery_query(
+    task: FindAlternativesTask, config: PdConfig, requirements: Sequence[SourcedRequirement]
+) -> str | None:
+    class_term = config.vocab.class_terms.get(task.equipment_class)
+    if class_term is None:
+        return None
+    unmet = set(task.unmet_requirement_ids)
+    prioritized = sorted(
+        requirements, key=lambda row: (row.requirement.requirement_id not in unmet, row.parameter)
+    )
+    terms: list[str] = []
+    for row in prioritized:
+        req = row.requirement
+        if (
+            row.parameter in config.vocab.features
+            and req.requirement_class == "REQUIRED"
+            and (req.must_match or req.requirement_id in unmet)
+            and isinstance(req.value, Decimal)
+            and req.value.is_finite()
+            and req.unit is not None
+            and req.unit in config.units
+        ):
+            term = f"{row.parameter.replace('_', ' ')} {req.value} {req.unit}"
+            if term not in terms:
+                terms.append(term)
+        if len(terms) == 3:
+            break
+    if terms:
+        try:
+            return render(class_term, terms).text
+        except ValueError:
+            return None
+    return None
 
 
 def forwarded_requirements(
