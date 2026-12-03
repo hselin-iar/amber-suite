@@ -18,11 +18,13 @@ from amber.core.contract.envelope import Envelope
 from amber.core.contract.ids import evidence_id
 from amber.core.llm import LLMGateway, RecordingTransport
 from amber.specialists.reviewer import ids
+from tests.fakes.checker import FakeChecker
 from tests.integration.reviewer.rv_harness import SCOPE_A, SCOPE_B, producer_finding
 from tests.integration.reviewer.rv_model_harness import (
     DOC_QUOTE,
     DOC_SPEC,
     FIXTURES,
+    CheckerRouter,
     EvidenceFindings,
     ModelRun,
     doc_evidence,
@@ -99,6 +101,23 @@ def lead_time_target() -> EvidenceFindings:
         producer_finding(
             T1, "lead_time.lead_time_estimate", payload={"item_id": "SYN-IT-GEN"}, kind="judgment"
         ).model_copy(update={"statement": "Lead time for the switchgear is 14 weeks ARO."}),
+        [EV_LEAD],
+        SCOPE_B,
+    )
+    return store
+
+
+def lead_time_with_values() -> EvidenceFindings:
+    """T1 with the typed values the checker's atomize template renders."""
+    store = EvidenceFindings()
+    store.add_cited(
+        producer_finding(
+            T1,
+            "lead_time.lead_time_estimate",
+            payload={"item_id": "SYN-IT-GEN"},
+            values={"lead_time_p50_weeks": 14},
+            kind="judgment",
+        ).model_copy(update={"statement": "Median lead time for the switchgear is 14 weeks."}),
         [EV_LEAD],
         SCOPE_B,
     )
@@ -196,6 +215,8 @@ class Scenario:
     store: Callable[[], EvidenceFindings]
     replies: list[Reply]
     private: bool = False
+    settings: dict[str, Any] | None = None
+    checker: bool = False
 
 
 REVIEW_SS = {
@@ -231,7 +252,11 @@ SCENARIOS: dict[str, Scenario] = {
             "agentic",
             REVIEW_SS,
             lead_time_target,
-            _agentic(T1, SS_MISMATCH, doc=DOC_QUOTE, page=2, quote=LEAD_QUOTE),
+            [
+                *_agentic(T1, SS_MISMATCH, doc=DOC_QUOTE, page=2, quote=LEAD_QUOTE),
+                # RC-17 second trial (code, no tools): agrees, so the flag is released
+                _flat(SS_MISMATCH, [OWN_LEAD], "The quoted line does not state that claim."),
+            ],
         ),
         # pipeline mode on the same item: one structured answer (parity with rf_agentic_supported)
         Scenario(
@@ -254,6 +279,21 @@ SCENARIOS: dict[str, Scenario] = {
                 _call("tc2", ids.T_READ_PAGE, {"document_id": DOC_QUOTE, "page_no": 2}),
                 _call("tc3", ids.T_READ_PAGE, {"document_id": DOC_QUOTE, "page_no": 1}),
                 _call("tc4", ids.T_READ_PAGE, {"document_id": DOC_QUOTE, "page_no": 2}),
+            ],
+        ),
+        # trial 1 spends all 4 of its calls (the last one submits not_supported); the call held
+        # back for RC-17 is still there, so the second trial runs and agrees
+        Scenario(
+            "rf_agentic_full_trial",
+            ids.REVIEW_FINDINGS,
+            "agentic",
+            REVIEW_SS,
+            lead_time_target,
+            [
+                _call("tc1", ids.T_GET_FINDING, {"finding_id": T1}),
+                _call("tc2", ids.T_READ_PAGE, {"document_id": DOC_QUOTE, "page_no": 2}),
+                *_agentic(T1, SS_MISMATCH, doc=DOC_QUOTE, page=2, quote=LEAD_QUOTE)[1:3],
+                _flat(SS_MISMATCH, [OWN_LEAD], "The quoted line does not state that claim."),
             ],
         ),
         # two targets in two scopes, one unit each (units run in item-id order: T2 first). The T2
@@ -295,7 +335,10 @@ SCENARIOS: dict[str, Scenario] = {
                 "fields": ["p50_days"],
             },
             consistency_store,
-            [_flat({"R-CC-1": "FALSE", "R-ANY-0": "TRUE"}, [], "One counts working days.")],
+            [
+                _flat({"R-CC-1": "FALSE", "R-ANY-0": "TRUE"}, [], "One counts working days."),
+                _flat({"R-CC-1": "FALSE", "R-ANY-0": "TRUE"}, [], "The calendars differ."),
+            ],
         ),
         # a memo line that asserts more than its cited finding (R-CC-2 FALSE)
         Scenario(
@@ -319,8 +362,37 @@ SCENARIOS: dict[str, Scenario] = {
                     {"R-CC-2": "FALSE", "R-ANY-0": "TRUE"},
                     [OWN_LEAD],
                     "The finding states a lead time only.",
-                )
+                ),
+                _flat(
+                    {"R-CC-2": "FALSE", "R-ANY-0": "TRUE"},
+                    [OWN_LEAD],
+                    "Nothing in the finding says ready to order.",
+                ),
             ],
+        ),
+        # E17: trial 1 not_supported, the shuffled trial 2 supported -> trials_disagree
+        Scenario(
+            "rf_pipeline_trials_disagree",
+            ids.REVIEW_FINDINGS,
+            "pipeline",
+            REVIEW_SS,
+            lead_time_target,
+            [
+                _flat(SS_MISMATCH, [OWN_LEAD], "The quoted line does not state that claim."),
+                _flat(SS_TRUE, [OWN_LEAD], "The quoted line states the lead time."),
+            ],
+        ),
+        # E34: second signal on; the reviewer says supported, the checker cannot find "median"
+        # in the quote -> reviewer_disagreement (RC-19), severity never above review
+        Scenario(
+            "rf_pipeline_checker_disagrees",
+            ids.REVIEW_FINDINGS,
+            "pipeline",
+            REVIEW_SS,
+            lead_time_with_values,
+            [_flat(SS_TRUE, [OWN_LEAD], "The quoted line states the lead time.")],
+            settings={"second_signal.enabled": True},
+            checker=True,
         ),
         # private profile: a LOCAL reviewer answers in two steps (rv_core_local, then rv_format)
         Scenario(
@@ -349,13 +421,22 @@ def profile_id(name: str) -> str:
 async def run_scenario(name: str, gateway: LLMGateway) -> ModelRun:
     s = SCENARIOS[name]
     return await run_model_tool(
-        s.store(), s.task, tool=s.tool, mode=s.mode, llm=gateway, private=s.private
+        s.store(),
+        s.task,
+        tool=s.tool,
+        mode=s.mode,
+        llm=gateway,
+        private=s.private,
+        settings=s.settings,
     )
 
 
 async def record(name: str) -> Envelope:
     server = FakeOpenAIServer().script(*SCENARIOS[name].replies)
-    recorder = RecordingTransport(server.transport())
+    inner: Any = server.transport()
+    if SCENARIOS[name].checker:
+        inner = CheckerRouter(inner, FakeChecker().transport())
+    recorder = RecordingTransport(inner)
     run = await run_scenario(name, gateway_over(recorder, profile_id(name)))
     recorder.save(FIXTURES / f"{name}.json", specialist="reviewer_challenger", name=name)
     return run.envelope

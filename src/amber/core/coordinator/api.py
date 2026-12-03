@@ -13,7 +13,7 @@ A12 seams (`DeploymentHooks`, no-ops here): `admit_run` may refuse a run before 
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal, Protocol
 
@@ -45,6 +45,7 @@ from amber.core.coordinator.plans import (
     PlanTemplate,
     node_id_for,
 )
+from amber.core.coordinator.reviewer_trigger import ReviewEffectsStore
 from amber.core.coordinator.scheduler import LiveRun, RequestMemory, Scheduler, error_item
 from amber.core.events.emit import Emitter, EventLog
 from amber.core.events.reducer import fold
@@ -146,7 +147,10 @@ class Coordinator:
         completion: CompletionSources | None = None,
         hooks: DeploymentHooks | None = None,
         factory: Any = None,
+        review_store: Callable[[frozenset[str]], ReviewEffectsStore] | None = None,
     ) -> None:
+        """`review_store(scope_ids)`: the coordinator's writer for review effects (RC-21,
+        `ReviewLink.state`); production passes `ReviewLinkRepo` bound to a run guard."""
         self.wiring = wiring
         self.log = log
         self.registry: Mapping[str, type[BaseSpecialist]] = (
@@ -161,6 +165,7 @@ class Coordinator:
             factory=factory or _instantiate,
             guard_envelope=self._hooks.guard_envelope,
             run_child=self._run_child,
+            review_store=review_store,
         )
         self._memory: dict[str, RequestMemory] = {}
         self._runs: dict[str, LiveRun] = {}
