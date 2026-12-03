@@ -1,0 +1,44 @@
+{
+  "additionalProperties": false,
+  "description": "Per-size caps of a deployment profile.",
+  "properties": {
+    "cost_usd": {
+      "anyOf": [
+        {
+          "minimum": 0.0,
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Cost Usd"
+    },
+    "tokens": {
+      "minimum": 1,
+      "title": "Tokens",
+      "type": "integer"
+    },
+    "tools": {
+      "minimum": 1,
+      "title": "Tools",
+      "type": "integer"
+    },
+    "wall_ms": {
+      "minimum": 1,
+      "title": "Wall Ms",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "tools",
+    "tokens",
+    "wall_ms"
+  ],
+  "title": "BudgetCaps",
+  "type": "object"
+}

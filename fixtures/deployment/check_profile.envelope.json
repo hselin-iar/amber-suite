@@ -1,0 +1,169 @@
+{
+  "as_of": "2026-12-04",
+  "assumptions": [],
+  "checks_run": [
+    {
+      "check_id": "INV-1",
+      "location": "config/profiles/private.yaml",
+      "message": "allowlist empty",
+      "result": "pass"
+    }
+  ],
+  "correlation_id": "COR-SYN-DP-CHECK_PROFILE-1",
+  "created_at": "2026-12-04T12:00:00Z",
+  "depends_on": [
+    {
+      "content_hash": "sha256:a5224bcc41ec5d7fdca5ade014e6b9c273d34ded2a6e488ac1742b23585f9acb",
+      "kind": "config",
+      "ref_id": "config/profiles/private.yaml",
+      "version": "1"
+    }
+  ],
+  "errors": [],
+  "evidence": [
+    {
+      "claim_supported": null,
+      "content_hash": "sha256:aefd573cdf5ad82677826a6f45f429318e00dd69417b9daff41d66b41ec11698",
+      "data_class": "system",
+      "document_id": "SYS-NP7OIEECEGQMKYBVXWWLIUVHCR",
+      "document_version_hash": "sha256:a5224bcc41ec5d7fdca5ade014e6b9c273d34ded2a6e488ac1742b23585f9acb",
+      "evidence_id": "E-Z7FZBSSIT2E6C7CAZSBEVCE74S",
+      "fetch_receipt_id": null,
+      "locator": {
+        "bbox": null,
+        "char_span": null,
+        "col": null,
+        "page": 1,
+        "row": null,
+        "table_id": "profile"
+      },
+      "normalized": null,
+      "quote": "profile_id=private kind=private version=1 web_mode=OFFLINE_SNAPSHOT_ONLY allowlist_count=0",
+      "retrieved_at": null,
+      "side": "computed",
+      "tier": "system_config",
+      "url": null,
+      "verified": true,
+      "verifier_log": null
+    }
+  ],
+  "findings": [
+    {
+      "check_status": null,
+      "confidence": {
+        "band": "high",
+        "calibration": "uncalibrated",
+        "interval": null,
+        "kind": "extraction",
+        "method": "config_parse",
+        "value": null
+      },
+      "dispute_state": "none",
+      "evidence_ids": [
+        "E-Z7FZBSSIT2E6C7CAZSBEVCE74S"
+      ],
+      "finding_id": "F-5D6RLBDK6RHKUYRYOO2EZ74OZ5",
+      "freshness": "fresh",
+      "payload": {
+        "allowlist_count": 0,
+        "allowlist_entries": [],
+        "class_registry_version": "1.0.0",
+        "manifest_hashes": {
+          "bid_leveling": "sha256:8616c2c37ec5268882ed88d79238bbb74d1b0b2142d731f741e7fc774e419034"
+        },
+        "model_registry": [
+          {
+            "alias": "mid",
+            "ctx_tokens_configured": 16384,
+            "licence": "apache-2.0",
+            "location": "LOCAL",
+            "model_id": "syn-local-mid",
+            "provider": "llamacpp",
+            "quant": "Q4_K_M",
+            "weights_sha256": "sha256:d3188b48f41d786d8def90c23e1faf17d7ddef2bdc5259b1cee6f6990f21d9f1"
+          }
+        ],
+        "profile_hash": "sha256:1953f36f0c21419059700a01d2c454b917ccbbf82c79b3d2aca2cf4e33d858e0",
+        "profile_id": "private",
+        "profile_kind": "private",
+        "version": 1,
+        "web_mode": "OFFLINE_SNAPSHOT_ONLY"
+      },
+      "reviewer_role": "it_security_owner",
+      "severity": "info",
+      "statement": "Profile private (version 1) is active with 0 allowlist entries and 1 model entry.",
+      "subject_key": "SK-ZRCNAS33NPYLCDWIXUKTVOY4QQ",
+      "target_finding_ids": [],
+      "type": "profile_active",
+      "values": [
+        {
+          "as_of": null,
+          "evidence_ids": [
+            "E-Z7FZBSSIT2E6C7CAZSBEVCE74S"
+          ],
+          "field": "profile_id",
+          "status": "ok",
+          "unit": null,
+          "value": "private"
+        },
+        {
+          "as_of": null,
+          "evidence_ids": [
+            "E-Z7FZBSSIT2E6C7CAZSBEVCE74S"
+          ],
+          "field": "profile_hash",
+          "status": "ok",
+          "unit": null,
+          "value": "sha256:1953f36f0c21419059700a01d2c454b917ccbbf82c79b3d2aca2cf4e33d858e0"
+        },
+        {
+          "as_of": null,
+          "evidence_ids": [
+            "E-Z7FZBSSIT2E6C7CAZSBEVCE74S"
+          ],
+          "field": "allowlist_count",
+          "status": "ok",
+          "unit": null,
+          "value": 0
+        }
+      ]
+    }
+  ],
+  "handoff_requests": [],
+  "model_runtime": null,
+  "next_cursor": null,
+  "open_items": [],
+  "request_id": "REQ-SYN-DP-CHECK_PROFILE-1",
+  "result_id": "R-EV7SQSPGTQ7UMV2GRD53S4FZBA",
+  "review": {
+    "decision_ref": null,
+    "reason_codes": [],
+    "reviewer_role": null,
+    "status": "NOT_REQUIRED"
+  },
+  "run": {
+    "budget_used": {
+      "tokens": 0,
+      "tools": 1
+    },
+    "capability_downgrade": false,
+    "cost_estimate": null,
+    "duration_ms": 120,
+    "egress_log_ref": "SYS-HJ3TAATDXXWCWYCJN7HXM56NCS",
+    "mode": "pipeline",
+    "profile_hash": "sha256:1953f36f0c21419059700a01d2c454b917ccbbf82c79b3d2aca2cf4e33d858e0",
+    "prompt_version": "none",
+    "reviewer_same_family": false,
+    "rule_pack_version": "dp-0.1.0",
+    "run_id": "RUN-SYN-DP-CHECK_PROFILE-1",
+    "weights_sha256": "sha256:d3188b48f41d786d8def90c23e1faf17d7ddef2bdc5259b1cee6f6990f21d9f1"
+  },
+  "schema_version": "1.0.0",
+  "specialist": {
+    "id": "private_deployment",
+    "version": "0.1.0"
+  },
+  "status": "complete",
+  "summary": "No violations found in the 1 checks run.",
+  "valid_until": null
+}

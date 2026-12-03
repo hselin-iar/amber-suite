@@ -1,75 +1,27 @@
 """`config/models.yaml`: role alias -> model entry per profile, capability blocks, cost rows.
 
-`ModelEntry` restates DOC3-private_deployment §P.2.1 (its validators included) plus the optional
-`family` of CR-DOC3-reviewer_challenger-01 and the `basis` every config value carries
-(config/AGENTS.md). A12 moves the shared type to `core/contract/tasks/deployment.py`; until then
-the gateway is its only reader. The profile, never the code, picks LOCAL vs CLOUD (§3.7 inv. 1).
+`ModelEntry` (DOC3-private_deployment §P.2.3, its validators included, plus the optional `family`
+of CR-DOC3-reviewer_challenger-01 and the `basis` every config value carries, config/AGENTS.md)
+lives in `core/contract/tasks/deployment.py` and is re-exported here with `Location` and
+`PLACEHOLDER_BASIS`. The profile, never the code, picks LOCAL vs CLOUD (§3.7 inv. 1).
 """
 
 from __future__ import annotations
 
 from decimal import Decimal
 from pathlib import Path
-from typing import Annotated, Any, Literal, Self, cast
+from typing import Any, Literal, Self, cast
 
 import yaml
 from pydantic import Field, model_validator
 
 from amber.core.contract.base import StrictModel
 from amber.core.contract.registries import RoleAlias
+from amber.core.contract.tasks.deployment import PLACEHOLDER_BASIS, Location, ModelEntry
+from amber.core.contract.tasks.deployment import Sha256 as Sha256
 from amber.core.llm.capabilities import Capabilities
 
 __all__ = ["PLACEHOLDER_BASIS", "CostRow", "Location", "ModelEntry", "ModelsFile", "load_models"]
-
-Location = Literal["LOCAL", "CLOUD"]
-Sha256 = Annotated[str, Field(pattern=r"^sha256:[0-9a-f]{64}$")]
-
-PLACEHOLDER_BASIS = "no_public_default"
-"""A `basis` starting with this marks an unsigned placeholder; the gateway never calls it."""
-
-
-class ModelEntry(StrictModel):
-    """DOC2 §S.6 / DOC3-private_deployment §P.2.1, + `family` (CR-01) and `basis`."""
-
-    alias: RoleAlias
-    location: Location
-    provider: str = Field(pattern=r"^(byok:[a-z0-9_]{1,32}|llamacpp|ollama|minicheck)$")
-    base_url: str
-    """BYOK: must match an AllowEntry; LOCAL: http://llm:8080/v1 | http://checker:8081."""
-    api_key_env: str | None = None
-    """Name of an env var holding the key; never a key (BYOK only)."""
-    model_id: str
-    family: str | None = None
-    """CR-DOC3-reviewer_challenger-01; None = family unknown (the reviewer treats it as same)."""
-    file_name: str | None = None
-    weights_sha256: Sha256 | None = None
-    quant: str | None = None
-    ctx_tokens: int = Field(ge=512)
-    server_version: str | None = None
-    chat_format: str | None = None
-    source_repo: str | None = None
-    source_revision: str | None = None
-    licence: str
-    decision_ref: str
-    basis: str = Field(min_length=1)
-
-    @model_validator(mode="after")
-    def _consistent(self) -> Self:
-        if self.location == "LOCAL":
-            if self.weights_sha256 is None:
-                raise ValueError("LOCAL entries need weights_sha256 (PD-14)")
-            if self.api_key_env is not None:
-                raise ValueError("LOCAL entries carry no api_key_env")
-        else:
-            if self.api_key_env is None:
-                raise ValueError("CLOUD entries need api_key_env (BYOK)")
-            if self.weights_sha256 is not None:
-                raise ValueError("CLOUD entries carry no weights_sha256")
-        return self
-
-    @property
-    def placeholder(self) -> bool:
-        return self.basis.startswith(PLACEHOLDER_BASIS)
 
 
 class CostRow(StrictModel):

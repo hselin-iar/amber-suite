@@ -1,0 +1,311 @@
+{
+  "$defs": {
+    "ParityRow": {
+      "description": "One parity cell (DOC2 §S.6 ParityRow, plus counts for agreement_2x2).",
+      "properties": {
+        "baseline_value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Baseline Value"
+        },
+        "candidate_value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Candidate Value"
+        },
+        "cold": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cold"
+        },
+        "counts": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "integer"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Counts"
+        },
+        "delta": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Delta"
+        },
+        "delta_ci95": {
+          "anyOf": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string"
+                    }
+                  ]
+                },
+                {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string"
+                    }
+                  ]
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Delta Ci95"
+        },
+        "field_type": {
+          "title": "Field Type",
+          "type": "string"
+        },
+        "flag": {
+          "enum": [
+            "none",
+            "review",
+            "blocking"
+          ],
+          "title": "Flag",
+          "type": "string"
+        },
+        "metric": {
+          "enum": [
+            "per_field_accuracy",
+            "hallucinated_field_rate",
+            "per_item_agreement",
+            "agreement_2x2",
+            "abstention_rate_answerable",
+            "abstention_rate_unanswerable",
+            "dangerous_error_rate",
+            "unsupported_claim_rate",
+            "verifier_pass_rate",
+            "json_valid_first_try",
+            "json_valid_after_repair",
+            "wrong_valid_schema_rate",
+            "pass3_rate",
+            "latency_p50_ms",
+            "latency_p95_ms",
+            "tokens_per_s",
+            "vram_peak_mb",
+            "ctx_tokens",
+            "tool_calls_per_item",
+            "repairs_per_item",
+            "budget_tokens_used",
+            "cost_estimate_usd"
+          ],
+          "title": "Metric",
+          "type": "string"
+        },
+        "n_items": {
+          "title": "N Items",
+          "type": "integer"
+        },
+        "scope": {
+          "anyOf": [
+            {
+              "enum": [
+                "per_llm_call",
+                "per_specialist_run",
+                "end_to_end"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Scope"
+        },
+        "specialist": {
+          "enum": [
+            "bid_leveling",
+            "spec_submittal_compliance",
+            "schedule_delivery_risk",
+            "lead_time_prediction",
+            "vendor_prequalification",
+            "product_discovery",
+            "vendor_discovery",
+            "reviewer_challenger",
+            "private_deployment"
+          ],
+          "title": "Specialist",
+          "type": "string"
+        },
+        "tolerance": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Tolerance"
+        }
+      },
+      "required": [
+        "specialist",
+        "field_type",
+        "metric",
+        "baseline_value",
+        "candidate_value",
+        "delta",
+        "delta_ci95",
+        "n_items",
+        "tolerance",
+        "flag"
+      ],
+      "title": "ParityRow",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "baseline_eval_run_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Baseline Eval Run Id"
+    },
+    "candidate_eval_run_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Candidate Eval Run Id"
+    },
+    "case_set_hash": {
+      "title": "Case Set Hash",
+      "type": "string"
+    },
+    "gap_kind": {
+      "enum": [
+        "accuracy_below_tolerance",
+        "abstention_above_tolerance",
+        "dangerous_error_excess",
+        "agreement_low"
+      ],
+      "title": "Gap Kind",
+      "type": "string"
+    },
+    "pd20_fired": {
+      "default": false,
+      "title": "Pd20 Fired",
+      "type": "boolean"
+    },
+    "profile_hash": {
+      "anyOf": [
+        {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Profile Hash"
+    },
+    "profile_id": {
+      "anyOf": [
+        {
+          "pattern": "^[a-z][a-z0-9_]{1,31}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Profile Id"
+    },
+    "row": {
+      "$ref": "#/$defs/ParityRow"
+    },
+    "run_key": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Run Key"
+    }
+  },
+  "required": [
+    "case_set_hash",
+    "baseline_eval_run_id",
+    "candidate_eval_run_id",
+    "row",
+    "gap_kind"
+  ],
+  "title": "ParityGapPayload",
+  "type": "object"
+}

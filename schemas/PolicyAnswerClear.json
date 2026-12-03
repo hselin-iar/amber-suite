@@ -1,0 +1,30 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "clear": {
+      "title": "Clear",
+      "type": "boolean"
+    },
+    "event_id": {
+      "title": "Event Id",
+      "type": "string"
+    },
+    "question_kind": {
+      "const": "clear_security_event",
+      "title": "Question Kind",
+      "type": "string"
+    },
+    "reason": {
+      "title": "Reason",
+      "type": "string"
+    }
+  },
+  "required": [
+    "question_kind",
+    "event_id",
+    "clear",
+    "reason"
+  ],
+  "title": "PolicyAnswerClear",
+  "type": "object"
+}
