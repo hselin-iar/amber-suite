@@ -105,9 +105,9 @@ class _MemoryDocs:
         self._dir = tmp_dir
         self._dir.mkdir(parents=True, exist_ok=True)
         self._xer_path = self._dir / "sched.xer"
-        self._xer_path.write_text(xer_text, encoding="utf-8")
+        self._xer_path.write_text(xer_text, encoding="utf-8", newline="\n")
         self._log_path = self._dir / "log.txt"
-        self._log_path.write_text(QUOTE_LINK, encoding="utf-8")
+        self._log_path.write_text(QUOTE_LINK, encoding="utf-8", newline="\n")
         self._records = {
             DOC_SCHED: _DocRec(
                 DOC_SCHED,

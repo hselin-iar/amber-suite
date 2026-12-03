@@ -852,7 +852,7 @@
               ]
             },
             {
-              "content": "{\"next_cursor\":null,\"rows\":[],\"schedule_id\":\"SCH-N6HWAER3\"}",
+              "content": "{\"next_cursor\":null,\"rows\":[],\"schedule_id\":\"SCH-5MESAOK3\"}",
               "role": "tool",
               "tool_call_id": "tc1"
             }

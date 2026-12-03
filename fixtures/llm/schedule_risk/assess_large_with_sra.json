@@ -852,7 +852,7 @@
               ]
             },
             {
-              "content": "{\"next_cursor\":null,\"rows\":[{\"activity_ref\":\"A-4110\",\"activity_type\":\"task\",\"calendar_id\":\"10\",\"code\":\"A-4110\",\"constraint_date\":null,\"constraint_type\":\"AS_SOON_AS_POSSIBLE\",\"name\":\"Deliver Generator 263213\",\"remaining_duration_wd\":\"20.0\",\"row_ordinal\":3,\"row_table\":\"TASK\",\"total_float_wd\":\"0\",\"wbs_path\":\"SYN-DC1\"}],\"schedule_id\":\"SCH-3DOKGLD6\"}",
+              "content": "{\"next_cursor\":null,\"rows\":[{\"activity_ref\":\"A-4110\",\"activity_type\":\"task\",\"calendar_id\":\"10\",\"code\":\"A-4110\",\"constraint_date\":null,\"constraint_type\":\"AS_SOON_AS_POSSIBLE\",\"name\":\"Deliver Generator 263213\",\"remaining_duration_wd\":\"20.0\",\"row_ordinal\":3,\"row_table\":\"TASK\",\"total_float_wd\":\"0\",\"wbs_path\":\"SYN-DC1\"}],\"schedule_id\":\"SCH-O3STHQAT\"}",
               "role": "tool",
               "tool_call_id": "tc1"
             }
@@ -1695,7 +1695,7 @@
               ]
             },
             {
-              "content": "{\"next_cursor\":null,\"rows\":[{\"activity_ref\":\"A-4110\",\"activity_type\":\"task\",\"calendar_id\":\"10\",\"code\":\"A-4110\",\"constraint_date\":null,\"constraint_type\":\"AS_SOON_AS_POSSIBLE\",\"name\":\"Deliver Generator 263213\",\"remaining_duration_wd\":\"20.0\",\"row_ordinal\":3,\"row_table\":\"TASK\",\"total_float_wd\":\"0\",\"wbs_path\":\"SYN-DC1\"}],\"schedule_id\":\"SCH-3DOKGLD6\"}",
+              "content": "{\"next_cursor\":null,\"rows\":[{\"activity_ref\":\"A-4110\",\"activity_type\":\"task\",\"calendar_id\":\"10\",\"code\":\"A-4110\",\"constraint_date\":null,\"constraint_type\":\"AS_SOON_AS_POSSIBLE\",\"name\":\"Deliver Generator 263213\",\"remaining_duration_wd\":\"20.0\",\"row_ordinal\":3,\"row_table\":\"TASK\",\"total_float_wd\":\"0\",\"wbs_path\":\"SYN-DC1\"}],\"schedule_id\":\"SCH-O3STHQAT\"}",
               "role": "tool",
               "tool_call_id": "tc1"
             },
@@ -2557,7 +2557,7 @@
               ]
             },
             {
-              "content": "{\"next_cursor\":null,\"rows\":[{\"activity_ref\":\"A-4110\",\"activity_type\":\"task\",\"calendar_id\":\"10\",\"code\":\"A-4110\",\"constraint_date\":null,\"constraint_type\":\"AS_SOON_AS_POSSIBLE\",\"name\":\"Deliver Generator 263213\",\"remaining_duration_wd\":\"20.0\",\"row_ordinal\":3,\"row_table\":\"TASK\",\"total_float_wd\":\"0\",\"wbs_path\":\"SYN-DC1\"}],\"schedule_id\":\"SCH-3DOKGLD6\"}",
+              "content": "{\"next_cursor\":null,\"rows\":[{\"activity_ref\":\"A-4110\",\"activity_type\":\"task\",\"calendar_id\":\"10\",\"code\":\"A-4110\",\"constraint_date\":null,\"constraint_type\":\"AS_SOON_AS_POSSIBLE\",\"name\":\"Deliver Generator 263213\",\"remaining_duration_wd\":\"20.0\",\"row_ordinal\":3,\"row_table\":\"TASK\",\"total_float_wd\":\"0\",\"wbs_path\":\"SYN-DC1\"}],\"schedule_id\":\"SCH-O3STHQAT\"}",
               "role": "tool",
               "tool_call_id": "tc1"
             },
