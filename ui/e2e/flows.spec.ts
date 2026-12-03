@@ -5,9 +5,12 @@
  *     the `answer_open_item` control (served by the e2e stand-in until the coordinator has it);
  * (3) open a finding, highlighted bbox: the recorded envelope over fixtures/ingest/table60.pdf;
  * (4) every route with the network off: any request to a non-local host fails the test.
+ * (5) reviewer panel (DOC3-reviewer_challenger §P.9): answering a REVIEW_CHALLENGE with a
+ *     `dispute_resolution` decision shows the target's `dispute_state` as resolved after
+ *     `decision.recorded` and `finding.recomputed` (answer served by the e2e stand-in).
  */
 import { expect, test } from "@playwright/test";
-import { API, guardNetwork, reviewFixture, streamEvents } from "./helpers";
+import { API, guardNetwork, reviewerFixture, reviewFixture, streamEvents } from "./helpers";
 
 test("1. watch a run live, pause, resume with no repeated steps", async ({ page, request }) => {
   const external = await guardNetwork(page);
@@ -103,5 +106,33 @@ test("4. every route works with the network off (no non-local request)", async (
     await expect(page.locator("main h1")).toBeVisible();
     await page.waitForLoadState("networkidle").catch(() => undefined);
   }
+  expect(external).toEqual([]);
+});
+
+test("5. answer a reviewer challenge and the target's dispute resolves", async ({ page }) => {
+  const external = await guardNetwork(page);
+  const fx = reviewerFixture();
+  await page.goto(`/runs/${fx.runId}?item=${fx.openItemId}`);
+  const panel = page.getByTestId("reviewer-panel");
+  const row = panel.getByTestId(`rv-row-${fx.findingId}`);
+  await expect(row.getByText("Source mismatch")).toBeVisible();
+  await expect(row.getByText("Disputed")).toBeVisible();
+
+  await row.getByRole("button", { name: /Source mismatch/ }).click();
+  const drawer = panel.getByRole("complementary", { name: "Why challenged" });
+  await expect(drawer.getByRole("link", { name: "Open the producer finding" })).toHaveAttribute("href", /^\/evidence\//);
+
+  const item = page.getByTestId(`item-${fx.openItemId}`);
+  await item.getByLabel(/outcome/i).selectOption({ label: "The claim holds against its evidence" });
+  await item.getByRole("button", { name: "Send answer" }).click();
+  await expect(item.locator('[data-status="answered"]')).toBeVisible();
+
+  // The stored target is read again on the next load: the dispute is resolved.
+  await page.reload();
+  const after = page.getByTestId("reviewer-panel").getByTestId(`rv-row-${fx.findingId}`);
+  await expect(after.getByText("Resolved")).toBeVisible();
+  await after.getByRole("button", { name: /Source mismatch/ }).click();
+  await expect(page.getByText("Decision recorded")).toBeVisible();
+  await expect(page.getByText("Target recomputed")).toBeVisible();
   expect(external).toEqual([]);
 });

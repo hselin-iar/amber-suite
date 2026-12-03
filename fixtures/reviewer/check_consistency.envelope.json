@@ -390,7 +390,8 @@
                 "const": "neither_holds",
                 "title": "Neither holds"
               }
-            ]
+            ],
+            "type": "string"
           }
         },
         "required": [

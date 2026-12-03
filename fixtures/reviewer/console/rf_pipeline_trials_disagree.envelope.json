@@ -1,0 +1,278 @@
+{
+ "as_of": "2026-11-28",
+ "assumptions": [],
+ "checks_run": [
+  {
+   "check_id": "RC-17",
+   "location": "F-SYNLT0000000000000000000101:source_support",
+   "message": "second trial: not_supported then supported",
+   "result": "fail"
+  }
+ ],
+ "correlation_id": "COR-SYN-RV-10B",
+ "created_at": "2026-11-28T12:00:00Z",
+ "depends_on": [
+  {
+   "content_hash": "sha-D-SYN-RV-SPEC",
+   "kind": "document",
+   "ref_id": "D-SYN-RV-SPEC",
+   "version": "1"
+  },
+  {
+   "content_hash": "sha-D-SYN-RV-QUOTE",
+   "kind": "document",
+   "ref_id": "D-SYN-RV-QUOTE",
+   "version": "1"
+  },
+  {
+   "content_hash": "63966e59f76dbf04f54d30928da6314b4acf50b24bd4abee03543f2bea1b5709",
+   "kind": "config",
+   "ref_id": "rulepack:reviewer",
+   "version": "rc-0.3"
+  },
+  {
+   "content_hash": "04bdf7f2b274f7d436543716bd26bdae1d039d4f17a937852f74c837b3efe902",
+   "kind": "config",
+   "ref_id": "jurisdiction:private_us_conservative",
+   "version": "1"
+  },
+  {
+   "content_hash": "0ad61ba6cb7efe613bfb32a320f9238cde459bff0358940b8605c58c01c5fbce",
+   "kind": "finding",
+   "ref_id": "F-SYNLT0000000000000000000101",
+   "version": null
+  },
+  {
+   "content_hash": "f5f6fee3db309ea6f6bcbe56883db1850e7edb185e5f17b6e977ca51a87a6e1a",
+   "kind": "config",
+   "ref_id": "config/reviewer/atomize_templates.yaml",
+   "version": null
+  },
+  {
+   "content_hash": "3e970110f8097cee85b0f31fde0414dbfabe7db86a685d760beb572ac041689c",
+   "kind": "config",
+   "ref_id": "config/reviewer/check_kind_defaults.yaml",
+   "version": null
+  },
+  {
+   "content_hash": "341044a70ea0ee2f5bd48e96ce2324b4648fb6556999838fda67ad35aaf8dc95",
+   "kind": "config",
+   "ref_id": "config/reviewer/consistency_registry.yaml",
+   "version": null
+  },
+  {
+   "content_hash": "bdd3253c63104268ba4560bc395744ddfce801ad93b0c8320e7ed0c6429320e1",
+   "kind": "config",
+   "ref_id": "config/reviewer/injection_patterns.yaml",
+   "version": null
+  },
+  {
+   "content_hash": "ce4f907ab878022841bd2470fd0c3702aaa99eafe8f2ca7512d7b083c63a37ef",
+   "kind": "config",
+   "ref_id": "config/reviewer/read_fields.yaml",
+   "version": null
+  },
+  {
+   "content_hash": "ea0cdf1782961e60ff241a457ef6fd95776cb1da7ef7f8ad0c861b19896c3e95",
+   "kind": "config",
+   "ref_id": "config/reviewer/rubric/rc-rubric-0.3.yaml",
+   "version": "rc-rubric-0.3"
+  },
+  {
+   "content_hash": "63966e59f76dbf04f54d30928da6314b4acf50b24bd4abee03543f2bea1b5709",
+   "kind": "config",
+   "ref_id": "config/rulepacks/reviewer.yaml",
+   "version": null
+  }
+ ],
+ "errors": [],
+ "evidence": [
+  {
+   "claim_supported": null,
+   "content_hash": "c-D-SYN-RV-QUOTE",
+   "data_class": null,
+   "document_id": "D-SYN-RV-QUOTE",
+   "document_version_hash": "sha-D-SYN-RV-QUOTE",
+   "evidence_id": "E-OFTYZKGVQMYZ6STPA6MBZ7PACQ",
+   "fetch_receipt_id": null,
+   "locator": {
+    "bbox": null,
+    "char_span": null,
+    "col": null,
+    "page": 2,
+    "row": null,
+    "table_id": null
+   },
+   "normalized": null,
+   "quote": "Lead time 14 weeks ARO",
+   "retrieved_at": null,
+   "side": "reviewer",
+   "tier": "document_text",
+   "url": null,
+   "verified": true,
+   "verifier_log": null
+  }
+ ],
+ "findings": [
+  {
+   "check_status": null,
+   "confidence": {
+    "band": "low",
+    "calibration": "uncalibrated",
+    "interval": null,
+    "kind": "judgment",
+    "method": "inconclusive:trials_disagree",
+    "value": null
+   },
+   "dispute_state": "none",
+   "evidence_ids": [
+    "E-OFTYZKGVQMYZ6STPA6MBZ7PACQ"
+   ],
+   "finding_id": "F-5DXUQ225OGSKVHXM7YHWVPOTBJ",
+   "freshness": "fresh",
+   "payload": {
+    "check_kind": "source_support",
+    "heterogeneity": "different_family",
+    "reason": "trials_disagree",
+    "rubric_item": "R-SS-1",
+    "rubric_version": "rc-rubric-0.3",
+    "suggested_action": null,
+    "target_output_hash": "0ad61ba6cb7efe613bfb32a320f9238cde459bff0358940b8605c58c01c5fbce",
+    "target_specialist": "lead_time_prediction",
+    "target_subject_key": "SK-SYNLT0000000000000000000101",
+    "target_type": "lead_time_estimate",
+    "verdicts_seen": [
+     "not_supported",
+     "supported"
+    ]
+   },
+   "reviewer_role": "procurement_manager",
+   "severity": "review",
+   "statement": "Not decided for F-SYNLT0000000000000000000101 (source_support): trials_disagree.",
+   "subject_key": "SK-ZWEJG7HVHANZVVXMY4DVHBBUXB",
+   "target_finding_ids": [
+    "F-SYNLT0000000000000000000101"
+   ],
+   "type": "review_inconclusive",
+   "values": [
+    {
+     "as_of": null,
+     "evidence_ids": [],
+     "field": "check_kind",
+     "status": "ok",
+     "unit": null,
+     "value": "source_support"
+    },
+    {
+     "as_of": null,
+     "evidence_ids": [],
+     "field": "rubric_item",
+     "status": "ok",
+     "unit": null,
+     "value": "R-SS-1"
+    },
+    {
+     "as_of": null,
+     "evidence_ids": [],
+     "field": "rubric_version",
+     "status": "ok",
+     "unit": null,
+     "value": "rc-rubric-0.3"
+    },
+    {
+     "as_of": null,
+     "evidence_ids": [],
+     "field": "heterogeneity",
+     "status": "ok",
+     "unit": null,
+     "value": "different_family"
+    }
+   ]
+  }
+ ],
+ "handoff_requests": [],
+ "model_runtime": null,
+ "next_cursor": null,
+ "open_items": [
+  {
+   "answer_schema": {
+    "properties": {
+     "note": {
+      "maxLength": 500,
+      "type": "string"
+     },
+     "outcome": {
+      "oneOf": [
+       {
+        "const": "claim_holds",
+        "title": "The claim holds against its evidence"
+       },
+       {
+        "const": "claim_fails",
+        "title": "The claim does not hold"
+       },
+       {
+        "const": "rerun_producer",
+        "title": "Re-run the producer"
+       }
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "outcome"
+    ],
+    "type": "object"
+   },
+   "blocking": false,
+   "deadline": null,
+   "finding_ids": [
+    "F-5DXUQ225OGSKVHXM7YHWVPOTBJ",
+    "F-SYNLT0000000000000000000101"
+   ],
+   "from_role": "reviewer_challenger",
+   "needed": "A decision on F-SYNLT0000000000000000000101 (source_support).",
+   "open_item_id": "OI-RI4NK6LHOUGEJZHTUEIXXE6ESU",
+   "owner_role": "procurement_manager",
+   "question": "Not decided by the model: check this finding against its evidence.",
+   "reason_code": "EVIDENCE_INSUFFICIENT"
+  }
+ ],
+ "request_id": "REQ-SYN-RV-10B",
+ "result_id": "R-7RJT4K3ZVHSDIA7E3CNH6R72KT",
+ "review": {
+  "decision_ref": null,
+  "reason_codes": [
+   "RC-17"
+  ],
+  "reviewer_role": "procurement_manager",
+  "status": "REQUIRED"
+ },
+ "run": {
+  "budget_used": {
+   "cost": "0",
+   "tokens": 36,
+   "tools": 5,
+   "wall_ms": 0
+  },
+  "capability_downgrade": false,
+  "cost_estimate": null,
+  "duration_ms": 0,
+  "egress_log_ref": null,
+  "mode": "pipeline",
+  "profile_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+  "prompt_version": "rv_core@v1#d5f5b1b2",
+  "reviewer_same_family": false,
+  "rule_pack_version": "rc-0.3",
+  "run_id": "RUN-SYN-RV-10B",
+  "weights_sha256": null
+ },
+ "schema_version": "1.0.0",
+ "specialist": {
+  "id": "reviewer_challenger",
+  "version": "0.1.0"
+ },
+ "status": "abstained",
+ "summary": "1 targets reviewed. 0 flagged. 1 left for a person. Nothing was changed.",
+ "valid_until": null
+}

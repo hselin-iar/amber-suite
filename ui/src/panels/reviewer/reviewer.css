@@ -1,0 +1,97 @@
+/* Reviewer challenges panel (DOC3-reviewer_challenger §P.9). Uses the shared tokens only. */
+
+.rv-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  min-width: 0;
+}
+
+.rv-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-3);
+  align-items: center;
+}
+
+.rv-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  font-size: var(--t-sm);
+  white-space: nowrap;
+}
+
+.rv-coverage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+.rv-coverage svg rect {
+  cursor: pointer;
+}
+
+.rv-coverage svg rect:focus-visible {
+  outline: 2px solid var(--act);
+}
+
+.rv-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.rv-legend button[aria-pressed="true"] {
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+.rv-list {
+  max-height: 480px;
+  overflow: auto;
+}
+
+.rv-list tbody tr {
+  cursor: pointer;
+}
+
+.rv-row-button {
+  all: unset;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.rv-row-button:focus-visible {
+  outline: 2px solid var(--act);
+}
+
+.rv-drawer,
+.rv-split > div {
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  padding: var(--s-3);
+  background: var(--sheet);
+}
+
+.rv-split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--s-3);
+}
+
+.rv-pair + .rv-pair {
+  margin-top: var(--s-4);
+}
+
+.rv-quote {
+  margin: var(--s-1) 0;
+  padding-left: var(--s-2);
+  border-left: 3px solid var(--rule);
+}
