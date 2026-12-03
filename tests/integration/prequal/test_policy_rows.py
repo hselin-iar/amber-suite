@@ -378,6 +378,14 @@ def test_named_endorsement_requires_matching_policy_holder_and_dates(
             date(2026, 12, 1),
         )
         assert renewal.status == CriterionStatus.flagged
+        assert facts.document_date is not None
+        (before_effective,) = recheck_saved_evaluations(
+            [SavedCriterionEvaluation(criterion=rule, facts=facts, previous=evaluation)],
+            date(2025, 12, 31),
+        )
+        assert date(2025, 12, 31) < facts.document_date
+        assert before_effective.status == CriterionStatus.flagged
+        assert before_effective.observed_value == "endorsement outside its effective dates"
     elif case in {"conditional", "wrong_project_contract", "unsigned_contract"}:
         assert evaluation.status == CriterionStatus.flagged
         assert not facts.has_endorsement
