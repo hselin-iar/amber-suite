@@ -13,15 +13,16 @@ Each track owner updates only their own row, after every completed step and befo
 |-------|-------|--------------|----------------|--------|
 | A | Nilesh (Claude Code) | A10 Reviewer-challenger, sub-PR 10b (DOC3 §P.13 rows 9-10) on `feat/a-a10-10b`, stacked on #39 (CR-02 evidence port): model lane for `review_findings` and `challenge_pairwise` (six item tools, AgentLoop + pipeline parity, flat local schemas, rv_* prompts, one trial per item). Next: 10c (second-trial wiring, RC-17/19/20, checker, reviewer_trigger), then A12. Open for Nilesh: Sohan's rubric/severity map still `tune on dev` | A10 10a (#36, main ac7fed6): code-only `check_consistency`, rubric, store `a10_rv_store` | ACTIVE |
 | B | Yash (Claude Code) | B5 Schedule risk runtime (PR 2 B1+B4 rebased onto `origin/main` 827c383) | B4 Compliance runtime (`feat/b-b4`, `b4_sc_store` on `b6_bl_store`) | ACTIVE |
-| C | Arya (Codex) | C6 Store tables for the four specialists | C5 Product discovery pure layers (PRs #20–#22 merged) | BLOCKED |
+| C | Sohan (Codex) | C7 Pipeline mode and tools | C6 Store tables and verification (PRs #23, #25, #27 merged) | ACTIVE |
 
-PAUSED_AT (per mid-flight row): A: — · B: — · C: C6 product discovery is ready locally. M2 needs Track A migration test and ordering decisions.
+PAUSED_AT (per mid-flight row): A: — · B: — · C: Lead-time acceptance evidence is pushed to #35. Pre-qualification, vendor discovery and product discovery drafts have outstanding C7 work.
 
-- Done (C6): Product-discovery schema and revision c6_pd_store apply on SQLite WAL, with no metadata drift.
-- In flight (C6): Draft PR #23. The lead-time, pre-qualification, and vendor-discovery preparations are pushed as separate branches.
-- Next (C6): Run the store migration suite after Track A updates its baseline-only assertions.
-- Open (C6): Track A migration assertions, M2 order, and a transaction boundary for vendor company writes and the decision cursor.
-- Files (C6): core/store/schema_product_discovery.py, c6_pd_store.py, shared schema registration, product_discovery/repo.py, and test_repo.py.
+- Done (C7 LT) Verified consistent quote scenarios, explicit fixed approval-lag bridge, stored WARC replay, and model-call counts. 113 named tests passed, with 273 passed and one skipped in the preceding broader run.
+- In flight (C7) Lead-time #35 review, with shared fetch changes. PQ #37, VD #38 and PD #41 remain drafts.
+- Next (C7) Continue in the feat/c-c7-prequal worktree and complete the remaining coverage and registry assessment paths and replay checks.
+- Open (C7) Production snapshot selection and a scoped web registrar in Track A RunWiring. Pre-qualification generator-PDF spot-check remains.
+- Files (C7 LT) fetch_snapshot.py, gateway.py, lead_time/pipeline.py, test_pipeline_estimate.py, test_pipeline_model_replay.py.
+
 NEXT SYNC POINT DUE: SP7 Generator framework and eval harness (A9). SP3, SP4 and SP5 published 1 Dec (main 2b96acb); SP2 published 29 Nov; SP1 published 28 Nov (main 11b91f3).
 
 ## Load Order (follow exactly; do not load speculatively)

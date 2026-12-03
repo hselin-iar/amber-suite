@@ -3,15 +3,17 @@ from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from datetime import datetime
 from hashlib import sha256
 from html.parser import HTMLParser
+from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
 
 from pydantic import Field, model_validator
 
 from amber.core.contract import FetchReceipt, Mode, StrictModel
+from amber.core.store import SnapshotRecord
 
 from .fetch_http import REDIRECTS, HttpFetch, domain, redirect_target, unavailable
-from .fetch_snapshot import SnapshotPage, SnapshotRepo, read_response
+from .fetch_snapshot import SnapshotPage, SnapshotRepo, read_response, snapshot_from_manifest
 from .receipts import ReceiptCheck, ReceiptLedger, content_hash
 from .registry_energystar import RegistryRecordView, query_snapshot
 from .search_brave import BRAVE_HOST, brave_policy, search_brave
@@ -123,6 +125,7 @@ class FetchGateway:
         mode: Mode,
         policies: Mapping[str, SourcePolicy],
         snapshots: SnapshotRepo,
+        snapshot_id: str | None = None,
         ledger: ReceiptLedger,
         register_web: Callable[[str, bytes, str], Awaitable[tuple[str, int]]],
         clock: Callable[[], datetime],
@@ -135,6 +138,7 @@ class FetchGateway:
         transport_error: type[Exception] = OSError,
     ) -> None:
         self.mode = mode
+        self.snapshot_id = snapshot_id
         self._policies = policies
         self._snapshots = snapshots
         self._ledger = ledger
@@ -149,6 +153,30 @@ class FetchGateway:
         self._transport_error = transport_error
         self._hits: dict[str, Hit] = {}
         self._links: dict[str, str] = {}
+
+    @classmethod
+    def from_stored_snapshot(
+        cls,
+        snapshot: SnapshotRecord,
+        *,
+        root: Path,
+        policies: Mapping[str, SourcePolicy],
+        ledger: ReceiptLedger,
+        register_web: Callable[[str, bytes, str], Awaitable[tuple[str, int]]],
+        clock: Callable[[], datetime],
+    ) -> "FetchGateway":
+        """Bind a run's gateway to a validated snapshot returned by the store."""
+        if not snapshot.snapshot_id:
+            raise ValueError("A stored snapshot needs a snapshot ID")
+        return cls(
+            mode="OFFLINE_SNAPSHOT",
+            policies=policies,
+            snapshots=snapshot_from_manifest(snapshot.manifest, root),
+            snapshot_id=snapshot.snapshot_id,
+            ledger=ledger,
+            register_web=register_web,
+            clock=clock,
+        )
 
     def source_policy(self, host: str) -> SourcePolicy:
         host = host.lower().rstrip(".")
@@ -221,6 +249,23 @@ class FetchGateway:
                 )
         return pages
 
+    async def fetch_snapshot_source(
+        self, source_id: str, *, url: str
+    ) -> FetchedPage | FetchRefused:
+        """Replay the newest capture that matches the caller's registered source and URL."""
+        page = max(
+            (
+                candidate
+                for candidate in self._snapshots.pages.values()
+                if candidate.source_id == source_id and candidate.url == url
+            ),
+            key=lambda candidate: (candidate.fetched_at, candidate.page_id),
+            default=None,
+        )
+        if page is None:
+            return _refuse("OFFLINE_NO_SNAPSHOT", url, "registered source has no active capture")
+        return await self._replay(page)
+
     async def fetch(
         self, target: FetchTarget, *, purpose: Literal["verify_candidate"]
     ) -> FetchedPage | FetchRefused:
@@ -248,15 +293,14 @@ class FetchGateway:
     def _snapshot_allowed(self, page: SnapshotPage) -> bool:
         policy = self.source_policy(_host(page.url))
         return (
-            policy.terms_ok
-            and policy.storage_allowed is True
+            policy.snapshot_terms_ok
             and (not self._evaluation or policy.benchmark_allowed)
             and page.robots != "disallowed"
         )
 
     async def _replay(self, page: SnapshotPage) -> FetchedPage | FetchRefused:
         policy = self.source_policy(_host(page.url))
-        if not policy.terms_ok or policy.storage_allowed is not True:
+        if not policy.snapshot_terms_ok:
             return _refuse("TERMS_RESTRICTED", page.url, "snapshot terms do not permit use")
         if self._evaluation and not policy.benchmark_allowed:
             return _refuse(
@@ -352,7 +396,12 @@ class FetchGateway:
         warc_record_id: str | None,
     ) -> FetchedPage | FetchRefused:
         policy = self.source_policy(_host(final_url))
-        if not policy.terms_ok or policy.storage_allowed is not True:
+        can_store = (
+            policy.snapshot_terms_ok
+            if provider == "snapshot"
+            else policy.terms_ok and policy.storage_allowed is True
+        )
+        if not can_store:
             return _refuse("TERMS_RESTRICTED", final_url, "source terms do not permit storage")
         content_type = (content_type or "").split(";", 1)[0].strip().lower()
         text = body.decode("utf-8", errors="replace") if content_type == "text/html" else ""

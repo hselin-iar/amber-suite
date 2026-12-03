@@ -1,0 +1,73 @@
+{
+  "format": "amber.llm.replay/1",
+  "interactions": [
+    {
+      "request": {
+        "body": {
+          "messages": [
+            {
+              "content": "Copy the exact delivery duration and unit from the quote.",
+              "role": "system"
+            },
+            {
+              "content": "Estimated delivery: 12 weeks from order to site.",
+              "role": "user"
+            }
+          ],
+          "model": "alpha-small-1",
+          "response_format": {
+            "json_schema": {
+              "name": "DeliveryExtraction",
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "duration_quote": {
+                    "title": "Duration Quote",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "duration_quote"
+                ],
+                "title": "DeliveryExtraction",
+                "type": "object"
+              },
+              "strict": false
+            },
+            "type": "json_schema"
+          },
+          "temperature": 0
+        },
+        "method": "POST",
+        "path": "/v1/chat/completions"
+      },
+      "response": {
+        "body": {
+          "choices": [
+            {
+              "finish_reason": "stop",
+              "index": 0,
+              "message": {
+                "content": "{\"duration_quote\":\"12 weeks\"}",
+                "role": "assistant"
+              }
+            }
+          ],
+          "created": 0,
+          "id": "chatcmpl-1",
+          "model": "alpha-small-1",
+          "object": "chat.completion",
+          "usage": {
+            "completion_tokens": 7,
+            "prompt_tokens": 11,
+            "total_tokens": 18
+          }
+        },
+        "content_type": "application/json",
+        "status": 200
+      }
+    }
+  ],
+  "name": "check_quote",
+  "specialist": "lead_time"
+}
