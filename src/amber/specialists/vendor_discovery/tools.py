@@ -8,7 +8,7 @@ from typing import Any, Literal
 from urllib.parse import urlsplit
 
 from pydantic import Field, TypeAdapter, ValidationError
-from sqlalchemy import MetaData, select
+from sqlalchemy import MetaData, and_, select
 from sqlalchemy.exc import IntegrityError
 
 from amber.core.contract import (
@@ -37,7 +37,7 @@ from amber.core.fetch import FetchRefused, FetchTarget
 from amber.core.ingest import PageData
 from amber.core.specialist import RunContext
 from amber.core.store import (
-    DecisionRepo,
+    CompanyRepo,
     FetchReceiptRepo,
     ScopeGuard,
     ScopeViolation,
@@ -90,16 +90,30 @@ class RedirectRows:
     def __init__(self, store: Store) -> None:
         self._store = store
 
-    def get(self, company_id: str) -> EntityRedirectPayload | None:
+    def get(
+        self, company_id: str, guard: ScopeGuard
+    ) -> tuple[EntityRedirectPayload, IdentityConfirmationDecision] | None:
         with self._store.read() as conn:
             tables = MetaData()
-            tables.reflect(bind=conn, only=["company_redirect"], resolve_fks=False)
-            table = tables.tables["company_redirect"]
+            tables.reflect(
+                bind=conn, only=["company_redirect", "human_decision"], resolve_fks=False
+            )
+            redirects = tables.tables["company_redirect"]
+            decisions = tables.tables["human_decision"]
             rows = (
                 conn.execute(
-                    select(table)
-                    .where(table.c.old_company_id == company_id)
-                    .order_by(table.c.new_company_id)
+                    select(redirects, decisions.c.decision)
+                    .outerjoin(
+                        decisions,
+                        and_(
+                            decisions.c.decision_id == redirects.c.decision_id,
+                            decisions.c.scope_id.in_(guard.scope_ids),
+                            decisions.c.kind == "identity_confirmation",
+                            decisions.c.decided_at <= redirects.c.at,
+                        ),
+                    )
+                    .where(redirects.c.old_company_id == company_id)
+                    .order_by(redirects.c.new_company_id)
                 )
                 .mappings()
                 .all()
@@ -107,7 +121,7 @@ class RedirectRows:
         if not rows or len({(row["kind"], row["decision_id"], row["at"]) for row in rows}) != 1:
             return None
         row = rows[0]
-        if not row["decision_id"]:
+        if row["decision"] is None:
             return None
         payload = EntityRedirectPayload.model_validate(
             {
@@ -123,56 +137,76 @@ class RedirectRows:
             if payload.at.tzinfo is None
             else payload.at.astimezone(UTC)
         )
-        return payload.model_copy(update={"at": at})
+        return payload.model_copy(update={"at": at}), IdentityConfirmationDecision.model_validate(
+            row["decision"]
+        )
+
+
+def _matches_redirect(
+    ctx: RunContext, redirect: EntityRedirectPayload, decision: IdentityConfirmationDecision
+) -> bool:
+    old = redirect.old_company_id
+    if redirect.kind == "merge":
+        if len(redirect.new_company_ids) != 1:
+            return False
+        (survivor,) = redirect.new_company_ids
+        return (
+            decision.action == "same"
+            and sorted(decision.subject_ids) == sorted([old, survivor])
+            and decision.survivor_company_id in {None, survivor}
+        )
+    if (
+        decision.action != "split"
+        or old not in decision.subject_ids
+        or len(redirect.new_company_ids) < 2
+    ):
+        return False
+    companies = ctx.store.repo(CompanyRepo)
+    stored_groups = [
+        sorted(
+            f"{row['scheme']}:{row['jurisdiction']}:{row['value']}"
+            for row in companies.identifiers(cid)
+        )
+        for cid in redirect.new_company_ids
+    ]
+    return all(stored_groups) and sorted(stored_groups) == sorted(
+        sorted(group) for group in decision.successor_groups
+    )
 
 
 def confirmed_redirect(
     ctx: RunContext, company_id: str
 ) -> tuple[EntityRedirectPayload, Evidence] | None:
-    redirect = ctx.store.repo(RedirectRows).get(company_id)
-    if redirect is None:
-        return None
     guard = ScopeGuard.for_run(ctx.scope_ids, ctx.access)
-    for decision in ctx.store.repo(DecisionRepo).for_subject(guard, company_id):
-        if decision.decision_id != redirect.decision_id or decision.kind != "identity_confirmation":
-            continue
-        if decision.decided_at > redirect.at:
-            continue
-        payload = IdentityConfirmationDecision.model_validate(decision.decision)
-        if company_id not in payload.subject_ids:
-            continue
-        if redirect.kind == "merge" and (
-            payload.action != "same" or redirect.new_company_ids != [payload.survivor_company_id]
-        ):
-            continue
-        if redirect.kind == "split" and (
-            payload.action != "split"
-            or len(redirect.new_company_ids) != len(payload.successor_groups)
-        ):
-            continue
-        params = redirect.model_dump(mode="json")
-        content_hash = computed_content_hash(_REDIRECT_CALC, "1", [], params)
-        evidence = Evidence(
-            evidence_id=ids.evidence_id([_REDIRECT_CALC, content_hash]),
-            tier=EvidenceTier.COMPUTED,
-            side=EvidenceSide.COMPUTED,
-            document_id=None,
-            document_version_hash=None,
-            locator=None,
-            content_hash=content_hash,
-            quote="A recorded identity decision supports this company redirect.",
-            normalized=Normalized(comparator="eq", value=_redirect_digest((), params)),
-            verified=False,
-            data_class=DataClass.INTERNAL,
-            verifier_log={
-                "expr_id": _REDIRECT_CALC,
-                "version": "1",
-                "inputs": [],
-                "params": params,
-            },
-        )
-        if ctx.verifier.verify(evidence).verified:
-            return redirect, evidence.model_copy(update={"verified": True})
+    record = ctx.store.repo(RedirectRows).get(company_id, guard)
+    if record is None:
+        return None
+    redirect, decision = record
+    if not _matches_redirect(ctx, redirect, decision):
+        return None
+    params = redirect.model_dump(mode="json")
+    content_hash = computed_content_hash(_REDIRECT_CALC, "1", [], params)
+    evidence = Evidence(
+        evidence_id=ids.evidence_id([_REDIRECT_CALC, content_hash]),
+        tier=EvidenceTier.COMPUTED,
+        side=EvidenceSide.COMPUTED,
+        document_id=None,
+        document_version_hash=None,
+        locator=None,
+        content_hash=content_hash,
+        quote="A recorded identity decision supports this company redirect.",
+        normalized=Normalized(comparator="eq", value=_redirect_digest((), params)),
+        verified=False,
+        data_class=DataClass.INTERNAL,
+        verifier_log={
+            "expr_id": _REDIRECT_CALC,
+            "version": "1",
+            "inputs": [],
+            "params": params,
+        },
+    )
+    if ctx.verifier.verify(evidence).verified:
+        return redirect, evidence.model_copy(update={"verified": True})
     return None
 
 
