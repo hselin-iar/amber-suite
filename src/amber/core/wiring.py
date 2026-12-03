@@ -29,6 +29,7 @@ from amber.core.contract.events import (
     RunEvent,
     TraceBlobRef,
 )
+from amber.core.contract.evidence import Evidence
 from amber.core.contract.finding import Finding
 from amber.core.contract.ids import canonical_json, digest26
 from amber.core.contract.registries import DataClass
@@ -47,7 +48,7 @@ from amber.core.specialist import (
     SpecialistStore,
     VerifierHandle,
 )
-from amber.core.store.repos import EventContext, FindingRepo, PendingEvent
+from amber.core.store.repos import EventContext, EvidenceRepo, FindingRepo, PendingEvent
 from amber.core.store.scope import ScopeGuard
 
 if TYPE_CHECKING:
@@ -198,6 +199,8 @@ class GuardedFindings:
     repo: FindingRepo
     guard: ScopeGuard
     allowlist: Mapping[str, frozenset[str]] = field(default_factory=lambda: {})
+    evidence_repo: EvidenceRepo | None = None
+    """Backs `evidence()` (CR-DOC3-reviewer_challenger-02); None: nothing is readable (KeyError)."""
 
     def _allow(self, finding: Finding) -> Finding:
         keys = self.allowlist.get(finding.type)
@@ -212,6 +215,12 @@ class GuardedFindings:
 
     def for_result(self, result_id: str) -> list[Finding]:
         return [self._allow(f) for f in self.repo.for_result(self.guard, result_id)]
+
+    def evidence(self, evidence_id: str) -> Evidence:
+        """`FindingEvidenceReader.evidence`: scope-checked and price-redacted by the same guard."""
+        if self.evidence_repo is None:
+            raise KeyError(evidence_id)
+        return self.evidence_repo.get(self.guard, evidence_id)
 
 
 # --- ctx.registries -------------------------------------------------------------------------------

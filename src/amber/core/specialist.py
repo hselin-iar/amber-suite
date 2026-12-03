@@ -73,6 +73,7 @@ __all__ = [
     "CoreUnit",
     "DocumentReader",
     "EventHandle",
+    "FindingEvidenceReader",
     "FindingReader",
     "JurisdictionView",
     "Phase",
@@ -288,6 +289,19 @@ class FindingReader(Protocol):
     def get(self, finding_id: str) -> Finding: ...
 
     def for_result(self, result_id: str) -> list[Finding]: ...
+
+
+@runtime_checkable
+class FindingEvidenceReader(FindingReader, Protocol):
+    """A `ctx.findings` that also reads the evidence an upstream finding cites
+    (CR-DOC3-reviewer_challenger-02, additive). `FindingReader` itself is unchanged, so readers
+    without it stay valid: a specialist checks `isinstance(ctx.findings, FindingEvidenceReader)`
+    and treats a reader without it as "evidence not readable"."""
+
+    def evidence(self, evidence_id: str) -> Evidence:
+        """One evidence by id, scope-checked (`ScopeViolation` for another scope, `KeyError` when
+        unknown) and price-redacted like the findings it backs."""
+        ...
 
 
 @runtime_checkable

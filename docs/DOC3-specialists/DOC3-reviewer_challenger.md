@@ -1264,6 +1264,18 @@ Fallback: reviewer ships with `second_signal.enabled=false` (the DOC2 default; A
 Affects: Track A (core/llm, config/models.yaml), DOC3-private_deployment (`ModelEntry` field list), coordinator (`producer_model_family` source).
 ```
 
+```
+CR-DOC3-reviewer_challenger-02  ACCEPTED 3 Dec 2026 (Track A) — additive; core/specialist.py, core/wiring.py
+Change: a new protocol `FindingEvidenceReader(FindingReader)` with `evidence(evidence_id) -> Evidence`; `GuardedFindings` implements it over
+        `EvidenceRepo.get` with the run's ScopeGuard (ScopeViolation for another scope, KeyError when unknown, price quotes redacted
+        exactly as for findings). `FindingReader` is unchanged, so existing readers and fakes stay valid.
+Reason: the locked `ctx.findings.get` returns a bare `Finding` (evidence ids only), so §P.5's evidence group (document, version hash,
+        locator, quote) and `spans.build_spans` had no read path; RC-1 `no_version_hash` and RC-16 `target_unverified` could not run.
+Use:    `isinstance(ctx.findings, FindingEvidenceReader)`; a reader without it means "evidence not readable" (target spans empty,
+        `cited_evidence_unavailable`).
+Affects: none beyond Track A (no task, payload or route changes; no schema regeneration).
+```
+
 No other CR. The `reader.py` allowlist (lead_time's pattern), the five tables, `LEAF_SPECIALISTS`, the sizing rule and the readiness cap are Track A files this document specifies (§P.12), not changes to a locked contract.
 
 ### Seam registry (one row per handoff; for the final mechanical cross-check)
