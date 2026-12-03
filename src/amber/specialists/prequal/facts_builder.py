@@ -60,19 +60,27 @@ def certificate_facts(
             CriterionTemplate.insurance_dates,
             CriterionTemplate.wc_active,
             CriterionTemplate.insurance_limit,
+            CriterionTemplate.additional_insured,
         }
         or not vendor.legal_name
     ):
         return empty, ()
 
     limit = criterion.template == CriterionTemplate.insurance_limit
+    additional_insured = criterion.template == CriterionTemplate.additional_insured
     policy_line = criterion.policy_line
     if limit and (criterion.unit != "USD" or policy_line is None):
         return empty, ()
     if criterion.template == CriterionTemplate.wc_active:
         policy_line = "wc_el"
+    if additional_insured and (
+        policy_line is None
+        or criterion.parameter != "insurance.require_ai_endorsement"
+        or criterion.threshold is not True
+    ):
+        return empty, ()
     name = _name(vendor.legal_name)
-    values: set[date | Decimal] = set()
+    values: set[date | Decimal | str] = set()
     citations: dict[str, Evidence] = {}
     for prepass in prepasses:
         if prepass.quarantined or prepass.form_family != "coi_liability_cert":
@@ -100,14 +108,21 @@ def certificate_facts(
                     for row in rows
                     if parameter in row.limits
                 ]
+            elif additional_insured:
+                fields = [
+                    (row.additional_insured, row.label, None)
+                    for row in rows
+                    if row.additional_insured is not None
+                ]
             else:
                 fields = [(row.expiration, row.label, row.date_format) for row in rows]
         for field, label, date_format in fields:
-            value = (
-                _usd_amount(field.raw_text)
-                if limit
-                else parse_date(field.raw_text, "unknown", date_format).value
-            )
+            if additional_insured:
+                value = "claimed on certificate"
+            elif limit:
+                value = _usd_amount(field.raw_text)
+            else:
+                value = parse_date(field.raw_text, "unknown", date_format).value
             if value is None:
                 continue
             evidence = _verified_citation(ctx, field)
@@ -128,8 +143,9 @@ def certificate_facts(
     return (
         CriterionFacts(
             as_of=as_of,
-            observed_value=value if isinstance(value, Decimal) else None,
+            observed_value=value if isinstance(value, (Decimal, str)) else None,
             expires_on=value if isinstance(value, date) else None,
+            requires_endorsement=additional_insured,
             conflict=len(values) > 1,
             evidence_ids=tuple(sorted(citations)),
             evidence_rank=EvidenceRank.self_stated,

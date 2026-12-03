@@ -1,4 +1,4 @@
-"""Read policy labels and expiration dates from recognized certificate tables."""
+"""Read policy facts from recognized certificate tables."""
 
 import re
 from decimal import Decimal
@@ -24,6 +24,7 @@ _DATE_HEADERS = {
     "policy exp mm dd yyyy",
     "policy expiration mm dd yyyy",
 }
+_ADDITIONAL_INSURED_HEADERS = {"addl insr", "additional insured"}
 
 
 _LIMIT_COLUMNS = {
@@ -42,6 +43,7 @@ class PolicyRow(StrictModel):
     expiration: FieldCandidate
     date_format: str | None
     limits: dict[str, FieldCandidate] = Field(default_factory=dict[str, FieldCandidate])
+    additional_insured: FieldCandidate | None = None
 
 
 def _label(text: str) -> str:
@@ -79,6 +81,7 @@ def policy_rows(document_id: str, table: TableData) -> tuple[PolicyRow, ...]:
     header = [_label(cell.text) for cell in table.header]
     labels = [i for i, name in enumerate(header) if name == "type of insurance"]
     expirations = [i for i, name in enumerate(header) if name in _DATE_HEADERS]
+    ai_columns = [i for i, name in enumerate(header) if name in _ADDITIONAL_INSURED_HEADERS]
     if len(labels) != 1 or len(expirations) != 1:
         return ()
     label_col, expiration_col = labels[0], expirations[0]
@@ -102,6 +105,14 @@ def policy_rows(document_id: str, table: TableData) -> tuple[PolicyRow, ...]:
             and row[column].text.strip()
             and row[column].data_class is None
         }
+        additional_insured = None
+        if len(ai_columns) == 1:
+            column = ai_columns[0]
+            cell = row[column]
+            if cell.data_class is None and _label(cell.text) in {"y", "yes"}:
+                additional_insured = _candidate(
+                    document_id, table, index, column, "additional_insured", cell, line
+                )
         found.append(
             PolicyRow(
                 policy_line=line,
@@ -111,6 +122,7 @@ def policy_rows(document_id: str, table: TableData) -> tuple[PolicyRow, ...]:
                 ),
                 date_format=date_format,
                 limits=limits,
+                additional_insured=additional_insured,
             )
         )
     return tuple(found)

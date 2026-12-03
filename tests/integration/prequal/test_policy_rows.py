@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from reportlab.pdfgen.canvas import Canvas
 
-from amber.core.contract.tasks.prequal import CriterionTemplate, VendorRef
+from amber.core.contract.tasks.prequal import CriterionStatus, CriterionTemplate, VendorRef
 from amber.core.evidence import DocumentReader
 from amber.core.ingest import (
     Cell,
@@ -23,27 +23,34 @@ from amber.core.verifier import Verifier
 from amber.specialists.prequal.facts_builder import certificate_facts
 from amber.specialists.prequal.prepass.classify_guess import load_form_families
 from amber.specialists.prequal.prepass.runner import run_prepass
+from amber.specialists.prequal.rules.criteria import check_criterion
 from tests.integration.toy.toy import DOC_A, SCOPE_A, make_context
 from tests.unit.prequal.test_criteria import criterion
 
 
-@pytest.mark.parametrize("case", ["clear", "duplicate", "layered"])
+@pytest.mark.parametrize("case", ["clear", "unclear_ai", "duplicate", "layered"])
 def test_policy_expiration_is_bound_to_the_table_row(
     monkeypatch: pytest.MonkeyPatch, case: str
 ) -> None:
     text = (
         "Certificate of Liability Insurance\nACORD 25 (2016/03)\n"
         "Insured: Synthetic Test Company\nCommercial General Liability 11/05/2026\n"
-        "Workers Compensation and Employers Liability 12/30/2026\n$900,000\n$2,000,000"
+        "Workers Compensation and Employers Liability 12/30/2026\n$900,000\n$2,000,000\nY\n?"
     )
     ctx = make_context({}, texts={DOC_A: (SCOPE_A, text)}).ctx
     original_page = ctx.docs.page
     date_box = (100.0, 60.0, 150.0, 70.0)
-    gl = (Cell("Commercial General Liability"), Cell("11/05/2026", date_box), Cell("$900,000"))
+    gl = (
+        Cell("Commercial General Liability"),
+        Cell("11/05/2026", date_box),
+        Cell("$900,000"),
+        Cell("?" if case == "unclear_ai" else "Y"),
+    )
     wc = (
         Cell("Workers Compensation and Employers Liability"),
         Cell("12/30/2026"),
         Cell("$2,000,000"),
+        Cell("Y"),
     )
     table = TableData(
         table_id="SYN-POLICIES",
@@ -52,6 +59,7 @@ def test_policy_expiration_is_bound_to_the_table_row(
             Cell("TYPE OF INSURANCE"),
             Cell("POLICY EXP (MM/DD/YYYY)"),
             Cell("EACH OCCURRENCE"),
+            Cell("ADDL INSR"),
         ),
         rows=(gl, wc, gl) if case == "duplicate" else (gl, wc),
     )
@@ -84,6 +92,34 @@ def test_policy_expiration_is_bound_to_the_table_row(
         threshold=None,
     )
     facts, citations = certificate_facts(ctx, vendor, rule, [prepass], date(2026, 11, 6))
+    additional_insured = criterion(
+        CriterionTemplate.additional_insured,
+        parameter="insurance.require_ai_endorsement",
+        policy_line="gl",
+        operator="present",
+        unit="enum",
+        threshold=True,
+    )
+    ai_facts, ai_citations = certificate_facts(
+        ctx, vendor, additional_insured, [prepass], date(2026, 11, 6)
+    )
+    expected_ai_status = {
+        "clear": CriterionStatus.flagged,
+        "unclear_ai": CriterionStatus.unknown,
+        "duplicate": CriterionStatus.unverified,
+        "layered": CriterionStatus.unknown,
+    }
+    assert check_criterion(additional_insured, ai_facts).status == expected_ai_status[case]
+    if case == "clear":
+        assert ai_facts.observed_value == "claimed on certificate"
+        assert {item.quote for item in ai_citations} == {
+            "Synthetic Test Company",
+            "Commercial General Liability",
+            "Y",
+        }
+        assert all(item.verified for item in ai_citations)
+    else:
+        assert not ai_citations
     if case == "layered":
         assert prepass.quarantined
         assert not prepass.policy_rows
@@ -122,23 +158,26 @@ def test_policy_expiration_is_bound_to_the_table_row(
         }
 
 
-def test_policy_expiry_citations_verify_against_original_pdf(tmp_path: Path) -> None:
+@pytest.mark.parametrize("edition", ["2016/03", "2025/12"])
+def test_policy_citations_verify_against_original_pdf(tmp_path: Path, edition: str) -> None:
     path = tmp_path / "certificate.pdf"
     pdf = Canvas(str(path), invariant=1)
     pdf.drawString(42, 794, "Certificate of Liability Insurance")
-    pdf.drawString(42, 778, "ACORD 25 (2016/03)")
+    pdf.drawString(42, 778, f"ACORD 25 ({edition})")
     pdf.drawString(42, 756, "Insured: Synthetic Test Company")
-    for pos in (42, 380, 580):
+    for pos in (42, 360, 520, 580):
         pdf.line(pos, 664, pos, 730)
     for pos in (664, 686, 708, 730):
         pdf.line(42, pos, 580, pos)
-    for y, label, expiry in (
-        (715, "TYPE OF INSURANCE", "POLICY EXP (MM/DD/YYYY)"),
-        (693, "Commercial General Liability", "11/05/2026"),
-        (671, "Workers Compensation and Employers Liability", "12/30/2026"),
+    pdf.setFont("Helvetica", 10)
+    for y, label, expiry, ai in (
+        (715, "TYPE OF INSURANCE", "POLICY EXP (MM/DD/YYYY)", "ADDL INSR"),
+        (693, "Commercial General Liability", "11/05/2026", "Y"),
+        (671, "Workers Compensation and Employers Liability", "12/30/2026", ""),
     ):
         pdf.drawString(47, y, label)
-        pdf.drawString(385, y, expiry)
+        pdf.drawString(364, y, expiry)
+        pdf.drawString(524, y, ai)
     pdf.save()
 
     originals = OriginalStore(tmp_path / "originals")
@@ -158,7 +197,7 @@ def test_policy_expiry_citations_verify_against_original_pdf(tmp_path: Path) -> 
     prepass = run_prepass(
         ctx, document.document_id, load_form_families(Path("config/prequal/form_families"))
     )
-    assert prepass.form_edition == "2016/03", docs.page(document.document_id, 1).text
+    assert prepass.form_edition == edition, docs.page(document.document_id, 1).text
     assert not prepass.quarantined, prepass
     page = docs.page(document.document_id, 1)
     assert prepass.policy_rows, (
@@ -181,3 +220,23 @@ def test_policy_expiry_citations_verify_against_original_pdf(tmp_path: Path) -> 
     assert all(
         citation.verified and citation.document_id == document.document_id for citation in citations
     )
+    required = criterion(
+        CriterionTemplate.additional_insured,
+        parameter="insurance.require_ai_endorsement",
+        policy_line="gl",
+        operator="present",
+        unit="enum",
+        threshold=True,
+    )
+    day = date(2026, 11, 6)
+    marked, evidence = certificate_facts(ctx, vendor, required, [prepass], day)
+    assert check_criterion(required, marked).status == CriterionStatus.flagged
+    assert all(item.verified and item.document_id == document.document_id for item in evidence)
+    cell = next(item for item in evidence if item.quote == "Y")
+    assert cell.locator is not None
+    assert (cell.locator.row, cell.locator.col) == (1, 3)
+
+    unsigned = required.model_copy(update={"threshold": None})
+    unknown, evidence = certificate_facts(ctx, vendor, unsigned, [prepass], day)
+    assert check_criterion(unsigned, unknown).status == CriterionStatus.unknown
+    assert not evidence
