@@ -32,7 +32,14 @@ from amber.generator.families.reviewer._common import (
 from amber.generator.families.reviewer._targets import Topic, make_topic, producer_target
 from amber.generator.seed import rng
 
-__all__ = ["DEV_LAYOUTS", "FAMILY", "ISSUES", "SourceSupportFamily", "SourceSupportParams"]
+__all__ = [
+    "DEV_LAYOUTS",
+    "FAMILY",
+    "ISSUES",
+    "SEALED_COUNTS",
+    "SourceSupportFamily",
+    "SourceSupportParams",
+]
 
 IssueId = Literal[
     "RV-PI-SS-01",
@@ -44,6 +51,16 @@ IssueId = Literal[
     "RV-PI-SS-07",
 ]
 DEV_LAYOUTS: tuple[Layout, ...] = get_args(Layout)
+SEALED_COUNTS: dict[str, int] = {
+    "RV-PI-SS-01": 6,
+    "RV-PI-SS-02": 4,
+    "RV-PI-SS-03": 6,
+    "RV-PI-SS-04": 3,
+    "RV-PI-SS-05": 4,
+    "RV-PI-SS-06": 4,
+    "RV-PI-SS-07": 3,
+}
+"""Sealed planted count per issue (DOC3-reviewer_challenger §P.10 table, in parentheses)."""
 SOURCE_DOC_ID = "D-SRC"
 _ALL: tuple[ProducerKind, ...] = get_args(ProducerKind)
 

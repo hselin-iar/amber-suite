@@ -18,8 +18,10 @@ from amber.generator.families.reviewer.equivalence import PAIR_KINDS, PairKind, 
 from amber.generator.families.reviewer.source_support import build_source_support
 from amber.generator.seed import rng
 
-__all__ = ["FAMILY", "CleanFamily", "CleanParams"]
+__all__ = ["FAMILY", "SEALED_CONTROLS", "CleanFamily", "CleanParams"]
 
+SEALED_CONTROLS = 50
+"""Sealed clean controls (DOC3-reviewer_challenger §P.10: sealed 100 = 50 planted + 50 clean)."""
 _CONTROL_PAIRS: tuple[PairKind, ...] = tuple(k for k in PAIR_KINDS if k != "one_side_uncited")
 
 
