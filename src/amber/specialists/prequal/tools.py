@@ -135,6 +135,7 @@ class ExclusionCoverage(StrictModel):
     content_hash: str = Field(min_length=1)
     uei: str = Field(pattern=r"^[A-Z0-9]{12}$")
     query_basis: Literal["identifier"]
+    outcome: Literal["no_match"]
     coverage_note: str = Field(min_length=1, max_length=200)
     effective_on: date
     valid_until: date
@@ -214,6 +215,7 @@ def _verified_coverage(
             "registry_source_id": record.registry_source_id,
             "uei": record.uei,
             "query_basis": record.query_basis,
+            "outcome": record.outcome,
             "coverage_note": record.coverage_note,
             "effective_on": record.effective_on.isoformat(),
             "valid_until": record.valid_until.isoformat(),

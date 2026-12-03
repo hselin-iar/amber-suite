@@ -29,6 +29,8 @@ from tests.unit.prequal.test_criteria import criterion
         "covered_empty",
         "unverified_coverage",
         "stale_coverage",
+        "coverage_only",
+        "wrong_identifier",
     ],
 )
 async def test_exact_exclusion_requires_verified_snapshot_row(tmp_path: Path, case: str) -> None:
@@ -84,16 +86,24 @@ async def test_exact_exclusion_requires_verified_snapshot_row(tmp_path: Path, ca
         "snapshot_id": "SYN-SNAPSHOT",
         "registry_source_id": "sam_exclusions",
         "content_hash": "sha256:coverage-fixture",
-        "uei": uei,
+        "uei": "OTHER1234567" if case == "wrong_identifier" else uei,
         "query_basis": "identifier",
         "coverage_note": "Synthetic exclusion snapshot coverage for the requested identifier.",
         "effective_on": "2026-01-01",
         "valid_until": "2026-10-31" if case == "stale_coverage" else "2026-12-31",
     }
+    if case != "coverage_only":
+        coverage["outcome"] = "no_match"
     manifest = {"sha256:fixture": raw} if case != "unverified" else {}
     if case != "unverified_coverage":
         manifest[coverage["content_hash"]] = coverage
-    if case in {"covered_empty", "unverified_coverage", "stale_coverage"}:
+    if case in {
+        "covered_empty",
+        "unverified_coverage",
+        "stale_coverage",
+        "coverage_only",
+        "wrong_identifier",
+    }:
         records = [coverage]
     else:
         records = [] if case == "no_rows" else [raw]
