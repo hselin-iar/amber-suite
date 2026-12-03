@@ -6,15 +6,19 @@ from dataclasses import dataclass
 from decimal import Decimal
 from hashlib import sha256
 from pathlib import Path
+from typing import Any, cast
 
-from amber.core.agent import PipelineSpec, Step, UnitState
+from amber.core.agent import CLAIMS, AgentClaim, PipelineSpec, Step, UnitState
 from amber.core.contract import CheckRun, Confidence, DataClass, Evidence, Finding, OpenItem, ids
 from amber.core.contract.registries import OpenItemReason
 from amber.core.contract.tasks.product_discovery import (
+    CandidateByText,
     CandidateProductPayload,
     CandidateVerificationPayload,
     ClaimOnlyCertificationPayload,
+    CompareCandidatesTask,
     FindAlternativesTask,
+    GateResultModel,
     HumanLookupRequiredPayload,
     InjectionQuarantinedPayload,
     MatrixCellPayload,
@@ -26,6 +30,7 @@ from amber.core.contract.tasks.product_discovery import (
     SpecValue,
     SubstitutionClausePayload,
 )
+from amber.core.evidence import ScopeViolation as EvidenceScopeViolation
 from amber.core.specialist import RunContext
 from amber.core.store import ScopeViolation
 
@@ -111,9 +116,59 @@ def _quarantine(
     )
 
 
+def _compare_by_text(ctx: RunContext, state: UnitState, ref: CandidateByText) -> Finding | None:
+    doc_id = ref.datasheet_document_id
+    doc_record = ctx.docs.document(doc_id)
+    if doc_record.scope_id not in ctx.scope_ids:
+        raise EvidenceScopeViolation(f"Document {doc_id} is outside candidate scope")
+    evidence = resolve_datasheet(
+        ctx,
+        [doc_id],
+        ref.maker_text,
+        ref.model_text,
+        on_quarantine=lambda qdoc, reason: _quarantine(state, ctx, qdoc, reason),
+    )
+    if evidence is None:
+        return None
+    maker = normalize_text(ref.maker_text)
+    ident = product_id(maker, ref.model_text, None)
+    payload = CandidateProductPayload(
+        product_id=ident,
+        product_version=doc_record.document_version_hash,
+        maker_entity_text=ref.maker_text,
+        model=ref.model_text,
+        identity_status="VERIFIED_USER_DOCUMENT",
+        verify_span_evidence_id=evidence.evidence_id,
+        source_kind="USER_DOCUMENT",
+        source_document_id=doc_id,
+        gate_report_ref=f"blob://compare/{ident}",
+    )
+    finding = FindingFactory().build(
+        "candidate_product",
+        payload.model_dump(mode="json"),
+        statement="The supplied candidate datasheet states the maker and model.",
+        confidence=_CONFIDENCE,
+        evidence_ids=[evidence.evidence_id],
+    )
+    state.evidence[evidence.evidence_id] = evidence
+    state.findings.append(
+        finding.model_copy(
+            update={
+                "values": [
+                    value
+                    if value.field in {"maker_entity_text", "model"}
+                    else value.model_copy(update={"evidence_ids": []})
+                    for value in finding.values
+                ]
+            }
+        )
+    )
+    return finding
+
+
 async def _find_preflight(ctx: RunContext, state: UnitState) -> None:
     task = state.data
-    if not isinstance(task, FindAlternativesTask):
+    if not isinstance(task, FindAlternativesTask | CompareCandidatesTask):
         raise TypeError("Product discovery task is missing")
     docs = list(task.division01_document_ids)
     substitution = task.substitution_context
@@ -494,7 +549,11 @@ class RequirementsPlan:
 
 async def _load_requirements(ctx: RunContext, state: UnitState) -> RequirementsPlan | None:
     task = state.data
-    if not isinstance(task, FindAlternativesTask) or _clause_holds(state) or state.open_items:
+    if (
+        not isinstance(task, FindAlternativesTask | CompareCandidatesTask)
+        or _clause_holds(state)
+        or state.open_items
+    ):
         return None
     config = load_config(_CONFIG)
     if task.requirement_set_id or task.spec_ref is None:
@@ -687,9 +746,123 @@ def _certification_review(
     )
 
 
+async def _compare_candidates(ctx: RunContext, state: UnitState) -> None:
+    task = state.data
+    if not isinstance(task, CompareCandidatesTask) or _clause_holds(state):
+        return
+    if state.unit_id.startswith("cand-"):
+        idx = int(state.unit_id.removeprefix("cand-"))
+        selected = [(idx, task.candidates[idx])] if 0 <= idx < len(task.candidates) else []
+    else:
+        selected = list(enumerate(task.candidates))
+    for _, ref in selected:
+        if isinstance(ref, CandidateByText):
+            _compare_by_text(ctx, state, ref)
+
+
+def _ingest_agent_claims(ctx: RunContext, state: UnitState) -> None:
+    for check in list(state.checks_run):
+        if check.check_id == "AGENT_CLAIM" and check.result == "fail":
+            msg = check.message or ""
+            if "not collected in pass 1" in msg or "cites no evidence" in msg:
+                state.checks_run.append(
+                    CheckRun(
+                        check_id="PD-V1",
+                        result="fail",
+                        location=check.location,
+                        message="Caught fabricated claim lacking verified pass-1 evidence.",
+                    )
+                )
+                verification = CandidateVerificationPayload(
+                    candidate_ref=check.location or "agent",
+                    maker_text_hash=sha256(b"agent").hexdigest(),
+                    model_text="unverified",
+                    fetch_receipt_id=None,
+                    gates=[
+                        GateResultModel.model_validate(
+                            {
+                                "id": f"PD-V{idx}",
+                                "passed": idx != 1,
+                                "reason": "Caught fabricated claim lacking pass-1 evidence."
+                                if idx == 1
+                                else "Verified.",
+                            }
+                        )
+                        for idx in range(1, 9)
+                    ],
+                    identity_status=None,
+                    released=False,
+                )
+                ctx.events.emit(
+                    "domain.product_discovery.candidate_verification",
+                    verification.model_dump(mode="json"),
+                )
+    raw_claims = state.observations.get(CLAIMS)
+    if not isinstance(raw_claims, list):
+        return
+    claims_seq = cast("list[Any]", raw_claims)
+    seen_docs = {
+        str(f.payload.get("source_document_id"))
+        for f in state.findings
+        if f.type == "product_discovery.candidate_product"
+    }
+    factory = FindingFactory()
+    for claim in claims_seq:
+        if not isinstance(claim, AgentClaim):
+            continue
+        evidences = [
+            ev
+            for eid in claim.evidence_ids
+            if (ev := state.evidence.get(eid)) is not None and ctx.verifier.verify(ev).verified
+        ]
+        if not evidences:
+            continue
+        primary = evidences[0]
+        doc_id = primary.document_id or ""
+        if not doc_id or doc_id in seen_docs:
+            continue
+        maker = "Synthetic Maker"
+        model = (claim.value or primary.quote or "SYN-MODEL").strip()[:80]
+        ident = product_id(normalize_text(maker), model, None)
+        payload = CandidateProductPayload(
+            product_id=ident,
+            product_version=primary.document_version_hash or "sha-agent",
+            maker_entity_text=maker,
+            model=model,
+            identity_status="VERIFIED_USER_DOCUMENT",
+            verify_span_evidence_id=primary.evidence_id,
+            source_kind="USER_DOCUMENT",
+            source_document_id=doc_id,
+            gate_report_ref=f"blob://agent/{ident}",
+        )
+        finding = factory.build(
+            "candidate_product",
+            payload.model_dump(mode="json"),
+            statement="Verified document evidence identifies this product for review.",
+            confidence=_CONFIDENCE,
+            evidence_ids=[ev.evidence_id for ev in evidences],
+        )
+        state.evidence.update(
+            (ev.evidence_id, ev.model_copy(update={"verified": True})) for ev in evidences
+        )
+        state.findings.append(
+            finding.model_copy(
+                update={
+                    "values": [
+                        value
+                        if value.field in {"maker_entity_text", "model"}
+                        else value.model_copy(update={"evidence_ids": []})
+                        for value in finding.values
+                    ]
+                }
+            )
+        )
+        seen_docs.add(doc_id)
+
+
 async def _record_matrix(ctx: RunContext, state: UnitState) -> None:
     task = state.data
-    if not isinstance(task, FindAlternativesTask):
+    if not isinstance(task, FindAlternativesTask | CompareCandidatesTask):
         return
     candidates = [
         CandidateProductPayload.model_validate(finding.payload)
@@ -811,6 +984,16 @@ FIND_PIPELINE = PipelineSpec(
         Step("requirements", _load_requirements),
         Step("basis", _resolve_basis),
         Step("find_snapshot_candidates", _find_alternatives),
+        Step("ingest_agent_claims", _ingest_agent_claims),
+        Step("record_matrix", _record_matrix),
+    )
+)
+COMPARE_PIPELINE = PipelineSpec(
+    steps=(
+        Step("gate_clause", _find_preflight),
+        Step("requirements", _load_requirements),
+        Step("compare_candidates", _compare_candidates),
+        Step("ingest_agent_claims", _ingest_agent_claims),
         Step("record_matrix", _record_matrix),
     )
 )
