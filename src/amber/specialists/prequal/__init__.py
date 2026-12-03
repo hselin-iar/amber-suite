@@ -1,3 +1,5 @@
 """Vendor prequalification specialist."""
 
-__all__: list[str] = []
+from amber.specialists.prequal.specialist import PrequalSpecialist
+
+__all__ = ["PrequalSpecialist"]

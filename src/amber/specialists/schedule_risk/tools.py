@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+from dataclasses import replace as dc_replace
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, cast, get_args
 
 from pydantic import Field
 
+from amber.core.contract import MilestoneEvent
 from amber.core.contract.base import OpenModel, StrictModel
 from amber.core.contract.envelope import DependsOn
 from amber.core.contract.tasks.schedule_risk import (
@@ -19,7 +21,7 @@ from amber.core.contract.tasks.schedule_risk import (
     RiskClass,
 )
 from amber.core.specialist import RunContext
-from amber.core.store import ScopeViolation
+from amber.core.store import ScopeGuard, ScopeViolation
 from amber.core.tools import Tool, ToolSet, shared_toolset
 from amber.specialists.schedule_risk.adapters.mpxj_scheduler import (
     SchedulerFn,
@@ -36,6 +38,9 @@ from amber.specialists.schedule_risk.domain.whatif import finish_effect as domai
 from amber.specialists.schedule_risk.ids import computation_id
 from amber.specialists.schedule_risk.models import (
     Activity,
+    ClassDecision,
+    ClassFacts,
+    ItemEvaluation,
     ItemFacts,
     LinkRecord,
     LinkRecordSet,
@@ -44,6 +49,7 @@ from amber.specialists.schedule_risk.models import (
     ScenarioClaim,
     ScheduleModel,
 )
+from amber.specialists.schedule_risk.repo import ScheduleRiskRepo
 from amber.specialists.schedule_risk.rules.classification import check_sr_7, classify
 from amber.specialists.schedule_risk.rules.gates import (
     check_sr_1,
@@ -487,12 +493,30 @@ class LoadScheduleTool(Tool[LoadScheduleArgs, ScheduleSummaryResult]):
                     raise ValueError("No schedule document resolved (SR-1)")
                 path = ctx.docs.open_original(doc_id)
             doc_hash = s.document_version_hash or "hash-unknown"
-            model = s.readers.read(
-                Path(path),
-                document_id=doc_id or "DOC-SCHED",
-                document_version_hash=doc_hash,
-                prefer_mpxj=True,
-            )
+            cached_model: ScheduleModel | None = None
+            if doc_id:
+                try:
+                    guard = ScopeGuard.for_run(ctx.scope_ids, ctx.access)
+                    repo = ctx.store.repo(ScheduleRiskRepo).bind(guard, clock=ctx.clock)
+                    doc_rec = ctx.docs.document(doc_id)
+                    existing = repo.find_schedule_by_hash(doc_hash, scope_id=doc_rec.scope_id)
+                    if existing is not None:
+                        cached_model = repo.load_schedule(
+                            str(existing["schedule_version_id"]), scope_id=doc_rec.scope_id
+                        )
+                except (AttributeError, TypeError, NotImplementedError, ScopeViolation):
+                    cached_model = None
+                except Exception:
+                    cached_model = None
+            if cached_model is not None and cached_model.document_id == (doc_id or "DOC-SCHED"):
+                model = cached_model
+            else:
+                model = s.readers.read(
+                    Path(path),
+                    document_id=doc_id or "DOC-SCHED",
+                    document_version_hash=doc_hash,
+                    prefer_mpxj=True,
+                )
             handle = s.register_schedule(model)
             sr1 = check_sr_1(model, None)
             sr18 = check_sr_18(model, s.cfg)
@@ -1188,102 +1212,147 @@ class EvaluateItemTool(Tool[EvaluateItemArgs, ItemEvaluationViewResult]):
             near_critical_wd=near_crit,
         )
 
-        # Evaluate domain & rules
-        ev = domain_evaluate_item(model, facts, base, s.cfg)
+        # Evaluate domain & rules (SR-17 doubles UNKNOWN clock into stated + assumed_alternative)
         sr5 = check_sr_5(args.item_id, link_set)
         sr6 = check_sr_6(args.item_id, lt, claim)
         pair_plan = normalise_to_pair(lt, facts.chain, actuals) if lt else None
         sr17 = check_sr_17(claim, pair_plan, s.cfg)
+        cal = model.calendars[model.default_calendar_id]
         item_obj = s.item_by_id(args.item_id)
         is_long_lead = (
             bool(item_obj.long_lead) if item_obj and item_obj.long_lead is not None else False
         )
-        if ev.rr is not None:
-            sr14 = check_sr_14(
-                args.item_id,
-                ev.rr,
-                has_compliance=(comp is not None),
-                long_lead=is_long_lead,
-            )
-            if sr14.metadata.get("emit_sr_ho_3"):
-                s.compliance_missing_long_lead.add(args.item_id)
-            s.rule_outcomes.append(sr14)
         sr16 = check_sr_16(model, chain)
 
-        # SR-3 need_by conflict check
-        cal = model.calendars[model.default_calendar_id]
-        sr3 = check_sr_3(
-            args.item_id,
-            "need_by_date",
-            ev.need_by,
-            s.package_need_by if nb_override is None else None,
-            (),
-            (),
-            cal,
-        )
-
-        from amber.specialists.schedule_risk.models import ClassFacts
-
-        cfacts = ClassFacts(
-            ev=ev,
-            health=health_status,
-            link_status=(
-                next(iter(link_set.links_by_stage.values())).link_status
-                if link_set.links_by_stage
-                else None
-            ),
-            link_basis=(
-                next(iter(link_set.links_by_stage.values())).link_basis
-                if link_set.links_by_stage
-                else None
-            ),
-            has_lead_time_basis=(lt is not None or claim is not None),
-            deterministic=ev.deterministic,
-            near_critical_wd=near_crit,
-            date_conflict=bool(sr3.findings),
-        )
-        decision = classify(cfacts)
-        if args.item_id in s.dispute_link_items:
-            from dataclasses import replace
-
-            decision = replace(
-                decision,
-                risk_class=RiskClass.cannot_determine,
-                rule_ids=(*decision.rule_ids, "SR-13"),
-                held_class=decision.risk_class,
-                withheld_by="SR-13",
+        variants: list[
+            tuple[Literal["stated", "assumed_alternative"], MilestoneEvent | None, str | None]
+        ]
+        if claim is not None and claim.delivery_clock_start == "UNKNOWN":
+            raw_alts = sr17.metadata.get("alternate_clock_starts") or (
+                "PO_PLACED",
+                "SUBMITTAL_APPROVED",
             )
+            alts = [str(c) for c in raw_alts]
+            variants = []
+            valid_milestones = frozenset(get_args(MilestoneEvent))
+            for idx, alt_name in enumerate(alts[:2]):
+                var_kind: Literal["stated", "assumed_alternative"] = (
+                    "stated" if idx == 0 else "assumed_alternative"
+                )
+                ms_override: MilestoneEvent | None = (
+                    cast(MilestoneEvent, alt_name) if alt_name in valid_milestones else None
+                )
+                variants.append((var_kind, ms_override, alt_name))
+            if not variants:
+                variants = [("stated", None, claim.delivery_clock_start)]
+        else:
+            variants = [("stated", None, claim.delivery_clock_start if claim is not None else None)]
 
-        dec_date = latest_start_for(model, base, chain, ev, s.cfg)
-        sr7 = check_sr_7(args.item_id, ev, dec_date, s.cfg)
-        sr13 = check_sr_13(args.item_id, link_set, ev, s.cfg)
+        primary_ev: ItemEvaluation | None = None
+        primary_dec: ClassDecision | None = None
+        primary_dec_date: date | None = None
+        sr14_recorded = False
+        sr3_recorded = False
 
-        s.evaluations[(args.item_id, args.scenario_label)] = ev
-        s.decisions[(args.item_id, args.scenario_label)] = decision
-        s.rule_outcomes.extend([sr5, sr6, sr17, sr16, sr3, sr7, sr13])
+        for var_kind, clk_override, clk_label in variants:
+            ev_v = domain_evaluate_item(
+                model, facts, base, s.cfg, clock_start_override=clk_override
+            )
+            ev_v = dc_replace(
+                ev_v,
+                clock_start_used=clk_label or ev_v.clock_start_used,
+                clock_variant=var_kind,
+            )
+            if ev_v.rr is not None and not sr14_recorded:
+                sr14 = check_sr_14(
+                    args.item_id,
+                    ev_v.rr,
+                    has_compliance=(comp is not None),
+                    long_lead=is_long_lead,
+                )
+                if sr14.metadata.get("emit_sr_ho_3"):
+                    s.compliance_missing_long_lead.add(args.item_id)
+                s.rule_outcomes.append(sr14)
+                sr14_recorded = True
+
+            sr3 = check_sr_3(
+                args.item_id,
+                "need_by_date",
+                ev_v.need_by,
+                s.package_need_by if nb_override is None else None,
+                (),
+                (),
+                cal,
+            )
+            cfacts = ClassFacts(
+                ev=ev_v,
+                health=health_status,
+                link_status=(
+                    next(iter(link_set.links_by_stage.values())).link_status
+                    if link_set.links_by_stage
+                    else None
+                ),
+                link_basis=(
+                    next(iter(link_set.links_by_stage.values())).link_basis
+                    if link_set.links_by_stage
+                    else None
+                ),
+                has_lead_time_basis=(lt is not None or claim is not None),
+                deterministic=ev_v.deterministic,
+                near_critical_wd=near_crit,
+                date_conflict=bool(sr3.findings),
+            )
+            decision_v = classify(cfacts)
+            if args.item_id in s.dispute_link_items:
+                decision_v = dc_replace(
+                    decision_v,
+                    risk_class=RiskClass.cannot_determine,
+                    rule_ids=(*decision_v.rule_ids, "SR-13"),
+                    held_class=decision_v.risk_class,
+                    withheld_by="SR-13",
+                )
+
+            dec_date_v = latest_start_for(model, base, chain, ev_v, s.cfg)
+            sr7 = check_sr_7(args.item_id, ev_v, dec_date_v, s.cfg)
+            s.rule_outcomes.append(sr7)
+            if not sr3_recorded:
+                sr13 = check_sr_13(args.item_id, link_set, ev_v, s.cfg)
+                s.rule_outcomes.extend([sr3, sr13])
+                sr3_recorded = True
+
+            s.evaluations[(args.item_id, args.scenario_label, var_kind)] = ev_v
+            s.decisions[(args.item_id, args.scenario_label, var_kind)] = decision_v
+            if primary_ev is None:
+                primary_ev = ev_v
+                primary_dec = decision_v
+                primary_dec_date = dec_date_v
+
+        assert primary_ev is not None
+        assert primary_dec is not None
+        s.rule_outcomes.extend([sr5, sr6, sr17, sr16])
         if claim and claim.company_id:
             pq = s.prequal_views.get(claim.company_id)
             milestones: dict[str, date] = {}
-            if ev.need_by:
-                milestones["need_by"] = ev.need_by
+            if primary_ev.need_by:
+                milestones["need_by"] = primary_ev.need_by
             s.rule_outcomes.append(check_sr_20(claim.company_id, pq, milestones))
 
         return ItemEvaluationViewResult(
             item_id=args.item_id,
             scenario_label=args.scenario_label,
-            need_by_date=ev.need_by,
-            controlling_activity_ref=ev.controlling_activity_ref,
-            total_float_wd=ev.total_float_wd,
-            avail_p50_date=ev.avail_p50,
-            avail_p80_date=ev.avail_p80,
-            slack_p50_wd=ev.slack_p50_wd,
-            slack_p80_wd=ev.slack_p80_wd,
-            finish_shift_p50_wd=ev.shift_p50_wd,
-            finish_shift_p80_wd=ev.shift_p80_wd,
-            risk_class=decision.risk_class,
-            rule_ids=list(decision.rule_ids),
-            decision_date=dec_date,
-            computation_ids=list(ev.computation_ids),
+            need_by_date=primary_ev.need_by,
+            controlling_activity_ref=primary_ev.controlling_activity_ref,
+            total_float_wd=primary_ev.total_float_wd,
+            avail_p50_date=primary_ev.avail_p50,
+            avail_p80_date=primary_ev.avail_p80,
+            slack_p50_wd=primary_ev.slack_p50_wd,
+            slack_p80_wd=primary_ev.slack_p80_wd,
+            finish_shift_p50_wd=primary_ev.shift_p50_wd,
+            finish_shift_p80_wd=primary_ev.shift_p80_wd,
+            risk_class=primary_dec.risk_class,
+            rule_ids=list(primary_dec.rule_ids),
+            decision_date=primary_dec_date,
+            computation_ids=list(primary_ev.computation_ids),
         )
 
 

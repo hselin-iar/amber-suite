@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import contextlib
-from collections.abc import Mapping
+from collections import Counter
+from collections.abc import Mapping, Sequence
 from datetime import timedelta
 from decimal import Decimal
 from pathlib import Path
-from typing import Any, ClassVar, cast
+from typing import Any, ClassVar, Literal, cast
 
 from amber.core.agent import CoreOutcome, current_phase
 from amber.core.contract.base import SpecialistId, StrictModel
@@ -16,12 +17,12 @@ from amber.core.contract.finding import Finding
 from amber.core.contract.tasks.schedule_risk import (
     DOMAIN_EVENTS,
     AssessDeliveryRiskTask,
+    ChainStage,
     CheckScheduleHealthTask,
     DeliveryItem,
     HealthStatus,
     RiskClass,
     RunDeliveryScenariosTask,
-    register_schedule_risk_decisions,
 )
 from amber.core.specialist import (
     BaseSpecialist,
@@ -33,7 +34,7 @@ from amber.core.specialist import (
     ToolEntry,
     register_specialist,
 )
-from amber.core.store import ParentRef, Ref, Staleness, output_hash
+from amber.core.store import ParentRef, Ref, ScopeGuard, Staleness, output_hash
 from amber.core.tools import ToolSet
 from amber.specialists.schedule_risk.adapters.registry import ScheduleReaderRegistry
 from amber.specialists.schedule_risk.calcs import (
@@ -48,13 +49,15 @@ from amber.specialists.schedule_risk.config import (
     load_rulepack,
     rulepack_value,
 )
+from amber.specialists.schedule_risk.domain.calendars import add_workdays, workdays_between
 from amber.specialists.schedule_risk.domain.decision_date import latest_start_for
 from amber.specialists.schedule_risk.domain.graph import find_cycles
 from amber.specialists.schedule_risk.findings import FindingFactory
 from amber.specialists.schedule_risk.handoffs import plan_handoffs
 from amber.specialists.schedule_risk.ids import cycle_key
-from amber.specialists.schedule_risk.models import ActualInput
+from amber.specialists.schedule_risk.models import ActualInput, WorkCalendar
 from amber.specialists.schedule_risk.pipeline import PIPELINES
+from amber.specialists.schedule_risk.repo import ScheduleRiskRepo
 from amber.specialists.schedule_risk.rules import build_rule_pack
 from amber.specialists.schedule_risk.rules.gates import check_sr_9
 from amber.specialists.schedule_risk.rules.output_lint import check_sr_19
@@ -153,7 +156,6 @@ class ScheduleRiskSpecialist(BaseSpecialist):
         config_root: Path | None = None,
         readers: ScheduleReaderRegistry | None = None,
     ) -> None:
-        register_schedule_risk_decisions()
         register_schedule_risk_calcs()
         root = config_root or default_config_root()
         self._config_root = root
@@ -379,7 +381,30 @@ class ScheduleRiskSpecialist(BaseSpecialist):
         model = session.primary_model()
         base = session.base_cpm()
         findings: list[Finding] = []
-        ev_map: dict[str, Any] = dict(outcome.evidence)
+        ev_map: dict[str, Any] = {**session.evidence_map, **outcome.evidence}
+
+        def _cal_params(cal: WorkCalendar) -> dict[str, Any]:
+            holidays = sorted(d.isoformat() for d, ok in cal.exceptions.items() if not ok)
+            work_exc = sorted(d.isoformat() for d, ok in cal.exceptions.items() if ok)
+            out: dict[str, Any] = {
+                "calendar_id": cal.calendar_id,
+                "calendar_name": cal.name,
+                "hours_per_day": str(cal.hours_per_day),
+                "work_weekdays": sorted(cal.work_weekdays),
+            }
+            if holidays:
+                out["holidays"] = holidays
+            if work_exc:
+                out["work_exceptions"] = work_exc
+            return out
+
+        def _act_cal(activity_ref: str | None) -> WorkCalendar:
+            assert model is not None
+            if activity_ref and activity_ref in model.activities:
+                cid = model.activities[activity_ref].calendar_id
+                if cid and cid in model.calendars:
+                    return model.calendars[cid]
+            return model.calendars[model.default_calendar_id]
 
         def _cite_calc(
             *,
@@ -387,8 +412,9 @@ class ScheduleRiskSpecialist(BaseSpecialist):
             comp_id: str,
             subject: str,
             value: Any,
-            field_name: str,
+            field_name: str | None,
             params: Mapping[str, Any],
+            input_evidence_ids: Sequence[str] = (),
             unit: str | None = None,
         ) -> tuple[list[str], dict[str, list[str]]]:
             ev = make_computed_evidence(
@@ -397,14 +423,26 @@ class ScheduleRiskSpecialist(BaseSpecialist):
                 subject=subject,
                 value=value,
                 unit=unit,
+                input_evidence_ids=input_evidence_ids,
                 params=params,
             )
             ev_map[ev.evidence_id] = ev
-            return [ev.evidence_id], {field_name: [ev.evidence_id]}
+            efor = {field_name: [ev.evidence_id]} if field_name is not None else {}
+            return [ev.evidence_id], efor
+
+        sched_ev_id = ""
+        item_need_by_ev: dict[str, str] = {}
+        item_avail_ev: dict[str, str] = {}
+        item_slack_ev: dict[str, str] = {}
+        item_fe_ev: dict[str, str] = {}
+        finding_id_by_eval: dict[
+            tuple[str, str | None, Literal["stated", "assumed_alternative"]], str
+        ] = {}
 
         if model is not None:
             doc_id = model.document_id
             comp_id = base.computation_id if base else model.schedule_version_id
+            proj_cal = model.calendars[model.default_calendar_id]
             common_conf = {
                 "reader_agreement": model.reader_agreement,
                 "method": "sr_code_extraction",
@@ -414,14 +452,18 @@ class ScheduleRiskSpecialist(BaseSpecialist):
                 for r in session.rule_outcomes
             )
 
+            counts_by_type = dict(
+                sorted(Counter(a.activity_type for a in model.activities.values()).items())
+            )
             eids, efor = _cite_calc(
                 expr_id="sr.cpm.v1",
                 comp_id=comp_id,
-                subject=f"{doc_id}:data_date",
-                value=model.data_date.isoformat(),
-                field_name="data_date",
-                params={"value": model.data_date.isoformat()},
+                subject=f"{doc_id}:activity_count",
+                value=len(model.activities),
+                field_name="activity_count",
+                params={"op": "counts_sum", "counts": counts_by_type},
             )
+            sched_ev_id = eids[0]
             findings.append(
                 factory.build(
                     "schedule_read",
@@ -457,18 +499,20 @@ class ScheduleRiskSpecialist(BaseSpecialist):
             # Logic cycles
             for cyc in find_cycles(model.relationships):
                 ckey = cycle_key(cyc)
+                cyc_list = list(cyc)
                 eids, efor = _cite_calc(
                     expr_id="sr.cpm.v1",
                     comp_id=comp_id,
                     subject=f"cycle:{ckey}",
-                    value=ckey,
-                    field_name="cycle_key",
-                    params={"value": ckey},
+                    value=len(cyc_list),
+                    field_name=None,
+                    params={"op": "len", "items": cyc_list},
+                    input_evidence_ids=[sched_ev_id],
                 )
                 findings.append(
                     factory.build(
                         "logic_cycle",
-                        {"cycle_activity_refs": list(cyc), "cycle_key": ckey},
+                        {"cycle_activity_refs": cyc_list, "cycle_key": ckey},
                         statement=f"Logic cycle {ckey} detected across {len(cyc)} activities.",
                         evidence_ids=eids,
                         evidence_for=efor,
@@ -479,20 +523,22 @@ class ScheduleRiskSpecialist(BaseSpecialist):
             # Schedule health & DCMA checks
             if session.health_result is not None:
                 h = session.health_result
+                flagged_list = list(h.flagged_check_ids)
                 eids, efor = _cite_calc(
                     expr_id="sr.cpm.v1",
                     comp_id=comp_id,
-                    subject=f"health:{doc_id}",
-                    value=h.health_status.value,
-                    field_name="health_status",
-                    params={"value": h.health_status.value},
+                    subject=f"health:{doc_id}:flagged_count",
+                    value=len(flagged_list),
+                    field_name=None,
+                    params={"op": "len", "items": flagged_list},
+                    input_evidence_ids=[sched_ev_id],
                 )
                 findings.append(
                     factory.build(
                         "schedule_health",
                         {
                             "health_status": h.health_status.value,
-                            "flagged_check_ids": list(h.flagged_check_ids),
+                            "flagged_check_ids": flagged_list,
                             "restrict_reasons": list(h.restrict_reasons),
                             "schedule_version_id": model.schedule_version_id,
                             "data_date": model.data_date.isoformat(),
@@ -518,14 +564,45 @@ class ScheduleRiskSpecialist(BaseSpecialist):
                         if mr.skip_reason
                         else ("flag" if mr.check_id in flagged_dcma else "pass")
                     )
-                    eids, efor = _cite_calc(
-                        expr_id=expr_id,
-                        comp_id=comp_id,
-                        subject=f"{doc_id}:{mr.check_id}",
-                        value=mr.check_id,
-                        field_name="check_id",
-                        params={"value": mr.check_id},
-                    )
+                    if mr.value is None:
+                        eids, efor = [sched_ev_id], {}
+                    else:
+                        if mr.check_id in ("DCMA-02", "DCMA-07", "DCMA-09"):
+                            dcma_params: dict[str, Any] = {
+                                "count": mr.count or 0,
+                                "as_decimal": True,
+                            }
+                        elif mr.check_id == "DCMA-12" and len(mr.operands) == 2:
+                            dcma_params = {
+                                "op": "abs_diff",
+                                "a": mr.operands[0],
+                                "b": mr.operands[1],
+                            }
+                        elif mr.check_id in ("DCMA-13", "DCMA-14"):
+                            dcma_params = {
+                                "numerator": mr.count or 0,
+                                "denominator": mr.denominator or 0,
+                                "scale": "1",
+                                "quant": "0.001",
+                                "zero_value": "1.000",
+                            }
+                        else:
+                            dcma_params = {
+                                "numerator": mr.count or 0,
+                                "denominator": mr.denominator or 0,
+                                "scale": "100",
+                                "quant": "0.01",
+                                "zero_value": "100" if mr.check_id == "DCMA-04" else "0",
+                            }
+                        eids, efor = _cite_calc(
+                            expr_id=expr_id,
+                            comp_id=comp_id,
+                            subject=f"{doc_id}:{mr.check_id}",
+                            value=mr.value,
+                            field_name="metric_value",
+                            params=dcma_params,
+                            input_evidence_ids=[sched_ev_id],
+                        )
                     findings.append(
                         factory.build(
                             "dcma_check",
@@ -552,13 +629,23 @@ class ScheduleRiskSpecialist(BaseSpecialist):
             # CPM cross-check
             if session.crosscheck_outcome and session.crosscheck_outcome.findings:
                 _, cc_payload = session.crosscheck_outcome.findings[0]
+                diff_pair = session.crosscheck_outcome.metadata.get("diff_pair") or (
+                    model.data_date.isoformat(),
+                    model.data_date.isoformat(),
+                )
                 eids, efor = _cite_calc(
                     expr_id="sr.cpm.v1",
                     comp_id=comp_id,
                     subject=f"crosscheck:{doc_id}",
                     value=int(cc_payload["max_abs_diff_working_days"]),
                     field_name="max_abs_diff_working_days",
-                    params={"value": int(cc_payload["max_abs_diff_working_days"])},
+                    params={
+                        **_cal_params(proj_cal),
+                        "start_date": str(diff_pair[0]),
+                        "end_date": str(diff_pair[1]),
+                        "abs": True,
+                    },
+                    input_evidence_ids=[sched_ev_id],
                 )
                 findings.append(
                     factory.build(
@@ -588,14 +675,6 @@ class ScheduleRiskSpecialist(BaseSpecialist):
             for ro in session.rule_outcomes:
                 for ftype, rpayload in ro.findings:
                     if ftype == "document_text_instruction":
-                        eids, efor = _cite_calc(
-                            expr_id="sr.cpm.v1",
-                            comp_id=comp_id,
-                            subject=f"sr18:{rpayload.get('activity_ref')}:{rpayload.get('field')}",
-                            value=str(rpayload["document_id"]),
-                            field_name="document_id",
-                            params={"value": str(rpayload["document_id"])},
-                        )
                         with contextlib.suppress(ValueError):
                             findings.append(
                                 factory.build(
@@ -605,19 +684,26 @@ class ScheduleRiskSpecialist(BaseSpecialist):
                                         f"Instruction-like text flagged in "
                                         f"{rpayload.get('activity_ref')} ({rpayload['field']})."
                                     ),
-                                    evidence_ids=eids,
-                                    evidence_for=efor,
+                                    evidence_ids=[sched_ev_id],
+                                    evidence_for={},
                                     schedule_document_id=doc_id,
                                 )
                             )
                     elif ftype == "stale_input":
+                        age_days = int(rpayload["age_days"])
+                        input_dt = model.data_date - timedelta(days=age_days)
                         eids, efor = _cite_calc(
                             expr_id="sr.cpm.v1",
                             comp_id=comp_id,
                             subject=f"stale:{rpayload['input_ref']}",
-                            value=str(rpayload["input_ref"]),
-                            field_name="input_ref",
-                            params={"value": str(rpayload["input_ref"])},
+                            value=age_days,
+                            field_name="age_days",
+                            params={
+                                "op": "date_diff_days",
+                                "start_date": input_dt.isoformat(),
+                                "end_date": model.data_date.isoformat(),
+                            },
+                            input_evidence_ids=[sched_ev_id],
                         )
                         with contextlib.suppress(ValueError):
                             findings.append(
@@ -646,14 +732,48 @@ class ScheduleRiskSpecialist(BaseSpecialist):
                                 continue
                             pc_seen.add(cid)
                             nn = cid.split("-")[1] if "-" in cid else "01"
-                            eids, efor = _cite_calc(
-                                expr_id=f"sr.pc.{nn}.v1",
-                                comp_id=comp_id,
-                                subject=f"{doc_id}:{cid}",
-                                value=cid,
-                                field_name="check_id",
-                                params={"value": cid},
-                            )
+                            mval = rpayload.get("metric_value")
+                            ops = list(ro.metadata.get("operands") or ())
+                            if mval is None:
+                                eids, efor = [sched_ev_id], {}
+                            else:
+                                if cid in ("PC-01", "PC-02", "PC-08"):
+                                    pc_params: dict[str, Any] = {
+                                        "count": int(rpayload.get("count") or 0),
+                                        "as_decimal": True,
+                                    }
+                                elif cid in ("PC-03", "PC-04", "PC-06") and len(ops) == 2:
+                                    pc_params = {
+                                        "op": "diff",
+                                        "a": str(ops[0]),
+                                        "b": str(ops[1]),
+                                    }
+                                elif cid == "PC-05" and ops:
+                                    pc_params = {
+                                        "op": "max_of",
+                                        "values": [str(x) for x in ops],
+                                    }
+                                elif cid == "PC-07" and len(ops) == 2:
+                                    pc_params = {
+                                        **_cal_params(proj_cal),
+                                        "op": "workdays_between",
+                                        "start_date": str(ops[0]),
+                                        "end_date": str(ops[1]),
+                                    }
+                                else:
+                                    pc_params = {
+                                        "count": int(rpayload.get("count") or 0),
+                                        "as_decimal": True,
+                                    }
+                                eids, efor = _cite_calc(
+                                    expr_id=f"sr.pc.{nn}.v1",
+                                    comp_id=comp_id,
+                                    subject=f"{doc_id}:{cid}",
+                                    value=mval,
+                                    field_name="metric_value",
+                                    params=pc_params,
+                                    input_evidence_ids=[sched_ev_id],
+                                )
                             findings.append(
                                 factory.build(
                                     "procurement_check",
@@ -673,14 +793,6 @@ class ScheduleRiskSpecialist(BaseSpecialist):
                         for stage, lnk in sorted(
                             lset.links_by_stage.items(), key=lambda x: x[0].value
                         ):
-                            eids, efor = _cite_calc(
-                                expr_id="sr.cpm.v1",
-                                comp_id=comp_id,
-                                subject=f"link:{iid}:{stage.value}",
-                                value=lnk.activity_ref,
-                                field_name="activity_ref",
-                                params={"value": lnk.activity_ref},
-                            )
                             findings.append(
                                 factory.build(
                                     "item_link",
@@ -700,8 +812,8 @@ class ScheduleRiskSpecialist(BaseSpecialist):
                                         f"Item {iid} stage {stage.value} linked to "
                                         f"{lnk.activity_ref} ({lnk.link_basis.value})."
                                     ),
-                                    evidence_ids=eids,
-                                    evidence_for=efor,
+                                    evidence_ids=[sched_ev_id],
+                                    evidence_for={},
                                     confidence_inputs={
                                         "link_basis": lnk.link_basis.value,
                                         "link_status": lnk.link_status.value,
@@ -710,13 +822,15 @@ class ScheduleRiskSpecialist(BaseSpecialist):
                                 )
                             )
                     elif lset and lset.unlinked_reason:
+                        cands = [c.activity_ref for c in lset.candidates[:5]]
                         eids, efor = _cite_calc(
                             expr_id="sr.cpm.v1",
                             comp_id=comp_id,
-                            subject=f"unlinked:{iid}",
-                            value=iid,
-                            field_name="item_id",
-                            params={"value": iid},
+                            subject=f"unlinked:{iid}:candidates",
+                            value=len(cands),
+                            field_name=None,
+                            params={"op": "len", "items": cands},
+                            input_evidence_ids=[sched_ev_id],
                         )
                         findings.append(
                             factory.build(
@@ -744,13 +858,15 @@ class ScheduleRiskSpecialist(BaseSpecialist):
 
                     chain = session.chains.get(iid)
                     if chain is not None:
+                        stage_names = [s.stage.value for s in chain.stages]
                         eids, efor = _cite_calc(
                             expr_id="sr.avail.v1",
                             comp_id=comp_id,
-                            subject=f"chain:{iid}",
-                            value=iid,
-                            field_name="item_id",
-                            params={"value": iid},
+                            subject=f"chain:{iid}:stage_count",
+                            value=len(stage_names),
+                            field_name=None,
+                            params={"op": "len", "items": stage_names},
+                            input_evidence_ids=[sched_ev_id],
                         )
                         findings.append(
                             factory.build(
@@ -781,8 +897,22 @@ class ScheduleRiskSpecialist(BaseSpecialist):
                             )
                         )
 
-                    ev = session.evaluations.get((iid, None))
-                    dec = session.decisions.get((iid, None))
+                    del_ref = (
+                        next(
+                            (
+                                r.activity_ref
+                                for r in chain.stages
+                                if r.stage == ChainStage.DELIVER and r.activity_ref
+                            ),
+                            None,
+                        )
+                        if chain is not None
+                        else None
+                    )
+                    deliv_cal = _act_cal(del_ref)
+
+                    ev = session.evaluations.get((iid, None, "stated"))
+                    dec = session.decisions.get((iid, None, "stated"))
                     if ev is not None and dec is not None:
                         if ev.need_by is not None and ev.controlling_activity_ref is not None:
                             basis_nb = (
@@ -798,14 +928,31 @@ class ScheduleRiskSpecialist(BaseSpecialist):
                                     else "deliver_late_finish"
                                 )
                             )
+                            nb_off_wd = workdays_between(proj_cal, model.data_date, ev.need_by)
+                            if (
+                                proj_cal.is_working(ev.need_by)
+                                and add_workdays(proj_cal, model.data_date, nb_off_wd) == ev.need_by
+                            ):
+                                nb_params: dict[str, Any] = {
+                                    **_cal_params(proj_cal),
+                                    "base_date": model.data_date.isoformat(),
+                                    "offset_wd": nb_off_wd,
+                                }
+                            else:
+                                nb_params = {
+                                    "base_date": model.data_date.isoformat(),
+                                    "calendar_days": (ev.need_by - model.data_date).days,
+                                }
                             eids, efor = _cite_calc(
                                 expr_id="sr.need_by.v1",
                                 comp_id=comp_id,
                                 subject=f"need_by:{iid}",
                                 value=ev.need_by.isoformat(),
                                 field_name="need_by_date",
-                                params={"value": ev.need_by.isoformat()},
+                                params=nb_params,
+                                input_evidence_ids=[sched_ev_id],
                             )
+                            item_need_by_ev[iid] = eids[0]
                             findings.append(
                                 factory.build(
                                     "need_by_date",
@@ -832,14 +979,33 @@ class ScheduleRiskSpecialist(BaseSpecialist):
 
                         lt = session.choose_lead_time(iid)
                         if ev.avail_p50 is not None and ev.avail_p80 is not None:
+                            if ev.anchor_p50_date is not None and ev.avail_p50_days is not None:
+                                av_params: dict[str, Any] = {
+                                    "anchor_date": ev.anchor_p50_date.isoformat(),
+                                    "days": ev.avail_p50_days,
+                                    "calendar": ev.avail_calendar,
+                                }
+                                if ev.avail_calendar == "WORKING_DAYS":
+                                    av_params.update(_cal_params(deliv_cal))
+                            else:
+                                av_params = {
+                                    "anchor_date": model.data_date.isoformat(),
+                                    "days": (ev.avail_p50 - model.data_date).days,
+                                    "calendar": "CALENDAR_DAYS",
+                                }
+                            avail_inputs = (
+                                [item_need_by_ev[iid]] if iid in item_need_by_ev else [sched_ev_id]
+                            )
                             eids, efor = _cite_calc(
                                 expr_id="sr.avail.v1",
                                 comp_id=comp_id,
                                 subject=f"avail:{iid}",
                                 value=ev.avail_p50.isoformat(),
                                 field_name="p50_date",
-                                params={"value": ev.avail_p50.isoformat()},
+                                params=av_params,
+                                input_evidence_ids=avail_inputs,
                             )
+                            item_avail_ev[iid] = eids[0]
                             findings.append(
                                 factory.build(
                                     "forecast_available",
@@ -889,14 +1055,35 @@ class ScheduleRiskSpecialist(BaseSpecialist):
                             )
 
                         if ev.slack_p50_wd is not None and ev.slack_p80_wd is not None:
+                            if (
+                                iid in item_avail_ev
+                                and iid in item_need_by_ev
+                                and ev.avail_p50 is not None
+                                and ev.need_by is not None
+                            ):
+                                slack_inputs = [item_avail_ev[iid], item_need_by_ev[iid]]
+                                slack_params = _cal_params(deliv_cal)
+                            else:
+                                slack_inputs = [sched_ev_id]
+                                slack_params = {
+                                    **_cal_params(deliv_cal),
+                                    "avail_date": ev.avail_p50.isoformat()
+                                    if ev.avail_p50
+                                    else model.data_date.isoformat(),
+                                    "need_by_date": ev.need_by.isoformat()
+                                    if ev.need_by
+                                    else model.data_date.isoformat(),
+                                }
                             eids, efor = _cite_calc(
                                 expr_id="sr.slack.v1",
                                 comp_id=comp_id,
                                 subject=f"slack:{iid}",
                                 value=ev.slack_p50_wd,
                                 field_name="slack_p50_working_days",
-                                params={"value": ev.slack_p50_wd},
+                                params=slack_params,
+                                input_evidence_ids=slack_inputs,
                             )
+                            item_slack_ev[iid] = eids[0]
                             findings.append(
                                 factory.build(
                                     "slack_range",
@@ -923,15 +1110,30 @@ class ScheduleRiskSpecialist(BaseSpecialist):
                             shift_val = (
                                 (ev.shift_p80_wd or 0) if perc == "p80" else (ev.shift_p50_wd or 0)
                             )
+                            whatif_fin = (
+                                ev.whatif_p80_finish if perc == "p80" else ev.whatif_p50_finish
+                            ) or (base.finish_date if base else model.data_date)
+                            base_fin = base.finish_date if base else model.data_date
                             fe_cid = ev.computation_ids[-1] if ev.computation_ids else comp_id
+                            fe_inputs = [
+                                x
+                                for x in (item_slack_ev.get(iid), item_avail_ev.get(iid))
+                                if x is not None
+                            ] or [sched_ev_id]
                             eids, efor = _cite_calc(
                                 expr_id="sr.finish_effect.v1",
                                 comp_id=fe_cid,
                                 subject=f"finish_effect:{iid}:{perc}",
                                 value=shift_val,
                                 field_name="finish_shift_working_days",
-                                params={"value": shift_val},
+                                params={
+                                    **_cal_params(proj_cal),
+                                    "base_finish": base_fin.isoformat(),
+                                    "whatif_finish": whatif_fin.isoformat(),
+                                },
+                                input_evidence_ids=fe_inputs,
                             )
+                            item_fe_ev[iid] = eids[0]
                             dpath = (
                                 list(base.driving_paths[ev.controlling_activity_ref][0][:40])
                                 if (
@@ -971,41 +1173,89 @@ class ScheduleRiskSpecialist(BaseSpecialist):
                             if (base and chain)
                             else None
                         )
-                        eids, efor = _cite_calc(
-                            expr_id="sr.slack.v1",
-                            comp_id=comp_id,
-                            subject=f"class:{iid}",
-                            value=dec.risk_class.value,
-                            field_name="risk_class",
-                            params={"value": dec.risk_class.value},
-                        )
-                        findings.append(
-                            factory.build(
-                                "delivery_risk_class",
-                                {
-                                    "item_id": iid,
-                                    "risk_class": dec.risk_class.value,
-                                    "rule_ids": list(dec.rule_ids),
-                                    "decision_date": dec_date.isoformat() if dec_date else None,
-                                    "decision_note": "indicative_stale_inputs"
-                                    if session.is_indicative
-                                    else None,
-                                    "held_class": dec.held_class.value if dec.held_class else None,
-                                    "withheld_by": dec.withheld_by,
-                                },
-                                statement=(
-                                    f"Item {iid} classified as {dec.risk_class.value} "
-                                    f"(rules {', '.join(dec.rule_ids)})."
+                        cls_eids: list[str]
+                        cls_efor: dict[str, list[str]]
+                        if (
+                            dec_date is not None
+                            and base is not None
+                            and chain is not None
+                            and ev.slack_p80_wd is not None
+                        ):
+                            stage_by_kind = {
+                                row.stage: row.activity_ref
+                                for row in chain.stages
+                                if row.activity_ref
+                            }
+                            ctrl_ref = next(
+                                (
+                                    stage_by_kind[st]
+                                    for st in (
+                                        ChainStage.SUBMITTAL_PREP,
+                                        ChainStage.SUBMITTAL_REVIEW,
+                                        ChainStage.APPROVAL,
+                                        ChainStage.RELEASE_PO,
+                                    )
+                                    if st in stage_by_kind and stage_by_kind[st] in base.es
                                 ),
-                                evidence_ids=eids,
-                                evidence_for=efor,
-                                severity="review"
-                                if dec.risk_class in (RiskClass.watch, RiskClass.can_delay_finish)
-                                else "info",
-                                confidence_inputs={"sr16_cap": sr16_cap},
-                                schedule_document_id=doc_id,
+                                None,
                             )
+                            if ctrl_ref is not None:
+                                ctrl_cal = _act_cal(ctrl_ref)
+                                cls_eids, cls_efor = _cite_calc(
+                                    expr_id="sr.need_by.v1",
+                                    comp_id=comp_id,
+                                    subject=f"decision_date:{iid}",
+                                    value=dec_date.isoformat(),
+                                    field_name="decision_date",
+                                    params={
+                                        **_cal_params(ctrl_cal),
+                                        "base_date": base.es[ctrl_ref].isoformat(),
+                                        "offset_wd": ev.slack_p80_wd,
+                                    },
+                                    input_evidence_ids=[
+                                        x
+                                        for x in (item_slack_ev.get(iid), item_need_by_ev.get(iid))
+                                        if x is not None
+                                    ]
+                                    or [sched_ev_id],
+                                )
+                            else:
+                                cls_eids = (
+                                    [item_slack_ev[iid]] if iid in item_slack_ev else [sched_ev_id]
+                                )
+                                cls_efor = {}
+                        elif iid in item_slack_ev:
+                            cls_eids, cls_efor = [item_slack_ev[iid]], {}
+                        else:
+                            cls_eids, cls_efor = [sched_ev_id], {}
+
+                        f_cls = factory.build(
+                            "delivery_risk_class",
+                            {
+                                "item_id": iid,
+                                "risk_class": dec.risk_class.value,
+                                "rule_ids": list(dec.rule_ids),
+                                "decision_date": dec_date.isoformat() if dec_date else None,
+                                "decision_note": "indicative_stale_inputs"
+                                if session.is_indicative
+                                else None,
+                                "held_class": dec.held_class.value if dec.held_class else None,
+                                "withheld_by": dec.withheld_by,
+                            },
+                            statement=(
+                                f"Item {iid} classified as {dec.risk_class.value} "
+                                f"(rules {', '.join(dec.rule_ids)})."
+                            ),
+                            evidence_ids=cls_eids,
+                            evidence_for=cls_efor,
+                            severity="review"
+                            if dec.risk_class in (RiskClass.watch, RiskClass.can_delay_finish)
+                            else "info",
+                            confidence_inputs={"sr16_cap": sr16_cap},
+                            schedule_document_id=doc_id,
                         )
+                        findings.append(f_cls)
+                        finding_id_by_eval[(iid, None, "stated")] = f_cls.finding_id
 
                     for mcode in session.mitigation_picks.get(iid, ()):
                         mt_entry = session.mitigation_cfg.options.get(mcode)
@@ -1016,14 +1266,11 @@ class ScheduleRiskSpecialist(BaseSpecialist):
                         )
                         owner_role = mt_entry.owner_role if mt_entry else "procurement_manager"
                         req_comp = mt_entry.requires_compliance_check if mt_entry else False
-                        eids, efor = _cite_calc(
-                            expr_id="sr.finish_effect.v1",
-                            comp_id=comp_id,
-                            subject=f"mit:{iid}:{mcode.value}",
-                            value=mcode.value,
-                            field_name="option_code",
-                            params={"value": mcode.value},
-                        )
+                        mit_eids = [
+                            x
+                            for x in (item_fe_ev.get(iid), item_slack_ev.get(iid))
+                            if x is not None
+                        ] or [sched_ev_id]
                         findings.append(
                             factory.build(
                                 "mitigation_option",
@@ -1041,30 +1288,70 @@ class ScheduleRiskSpecialist(BaseSpecialist):
                                     f"Mitigation option {mcode.value} identified for {iid}; "
                                     "requires human decision."
                                 ),
-                                evidence_ids=eids,
-                                evidence_for=efor,
+                                evidence_ids=mit_eids,
+                                evidence_for={},
                                 schedule_document_id=doc_id,
                             )
                         )
 
-                # Scenarios
+                # Scenarios (including SR-17 UNKNOWN-clock stated + assumed_alternative)
                 for sc in session.scenarios:
-                    ev_sc = session.evaluations.get((sc.item_id, sc.scenario_label))
-                    dec_sc = session.decisions.get((sc.item_id, sc.scenario_label))
-                    if ev_sc is None or dec_sc is None:
-                        continue
-                    clk = sc.delivery_clock_start or "UNKNOWN"
-                    pq = session.prequal_views.get(sc.company_id) if sc.company_id else None
-                    eids, efor = _cite_calc(
-                        expr_id="sr.finish_effect.v1",
-                        comp_id=ev_sc.computation_ids[-1] if ev_sc.computation_ids else comp_id,
-                        subject=f"scenario:{sc.scenario_label}:{sc.item_id}:{clk}",
-                        value=dec_sc.risk_class.value,
-                        field_name="risk_class",
-                        params={"value": dec_sc.risk_class.value},
-                    )
-                    findings.append(
-                        factory.build(
+                    for var_kind in ("stated", "assumed_alternative"):
+                        variant: Literal["stated", "assumed_alternative"] = (
+                            "stated" if var_kind == "stated" else "assumed_alternative"
+                        )
+                        ev_sc = session.evaluations.get((sc.item_id, sc.scenario_label, variant))
+                        dec_sc = session.decisions.get((sc.item_id, sc.scenario_label, variant))
+                        if ev_sc is None or dec_sc is None:
+                            continue
+                        clk = ev_sc.clock_start_used or sc.delivery_clock_start or "UNKNOWN"
+                        pq = session.prequal_views.get(sc.company_id) if sc.company_id else None
+                        sc_inputs = [
+                            x for x in (item_need_by_ev.get(sc.item_id),) if x is not None
+                        ] or [sched_ev_id]
+                        if (
+                            ev_sc.shift_p80_wd is not None
+                            and ev_sc.whatif_p80_finish is not None
+                            and base is not None
+                        ):
+                            eids, efor = _cite_calc(
+                                expr_id="sr.finish_effect.v1",
+                                comp_id=ev_sc.computation_ids[-1]
+                                if ev_sc.computation_ids
+                                else comp_id,
+                                subject=f"scenario:{sc.scenario_label}:{sc.item_id}:{clk}:{variant}",
+                                value=ev_sc.shift_p80_wd,
+                                field_name="finish_shift_p80_wd",
+                                params={
+                                    **_cal_params(proj_cal),
+                                    "base_finish": base.finish_date.isoformat(),
+                                    "whatif_finish": ev_sc.whatif_p80_finish.isoformat(),
+                                },
+                                input_evidence_ids=sc_inputs,
+                            )
+                        elif (
+                            ev_sc.slack_p50_wd is not None
+                            and ev_sc.avail_p50 is not None
+                            and ev_sc.need_by is not None
+                        ):
+                            eids, efor = _cite_calc(
+                                expr_id="sr.slack.v1",
+                                comp_id=ev_sc.computation_ids[-1]
+                                if ev_sc.computation_ids
+                                else comp_id,
+                                subject=f"scenario:{sc.scenario_label}:{sc.item_id}:{clk}:{variant}",
+                                value=ev_sc.slack_p50_wd,
+                                field_name=None,
+                                params={
+                                    **_cal_params(proj_cal),
+                                    "avail_date": ev_sc.avail_p50.isoformat(),
+                                    "need_by_date": ev_sc.need_by.isoformat(),
+                                },
+                                input_evidence_ids=sc_inputs,
+                            )
+                        else:
+                            eids, efor = sc_inputs, {}
+                        f_sc = factory.build(
                             "scenario_result",
                             {
                                 "scenario_label": sc.scenario_label,
@@ -1074,7 +1361,7 @@ class ScheduleRiskSpecialist(BaseSpecialist):
                                 "finish_shift_p50_wd": ev_sc.shift_p50_wd,
                                 "finish_shift_p80_wd": ev_sc.shift_p80_wd,
                                 "clock_start_used": clk,
-                                "clock_variant": "stated",
+                                "clock_variant": variant,
                                 "column_basis": "claim_range",
                                 "need_by_date": ev_sc.need_by.isoformat()
                                 if ev_sc.need_by
@@ -1098,7 +1385,7 @@ class ScheduleRiskSpecialist(BaseSpecialist):
                                 "rule_ids": list(dec_sc.rule_ids),
                             },
                             statement=(
-                                f"Scenario {sc.scenario_label} for {sc.item_id}: "
+                                f"Scenario {sc.scenario_label} ({variant}) for {sc.item_id}: "
                                 f"{dec_sc.risk_class.value}."
                             ),
                             evidence_ids=eids,
@@ -1108,18 +1395,46 @@ class ScheduleRiskSpecialist(BaseSpecialist):
                             else "info",
                             schedule_document_id=doc_id,
                         )
-                    )
+                        findings.append(f_sc)
+                        finding_id_by_eval[(sc.item_id, sc.scenario_label, variant)] = (
+                            f_sc.finding_id
+                        )
 
                 # SRA summary
                 if session.sra_summary is not None:
                     sra = session.sra_summary
+                    sra_off_wd = workdays_between(proj_cal, model.data_date, sra.finish_p80_date)
+                    if (
+                        proj_cal.is_working(sra.finish_p80_date)
+                        and add_workdays(proj_cal, model.data_date, sra_off_wd)
+                        == sra.finish_p80_date
+                    ):
+                        sra_params: dict[str, Any] = {
+                            **_cal_params(proj_cal),
+                            "base_finish": model.data_date.isoformat(),
+                            "offset_wd": sra_off_wd,
+                        }
+                    else:
+                        sra_params = {
+                            "base_finish": model.data_date.isoformat(),
+                            "calendar_days": (sra.finish_p80_date - model.data_date).days,
+                        }
+                    sra_inputs = [
+                        sched_ev_id,
+                        *(
+                            item_slack_ev[it.item_id]
+                            for it in session.items
+                            if it.item_id in item_slack_ev
+                        ),
+                    ]
                     eids, efor = _cite_calc(
                         expr_id="sr.sra.v1",
                         comp_id=sra.computation_id,
                         subject=f"sra:{doc_id}",
                         value=sra.finish_p80_date.isoformat(),
                         field_name="finish_p80_date",
-                        params={"value": sra.finish_p80_date.isoformat()},
+                        params=sra_params,
+                        input_evidence_ids=sra_inputs,
                     )
                     findings.append(
                         factory.build(
@@ -1153,6 +1468,80 @@ class ScheduleRiskSpecialist(BaseSpecialist):
                         )
                     )
 
+        # Persist scoped working state through ScheduleRiskRepo when StoreHandle is present
+        if model is not None:
+            try:
+                guard = ScopeGuard.for_run(ctx.scope_ids, ctx.access)
+                repo: ScheduleRiskRepo | None = ctx.store.repo(ScheduleRiskRepo).bind(
+                    guard, clock=ctx.clock
+                )
+            except (AttributeError, TypeError, NotImplementedError):
+                repo = None
+            if repo is not None:
+                wscope = getattr(ctx.store, "write_scope", None) or next(
+                    iter(sorted(ctx.scope_ids))
+                )
+                now = ctx.clock.now()
+                ver_id = await repo.save_schedule(model, scope_id=wscope, created_at=now)
+                for cpm_obj in session.cpm_runs():
+                    await repo.save_cpm_run(
+                        ctx.run_id, ver_id, cpm_obj, scope_id=wscope, created_at=now
+                    )
+                all_links = [
+                    lnk
+                    for lset in session.link_sets.values()
+                    for lnk in lset.links_by_stage.values()
+                ]
+                await repo.save_links(
+                    ctx.run_id, ver_id, all_links, scope_id=wscope, created_at=now
+                )
+                for chain_obj in session.chains.values():
+                    await repo.save_chain(
+                        ctx.run_id, ver_id, chain_obj, scope_id=wscope, created_at=now
+                    )
+                if tool != "schedule_risk.check_schedule_health":
+                    for (iid, sc_label, variant), ev_item in session.evaluations.items():
+                        dec_item = session.decisions[(iid, sc_label, variant)]
+                        sc_key = (
+                            None
+                            if sc_label is None
+                            else (sc_label if variant == "stated" else f"{sc_label}:{variant}")
+                        )
+                        prev_hash = repo.latest_evaluation_hash(
+                            iid, sc_key, ver_id, scope_id=wscope
+                        )
+                        if prev_hash is not None:
+                            fid = finding_id_by_eval.get((iid, sc_label, variant))
+                            if fid is not None:
+                                ctx.events.emit(
+                                    "finding.recomputed",
+                                    {
+                                        "finding_id": fid,
+                                        "output_hash_before": prev_hash,
+                                        "output_hash_after": ev_item.output_hash,
+                                        "early_cutoff": prev_hash == ev_item.output_hash,
+                                    },
+                                )
+                        await repo.save_evaluation(
+                            ctx.run_id,
+                            ver_id,
+                            iid,
+                            sc_key,
+                            ev_item,
+                            dec_item,
+                            scope_id=wscope,
+                            created_at=now,
+                        )
+                    if session.sra_summary is not None:
+                        await repo.save_risk_run(
+                            ctx.run_id,
+                            ver_id,
+                            None,
+                            session.sra_summary,
+                            scope_id=wscope,
+                            created_at=now,
+                        )
+
         outcome.findings = findings
         outcome.evidence.update(ev_map)
         session.built_findings = findings
@@ -1161,8 +1550,8 @@ class ScheduleRiskSpecialist(BaseSpecialist):
         if tool != "schedule_risk.check_schedule_health":
             need_by_by_item = {
                 item.item_id: (
-                    session.evaluations[(item.item_id, None)].need_by
-                    if (item.item_id, None) in session.evaluations
+                    session.evaluations[(item.item_id, None, "stated")].need_by
+                    if (item.item_id, None, "stated") in session.evaluations
                     else None
                 )
                 for item in session.items

@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 from collections.abc import Iterable, Mapping, Sequence
 from datetime import date, timedelta
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, cast
 
 from amber.core.contract import ids
@@ -50,24 +50,35 @@ def _cal_from_params(params: Mapping[str, Any]) -> WorkCalendar:
     )
 
 
+def _is_iso_date(val: Any) -> bool:
+    if not isinstance(val, str):
+        return False
+    try:
+        date.fromisoformat(val)
+    except ValueError:
+        return False
+    return True
+
+
 def _calc_cpm(_inputs: Sequence[Evidence], params: Mapping[str, Any]) -> Any:
-    if "finish_date" in params and params.get("field") == "finish_date":
-        return str(params["finish_date"])
-    if "total_float_wd" in params and params.get("field") == "total_float_wd":
-        return int(params["total_float_wd"])
+    op = params.get("op")
+    if op == "counts_sum" and isinstance(params.get("counts"), Mapping):
+        counts = cast(Mapping[str, Any], params["counts"])
+        return sum(int(v) for v in counts.values())
+    if op == "len" and isinstance(params.get("items"), Sequence):
+        return len(cast(Sequence[Any], params["items"]))
+    if op == "date_diff_days" and "start_date" in params and "end_date" in params:
+        s = date.fromisoformat(str(params["start_date"]))
+        e = date.fromisoformat(str(params["end_date"]))
+        return (e - s).days
     if "start_date" in params and "end_date" in params:
         cal = _cal_from_params(params)
-        return workdays_between(
+        diff = workdays_between(
             cal,
             date.fromisoformat(str(params["start_date"])),
             date.fromisoformat(str(params["end_date"])),
         )
-    return params.get("value")
-
-
-def _calc_need_by(_inputs: Sequence[Evidence], params: Mapping[str, Any]) -> Any:
-    if "override_date" in params:
-        return str(params["override_date"])
+        return abs(diff) if params.get("abs") else diff
     if "base_date" in params and "offset_wd" in params:
         cal = _cal_from_params(params)
         return add_workdays(
@@ -75,37 +86,66 @@ def _calc_need_by(_inputs: Sequence[Evidence], params: Mapping[str, Any]) -> Any
             date.fromisoformat(str(params["base_date"])),
             int(params["offset_wd"]),
         ).isoformat()
-    return params.get("value")
+    raise ValueError("sr.cpm.v1 requires explicit schedule computation params")
 
 
-def _calc_avail(_inputs: Sequence[Evidence], params: Mapping[str, Any]) -> Any:
-    if "anchor_date" in params:
-        anchor = date.fromisoformat(str(params["anchor_date"]))
+def _calc_need_by(inputs: Sequence[Evidence], params: Mapping[str, Any]) -> Any:
+    base_raw = params.get("base_date")
+    if base_raw is None and inputs and inputs[0].normalized is not None:
+        cand = inputs[0].normalized.value
+        if _is_iso_date(cand):
+            base_raw = cand
+    if base_raw is not None and "calendar_days" in params:
+        return (
+            date.fromisoformat(str(base_raw)) + timedelta(days=int(params["calendar_days"]))
+        ).isoformat()
+    if base_raw is not None and "offset_wd" in params:
+        cal = _cal_from_params(params)
+        return add_workdays(
+            cal,
+            date.fromisoformat(str(base_raw)),
+            int(params["offset_wd"]),
+        ).isoformat()
+    raise ValueError("sr.need_by.v1 requires base_date and offset_wd or calendar_days")
+
+
+def _calc_avail(inputs: Sequence[Evidence], params: Mapping[str, Any]) -> Any:
+    if params.get("op") == "len" and isinstance(params.get("items"), Sequence):
+        return len(cast(Sequence[Any], params["items"]))
+    anchor_raw = params.get("anchor_date")
+    if anchor_raw is None and inputs and inputs[0].normalized is not None:
+        cand = inputs[0].normalized.value
+        if _is_iso_date(cand):
+            anchor_raw = cand
+    if anchor_raw is not None:
+        anchor = date.fromisoformat(str(anchor_raw))
         if params.get("calendar") == "WORKING_DAYS":
             cal = _cal_from_params(params)
             return add_workdays(cal, anchor, int(params["days"])).isoformat()
         return (anchor + timedelta(days=int(params.get("days", 0)))).isoformat()
-    return params.get("value")
+    raise ValueError("sr.avail.v1 requires anchor_date and days (or op=len)")
 
 
-def _maybe_int(val: Any) -> Any:
-    if isinstance(val, int) and not isinstance(val, bool):
-        return val
-    text = str(val)
-    if text.lstrip("-").isdigit():
-        return int(text)
-    return val
-
-
-def _calc_slack(_inputs: Sequence[Evidence], params: Mapping[str, Any]) -> Any:
-    if "avail_date" in params and "need_by_date" in params:
+def _calc_slack(inputs: Sequence[Evidence], params: Mapping[str, Any]) -> Any:
+    avail_raw = params.get("avail_date")
+    need_raw = params.get("need_by_date")
+    if (
+        len(inputs) >= 2
+        and inputs[0].normalized is not None
+        and inputs[1].normalized is not None
+        and _is_iso_date(inputs[0].normalized.value)
+        and _is_iso_date(inputs[1].normalized.value)
+    ):
+        avail_raw = inputs[0].normalized.value
+        need_raw = inputs[1].normalized.value
+    if avail_raw is not None and need_raw is not None:
         cal = _cal_from_params(params)
         return workdays_between(
             cal,
-            date.fromisoformat(str(params["avail_date"])),
-            date.fromisoformat(str(params["need_by_date"])),
+            date.fromisoformat(str(avail_raw)),
+            date.fromisoformat(str(need_raw)),
         )
-    return _maybe_int(params["value"]) if "value" in params else None
+    raise ValueError("sr.slack.v1 requires avail_date and need_by_date (or two date inputs)")
 
 
 def _calc_finish_effect(_inputs: Sequence[Evidence], params: Mapping[str, Any]) -> Any:
@@ -116,10 +156,15 @@ def _calc_finish_effect(_inputs: Sequence[Evidence], params: Mapping[str, Any]) 
             date.fromisoformat(str(params["base_finish"])),
             date.fromisoformat(str(params["whatif_finish"])),
         )
-    return _maybe_int(params["value"]) if "value" in params else None
+    raise ValueError("sr.finish_effect.v1 requires base_finish and whatif_finish")
 
 
 def _calc_sra(_inputs: Sequence[Evidence], params: Mapping[str, Any]) -> Any:
+    if "base_finish" in params and "calendar_days" in params:
+        return (
+            date.fromisoformat(str(params["base_finish"]))
+            + timedelta(days=int(params["calendar_days"]))
+        ).isoformat()
     if "base_finish" in params and "offset_wd" in params:
         cal = _cal_from_params(params)
         return add_workdays(
@@ -127,21 +172,40 @@ def _calc_sra(_inputs: Sequence[Evidence], params: Mapping[str, Any]) -> Any:
             date.fromisoformat(str(params["base_finish"])),
             int(params["offset_wd"]),
         ).isoformat()
-    return params.get("value")
+    raise ValueError("sr.sra.v1 requires base_finish and offset_wd or calendar_days")
 
 
 def _calc_metric(_inputs: Sequence[Evidence], params: Mapping[str, Any]) -> Any:
+    op = params.get("op")
+    if op == "abs_diff" and "a" in params and "b" in params:
+        return Decimal(abs(int(params["a"]) - int(params["b"])))
+    if op == "diff" and "a" in params and "b" in params:
+        return Decimal(str(params["a"])) - Decimal(str(params["b"]))
+    if op == "max_of" and isinstance(params.get("values"), Sequence):
+        vals = [Decimal(str(v)) for v in cast(Sequence[Any], params["values"])]
+        return max(vals) if vals else Decimal("0")
+    if op == "workdays_between" and "start_date" in params and "end_date" in params:
+        cal = _cal_from_params(params)
+        return Decimal(
+            workdays_between(
+                cal,
+                date.fromisoformat(str(params["start_date"])),
+                date.fromisoformat(str(params["end_date"])),
+            )
+        )
     if "numerator" in params and "denominator" in params:
         num = Decimal(str(params["numerator"]))
         den = Decimal(str(params["denominator"]))
         if den == 0:
-            return params.get("zero_value")
+            zero_val = params.get("zero_value")
+            return Decimal(str(zero_val)) if zero_val is not None else Decimal("0")
         scale = Decimal(str(params.get("scale", "100")))
         quant = str(params.get("quant", "0.01"))
-        return (num / den * scale).quantize(Decimal(quant))
+        return (num * scale / den).quantize(Decimal(quant), rounding=ROUND_HALF_UP)
     if "count" in params:
-        return int(params["count"])
-    return params.get("value")
+        cnt = int(params["count"])
+        return Decimal(cnt) if params.get("as_decimal") else cnt
+    raise ValueError("sr.dcma/pc metric requires numerator/denominator, count, or op")
 
 
 DCMA_EXPR_IDS: tuple[str, ...] = tuple(f"sr.dcma.{i:02d}.v1" for i in range(1, 15))

@@ -1,0 +1,13 @@
+form_family: emr_worksheet
+doc_class: emr_worksheet
+title_markers: ["experience rating worksheet"]
+editions:
+  labelled:
+    markers: ["rating effective date"]
+    anchors:
+      contractor_name: ["Insured", "Employer"]
+      rating_effective_date: ["Rating effective date"]
+      emr_value: ["Experience modification factor", "Experience modification rate"]
+      emr_scope: ["Rating scope"]
+      emr_issuer: ["Rating issuer"]
+    widgets: {}

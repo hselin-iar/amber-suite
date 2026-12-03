@@ -1,11 +1,15 @@
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
+from io import BytesIO
 from pathlib import Path
-from typing import BinaryIO, Protocol, TypedDict, cast
+from typing import BinaryIO, Protocol, cast
 
 import yaml
+from pydantic import AwareDatetime, Field
 from warcio.archiveiterator import ArchiveIterator  # pyright: ignore[reportMissingTypeStubs]
+
+from amber.core.contract import StrictModel
 
 from .receipts import content_hash
 from .terms import Robots
@@ -23,6 +27,7 @@ class SnapshotPage:
     fetched_at: datetime
     content_hash: str
     robots: Robots
+    archive_hash: str | None = None
 
 
 class _RecordHeaders(Protocol):
@@ -41,22 +46,28 @@ class _ArchiveRecord(Protocol):
     def content_stream(self) -> BinaryIO: ...
 
 
-class _ManifestPage(TypedDict):
+class _ManifestPage(StrictModel):
     page_id: str
     source_id: str
     url: str
     title: str
     text: str
     path: str
-    archive_hash: str
+    archive_hash: str = Field(pattern=r"^[a-f0-9]{64}$")
     warc_record_id: str
-    fetched_at: datetime
-    content_hash: str
+    fetched_at: AwareDatetime
+    content_hash: str = Field(pattern=r"^[a-f0-9]{64}$")
     robots: Robots
 
 
-def read_response(page: SnapshotPage) -> tuple[int, str | None, bytes] | None:
-    with page.path.open("rb") as stream:
+class _Manifest(StrictModel):
+    pages: list[_ManifestPage]
+
+
+def read_response(
+    page: SnapshotPage, archive: bytes | None = None
+) -> tuple[int, str | None, bytes] | None:
+    with page.path.open("rb") if archive is None else BytesIO(archive) as stream:
         for record in cast("Iterable[_ArchiveRecord]", ArchiveIterator(stream)):
             if (
                 record.rec_type == "response"
@@ -74,7 +85,7 @@ def read_response(page: SnapshotPage) -> tuple[int, str | None, bytes] | None:
     return None
 
 
-# TODO(SP2): Replace the in-memory manifest with the active SnapshotRepo.
+# Request-local index of the validated snapshot pages.
 class SnapshotRepo:
     def __init__(self, pages: Iterable[SnapshotPage] = ()) -> None:
         self.pages = {page.page_id: page for page in pages}
@@ -91,30 +102,45 @@ class SnapshotRepo:
         return response[2] if response else None
 
 
-def load_snapshot_manifest(manifest: Path, root: Path) -> SnapshotRepo:
-    """Load the local synthetic manifest pending the SP2 repository."""
-    data = cast(
-        "dict[str, list[_ManifestPage]]",
-        yaml.safe_load(manifest.read_text(encoding="utf-8")),  # pyright: ignore[reportUnknownMemberType]
-    )
+def snapshot_from_manifest(manifest: object, root: Path) -> SnapshotRepo:
+    """Validate repository paths and archive digests from a pinned manifest."""
+    data = _Manifest.model_validate(manifest)
     root = root.resolve()
     pages: list[SnapshotPage] = []
-    for row in data["pages"]:
-        path = (root / row["path"]).resolve()
-        if not path.is_relative_to(root) or content_hash(path.read_bytes()) != row["archive_hash"]:
-            raise ValueError(f"Snapshot archive failed validation: {path}")
+    page_ids: set[str] = set()
+    record_ids: set[str] = set()
+    for row in data.pages:
+        if row.page_id in page_ids or row.warc_record_id in record_ids:
+            raise ValueError("Snapshot manifest contains duplicate page or archive record IDs")
+        path = (root / row.path).resolve()
+        if not path.is_relative_to(root) or not path.is_file():
+            raise ValueError(f"Snapshot archive is outside the data root or missing: {row.path}")
+        if content_hash(path.read_bytes()) != row.archive_hash:
+            raise ValueError(f"Snapshot archive failed hash validation: {row.path}")
+        page_ids.add(row.page_id)
+        record_ids.add(row.warc_record_id)
         pages.append(
             SnapshotPage(
                 path=path,
-                page_id=row["page_id"],
-                source_id=row["source_id"],
-                url=row["url"],
-                title=row["title"],
-                text=row["text"],
-                warc_record_id=row["warc_record_id"],
-                fetched_at=row["fetched_at"],
-                content_hash=row["content_hash"],
-                robots=row["robots"],
+                page_id=row.page_id,
+                source_id=row.source_id,
+                url=row.url,
+                title=row.title,
+                text=row.text,
+                warc_record_id=row.warc_record_id,
+                fetched_at=row.fetched_at,
+                content_hash=row.content_hash,
+                robots=row.robots,
+                archive_hash=row.archive_hash,
             )
         )
     return SnapshotRepo(pages)
+
+
+def load_snapshot_manifest(manifest: Path, root: Path) -> SnapshotRepo:
+    """Load a file-backed manifest using the same checks as a stored snapshot."""
+    raw = cast(
+        object,
+        yaml.safe_load(manifest.read_text(encoding="utf-8")),  # pyright: ignore[reportUnknownMemberType]
+    )
+    return snapshot_from_manifest(raw, root)
