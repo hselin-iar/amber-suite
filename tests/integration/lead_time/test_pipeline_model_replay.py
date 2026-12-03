@@ -43,8 +43,10 @@ async def run_quote_check(gateway: LLMGateway, figure: str = "12 weeks") -> Enve
 @pytest.mark.asyncio
 async def test_quote_check_uses_recorded_model_replay() -> None:
     replay = ReplayTransport.load(FIXTURE)
+    assert replay.remaining == 1
     result = await run_quote_check(gateway_over(replay, "cloud"))
     assert not result.errors
+    assert replay.remaining == 0
     assert result.findings[0].payload["normalized_days"] == 84
     assert all(item.verified for item in result.evidence)
 

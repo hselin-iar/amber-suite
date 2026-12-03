@@ -46,6 +46,8 @@ async def test_estimate_pools_verified_reference_ranges(
         "accept_default_milestones": True,
     }
     today = make_context(task).clock.now().date()
+    replay = ReplayTransport.load(WORKED_EXAMPLE_FIXTURE) if with_quote else ReplayTransport([])
+    assert replay.remaining == int(with_quote)
     harness = make_context(
         task,
         texts={
@@ -60,9 +62,7 @@ async def test_estimate_pools_verified_reference_ranges(
                 f"in {today.year} from order to site.",
             ),
         },
-        llm=gateway_over(ReplayTransport.load(WORKED_EXAMPLE_FIXTURE), "cloud")
-        if with_quote
-        else None,
+        llm=gateway_over(replay, "cloud"),
     )
     source = load_sources_registry(Path("config/sources.yaml"))[0]
     assert source.url
@@ -150,6 +150,7 @@ async def test_estimate_pools_verified_reference_ranges(
     )
     result = await LeadTimeSpecialist().run(ctx.tool, ctx.request, ctx)
     assert not result.errors
+    assert replay.remaining == 0
     (finding,) = result.findings
     assert tuple(finding.payload[key] for key in ("p10_days", "p50_days", "p80_days")) == quantiles
     assert finding.payload["evidence_rows"][0]["included"]
