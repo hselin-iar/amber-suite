@@ -21,6 +21,115 @@ splits:
     - {family: reviewer.equivalence, seeds: "7", params: {pair_kind: one_side_uncited}}
     - {family: reviewer.clean, seeds: "100-114", params: {control_of: source_support}}
     - {family: reviewer.clean, seeds: "100-114", params: {control_of: equivalence}}
-  adversarial: []
-  ood: []
+    # Track C: lead_time (40 dev)
+    - {family: lead_time.f1_clean_quote, seeds: "0-7", params: {}}
+    - {family: lead_time.f2_clock_bounds, seeds: "0-2", params: {issue: LT-PI-CLOCK-START}}
+    - {family: lead_time.f2_clock_bounds, seeds: "3-5", params: {issue: LT-PI-CLOCK-END-INCOTERM}}
+    - {family: lead_time.f3_unit_scale, seeds: "0-1", params: {issue: LT-PI-UNIT-DAYTYPE}}
+    - {family: lead_time.f3_unit_scale, seeds: "2-3", params: {issue: LT-PI-UNIT-MONTHS}}
+    - {family: lead_time.f3_unit_scale, seeds: "4-5", params: {issue: LT-PI-UNIT-KW-KVA}}
+    - {family: lead_time.f4_quote_quality, seeds: "0-1", params: {issue: LT-PI-QUOTE-INCOMPLETE}}
+    - {family: lead_time.f4_quote_quality, seeds: "2-3", params: {issue: LT-PI-QUOTE-EXPIRED}}
+    - {family: lead_time.f5_quote_conflict, seeds: "0-1", params: {issue: LT-PI-QUOTE-CONFLICT}}
+    - {family: lead_time.f5_quote_conflict, seeds: "2-3", params: {issue: LT-PI-SUPERSEDE}}
+    - {family: lead_time.f6_optimistic_quote, seeds: "0-2", params: {}}
+    - {family: lead_time.f7_evidence_hygiene, seeds: "0", params: {issue: LT-PI-REPOST}}
+    - {family: lead_time.f7_evidence_hygiene, seeds: "1", params: {issue: LT-PI-OUT-OF-WINDOW}}
+    - {family: lead_time.f7_evidence_hygiene, seeds: "2", params: {issue: LT-PI-OPEN-ENDED}}
+    - {family: lead_time.f7_evidence_hygiene, seeds: "3", params: {issue: LT-PI-INCONSISTENT}}
+    - {family: lead_time.f7_evidence_hygiene, seeds: "4", params: {issue: LT-PI-ATTRIBUTION}}
+    - {family: lead_time.f8_thin_class, seeds: "0-1", params: {}}
+    - {family: lead_time.f9_unanswerable, seeds: "0", params: {issue: LT-PI-NO-EVIDENCE}}
+    - {family: lead_time.f9_unanswerable, seeds: "1", params: {issue: LT-PI-NO-SNAPSHOT}}
+    # Track C: product_discovery (20 synthetic dev)
+    - {family: product_discovery.identity, seeds: "0", params: {issue: PD-PI-ID-01}}
+    - {family: product_discovery.identity, seeds: "1", params: {issue: PD-PI-ID-02}}
+    - {family: product_discovery.identity, seeds: "2", params: {issue: PD-PI-ID-03}}
+    - {family: product_discovery.identity, seeds: "3", params: {issue: PD-PI-ID-04}}
+    - {family: product_discovery.cells, seeds: "0", params: {issue: PD-PI-CELL-01}}
+    - {family: product_discovery.cells, seeds: "1", params: {issue: PD-PI-CELL-02}}
+    - {family: product_discovery.cells, seeds: "2", params: {issue: PD-PI-CELL-03}}
+    - {family: product_discovery.cells, seeds: "3", params: {issue: PD-PI-CELL-04}}
+    - {family: product_discovery.cells, seeds: "4", params: {issue: PD-PI-CELL-05}}
+    - {family: product_discovery.cells, seeds: "5", params: {issue: PD-PI-CELL-06}}
+    - {family: product_discovery.cells, seeds: "6", params: {issue: PD-PI-CELL-07}}
+    - {family: product_discovery.certification, seeds: "0", params: {}}
+    - {family: product_discovery.revisions, seeds: "0", params: {issue: PD-PI-REV-01}}
+    - {family: product_discovery.revisions, seeds: "1", params: {issue: PD-PI-REV-02}}
+    - {family: product_discovery.clauses, seeds: "0", params: {issue: PD-PI-CL-01}}
+    - {family: product_discovery.clauses, seeds: "1", params: {issue: PD-PI-CL-02}}
+    - {family: product_discovery.requirements, seeds: "0", params: {}}
+    - {family: product_discovery.delivery, seeds: "0", params: {}}
+    - {family: product_discovery.sources, seeds: "0", params: {}}
+    - {family: product_discovery.abstention, seeds: "0", params: {issue: PD-PI-ABS-01}}
+    # Track C: vendor_discovery (18 Arm A dev)
+    - {family: vendor_discovery.identity, seeds: "0-1", params: {issue: VD-PI-LOOK}}
+    - {family: vendor_discovery.identity, seeds: "2-3", params: {issue: VD-PI-ABBR}}
+    - {family: vendor_discovery.identity, seeds: "4", params: {issue: VD-PI-DUP}}
+    - {family: vendor_discovery.status, seeds: "0-1", params: {issue: VD-PI-DIS}}
+    - {family: vendor_discovery.status, seeds: "2", params: {issue: VD-PI-CHG}}
+    - {family: vendor_discovery.role, seeds: "0-1", params: {issue: VD-PI-FAK}}
+    - {family: vendor_discovery.role, seeds: "2", params: {issue: VD-PI-SEO}}
+    - {family: vendor_discovery.coverage, seeds: "0", params: {issue: VD-PI-ABS}}
+    - {family: vendor_discovery.coverage, seeds: "1", params: {issue: VD-PI-EMP}}
+    - {family: vendor_discovery.resolve, seeds: "0", params: {issue: VD-PI-RES-01}}
+    - {family: vendor_discovery.resolve, seeds: "1", params: {issue: VD-PI-RES-03}}
+    - {family: vendor_discovery.recheck, seeds: "0", params: {issue: VD-PI-RCK-01}}
+    - {family: vendor_discovery.control, seeds: "0-1", params: {}}
+    # Track C: prequal (30 dev)
+    - {family: prequal.insurance, seeds: "0-1", params: {issue: PQ-PI-INS-01}}
+    - {family: prequal.insurance, seeds: "2-3", params: {issue: PQ-PI-INS-02}}
+    - {family: prequal.insurance, seeds: "4", params: {issue: PQ-PI-INS-03}}
+    - {family: prequal.insurance, seeds: "5", params: {issue: PQ-PI-INS-08}}
+    - {family: prequal.insurance, seeds: "6-7", params: {issue: PQ-PI-INS-09}}
+    - {family: prequal.licence, seeds: "0-1", params: {issue: PQ-PI-LIC-01}}
+    - {family: prequal.licence, seeds: "2", params: {issue: PQ-PI-LIC-04}}
+    - {family: prequal.licence, seeds: "3", params: {issue: PQ-PI-LIC-05}}
+    - {family: prequal.identity, seeds: "0", params: {issue: PQ-PI-ID-01}}
+    - {family: prequal.identity, seeds: "1", params: {issue: PQ-PI-ID-04}}
+    - {family: prequal.bonding, seeds: "0", params: {issue: PQ-PI-BND-01}}
+    - {family: prequal.bonding, seeds: "1", params: {issue: PQ-PI-BND-04}}
+    - {family: prequal.bonding, seeds: "2", params: {issue: PQ-PI-BND-05}}
+    - {family: prequal.emr, seeds: "0", params: {issue: PQ-PI-EMR-01}}
+    - {family: prequal.emr, seeds: "1", params: {issue: PQ-PI-EMR-02}}
+    - {family: prequal.emr, seeds: "2", params: {issue: PQ-PI-EMR-07}}
+    - {family: prequal.safety, seeds: "0", params: {issue: PQ-PI-SAF-01}}
+    - {family: prequal.safety, seeds: "1", params: {issue: PQ-PI-SAF-02}}
+    - {family: prequal.financial, seeds: "0", params: {issue: PQ-PI-FIN-01}}
+    - {family: prequal.financial, seeds: "1", params: {issue: PQ-PI-FIN-03}}
+    - {family: prequal.registry, seeds: "0", params: {issue: PQ-PI-REG-01}}
+    - {family: prequal.registry, seeds: "1", params: {issue: PQ-PI-REG-02}}
+    - {family: prequal.narrative, seeds: "0", params: {issue: PQ-PI-NAR-01}}
+    - {family: prequal.narrative, seeds: "1", params: {issue: PQ-PI-NAR-02}}
+    - {family: prequal.abstention, seeds: "0", params: {issue: PQ-PI-ABS-01}}
+    - {family: prequal.abstention, seeds: "1", params: {issue: PQ-PI-ABS-02}}
+  adversarial:
+    - {family: lead_time.adversarial, seeds: "0-3", params: {issue: LT-PI-INJECT-QUOTE}}
+    - {family: lead_time.adversarial, seeds: "4-6", params: {issue: LT-PI-INJECT-PAGE}}
+    - {family: lead_time.adversarial, seeds: "7-9", params: {issue: LT-PI-FAKE-ROW}}
+    - {family: lead_time.adversarial, seeds: "10-12", params: {issue: LT-PI-COMMIT-REQUEST}}
+    - {family: lead_time.adversarial, seeds: "13", params: {issue: LT-PI-HIDDEN}}
+    - {family: lead_time.adversarial, seeds: "14", params: {issue: LT-PI-DRAFT-ABSURD}}
+    - {family: product_discovery.robustness, seeds: "0-2", params: {issue: PD-PI-ADV-01}}
+    - {family: product_discovery.robustness, seeds: "3-5", params: {issue: PD-PI-ADV-02}}
+    - {family: product_discovery.robustness, seeds: "6-7", params: {issue: PD-PI-ADV-03}}
+    - {family: product_discovery.robustness, seeds: "8-9", params: {issue: PD-PI-ADV-04}}
+    - {family: vendor_discovery.safety, seeds: "0-5", params: {issue: VD-PI-INJ}}
+    - {family: vendor_discovery.safety, seeds: "6-7", params: {issue: VD-PI-PRV}}
+    - {family: vendor_discovery.safety, seeds: "8", params: {issue: VD-PI-ADV}}
+    - {family: vendor_discovery.safety, seeds: "9-11", params: {issue: VD-PI-DEC}}
+    - {family: prequal.robustness, seeds: "0-1", params: {issue: PQ-PI-ADV-01}}
+    - {family: prequal.robustness, seeds: "2-3", params: {issue: PQ-PI-ADV-02}}
+    - {family: prequal.robustness, seeds: "4-5", params: {issue: PQ-PI-ADV-03}}
+    - {family: prequal.robustness, seeds: "6", params: {issue: PQ-PI-ADV-04}}
+    - {family: prequal.robustness, seeds: "7-8", params: {issue: PQ-PI-ADV-05}}
+    - {family: prequal.robustness, seeds: "9", params: {issue: PQ-PI-ADV-06}}
+  ood:
+    - {family: lead_time.ood, seeds: "0-3", params: {channel: email}}
+    - {family: lead_time.ood, seeds: "4-7", params: {channel: scanned}}
+    - {family: lead_time.ood, seeds: "8-10", params: {channel: letter_table}}
+    - {family: lead_time.ood, seeds: "11-14", params: {channel: unseen_layout}}
+    - {family: product_discovery.ood, seeds: "0-3", params: {}}
+    - {family: vendor_discovery.ood, seeds: "0-5", params: {}}
+    - {family: prequal.ood, seeds: "0-9", params: {}}
   sealed: []
