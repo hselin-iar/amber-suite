@@ -4,6 +4,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal, InvalidOperation
+from typing import Literal
 
 from amber.core.contract import DataClass, Evidence, EvidenceSide
 from amber.core.contract.tasks.prequal import CriterionTemplate, EmrIssuer, EvidenceRank, VendorRef
@@ -13,7 +14,7 @@ from amber.specialists.prequal.domain.dates import parse_date
 from amber.specialists.prequal.domain.money import parse_money
 from amber.specialists.prequal.models import Criterion
 from amber.specialists.prequal.prepass.anchors import FieldCandidate
-from amber.specialists.prequal.prepass.policy_rows import PolicyLine
+from amber.specialists.prequal.prepass.policy_rows import PolicyLine, PolicyRow, insurance_line
 from amber.specialists.prequal.prepass.runner import PrepassResult
 from amber.specialists.prequal.rules.criteria import CriterionFacts
 
@@ -83,6 +84,7 @@ def certificate_facts(
     name = _name(vendor.legal_name)
     values: set[date | Decimal | str] = set()
     citations: dict[str, Evidence] = {}
+    endorsements: dict[tuple[date, date], tuple[Evidence, ...]] = {}
     for prepass in prepasses:
         if prepass.quarantined or prepass.form_family != "coi_liability_cert":
             continue
@@ -92,6 +94,7 @@ def certificate_facts(
         identity = _verified_citation(ctx, identities[0])
         if identity is None:
             continue
+        policy_row = None
         if policy_line is None:
             fields = [
                 (field, None, None)
@@ -110,6 +113,7 @@ def certificate_facts(
                     if parameter in row.limits
                 ]
             elif additional_insured:
+                policy_row = rows[0] if rows else None
                 fields = [
                     (row.additional_insured, row.label, None)
                     for row in rows
@@ -137,7 +141,27 @@ def certificate_facts(
             values.add(value)
             citations[identity.evidence_id] = identity
             citations[evidence.evidence_id] = evidence
+            if policy_row is not None:
+                endorsements.update(
+                    _matching_endorsements(ctx, prepass, policy_row, prepasses, name, as_of)
+                )
 
+    if len(endorsements) == 1:
+        (effective, expiry), endorsement_evidence = next(iter(endorsements.items()))
+        citations.update((item.evidence_id, item) for item in endorsement_evidence)
+        return (
+            CriterionFacts(
+                as_of=as_of,
+                observed_value="named endorsement on file",
+                document_date=effective,
+                expires_on=expiry,
+                requires_endorsement=True,
+                has_endorsement=True,
+                evidence_ids=tuple(sorted(citations)),
+                evidence_rank=EvidenceRank.self_stated,
+            ),
+            tuple(citations.values()),
+        )
     if not values:
         return empty, ()
     value = next(iter(values)) if len(values) == 1 else None
@@ -165,12 +189,66 @@ def _unique_fields(prepass: PrepassResult, names: tuple[str, ...]) -> dict[str, 
     return found
 
 
+def _matching_endorsements(
+    ctx: RunContext,
+    certificate: PrepassResult,
+    row: PolicyRow,
+    prepasses: Sequence[PrepassResult],
+    insured: str,
+    as_of: date,
+) -> dict[tuple[date, date], tuple[Evidence, ...]]:
+    holder = _unique_fields(certificate, ("certificate_holder",)).get("certificate_holder")
+    end_of_policy = parse_date(row.expiration.raw_text, "unknown", row.date_format).value
+    if holder is None or row.number is None or end_of_policy is None or end_of_policy < as_of:
+        return {}
+    certificate_evidence = tuple(
+        _verified_citation(ctx, field) for field in (holder, row.number, row.expiration)
+    )
+    if any(item is None for item in certificate_evidence):
+        return {}
+    matches: dict[tuple[date, date], tuple[Evidence, ...]] = {}
+    for prepass in prepasses:
+        endorsement = prepass.endorsement
+        if prepass.quarantined or endorsement is None:
+            continue
+        if (
+            _name(endorsement.insured.raw_text) != insured
+            or _name(endorsement.holder.raw_text) != _name(holder.raw_text)
+            or endorsement.policy_number.raw_text.strip() != row.number.raw_text.strip()
+            or insurance_line(endorsement.policy_type.raw_text) != row.policy_line
+        ):
+            continue
+        effective = parse_date(endorsement.effective.raw_text, "unknown", None).value
+        expiration = parse_date(endorsement.expiration.raw_text, "unknown", None).value
+        if effective is None or expiration is None or not effective <= as_of <= expiration:
+            continue
+        cites = tuple(
+            _verified_citation(ctx, field)
+            for field in (
+                endorsement.insured,
+                endorsement.policy_number,
+                endorsement.policy_type,
+                endorsement.holder,
+                endorsement.effective,
+                endorsement.expiration,
+                endorsement.grant,
+            )
+        )
+        if any(item is None for item in cites):
+            continue
+        matches[(effective, min(expiration, end_of_policy))] = tuple(
+            item for item in (*certificate_evidence, *cites) if item is not None
+        )
+    return matches
+
+
 @dataclass(frozen=True)
 class CoverageCandidate:
     policy_line: PolicyLine
     trigger: Evidence
     row: Evidence
     identity: Evidence
+    issue: Literal["claims_made_trigger", "per_project_aggregate_claimed"]
 
 
 def coverage_candidates(
@@ -188,12 +266,25 @@ def coverage_candidates(
         return ()
     result: list[CoverageCandidate] = []
     for row in prepass.policy_rows:
-        if row.coverage_trigger is None:
-            continue
-        trigger = _verified_citation(ctx, row.coverage_trigger)
         policy = _verified_citation(ctx, row.label)
-        if trigger is not None and policy is not None:
-            result.append(CoverageCandidate(row.policy_line, trigger, policy, identity))
+        if policy is None:
+            continue
+        if row.coverage_trigger is not None:
+            trigger = _verified_citation(ctx, row.coverage_trigger)
+            if trigger is not None:
+                result.append(
+                    CoverageCandidate(
+                        row.policy_line, trigger, policy, identity, "claims_made_trigger"
+                    )
+                )
+        if row.per_project_aggregate is not None:
+            claim = _verified_citation(ctx, row.per_project_aggregate)
+            if claim is not None:
+                result.append(
+                    CoverageCandidate(
+                        row.policy_line, claim, policy, identity, "per_project_aggregate_claimed"
+                    )
+                )
     return tuple(result)
 
 

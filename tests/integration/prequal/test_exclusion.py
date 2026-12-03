@@ -19,7 +19,20 @@ from tests.unit.prequal.test_criteria import criterion
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("case", ["exact", "unverified", "name_only", "no_rows"])
+@pytest.mark.parametrize(
+    "case",
+    [
+        "exact",
+        "unverified",
+        "name_only",
+        "no_rows",
+        "covered_empty",
+        "unverified_coverage",
+        "stale_coverage",
+        "coverage_only",
+        "wrong_identifier",
+    ],
+)
 async def test_exact_exclusion_requires_verified_snapshot_row(tmp_path: Path, case: str) -> None:
     rule = criterion(
         CriterionTemplate.exclusion_screen, operator="present", threshold=None, unit="enum"
@@ -69,11 +82,35 @@ async def test_exact_exclusion_requires_verified_snapshot_row(tmp_path: Path, ca
             ],
         }
     )
+    coverage = {
+        "snapshot_id": "SYN-SNAPSHOT",
+        "registry_source_id": "sam_exclusions",
+        "content_hash": "sha256:coverage-fixture",
+        "uei": "OTHER1234567" if case == "wrong_identifier" else uei,
+        "query_basis": "identifier",
+        "coverage_note": "Synthetic exclusion snapshot coverage for the requested identifier.",
+        "effective_on": "2026-01-01",
+        "valid_until": "2026-10-31" if case == "stale_coverage" else "2026-12-31",
+    }
+    if case != "coverage_only":
+        coverage["outcome"] = "no_match"
+    manifest = {"sha256:fixture": raw} if case != "unverified" else {}
+    if case != "unverified_coverage":
+        manifest[coverage["content_hash"]] = coverage
+    if case in {
+        "covered_empty",
+        "unverified_coverage",
+        "stale_coverage",
+        "coverage_only",
+        "wrong_identifier",
+    }:
+        records = [coverage]
+    else:
+        records = [] if case == "no_rows" else [raw]
     gateway = Mock(
-        sources=Mock(return_value=["sam_exclusions"]),
-        query=AsyncMock(return_value=[] if case == "no_rows" else [raw]),
+        sources=Mock(return_value=["sam_exclusions"]), query=AsyncMock(return_value=records)
     )
-    verifier = Verifier(None, manifest={"sha256:fixture": raw} if case != "unverified" else {})
+    verifier = Verifier(None, manifest=manifest)
     llm = Mock()
     store = await open_store(sqlite_url(tmp_path / "exclusion.db"))
     try:
@@ -107,6 +144,16 @@ async def test_exact_exclusion_requires_verified_snapshot_row(tmp_path: Path, ca
             assert by_type["criterion_result"]["criterion_status"] == "not_met"
             assert outcome.evidence
             assert all(item.verified for item in outcome.evidence)
+        elif case == "covered_empty":
+            by_type = {item.type: item.payload for item in outcome.findings}
+            assert "criterion_result" in by_type, (outcome.status, outcome.errors)
+            assert by_type["criterion_result"]["criterion_status"] == "met"
+            assert by_type["registry_not_found"]["coverage_note"] == coverage["coverage_note"]
+            assert by_type["registry_not_found"]["query_basis"] == "identifier"
+            assert by_type["criterion_result"]["expires_on"] == "2026-12-31"
+            assert outcome.evidence
+            assert all(item.verified for item in outcome.evidence)
+            gateway.query.assert_awaited_once()
         elif case == "name_only":
             by_type = {item.type: item.payload for item in outcome.findings}
             assert by_type["criterion_result"]["criterion_status"] == "flagged"

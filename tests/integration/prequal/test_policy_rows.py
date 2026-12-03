@@ -21,6 +21,7 @@ from amber.core.ingest import (
 )
 from amber.core.verifier import Verifier
 from amber.specialists.prequal.facts_builder import certificate_facts, coverage_candidates
+from amber.specialists.prequal.pipeline import SavedCriterionEvaluation, recheck_saved_evaluations
 from amber.specialists.prequal.prepass.classify_guess import load_form_families
 from amber.specialists.prequal.prepass.runner import run_prepass
 from amber.specialists.prequal.rules.criteria import check_criterion
@@ -254,3 +255,100 @@ def test_policy_citations_verify_against_original_pdf(tmp_path: Path, edition: s
     unknown, evidence = certificate_facts(ctx, vendor, unsigned, [prepass], day)
     assert check_criterion(unsigned, unknown).status == CriterionStatus.unknown
     assert not evidence
+
+
+@pytest.mark.parametrize(
+    "case", ["matching", "wrong_holder", "wrong_policy", "expired", "conditional"]
+)
+def test_named_endorsement_requires_matching_policy_holder_and_dates(
+    tmp_path: Path, case: str
+) -> None:
+    certificate_path = tmp_path / "certificate.pdf"
+    certificate = Canvas(str(certificate_path), invariant=1)
+    for y, text in (
+        (794, "Certificate of Liability Insurance"),
+        (778, "ACORD 25 (2016/03)"),
+        (756, "Insured: Synthetic Test Company"),
+        (742, "Certificate Holder: Synthetic Project Owner"),
+    ):
+        certificate.drawString(42, y, text)
+    columns = (42, 235, 344, 490, 590)
+    for x in columns:
+        certificate.line(x, 680, x, 726)
+    for y in (680, 703, 726):
+        certificate.line(42, y, 590, y)
+    certificate.setFont("Helvetica", 10)
+    for y, items in (
+        (711, ("TYPE OF INSURANCE", "POLICY NUMBER", "POLICY EXP (MM/DD/YYYY)", "ADDL INSR")),
+        (688, ("Commercial General Liability", "SYN-GL-100", "12/31/2026", "Y")),
+    ):
+        for x, text in zip(columns[:-1], items, strict=True):
+            certificate.drawString(x + 4, y, text)
+    certificate.save()
+
+    endorsement_path = tmp_path / "endorsement.pdf"
+    endorsement = Canvas(str(endorsement_path), invariant=1)
+    holder = "Synthetic Other Owner" if case == "wrong_holder" else "Synthetic Project Owner"
+    policy = "SYN-GL-200" if case == "wrong_policy" else "SYN-GL-100"
+    expires = "2026-10-31" if case == "expired" else "2026-11-30"
+    lines = [
+        "Additional Insured Endorsement",
+        "Named Insured: Synthetic Test Company",
+        f"Policy Number: {policy}",
+        "Type of Insurance: Commercial General Liability",
+        f"Additional Insured: {holder}",
+        "Effective Date: 2026-01-01",
+        f"Expiration Date: {expires}",
+        "The person or organization listed above is included as an additional insured.",
+    ]
+    if case == "conditional":
+        lines.append("Coverage applies only when a written contract is in effect.")
+    for index, line in enumerate(lines):
+        endorsement.drawString(42, 794 - index * 16, line)
+    endorsement.save()
+
+    originals = OriginalStore(tmp_path / "originals")
+    repo = InMemoryDocumentRepo()
+    documents = [
+        register_document(
+            repo,
+            originals,
+            scope_id=SCOPE_A,
+            data=path,
+            doc_type="vendor_document",
+            provenance=Provenance(origin="synthetic", generator_version="prequal-test", seed=8),
+        )
+        for path in (certificate_path, endorsement_path)
+    ]
+    docs = DocumentReader(
+        repo, originals, load_ingest_config(), scope_ids={SCOPE_A}, temp_dir=tmp_path
+    )
+    ctx = replace(make_context({}).ctx, docs=docs, verifier=Verifier(docs))
+    layouts = load_form_families(Path("config/prequal/form_families"))
+    prepasses = [run_prepass(ctx, document.document_id, layouts) for document in documents]
+    vendor = VendorRef(company_id="SYN-COMPANY", legal_name="Synthetic Test Company")
+    rule = criterion(
+        CriterionTemplate.additional_insured,
+        parameter="insurance.require_ai_endorsement",
+        policy_line="gl",
+        operator="present",
+        unit="enum",
+        threshold=True,
+    )
+    facts, evidence = certificate_facts(ctx, vendor, rule, prepasses, date(2026, 11, 6))
+    evaluation = check_criterion(rule, facts)
+    assert all(item.verified for item in evidence)
+    if case == "matching":
+        assert evaluation.status == CriterionStatus.met
+        assert facts.has_endorsement
+        assert facts.expires_on == date(2026, 11, 30)
+        assert {item.document_id for item in evidence} == {doc.document_id for doc in documents}
+        (renewal,) = recheck_saved_evaluations(
+            [SavedCriterionEvaluation(criterion=rule, facts=facts, previous=evaluation)],
+            date(2026, 12, 1),
+        )
+        assert renewal.status == CriterionStatus.flagged
+    else:
+        assert evaluation.status == CriterionStatus.flagged
+        assert not facts.has_endorsement
+        assert {item.document_id for item in evidence} == {documents[0].document_id}
