@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
+from amber.core.contract.registries import ErrorCode, OpenItemReason
 from amber.core.contract.tasks.vendor_discovery import SourceClass
 from amber.core.domain import split_name
 from amber.core.store import CompanyRepo, ScopeGuard, open_store, sqlite_url
@@ -247,21 +248,29 @@ async def test_resolve_snapshot_name_requires_corroboration(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "case", ["corroborated", "name_only", "unverified_domain", "foreign_snapshot", "stored_maker"]
+    "case",
+    [
+        "corroborated",
+        "domain_only",
+        "name_only",
+        "unverified_domain",
+        "foreign_snapshot",
+        "stored_maker",
+    ],
 )
 async def test_find_vendors_resolves_maker_from_verified_registry(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, case: str
 ) -> None:
     name = "Synthetic Switch Works"
     domain = "synthetic.example"
-    need = {
+    need: dict[str, object] = {
         "kind": "PRODUCT_CLASS",
         "equipment_class": "ats",
         "scope_summary": "Transfer switches",
     }
     if case == "stored_maker":
         need["maker_company_id"] = "SYN-MAKER-COMPANY"
-    else:
+    elif case != "domain_only":
         need["maker_entity_text"] = name
     if case != "name_only":
         need["maker_domain"] = domain
@@ -326,16 +335,20 @@ async def test_find_vendors_resolves_maker_from_verified_registry(
             item for item in outcome.findings if item.type == "vendor_discovery.entity_resolved"
         ]
         owner = CompanyRepo(store).by_identifier("UEI", "", row["number"])
-        if case == "corroborated":
+        assert outcome.status == "abstained"
+        assert [error.code for error in outcome.errors] == [ErrorCode.INSUFFICIENT_EVIDENCE]
+        if case in {"corroborated", "domain_only"}:
             (maker,) = matches
             assert owner
             assert maker.payload["company_id"] == owner
-            digest = b32encode(sha256(split_name(name).core.encode()).digest()).decode()[:12]
+            digest_input = split_name(name).core if case == "corroborated" else domain
+            digest = b32encode(sha256(digest_input.encode()).digest()).decode()[:12]
             assert maker.payload["record_ref"] == f"MK-{digest}"
             assert maker.payload["matched_via"] == "name_corroborated"
             assert domain in {
                 e.quote for e in outcome.evidence if e.evidence_id in maker.evidence_ids
             }
+            assert not outcome.open_items
         else:
             assert not matches
             assert owner is None
@@ -343,14 +356,26 @@ async def test_find_vendors_resolves_maker_from_verified_registry(
                 (possible,) = outcome.findings
                 assert possible.type == "vendor_discovery.match_candidates"
                 assert possible.payload["reason"] == "uncorroborated"
+                (open_item,) = outcome.open_items
+                assert open_item.reason_code == OpenItemReason.POSSIBLE_MATCH
+                assert open_item.blocking is False
             else:
                 assert not outcome.findings
+                assert not outcome.open_items
         assert all(e.verified for e in outcome.evidence)
         assert not any(f.payload.get("role") == "AUTHORIZED_DISTRIBUTOR" for f in outcome.findings)
         if case == "stored_maker":
             registries.query.assert_not_awaited()
             assert any(
+                check.check_id == "VD-MAKER-STORE" and check.result == "pass"
+                for check in outcome.checks_run
+            )
+            assert not any(
                 check.check_id == "A3-H4" and check.result == "pass" for check in outcome.checks_run
+            )
+        elif case == "domain_only":
+            registries.query.assert_awaited_once_with(
+                source_id, {"snapshot_id": "SYN-SNAPSHOT", "domain": domain}
             )
         else:
             registries.query.assert_awaited_once_with(

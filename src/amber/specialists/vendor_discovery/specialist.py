@@ -30,6 +30,13 @@ from amber.specialists.vendor_discovery.pipeline import (
     ResolveState,
 )
 
+_VENDOR_FINDING_TYPES = frozenset(
+    {
+        "vendor_discovery.vendor_candidate",
+        "vendor_discovery.vendor_lead_unranked",
+    }
+)
+
 
 @register_specialist
 class VendorDiscoverySpecialist(BaseSpecialist):
@@ -95,8 +102,27 @@ class VendorDiscoverySpecialist(BaseSpecialist):
         return ResolveState(task=task, config=load_config(CONFIG_ROOT))
 
     async def post_core(self, tool: str, outcome: CoreOutcome, ctx: RunContext) -> CoreOutcome:
-        if tool == "vendor_discovery.find_vendors" and outcome.findings:
-            outcome.gates.append(GateEffect("A3-H10", "partial"))
+        if tool == "vendor_discovery.find_vendors":
+            if any(item.type in _VENDOR_FINDING_TYPES for item in outcome.findings):
+                outcome.gates.append(GateEffect("A3-H10", "partial"))
+                return outcome
+            if not any(item.blocking for item in outcome.open_items):
+                missing = not ctx.request.snapshot_id
+                outcome.gates.append(
+                    GateEffect(
+                        "A3-H9" if missing else "A3-H10",
+                        "abstained",
+                        error=ErrorItem(
+                            code=ErrorCode.OFFLINE_NO_SNAPSHOT
+                            if missing
+                            else ErrorCode.INSUFFICIENT_EVIDENCE,
+                            message="No offline snapshot is available."
+                            if missing
+                            else "A verified vendor or lead is unavailable.",
+                            retryable=False,
+                        ),
+                    )
+                )
             return outcome
         if tool == "vendor_discovery.recheck_entities" and outcome.checks_run:
             if any(check.result != "pass" for check in outcome.checks_run):
