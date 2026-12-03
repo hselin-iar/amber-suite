@@ -1,7 +1,7 @@
 """Deterministic reevaluation of stored pre-qualification facts."""
 
 from collections.abc import Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import date
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -14,6 +14,7 @@ from amber.core.contract import (
     CheckRun,
     Confidence,
     DataClass,
+    ErrorItem,
     Evidence,
     EvidenceSide,
     Finding,
@@ -21,7 +22,7 @@ from amber.core.contract import (
     StrictModel,
     ids,
 )
-from amber.core.contract.registries import OpenItemReason
+from amber.core.contract.registries import ErrorCode, OpenItemReason
 from amber.core.contract.tasks.prequal import (
     AssessVendorsTask,
     CheckExpiryTask,
@@ -43,6 +44,7 @@ from amber.core.contract.tasks.prequal import (
 from amber.core.evidence import CiteError
 from amber.core.specialist import RunContext
 from amber.core.store import EvidenceRepo, ResultRepo, ScopeGuard, ScopeViolation, Store
+from amber.specialists.prequal.adapters.live import LiveRegistryClient
 from amber.specialists.prequal.confidence import confidence_for
 from amber.specialists.prequal.config import load_config
 from amber.specialists.prequal.domain.expiry import expiries_before_milestones
@@ -387,6 +389,7 @@ class AssessmentState:
     criteria: CriteriaSet
     layouts: tuple[FormLayout, ...]
     as_of: date
+    live_errors: list[ErrorItem] = field(default_factory=lambda: [])
 
 
 def assessment_repo(ctx: RunContext) -> tuple[ScopeGuard, PrequalRepo]:
@@ -610,25 +613,85 @@ async def _assess_vendors(ctx: RunContext, state: UnitState) -> None:
                 and not criterion.info_only
             ):
                 if exclusions is None:
-                    exclusions = await exact_exclusions(
-                        ctx, data.task.registry_checks, vendor, data.as_of
-                    )
-                    if not exclusions and vendor.legal_name:
-                        try:
-                            config = load_config(
-                                FORM_FAMILIES.parents[1], data.criteria.policy_profile_id
+                    if (
+                        data.task.registry_checks.mode == "live"
+                        and "sam_exclusions" in data.task.registry_checks.enabled
+                    ):
+                        live_outcome = await LiveRegistryClient(ctx).lookup_uei(
+                            vendor.identifiers.uei or "", as_of=data.as_of
+                        )
+                        if live_outcome.status == "ok":
+                            exclusions = live_outcome.hits
+                        else:
+                            exclusions = ()
+                            live_reason = (
+                                live_outcome.not_assessed_reason
+                                or NotAssessedReason.source_unavailable
                             )
-                        except FileNotFoundError:
-                            config = None
-                        setting = config.profile.get("match.name_possible") if config else None
-                        if setting and isinstance(setting.value, (int, float, str)):
-                            exclusions = await possible_exclusions(
-                                ctx,
-                                data.task.registry_checks,
-                                vendor,
-                                data.as_of,
-                                Decimal(str(setting.value)),
+                            err_code = live_outcome.error_code or ErrorCode.SOURCE_UNAVAILABLE
+                            if not any(err.code == err_code for err in data.live_errors):
+                                data.live_errors.append(
+                                    ErrorItem(
+                                        code=err_code,
+                                        message=live_outcome.detail
+                                        or "Live exclusion registry check did not complete.",
+                                        retryable=live_outcome.status == "source_unavailable",
+                                    )
+                                )
+                            state.open_items.append(
+                                OpenItem(
+                                    open_item_id="OI-"
+                                    + ids.digest26(
+                                        [
+                                            ctx.run_id,
+                                            vendor.company_id,
+                                            criterion.criterion_id,
+                                            live_reason.value,
+                                        ]
+                                    ),
+                                    reason_code=OpenItemReason.HUMAN_LOOKUP_REQUIRED,
+                                    needed=(
+                                        f"Verify SAM exclusions manually for {vendor.company_id}."
+                                    ),
+                                    from_role="procurement_coordinator",
+                                    question="Can an operator verify SAM exclusions manually?",
+                                    answer_schema={"cleared": "boolean", "document_id": "string"},
+                                    blocking=False,
+                                    deadline=None,
+                                    finding_ids=[],
+                                    owner_role="procurement_coordinator",
+                                )
                             )
+                            state.checks_run.append(
+                                CheckRun(
+                                    check_id="PQ-16",
+                                    result="fail",
+                                    location=criterion.criterion_id,
+                                    message=live_outcome.detail
+                                    or f"Live registry check {live_reason.value}",
+                                )
+                            )
+                            facts = facts.model_copy(update={"registry_status": live_reason})
+                    else:
+                        exclusions = await exact_exclusions(
+                            ctx, data.task.registry_checks, vendor, data.as_of
+                        )
+                        if not exclusions and vendor.legal_name:
+                            try:
+                                config = load_config(
+                                    FORM_FAMILIES.parents[1], data.criteria.policy_profile_id
+                                )
+                            except FileNotFoundError:
+                                config = None
+                            setting = config.profile.get("match.name_possible") if config else None
+                            if setting and isinstance(setting.value, (int, float, str)):
+                                exclusions = await possible_exclusions(
+                                    ctx,
+                                    data.task.registry_checks,
+                                    vendor,
+                                    data.as_of,
+                                    Decimal(str(setting.value)),
+                                )
                 if exclusions:
                     facts, citations = _exclusion_facts(
                         ctx,
@@ -641,7 +704,7 @@ async def _assess_vendors(ctx: RunContext, state: UnitState) -> None:
                         reported_exclusions,
                     )
                     registry_valid_until = max(hit.record.valid_until for hit in exclusions)
-                elif data.task.registry_checks.enabled:
+                elif data.task.registry_checks.enabled and facts.registry_status is None:
                     reason = (
                         NotAssessedReason.egress_denied
                         if data.task.registry_checks.mode == "live"

@@ -16,6 +16,11 @@ from .fetch_http import REDIRECTS, HttpFetch, domain, redirect_target, unavailab
 from .fetch_snapshot import SnapshotPage, SnapshotRepo, read_response, snapshot_from_manifest
 from .receipts import ReceiptCheck, ReceiptLedger, content_hash
 from .registry_energystar import RegistryRecordView, query_snapshot
+from .registry_live import (
+    LiveRegistryOutcome,
+    execute_live_registry_query,
+    source_host_for,
+)
 from .search_brave import BRAVE_HOST, brave_policy, search_brave
 from .search_snapshot import search_pages
 from .terms import SourcePolicy
@@ -129,6 +134,7 @@ class FetchGateway:
         ledger: ReceiptLedger,
         register_web: Callable[[str, bytes, str], Awaitable[tuple[str, int]]],
         clock: Callable[[], datetime],
+        source_policies: Mapping[str, SourcePolicy] | None = None,
         http: HttpFetch | None = None,
         evaluation: bool = False,
         brave_api_key: str | None = None,
@@ -140,6 +146,7 @@ class FetchGateway:
         self.mode = mode
         self.snapshot_id = snapshot_id
         self._policies = policies
+        self._source_policies = dict(source_policies or {})
         self._snapshots = snapshots
         self._ledger = ledger
         self._register_web = register_web
@@ -182,6 +189,15 @@ class FetchGateway:
         host = host.lower().rstrip(".")
         policy = self._policies.get(host) or SourcePolicy(host=host)
         return brave_policy(policy) if host == BRAVE_HOST else policy
+
+    def policy_for_source(self, source_id: str) -> SourcePolicy | None:
+        if source_id in self._source_policies:
+            policy = self._source_policies[source_id]
+            return brave_policy(policy) if policy.host == BRAVE_HOST else policy
+        for policy in self._policies.values():
+            if policy.source_id == source_id:
+                return brave_policy(policy) if policy.host == BRAVE_HOST else policy
+        return None
 
     def maker_domains(self, equipment_class: str) -> frozenset[str]:
         return frozenset(
@@ -459,7 +475,65 @@ class FetchGateway:
             raise RuntimeError(result.code)
         return self._ledger.mark_liveness(receipt_id, self._clock())
 
+    async def live_registry_lookup(
+        self,
+        source_id: str,
+        query: Mapping[str, str],
+        *,
+        purpose: str = "registry_lookup",
+    ) -> LiveRegistryOutcome:
+        if self.mode != "ONLINE" or self._evaluation or self._http is None:
+            return LiveRegistryOutcome(
+                status="egress_denied",
+                source_id=source_id,
+                terms_decision="restricted",
+                detail="Live registry lookups require ONLINE non-eval mode",
+            )
+        host = source_host_for(source_id)
+        policy = self.policy_for_source(source_id) or (
+            self.source_policy(host) if host else SourcePolicy(host=f"{source_id}.invalid")
+        )
+        if not policy.terms_ok:
+            return LiveRegistryOutcome(
+                status="terms_restricted",
+                source_id=source_id,
+                terms_decision="restricted",
+                detail="Source automation terms are missing or disabled",
+            )
+        return await execute_live_registry_query(
+            self._http,
+            source_id,
+            query,
+            purpose=purpose,
+            clock=self._clock,
+            egress_error=self._egress_error,
+            transport_error=self._transport_error,
+        )
+
     async def registry_query(
         self, source_id: str, query: Mapping[str, str]
     ) -> list[RegistryRecordView]:
-        return query_snapshot(self._registries, query) if source_id == "energystar_ups" else []
+        if source_id == "energystar_ups":
+            if self.mode != "ONLINE" and not self._evaluation:
+                return query_snapshot(self._registries, query)
+            if self._evaluation or self.mode != "ONLINE" or self._http is None:
+                raise PermissionError("EGRESS_DENIED")
+            outcome = await self.live_registry_lookup(source_id, query, purpose="registry_query")
+            if outcome.status == "egress_denied":
+                raise PermissionError("EGRESS_DENIED")
+            if outcome.status == "terms_restricted":
+                raise PermissionError("TERMS_RESTRICTED")
+            if outcome.status != "ok":
+                raise RuntimeError("SOURCE_UNAVAILABLE")
+            return [
+                RegistryRecordView(
+                    record_id=rec.record_ref,
+                    brand=rec.brand,
+                    model_number=rec.model_number,
+                    fields=dict(rec.raw or rec.fields),
+                    content_hash=rec.content_hash,
+                    retrieved_at=rec.retrieved_at,
+                )
+                for rec in outcome.records
+            ]
+        return []

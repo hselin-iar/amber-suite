@@ -70,6 +70,15 @@ class PrequalSpecialist(BaseSpecialist):
         return assessment_state(ctx, task, criteria)
 
     async def post_core(self, tool: str, outcome: CoreOutcome, ctx: RunContext) -> CoreOutcome:
+        if isinstance(outcome.data, AssessmentState):
+            for err in outcome.data.live_errors:
+                outcome.gates.append(
+                    GateEffect(
+                        "PQ-16",
+                        "partial" if outcome.findings else "abstained",
+                        error=err,
+                    )
+                )
         if not outcome.findings:
             outcome.gates.append(
                 GateEffect("PQC-15" if tool == "prequal.check_expiry" else "PQ-2", "abstained")
