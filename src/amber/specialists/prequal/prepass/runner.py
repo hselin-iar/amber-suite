@@ -91,6 +91,7 @@ def run_prepass(ctx: RunContext, document_id: str, layouts: Sequence[FormLayout]
                 *row.limits.values(),
                 row.additional_insured,
                 row.coverage_trigger,
+                row.per_project_aggregate,
             )
             if field is not None
         )

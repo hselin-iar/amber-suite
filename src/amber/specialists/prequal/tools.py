@@ -60,11 +60,13 @@ class CoverageReview:
 async def review_coverage(
     ctx: RunContext, vendor: VendorRef, prepass: PrepassResult
 ) -> CoverageReview:
-    candidates = coverage_candidates(ctx, vendor, prepass)
+    observed_terms = coverage_candidates(ctx, vendor, prepass)
+    claims = tuple(item for item in observed_terms if item.issue == "per_project_aggregate_claimed")
+    candidates = tuple(item for item in observed_terms if item.issue == "claims_made_trigger")
     if not candidates:
-        return CoverageReview()
+        return CoverageReview(claims)
     if ctx.budget.exhausted:
-        return CoverageReview(unverified=True)
+        return CoverageReview(claims, unverified=True)
     sample = [
         {
             "policy_line": item.policy_line,
@@ -93,12 +95,12 @@ async def review_coverage(
             temperature=0,
         )
     except LlmError:
-        return CoverageReview(unverified=True)
+        return CoverageReview(claims, unverified=True)
     ctx.budget.charge(tokens=result.tokens_in + result.tokens_out)
     try:
         response = CoverageResponse.model_validate(result.parsed)
     except ValidationError:
-        return CoverageReview(unverified=True)
+        return CoverageReview(claims, unverified=True)
 
     observed = {(item.policy_line, item.trigger.evidence_id): item for item in candidates}
     cited: set[tuple[str, str]] = set()
@@ -110,7 +112,7 @@ async def review_coverage(
         else:
             rejected = True
     valid = tuple(item for key, item in observed.items() if key in cited)
-    return CoverageReview(valid, unverified=rejected or cited != observed.keys())
+    return CoverageReview((*valid, *claims), unverified=rejected or cited != observed.keys())
 
 
 _SAM_EXCLUSIONS = "sam_exclusions"

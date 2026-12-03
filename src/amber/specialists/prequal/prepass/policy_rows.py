@@ -29,6 +29,7 @@ _DATE_HEADERS = {
 }
 _POLICY_NUMBER_HEADERS = {"policy number", "policy no"}
 _ADDITIONAL_INSURED_HEADERS = {"addl insr", "additional insured"}
+_AGGREGATE_HEADERS = {"aggregate applies per", "general aggregate limit applies per"}
 _COVERAGE_HEADERS = {"coverage basis", "basis of coverage", "policy trigger"}
 
 
@@ -51,6 +52,7 @@ class PolicyRow(StrictModel):
     limits: dict[str, FieldCandidate] = Field(default_factory=dict[str, FieldCandidate])
     additional_insured: FieldCandidate | None = None
     coverage_trigger: FieldCandidate | None = None
+    per_project_aggregate: FieldCandidate | None = None
 
 
 def _label(text: str) -> str:
@@ -94,6 +96,7 @@ def policy_rows(document_id: str, table: TableData) -> tuple[PolicyRow, ...]:
     expirations = [i for i, name in enumerate(header) if name in _DATE_HEADERS]
     numbers = [i for i, name in enumerate(header) if name in _POLICY_NUMBER_HEADERS]
     ai_columns = [i for i, name in enumerate(header) if name in _ADDITIONAL_INSURED_HEADERS]
+    aggregate_columns = [i for i, name in enumerate(header) if name in _AGGREGATE_HEADERS]
     coverage_columns = [i for i, name in enumerate(header) if name in _COVERAGE_HEADERS]
     if len(labels) != 1 or len(expirations) != 1:
         return ()
@@ -140,6 +143,14 @@ def policy_rows(document_id: str, table: TableData) -> tuple[PolicyRow, ...]:
                 coverage_trigger = _candidate(
                     document_id, table, index, column, "coverage_trigger", cell, line
                 )
+        per_project_aggregate = None
+        if line == "gl" and len(aggregate_columns) == 1:
+            column = aggregate_columns[0]
+            cell = row[column]
+            if cell.data_class is None and _label(cell.text) in {"project", "per project"}:
+                per_project_aggregate = _candidate(
+                    document_id, table, index, column, "aggregate_scope", cell, line
+                )
         found.append(
             PolicyRow(
                 policy_line=line,
@@ -152,6 +163,7 @@ def policy_rows(document_id: str, table: TableData) -> tuple[PolicyRow, ...]:
                 limits=limits,
                 additional_insured=additional_insured,
                 coverage_trigger=coverage_trigger,
+                per_project_aggregate=per_project_aggregate,
             )
         )
     return tuple(found)

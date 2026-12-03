@@ -4,6 +4,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal, InvalidOperation
+from typing import Literal
 
 from amber.core.contract import DataClass, Evidence, EvidenceSide
 from amber.core.contract.tasks.prequal import CriterionTemplate, EmrIssuer, EvidenceRank, VendorRef
@@ -247,6 +248,7 @@ class CoverageCandidate:
     trigger: Evidence
     row: Evidence
     identity: Evidence
+    issue: Literal["claims_made_trigger", "per_project_aggregate_claimed"]
 
 
 def coverage_candidates(
@@ -264,12 +266,25 @@ def coverage_candidates(
         return ()
     result: list[CoverageCandidate] = []
     for row in prepass.policy_rows:
-        if row.coverage_trigger is None:
-            continue
-        trigger = _verified_citation(ctx, row.coverage_trigger)
         policy = _verified_citation(ctx, row.label)
-        if trigger is not None and policy is not None:
-            result.append(CoverageCandidate(row.policy_line, trigger, policy, identity))
+        if policy is None:
+            continue
+        if row.coverage_trigger is not None:
+            trigger = _verified_citation(ctx, row.coverage_trigger)
+            if trigger is not None:
+                result.append(
+                    CoverageCandidate(
+                        row.policy_line, trigger, policy, identity, "claims_made_trigger"
+                    )
+                )
+        if row.per_project_aggregate is not None:
+            claim = _verified_citation(ctx, row.per_project_aggregate)
+            if claim is not None:
+                result.append(
+                    CoverageCandidate(
+                        row.policy_line, claim, policy, identity, "per_project_aggregate_claimed"
+                    )
+                )
     return tuple(result)
 
 

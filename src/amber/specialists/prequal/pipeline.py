@@ -794,7 +794,7 @@ async def _record_coverage(
 ) -> list[str]:
     if data.task.restrict_mode != "none":
         return []
-    seen: set[str] = set()
+    seen: set[tuple[str, str]] = set()
     open_ids: list[str] = []
     for prepass in prepasses:
         review = await review_coverage(ctx, vendor, prepass)
@@ -808,9 +808,10 @@ async def _record_coverage(
                 )
             )
         for candidate in review.supported:
-            if candidate.policy_line in seen:
+            key = (candidate.policy_line, candidate.issue)
+            if key in seen:
                 continue
-            seen.add(candidate.policy_line)
+            seen.add(key)
             citations = (candidate.trigger, candidate.row, candidate.identity)
             evidence.update((item.evidence_id, item) for item in citations)
             state.evidence.update((item.evidence_id, item) for item in citations)
@@ -818,7 +819,7 @@ async def _record_coverage(
                 criteria_set_id=data.task.criteria_set_id,
                 company_id=vendor.company_id,
                 criterion_id=None,
-                issue="claims_made_trigger",
+                issue=candidate.issue,
                 policy_line=candidate.policy_line,
                 agreement=Decimal(1),
             )
@@ -826,10 +827,18 @@ async def _record_coverage(
                 factory.build(
                     "coverage_term_issue",
                     payload.model_dump(mode="json"),
-                    statement="The certificate lists a claims-made trigger for this policy line.",
+                    statement=(
+                        "The certificate lists a claims-made trigger for this policy line."
+                        if candidate.issue == "claims_made_trigger"
+                        else "The certificate claims a per-project aggregate for this policy line."
+                    ),
                     severity="review",
                     confidence=confidence_for(
                         "judgment", "pq_coverage_v1", "table", Decimal(1), "skipped"
+                    )
+                    if candidate.issue == "claims_made_trigger"
+                    else _EXPIRY_CONFIDENCE.model_copy(
+                        update={"method": "prequal.explicit_aggregate_scope"}
                     ),
                     evidence_ids=[item.evidence_id for item in citations],
                 )
@@ -841,9 +850,9 @@ async def _record_coverage(
                 OpenItem(
                     open_item_id=item_id,
                     reason_code=OpenItemReason.COVERAGE_TERM,
-                    needed="Review how the cited policy trigger applies to this work.",
+                    needed="Review how the cited coverage term applies to this work.",
                     from_role="risk_manager",
-                    question="Can the applicable coverage and trigger be verified?",
+                    question="Can the cited coverage term be confirmed for this work?",
                     answer_schema={"document_id": "string"},
                     blocking=False,
                     deadline=None,
