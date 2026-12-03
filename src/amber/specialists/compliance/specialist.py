@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Mapping
+import json
+from collections.abc import Mapping, Sequence
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, ClassVar, cast
@@ -41,7 +42,15 @@ from amber.core.specialist import (
     ToolEntry,
     register_specialist,
 )
-from amber.core.store import ParentRef, Ref, ScopeGuard, Staleness, output_hash
+from amber.core.store import (
+    DecisionRepo,
+    FindingRepo,
+    ParentRef,
+    Ref,
+    ScopeGuard,
+    Staleness,
+    output_hash,
+)
 from amber.core.tools import ToolSet
 from amber.specialists.compliance.assemble import SEVERITY
 from amber.specialists.compliance.domain import config, dictionary, ids
@@ -117,6 +126,32 @@ _ALL_TYPES: tuple[str, ...] = (
 
 def _file_sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _decision_hash(dec: Any) -> str:
+    payload = dec.model_dump(mode="json") if hasattr(dec, "model_dump") else dec
+    encoded = json.dumps(payload, sort_keys=True, default=str).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def _read_decisions_for_subjects(
+    store_obj: Any, guard: ScopeGuard, subjects: Sequence[str]
+) -> dict[str, str]:
+    """Read HumanDecisions matching any `subject_ref`, returning `{decision_id: hash}`."""
+    if store_obj is None:
+        return {}
+    try:
+        dec_repo = store_obj.repo(DecisionRepo)
+    except Exception:
+        return {}
+    found: dict[str, str] = {}
+    for subj in dict.fromkeys(s for s in subjects if s):
+        try:
+            for dec in dec_repo.for_subject(guard, subj):
+                found[dec.decision_id] = _decision_hash(dec)
+        except Exception:
+            continue
+    return found
 
 
 def _load_dict() -> tuple[list[dictionary.DictionaryEntry], str]:
@@ -438,18 +473,22 @@ class ComplianceSpecialist(BaseSpecialist):
         needs_build = True
         rebuilt_stale = False
         loaded_reqs: dict[str, RequirementRecord] = {}
+        stored_req_findings: dict[str, tuple[str, str]] = {}
+        stored_req_set_result_id: str | None = None
         checks: list[ModelCheckRun] = []
 
         if req_set_id is not None:
-            found_set, found_reqs = self._lookup_requirement_set(req_set_id, ctx)
+            found_set, found_reqs, found_req_fids = self._lookup_requirement_set(req_set_id, ctx)
             if found_set is None:
                 raise RequirementSetNotFound(req_set_id)
             eq_class = found_set.equipment_class
+            stored_req_set_result_id = found_set.result_id
             if item_id is None:
                 item_id = found_set.item_id
             if found_set.freshness == "fresh":
                 needs_build = False
                 loaded_reqs = {r.requirement_id: r for r in found_reqs}
+                stored_req_findings = found_req_fids
             else:
                 needs_build = True
                 rebuilt_stale = True
@@ -466,6 +505,8 @@ class ComplianceSpecialist(BaseSpecialist):
             tool=tool,
             task=task.model_dump(mode="json"),
             requirement_set_id=req_set_id,
+            stored_req_set_result_id=stored_req_set_result_id,
+            stored_req_findings=stored_req_findings,
             equipment_class=eq_class,
             item_id=item_id,
             needs_build=needs_build,
@@ -493,26 +534,40 @@ class ComplianceSpecialist(BaseSpecialist):
 
     def _lookup_requirement_set(
         self, req_set_id: str, ctx: RunContext
-    ) -> tuple[RequirementSetRec | None, list[RequirementRecord]]:
+    ) -> tuple[RequirementSetRec | None, list[RequirementRecord], dict[str, tuple[str, str]]]:
         try:
             set_repo = ctx.store.repo(RequirementSetRepo)
             req_repo = ctx.store.repo(RequirementRepo)
         except (AttributeError, TypeError, NotImplementedError):
             mem = self._memory_sets.get(req_set_id)
             if mem is None:
-                return None, []
-            return mem[0], list(mem[1])
+                return None, [], {}
+            return mem[0], list(mem[1]), {}
 
         guard = ScopeGuard.for_run(ctx.scope_ids, ctx.access)
         found = set_repo.find_in_scopes(guard, sorted(ctx.scope_ids), req_set_id)
         if found is None:
             mem = self._memory_sets.get(req_set_id)
             if mem is None:
-                return None, []
-            return mem[0], list(mem[1])
+                return None, [], {}
+            return mem[0], list(mem[1]), {}
         sid, rset = found
         reqs = req_repo.list_for_set(guard, sid, req_set_id)
-        return rset, reqs
+        fids_by_req = req_repo.finding_ids_for_set(guard, sid, req_set_id)
+        stored_req_findings: dict[str, tuple[str, str]] = {}
+        try:
+            frepo = ctx.store.repo(FindingRepo)
+        except Exception:
+            frepo = None
+        for rid, fid in fids_by_req.items():
+            fhash = fid
+            if frepo is not None:
+                try:
+                    fhash = output_hash(frepo.get(guard, fid))
+                except Exception:
+                    fhash = fid
+            stored_req_findings[rid] = (fid, fhash)
+        return rset, reqs, stored_req_findings
 
     def plan_core(self, ctx: RunContext) -> CorePlan:
         """Phases per tool/freshness; on Medium/Large fans out claims per supplier doc."""
@@ -1026,29 +1081,103 @@ class ComplianceSpecialist(BaseSpecialist):
             raw_s = run_state.task.get(k)
             if isinstance(raw_s, list):
                 supplier_doc_ids.extend(str(d) for d in cast("list[Any]", raw_s))
+        submittal_id = str(run_state.task.get("submittal_id") or "")
+        pkg_decision_refs = _read_decisions_for_subjects(
+            ctx.store,
+            guard,
+            [submittal_id, run_state.item_id or "", run_state.requirement_set_id or ""],
+        )
+        for did, dhash in pkg_decision_refs.items():
+            run_state.decisions_read[did] = (did, dhash)
+
         for vf in verdict_findings:
             v_parents: list[ParentRef] = [*verdict_cfg_parents]
             v_rid = str(vf.payload.get("requirement_id") or "")
             if v_rid in req_findings:
                 rf = req_findings[v_rid]
                 v_parents.append(ParentRef(id=rf.finding_id, kind="finding", hash=output_hash(rf)))
+            elif v_rid in run_state.stored_req_findings:
+                sfid, shash = run_state.stored_req_findings[v_rid]
+                v_parents.append(ParentRef(id=sfid, kind="finding", hash=shash))
             elif v_rid in run_state.requirements:
-                # Requirement comes from a stored set; depend on spec docs/set if present
+                # Requirement comes from an in-memory set; depend on spec docs/set if present
                 for d in sorted(build_doc_ids):
                     if d in run_state.source_doc_hashes:
                         v_parents.append(
                             ParentRef(id=d, kind="document", hash=run_state.source_doc_hashes[d])
                         )
-            # Every supplier doc cited/read for claims in this run
-            for d in sorted(set(supplier_doc_ids)):
+            # Every supplier doc & declaration transmittal read for claims in this run
+            decl_doc_ids = [decl.document_id for decl in run_state.declarations.values()]
+            for d in sorted({*supplier_doc_ids, *decl_doc_ids}):
                 if d in run_state.source_doc_hashes:
                     v_parents.append(
                         ParentRef(id=d, kind="document", hash=run_state.source_doc_hashes[d])
                     )
+            pair_key = str(vf.payload.get("pair_key") or "")
+            pair_decs = {
+                **pkg_decision_refs,
+                **_read_decisions_for_subjects(
+                    ctx.store,
+                    guard,
+                    [vf.subject_key, vf.finding_id, pair_key, v_rid],
+                ),
+            }
+            for did, dhash in sorted(pair_decs.items()):
+                run_state.decisions_read[did] = (did, dhash)
+                v_parents.append(ParentRef(id=did, kind="decision", hash=dhash))
             if v_parents:
                 await staleness.record_edges(
                     child=Ref(id=vf.finding_id, kind="finding"),
                     parents=v_parents,
+                )
+
+        # package_* findings depend on transmittal + submittal docs & SD-list req finding (§P.5)
+        pkg_doc_ids = sorted(
+            {*supplier_doc_ids, *(d.document_id for d in run_state.declarations.values())}
+        )
+        sd_req_parents: list[ParentRef] = []
+        for rid, rf in sorted(req_findings.items()):
+            req_obj = run_state.requirements.get(rid)
+            param = req_obj.draft.parameter.casefold() if req_obj else ""
+            if "sd" in param or "submittal" in param:
+                sd_req_parents.append(
+                    ParentRef(id=rf.finding_id, kind="finding", hash=output_hash(rf))
+                )
+        for rid, (sfid, shash) in sorted(run_state.stored_req_findings.items()):
+            req_obj = run_state.requirements.get(rid)
+            param = req_obj.draft.parameter.casefold() if req_obj else ""
+            if "sd" in param or "submittal" in param:
+                sd_req_parents.append(ParentRef(id=sfid, kind="finding", hash=shash))
+        if not sd_req_parents:
+            sd_req_parents = [
+                *(
+                    ParentRef(id=rf.finding_id, kind="finding", hash=output_hash(rf))
+                    for _, rf in sorted(req_findings.items())
+                ),
+                *(
+                    ParentRef(id=sfid, kind="finding", hash=shash)
+                    for _, (sfid, shash) in sorted(run_state.stored_req_findings.items())
+                ),
+            ]
+        for pf in package_findings:
+            p_parents: list[ParentRef] = [
+                ParentRef(id=d, kind="document", hash=run_state.source_doc_hashes[d])
+                for d in pkg_doc_ids
+                if d in run_state.source_doc_hashes
+            ]
+            prid = pf.payload.get("requirement_id")
+            if isinstance(prid, str) and prid in req_findings:
+                rf = req_findings[prid]
+                p_parents.append(ParentRef(id=rf.finding_id, kind="finding", hash=output_hash(rf)))
+            elif isinstance(prid, str) and prid in run_state.stored_req_findings:
+                sfid, shash = run_state.stored_req_findings[prid]
+                p_parents.append(ParentRef(id=sfid, kind="finding", hash=shash))
+            else:
+                p_parents.extend(sd_req_parents)
+            if p_parents:
+                await staleness.record_edges(
+                    child=Ref(id=pf.finding_id, kind="finding"),
+                    parents=p_parents,
                 )
 
         if summary_finding is not None:
@@ -1107,7 +1236,7 @@ class ComplianceSpecialist(BaseSpecialist):
         if run_state.requirement_set_id and ("result", run_state.requirement_set_id) not in seen:
             deps.append(
                 DependsOn(
-                    ref_id=run_state.requirement_set_id,
+                    ref_id=run_state.stored_req_set_result_id or run_state.requirement_set_id,
                     kind="result",
                     version="1",
                     content_hash=digest26(
@@ -1115,6 +1244,13 @@ class ComplianceSpecialist(BaseSpecialist):
                     ),
                 )
             )
+            seen.add(("result", run_state.requirement_set_id))
+        for did, (_, dhash) in sorted(run_state.decisions_read.items()):
+            if ("decision", did) not in seen:
+                deps.append(
+                    DependsOn(ref_id=did, kind="decision", version=None, content_hash=dhash)
+                )
+                seen.add(("decision", did))
         return env.model_copy(update={"depends_on": deps})
 
 

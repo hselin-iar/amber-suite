@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import dataclasses
+import hashlib
+import json
+from collections.abc import Sequence
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, ClassVar, cast
@@ -39,7 +42,15 @@ from amber.core.specialist import (
     ToolEntry,
     register_specialist,
 )
-from amber.core.store import CompanyRepo, ParentRef, Ref, Staleness, output_hash
+from amber.core.store import (
+    CompanyRepo,
+    DecisionRepo,
+    ParentRef,
+    Ref,
+    ScopeGuard,
+    Staleness,
+    output_hash,
+)
 from amber.core.tools import ToolSet
 from amber.specialists.bid_leveling import handoffs as bl_handoffs
 from amber.specialists.bid_leveling import ids as bl_ids
@@ -49,7 +60,12 @@ from amber.specialists.bid_leveling.calcs import (
     register_bid_leveling_calcs,
 )
 from amber.specialists.bid_leveling.confidence import confidence_for
-from amber.specialists.bid_leveling.config import BlConfig, default_config_root, load_bl_config
+from amber.specialists.bid_leveling.config import (
+    BlConfig,
+    config_hash,
+    default_config_root,
+    load_bl_config,
+)
 from amber.specialists.bid_leveling.domain.arithmetic import check_arith, version_diff
 from amber.specialists.bid_leveling.domain.bands import estimate_band
 from amber.specialists.bid_leveling.domain.escalation import exposure_band, select_series
@@ -732,6 +748,7 @@ class BidLevelingSpecialist(BaseSpecialist):
                 except Exception:
                     upstream_by_res[uref.result_id] = []
             accepted_up, lb_checks = bl_handoffs.consume_upstream_results(session, upstream_by_res)
+            session.accepted_upstream = list(accepted_up)
             if lb_checks:
                 session.rule_effects.append(
                     RuleEffect(rule_id="BL-LINKBACK", checks=tuple(lb_checks))
@@ -837,6 +854,7 @@ class BidLevelingSpecialist(BaseSpecialist):
                             plug_band_high_pct=pcts[1]
                             if prop.basis == "P2_owner_estimate"
                             else None,
+                            decision_ref=prop.ref if prop.basis == "P4_human" else None,
                         )
                     )
                 else:
@@ -1456,6 +1474,67 @@ class BidLevelingSpecialist(BaseSpecialist):
         # Ordering statement
         if "ordering" in session.requested_outputs:
             final_ordering: Ordering = post_state.ordering
+            lm_fid_by_bb: dict[tuple[str, str], str] = {}
+            lm_status_by_bb: dict[tuple[str, str], str] = {}
+            adj_lids_by_bid: dict[str, set[str]] = {}
+            blocking_fids: list[str] = []
+            for f in findings:
+                if f.severity == "blocking" and f.finding_id not in blocking_fids:
+                    blocking_fids.append(f.finding_id)
+                bid = f.payload.get("bidder_id")
+                lid = f.payload.get("baseline_line_id")
+                if not isinstance(bid, str) or not isinstance(lid, str) or not lid:
+                    continue
+                if f.type == "line_mapping":
+                    lm_fid_by_bb[(bid, lid)] = f.finding_id
+                    lm_status_by_bb[(bid, lid)] = str(f.payload.get("mapping_status") or "included")
+                elif f.type == "adjustment" and f.payload.get("bucket") in (
+                    "estimated",
+                    "unpriced",
+                ):
+                    adj_lids_by_bid.setdefault(bid, set()).add(lid)
+
+            driving_pairs: list[tuple[str, str]] = [
+                (p.lower, p.higher)
+                for p in post_state.pair_verdicts
+                if p.relation == "too_close_to_call" and p.lower != p.higher
+            ]
+            if not post_state.rank_robust:
+                ordered_ranges = sorted(
+                    (
+                        b.leveled_range
+                        for b in post_state.core.bundles.values()
+                        if b.leveled_range is not None
+                    ),
+                    key=lambda r: (r.low, r.high, r.bidder_id),
+                )
+                for idx in range(len(ordered_ranges) - 1):
+                    pair_b = (ordered_ranges[idx].bidder_id, ordered_ranges[idx + 1].bidder_id)
+                    if pair_b not in driving_pairs and pair_b[0] != pair_b[1]:
+                        driving_pairs.append(pair_b)
+
+            driving_fids: list[str] = []
+            for left_b, right_b in driving_pairs:
+                shared_lids = sorted(
+                    {
+                        lid
+                        for (b, lid) in lm_fid_by_bb
+                        if b == left_b and (right_b, lid) in lm_fid_by_bb
+                    }
+                )
+                prioritized = [
+                    lid
+                    for lid in shared_lids
+                    if lm_status_by_bb.get((left_b, lid)) != "included"
+                    or lm_status_by_bb.get((right_b, lid)) != "included"
+                    or lid in adj_lids_by_bid.get(left_b, ())
+                    or lid in adj_lids_by_bid.get(right_b, ())
+                ]
+                for lid in prioritized or shared_lids:
+                    for fid in (lm_fid_by_bb[(left_b, lid)], lm_fid_by_bb[(right_b, lid)]):
+                        if fid not in driving_fids:
+                            driving_fids.append(fid)
+
             oeids = _cite_calc(
                 "bl.ordering.v1", f"ord:{session.package_id}", final_ordering, priced=True
             )
@@ -1466,6 +1545,8 @@ class BidLevelingSpecialist(BaseSpecialist):
                         "item_id": session.item.item_id if session.item else session.package_id,
                         "ordering": final_ordering,
                         "rank_robust_to_commercial": post_state.rank_robust,
+                        "blocking_finding_ids": blocking_fids,
+                        "driving_finding_ids": driving_fids,
                         "pairs": [
                             {
                                 "lower_bidder_id": p.lower,
@@ -1636,6 +1717,16 @@ class BidLevelingSpecialist(BaseSpecialist):
                     content_hash=session.cfg.config_hash,
                 )
             )
+        if session:
+            for did, dhash in sorted(session.decisions_read.items()):
+                deps.append(
+                    DependsOn(
+                        ref_id=did,
+                        kind="decision",
+                        version=None,
+                        content_hash=dhash,
+                    )
+                )
 
         needs_rev = (
             env.status == "needs_human"
@@ -1684,12 +1775,18 @@ def _load_snapshot_if_available(
     return None, False
 
 
+def _bl_decision_hash(dec: Any) -> str:
+    payload = dec.model_dump(mode="json") if hasattr(dec, "model_dump") else dec
+    encoded = json.dumps(payload, sort_keys=True, default=str).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
 async def _record_bl_staleness(
     session: BidLevelingSession,
     findings: list[Finding],
     ctx: RunContext,
 ) -> None:
-    """Record BL staleness edges from read docs, upstream findings, snapshots, and config."""
+    """Record BL staleness edges from read docs, upstream findings, decisions, and config."""
     store_obj = cast("Any", getattr(ctx, "store", None))
     if store_obj is None:
         return
@@ -1698,10 +1795,27 @@ async def _record_bl_staleness(
     except Exception:
         return
 
+    cfg_root = default_config_root()
+
+    def _safe_cfg_hash(rel_parts: tuple[str, ...], fallback: str) -> str:
+        p = cfg_root.joinpath(*rel_parts)
+        return config_hash(p) if p.exists() else fallback
+
+    tax_hash = _safe_cfg_hash(("bid_leveling", "taxonomy.yaml"), session.cfg.config_hash)
+    syn_hash = _safe_cfg_hash(("bid_leveling", "synonyms.yaml"), session.cfg.config_hash)
+    alias_hash = _safe_cfg_hash(("bid_leveling", "index_aliases.yaml"), session.cfg.config_hash)
+    cls_hash = _safe_cfg_hash(("bid_leveling", "class_defaults.yaml"), session.cfg.config_hash)
+    atomizer_hash = hashlib.sha256(f"atomizer:{bl_ids.ATOMIZER_VERSION}".encode()).hexdigest()
+
     doc_hashes: dict[str, str] = {}
     all_doc_ids = list(session.scope_doc_ids)
+    if session.owner_estimate_document_id:
+        all_doc_ids.append(session.owner_estimate_document_id)
     for bid in session.bids_by_id.values():
         all_doc_ids.extend(bid.document_ids)
+    for ev in session.recorded_evidence.values():
+        if ev.document_id:
+            all_doc_ids.append(ev.document_id)
     for doc_id in dict.fromkeys(all_doc_ids):
         try:
             doc_rec = ctx.docs.document(doc_id)
@@ -1712,8 +1826,40 @@ async def _record_bl_staleness(
         except Exception:
             doc_hashes[doc_id] = "unknown"
 
+    dec_repo: Any = None
+    guard = ScopeGuard.for_run(ctx.scope_ids, ctx.access)
+    try:
+        dec_repo = store_obj.repo(DecisionRepo)
+    except Exception:
+        dec_repo = None
+
+    dec_hashes_by_id: dict[str, str] = {}
+    dec_ids_by_subject: dict[str, list[str]] = {}
+    query_subjects = [
+        session.package_id,
+        session.baseline_id or "",
+        *session.bids_by_id.keys(),
+        *(f"proxy:{b}" for b in session.bids_by_id),
+    ]
+    for f in findings:
+        dref = f.payload.get("decision_ref")
+        if isinstance(dref, str) and dref:
+            query_subjects.append(dref)
+            dec_hashes_by_id.setdefault(dref, hashlib.sha256(dref.encode("utf-8")).hexdigest())
+    if dec_repo is not None:
+        for subj in dict.fromkeys(s for s in query_subjects if s):
+            try:
+                for dec in dec_repo.for_subject(guard, subj):
+                    dh = _bl_decision_hash(dec)
+                    dec_hashes_by_id[dec.decision_id] = dh
+                    session.decisions_read[dec.decision_id] = dh
+                    dec_ids_by_subject.setdefault(subj, []).append(dec.decision_id)
+            except Exception:
+                continue
+
     baseline_by_lid: dict[str, Finding] = {}
     range_by_bid: dict[str, Finding] = {}
+    mappings_by_bb: dict[tuple[str, str], Finding] = {}
     ordering_parents: list[Finding] = []
     for f in findings:
         if f.type == "baseline_line":
@@ -1727,6 +1873,19 @@ async def _record_bl_staleness(
             ordering_parents.append(f)
         elif f.type == "commercial_risk":
             ordering_parents.append(f)
+        elif f.type == "line_mapping":
+            bid = f.payload.get("bidder_id")
+            lid = f.payload.get("baseline_line_id")
+            if isinstance(bid, str) and isinstance(lid, str):
+                mappings_by_bb[(bid, lid)] = f
+        elif f.type in (
+            "arithmetic_conflict",
+            "possible_material_deviation",
+            "injection_text",
+        ) or (f.type == "bid_intake" and not bool(f.payload.get("intake_ok", True))):
+            ordering_parents.append(f)
+
+    accepted_up = list(session.accepted_upstream)
 
     for f in findings:
         parents: list[ParentRef] = []
@@ -1751,6 +1910,24 @@ async def _record_bl_staleness(
                 parents.append(
                     ParentRef(id=rng_f.finding_id, kind="finding", hash=output_hash(rng_f))
                 )
+            lid = f.payload.get("baseline_line_id")
+            for peer_bid, peer_entry in sorted(session.bids_by_id.items()):
+                if peer_bid == bid:
+                    continue
+                for d in peer_entry.document_ids:
+                    parents.append(
+                        ParentRef(id=d, kind="document", hash=doc_hashes.get(d, "unknown"))
+                    )
+                if isinstance(lid, str) and (peer_bid, lid) in mappings_by_bb:
+                    pm = mappings_by_bb[(peer_bid, lid)]
+                    parents.append(
+                        ParentRef(id=pm.finding_id, kind="finding", hash=output_hash(pm))
+                    )
+                elif peer_bid in range_by_bid:
+                    pr = range_by_bid[peer_bid]
+                    parents.append(
+                        ParentRef(id=pr.finding_id, kind="finding", hash=output_hash(pr))
+                    )
         else:
             bid = f.payload.get("bidder_id")
             if isinstance(bid, str) and bid in session.bids_by_id:
@@ -1762,21 +1939,102 @@ async def _record_bl_staleness(
             if isinstance(lid, str) and lid in baseline_by_lid:
                 bf = baseline_by_lid[lid]
                 parents.append(ParentRef(id=bf.finding_id, kind="finding", hash=output_hash(bf)))
-            parents.append(
-                ParentRef(
-                    id="config:taxonomy.yaml",
-                    kind="config",
-                    hash=session.cfg.config_hash,
-                )
+            parents.extend(
+                [
+                    ParentRef(id="config:atomizer", kind="config", hash=atomizer_hash),
+                    ParentRef(id="config:synonyms.yaml", kind="config", hash=syn_hash),
+                    ParentRef(id="config:taxonomy.yaml", kind="config", hash=tax_hash),
+                ]
             )
-            if f.type == "commercial_risk" and session.snapshot is not None:
-                parents.append(
-                    ParentRef(
-                        id=f"snapshot:{session.snapshot.snapshot_id}",
-                        kind="snapshot",
-                        hash=session.snapshot.content_hash,
-                    )
+            if f.type == "adjustment":
+                basis = f.payload.get("plug_basis")
+                if basis == "P2_owner_estimate":
+                    est_docs: set[str] = set()
+                    if session.owner_estimate_document_id:
+                        est_docs.add(session.owner_estimate_document_id)
+                    if isinstance(lid, str) and lid in session.owner_estimate_evidence_by_line:
+                        oe_ev = session.recorded_evidence.get(
+                            session.owner_estimate_evidence_by_line[lid]
+                        )
+                        if oe_ev is not None and oe_ev.document_id:
+                            est_docs.add(oe_ev.document_id)
+                    for ev_id in cast("Sequence[Any]", f.payload.get("basis_evidence_ids") or ()):
+                        ev_rec = session.recorded_evidence.get(str(ev_id))
+                        if ev_rec is not None and ev_rec.document_id:
+                            est_docs.add(ev_rec.document_id)
+                    for edoc in sorted(est_docs):
+                        parents.append(
+                            ParentRef(
+                                id=edoc,
+                                kind="document",
+                                hash=doc_hashes.get(edoc, "unknown"),
+                            )
+                        )
+                elif basis == "P4_human":
+                    dref = f.payload.get("decision_ref")
+                    if isinstance(dref, str) and dref:
+                        parents.append(
+                            ParentRef(
+                                id=dref,
+                                kind="decision",
+                                hash=dec_hashes_by_id.get(
+                                    dref, hashlib.sha256(dref.encode("utf-8")).hexdigest()
+                                ),
+                            )
+                        )
+            elif f.type == "commercial_risk":
+                parents.extend(
+                    [
+                        ParentRef(id="config:index_aliases.yaml", kind="config", hash=alias_hash),
+                        ParentRef(id="config:class_defaults.yaml", kind="config", hash=cls_hash),
+                    ]
                 )
+                if session.snapshot is not None:
+                    parents.append(
+                        ParentRef(
+                            id=f"snapshot:{session.snapshot.snapshot_id}",
+                            kind="snapshot",
+                            hash=session.snapshot.content_hash,
+                        )
+                    )
+                if isinstance(bid, str):
+                    for did in sorted(
+                        set(dec_ids_by_subject.get(f"proxy:{bid}", ()))
+                        | set(dec_ids_by_subject.get(bid, ()))
+                    ):
+                        parents.append(
+                            ParentRef(id=did, kind="decision", hash=dec_hashes_by_id[did])
+                        )
+            elif f.type == "line_mapping" and isinstance(bid, str):
+                bundle = session.bundles.get(bid)
+                if f.payload.get("mapping_status") == "alternate" or (
+                    bundle is not None and bundle.holds.held_compliance
+                ):
+                    for uf in accepted_up:
+                        ubid = uf.payload.get("bidder_id") or uf.payload.get("record_ref")
+                        if uf.type.startswith("verdict_") and (ubid is None or ubid == bid):
+                            parents.append(
+                                ParentRef(
+                                    id=uf.finding_id,
+                                    kind="finding",
+                                    hash=output_hash(uf),
+                                )
+                            )
+            elif f.type == "delivery_claim" and isinstance(bid, str):
+                del_ev_id = str(f.payload.get("delivery_evidence_id") or "")
+                for uf in accepted_up:
+                    ubid = uf.payload.get("bidder_id") or uf.payload.get("record_ref")
+                    udev = str(uf.payload.get("delivery_evidence_id") or "")
+                    if uf.type in ("quote_check", "scenario_result") and (
+                        ubid == bid or (del_ev_id and udev == del_ev_id)
+                    ):
+                        parents.append(
+                            ParentRef(
+                                id=uf.finding_id,
+                                kind="finding",
+                                hash=output_hash(uf),
+                            )
+                        )
 
         if parents:
             # Deduplicate while preserving deterministic order.

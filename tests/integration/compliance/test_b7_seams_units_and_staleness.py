@@ -15,7 +15,9 @@ import pytest
 from amber.core.agent import PipelineSpec, Step, UnitScheduler, UnitState
 from amber.core.contract import Access, Request
 from amber.core.contract.base import SCHEMA_VERSION
+from amber.core.contract.decisions import HumanDecision
 from amber.core.contract.events import StaleCause
+from amber.core.contract.registries import DecisionKind
 from amber.core.contract.tasks.compliance import (
     CheckCandidateTask,
     CheckSubmittalTask,
@@ -25,6 +27,7 @@ from amber.core.contract.tasks.schedule_risk import AssessDeliveryRiskTask
 from amber.core.llm import LLMGateway, load_models
 from amber.core.specialist import CorePlan, RunContext
 from amber.core.store import (
+    DecisionRepo,
     FindingRepo,
     ParentRef,
     Ref,
@@ -610,23 +613,35 @@ async def test_compliance_staleness_addendum_and_datasheet_rev(tmp_path: Path) -
         rrepo = ResultRepo(store)
         await rrepo.save(guard, "SCOPE-1", build_env)
 
-        env = await spec.run("compliance.check_submittal", ctx.request, ctx)
+        req_f = next(f for f in build_env.findings if f.type == "requirement_record")
+        req_set_id = str(req_f.payload["requirement_set_id"])
+
+        sub_task = {
+            "requirement_set_id": req_set_id,
+            "submittal_id": "SUB-STALE",
+            "submittal_revision": "R2",
+            "submittal_document_ids": ["DOC-SUB-REV2"],
+            "offered_items": [{"item_id": "IT-1"}],
+            "long_lead": True,
+            "request_alternatives": False,
+        }
+        sub_ctx = dataclasses.replace(
+            ctx,
+            request=ctx.request.model_copy(
+                update={
+                    "document_ids": ["DOC-SUB-REV2"],
+                    "task": sub_task,
+                }
+            ),
+        )
+        env = await spec.run("compliance.check_submittal", sub_ctx.request, sub_ctx)
         assert env.errors == []
         await rrepo.save(guard, "SCOPE-1", env)
 
-        req_f = next(f for f in build_env.findings if f.type == "requirement_record")
         ver_f = next(f for f in env.findings if f.type.startswith("verdict_"))
         sum_f = next(f for f in env.findings if f.type == "submittal_summary")
 
-        # Connect verdict to persisted requirement_record finding + datasheet for cross-run check
         st = Staleness(store)
-        await st.record_edges(
-            Ref(id=ver_f.finding_id, kind="finding"),
-            [
-                ParentRef(id=req_f.finding_id, kind="finding", hash=output_hash(req_f)),
-                ParentRef(id="DOC-SUB-REV2", kind="document", hash="sha-DOC-SUB-REV2"),
-            ],
-        )
 
         ev_ctx = EventContext(
             correlation_id=env.correlation_id,
@@ -670,6 +685,84 @@ async def test_compliance_staleness_addendum_and_datasheet_rev(tmp_path: Path) -
         assert ver_f.finding_id in stale_add_ids
         assert sum_f.finding_id in stale_add_ids
         assert req_f.finding_id in set(frepo.stale(guard))
+    finally:
+        await store.stop()
+        store.close()
+
+
+@pytest.mark.asyncio
+async def test_compliance_staleness_decision_parent(tmp_path: Path) -> None:
+    """HumanDecision on submittal is recorded in depends_on and verdict Staleness edges."""
+    store = await open_store(sqlite_url(tmp_path / "comp_dec.db"))
+    try:
+        guard = ScopeGuard.for_run(
+            ["SCOPE-1"], Access(roles=["submittal_reviewer"], price_view=False)
+        )
+        sh = StoreHandle(store, guard, "SCOPE-1")
+        await DecisionRepo(store).append(
+            guard,
+            "SCOPE-1",
+            HumanDecision(
+                decision_id="DEC-COMP-1",
+                kind=DecisionKind.OPEN_ITEM_ANSWER,
+                subject_ref="SUB-DEC",
+                subject_hash="h-sub",
+                decided_by="reviewer@test",
+                decided_at=datetime(2026, 11, 20, 12, 0, tzinfo=UTC),
+                decision={"accepted": True},
+                reasons=["Engineer clarified spec deviation"],
+            ),
+        )
+        docs = FakeComplianceDocs(
+            scope_ids=frozenset({"SCOPE-1"}),
+            docs={
+                "DOC-SPEC": ("SCOPE-1", "spec", SPEC_TEXT),
+                "DOC-SUB": ("SCOPE-1", "SD-03", SUB_OK_TEXT),
+            },
+        )
+        task = {
+            "spec_document_ids": ["DOC-SPEC"],
+            "spec_sections": ["26 32 15"],
+            "equipment_class": "generator_diesel",
+            "submittal_id": "SUB-DEC",
+            "submittal_revision": "R1",
+            "submittal_document_ids": ["DOC-SUB"],
+            "offered_items": [{"item_id": "IT-1"}],
+            "request_alternatives": False,
+        }
+        ctx = _ctx_for(
+            tool="compliance.check_submittal",
+            task=task,
+            doc_ids=["DOC-SPEC", "DOC-SUB"],
+            docs=docs,
+            scope_ids=frozenset({"SCOPE-1"}),
+            store=sh,
+            size="medium",
+        )
+        env = await ComplianceSpecialist().run("compliance.check_submittal", ctx.request, ctx)
+        assert env.errors == []
+        assert any(d.kind == "decision" and d.ref_id == "DEC-COMP-1" for d in env.depends_on)
+        await ResultRepo(store).save(guard, "SCOPE-1", env)
+
+        ver_f = next(f for f in env.findings if f.type.startswith("verdict_"))
+        sum_f = next(f for f in env.findings if f.type == "submittal_summary")
+        ev_ctx = EventContext(
+            correlation_id=env.correlation_id,
+            request_id=env.request_id,
+            run_id=env.run.run_id,
+            span_id="SP-1",
+            specialist="spec_submittal_compliance",
+            scope_id="SCOPE-1",
+            clock=FakeClock(),
+        )
+        stale_dec = await Staleness(store).invalidate(
+            Ref(id="DEC-COMP-1", kind="decision"),
+            StaleCause(kind="decision", ref="DEC-COMP-1", version_hash="dec-v2"),
+            ev_ctx,
+        )
+        stale_ids = {r.id for r in stale_dec}
+        assert ver_f.finding_id in stale_ids
+        assert sum_f.finding_id in stale_ids
     finally:
         await store.stop()
         store.close()

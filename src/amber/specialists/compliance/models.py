@@ -175,6 +175,9 @@ class RunState(StrictModel):
     needs_build: bool = True
     rebuilt_from_stale: bool = False
     persisted_requirement_set_scope: str | None = None
+    stored_req_set_result_id: str | None = None
+    stored_req_findings: dict[str, tuple[str, str]] = Field(default_factory=dict)
+    decisions_read: dict[str, tuple[str, str]] = Field(default_factory=dict)
     source_doc_hashes: dict[str, str] = Field(default_factory=dict)
     doc_routes: dict[str, str] = Field(default_factory=dict)
     doc_types: dict[str, str] = Field(default_factory=dict)
