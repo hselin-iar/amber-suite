@@ -3,7 +3,7 @@
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import date
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Self
 
@@ -27,9 +27,11 @@ from amber.core.contract.tasks.prequal import (
     CriterionResultPayload,
     CriterionStatus,
     CriterionTemplate,
+    EvidenceRank,
     ExpiryBeforeMilestonePayload,
     NotAssessedReason,
     PossibleAlterationPayload,
+    RegistryExclusionHitPayload,
     ScreenCounts,
     ScreenResult,
     VendorRef,
@@ -39,7 +41,7 @@ from amber.core.evidence import CiteError
 from amber.core.specialist import RunContext
 from amber.core.store import EvidenceRepo, ResultRepo, ScopeGuard, ScopeViolation, Store
 from amber.specialists.prequal.domain.expiry import expiries_before_milestones
-from amber.specialists.prequal.facts_builder import certificate_facts
+from amber.specialists.prequal.facts_builder import form_facts
 from amber.specialists.prequal.findings import FindingFactory
 from amber.specialists.prequal.models import CriteriaSet, Criterion
 from amber.specialists.prequal.prepass.classify_guess import FormLayout, load_form_families
@@ -47,7 +49,11 @@ from amber.specialists.prequal.prepass.runner import PrepassResult
 from amber.specialists.prequal.repo import PrequalRepo, StoredVendorScreen
 from amber.specialists.prequal.rules.aggregate import CriterionAssessment, screen_result
 from amber.specialists.prequal.rules.criteria import CriterionEval, CriterionFacts, check_criterion
-from amber.specialists.prequal.tools import read_vendor_prepasses
+from amber.specialists.prequal.tools import (
+    VerifiedExclusion,
+    exact_exclusions,
+    read_vendor_prepasses,
+)
 
 FORM_FAMILIES = Path(__file__).resolve().parents[4] / "config" / "prequal" / "form_families"
 
@@ -85,6 +91,40 @@ class StoredExpiryFacts(StrictModel):
     package_id: str | None = None
 
 
+def _decimal_from_store(value: str) -> Decimal | str:
+    try:
+        parsed = Decimal(value)
+    except InvalidOperation:
+        return value
+    return parsed if parsed.is_finite() else value
+
+
+def _evaluate(criterion: Criterion, facts: CriterionFacts) -> CriterionEval:
+    # JSON stores decimals as strings. Restore them only for numeric operators
+    # (or equality on an explicitly numeric unit), preserving textual enum values.
+    numeric = criterion.operator in {">=", "<="} or (
+        criterion.operator == "=="
+        and criterion.unit
+        in {
+            "USD",
+            "ratio",
+            "rate_per_100_fte",
+            "mod_factor",
+            "days",
+        }
+    )
+    if numeric:
+        if isinstance(criterion.threshold, str):
+            criterion = criterion.model_copy(
+                update={"threshold": _decimal_from_store(criterion.threshold)}
+            )
+        if isinstance(facts.observed_value, str):
+            facts = facts.model_copy(
+                update={"observed_value": _decimal_from_store(facts.observed_value)}
+            )
+    return check_criterion(criterion, facts)
+
+
 def recheck_saved_evaluations(
     rows: Sequence[SavedCriterionEvaluation], as_of: date
 ) -> tuple[CriterionEval, ...]:
@@ -97,7 +137,7 @@ def recheck_saved_evaluations(
         if row.registry_valid_until is not None and row.registry_valid_until < as_of:
             registry_status = NotAssessedReason.snapshot_stale
         facts = row.facts.model_copy(update={"as_of": as_of, "registry_status": registry_status})
-        evaluations.append(check_criterion(row.criterion, facts))
+        evaluations.append(_evaluate(row.criterion, facts))
     return tuple(evaluations)
 
 
@@ -220,7 +260,7 @@ def _append_recheck(
                     statement=(
                         "The criterion was rechecked on the requested date."
                         if rechecking
-                        else "The criterion was evaluated using the cited certificate."
+                        else "The criterion was evaluated using the cited evidence."
                     ),
                     severity="review" if status != CriterionStatus.met else "info",
                     confidence=_EXPIRY_CONFIDENCE,
@@ -425,6 +465,76 @@ def _request_security_review(
     )
 
 
+def _exclusion_facts(
+    ctx: RunContext,
+    state: UnitState,
+    factory: FindingFactory,
+    vendor: VendorRef,
+    criterion: Criterion,
+    hits: tuple[VerifiedExclusion, ...],
+    as_of: date,
+    reported: set[str],
+) -> tuple[CriterionFacts, tuple[Evidence, ...]]:
+    cited: dict[str, Evidence] = {}
+    for hit in hits:
+        record = hit.record
+        cited.update((item.evidence_id, item) for item in hit.evidence)
+        if record.record_ref in reported:
+            continue
+        reported.add(record.record_ref)
+        payload = RegistryExclusionHitPayload(
+            criteria_set_id=criterion.criteria_set_id,
+            company_id=vendor.company_id,
+            criterion_id=criterion.criterion_id,
+            registry_source_id=hit.source_id,
+            snapshot_id=record.snapshot_id,
+            record_ref=record.record_ref,
+            uei=record.uei,
+        )
+        finding = _computed(
+            factory.build(
+                "registry_exclusion_hit",
+                payload.model_dump(mode="json"),
+                statement="The vendor identifier matches an active registry record.",
+                severity="blocking",
+                confidence=Confidence(
+                    band="medium",
+                    kind="match",
+                    calibration="uncalibrated",
+                    method="prequal.verified_registry_identifier",
+                ),
+                evidence_ids=[item.evidence_id for item in hit.evidence],
+            )
+        )
+        state.findings.append(finding)
+        state.open_items.append(
+            OpenItem(
+                open_item_id="OI-"
+                + ids.digest26(
+                    [ctx.run_id, criterion.criterion_id, vendor.company_id, record.record_ref]
+                ),
+                reason_code=OpenItemReason.POLICY_DECISION_NEEDED,
+                needed=f"Review the registry record matched to {vendor.company_id}.",
+                from_role="counsel",
+                question="What action should follow from the exact identifier match?",
+                answer_schema={"decision": "string"},
+                blocking=True,
+                deadline=None,
+                finding_ids=[finding.finding_id],
+                owner_role="qualification_officer",
+            )
+        )
+    return (
+        CriterionFacts(
+            as_of=as_of,
+            evidence_ids=tuple(sorted(cited)),
+            evidence_rank=EvidenceRank.issuing_authority,
+            active_exact_exclusion=True,
+        ),
+        tuple(cited.values()),
+    )
+
+
 async def _assess_vendors(ctx: RunContext, state: UnitState) -> None:
     data = state.data
     if not isinstance(data, AssessmentState):
@@ -448,8 +558,45 @@ async def _assess_vendors(ctx: RunContext, state: UnitState) -> None:
                 _request_security_review(ctx, state, data, vendor, prepass, factory)
         rows: list[SavedCriterionEvaluation] = []
         evidence: dict[str, Evidence] = {}
+        exclusions: tuple[VerifiedExclusion, ...] | None = None
+        reported_exclusions: set[str] = set()
         for criterion in data.criteria.criteria:
-            facts, citations = certificate_facts(ctx, vendor, criterion, prepasses, data.as_of)
+            restricted = data.task.restrict_mode != "none" or any(
+                criterion.template in templates
+                for templates in data.criteria.restricted_templates.values()
+            )
+            facts, citations = form_facts(ctx, vendor, criterion, prepasses, data.as_of)
+            registry_valid_until = None
+            if (
+                criterion.template == CriterionTemplate.exclusion_screen
+                and not restricted
+                and not criterion.info_only
+            ):
+                if exclusions is None:
+                    exclusions = await exact_exclusions(
+                        ctx, data.task.registry_checks, vendor, data.as_of
+                    )
+                if exclusions:
+                    facts, citations = _exclusion_facts(
+                        ctx,
+                        state,
+                        factory,
+                        vendor,
+                        criterion,
+                        exclusions,
+                        data.as_of,
+                        reported_exclusions,
+                    )
+                    registry_valid_until = max(hit.record.valid_until for hit in exclusions)
+                elif data.task.registry_checks.enabled:
+                    reason = (
+                        NotAssessedReason.egress_denied
+                        if data.task.registry_checks.mode == "live"
+                        else NotAssessedReason.source_unavailable
+                        if ctx.request.snapshot_id
+                        else NotAssessedReason.offline_no_snapshot
+                    )
+                    facts = facts.model_copy(update={"registry_status": reason})
             if facts.unverified:
                 state.open_items.append(
                     OpenItem(
@@ -473,14 +620,14 @@ async def _assess_vendors(ctx: RunContext, state: UnitState) -> None:
                         owner_role="qualification_officer",
                     )
                 )
-            if data.task.restrict_mode != "none" or any(
-                criterion.template in restricted
-                for restricted in data.criteria.restricted_templates.values()
-            ):
+            if restricted:
                 facts = facts.model_copy(update={"restricted": True})
             rows.append(
                 SavedCriterionEvaluation(
-                    criterion=criterion, facts=facts, previous=check_criterion(criterion, facts)
+                    criterion=criterion,
+                    facts=facts,
+                    previous=_evaluate(criterion, facts),
+                    registry_valid_until=registry_valid_until,
                 )
             )
             evidence.update((item.evidence_id, item) for item in citations)

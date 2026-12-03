@@ -1,0 +1,12 @@
+form_family: licence_record
+doc_class: licence_record
+title_markers: ["contractor licence record", "contractor license record"]
+editions:
+  labelled:
+    markers: ["licence number", "license number"]
+    anchors:
+      contractor_name: ["Contractor", "Licensee", "Licence holder"]
+      licence_number: ["Licence number", "License number"]
+      licence_class: ["Licence class", "License class", "Classification"]
+      licence_expiration: ["Expiration date", "Expiry date"]
+    widgets: {}

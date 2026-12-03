@@ -1,4 +1,5 @@
 from dataclasses import replace
+from decimal import Decimal
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -18,12 +19,20 @@ from tests.unit.prequal.test_criteria import criterion
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("surety", [False, True])
 async def test_assessment_supplies_facts_to_expiry(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, surety: bool
 ) -> None:
     rule = criterion(
         CriterionTemplate.insurance_dates, operator="not_expired_on", unit="date", threshold=None
     )
+    if surety:
+        rule = criterion(
+            CriterionTemplate.bonding_single,
+            threshold=Decimal(1_000_000),
+            operator=">=",
+            unit="USD",
+        )
     criteria = CriteriaSet(
         criteria_set_id=rule.criteria_set_id,
         package_id="SYN-PACKAGE",
@@ -59,6 +68,11 @@ async def test_assessment_supplies_facts_to_expiry(
         "Certificate of Liability Insurance\nACORD 25 (2016/03)\n"
         "Insured: Synthetic Test Company\nPolicy expiration: 2026-11-30\n"
     )
+    if surety:
+        text = (
+            "Surety Letter\nContractor: Synthetic Test Company\nIssue date: 2026-11-01\n"
+            "Issuer role: surety\nSingle project limit: USD 2,000,000"
+        )
     harness = make_context(task, texts={DOC_A: (SCOPE_A, text)})
     store = await open_store(sqlite_url(tmp_path / "assessment.db"))
     llm = Mock()
@@ -150,6 +164,6 @@ async def test_assessment_supplies_facts_to_expiry(
     ] == ["met"]
     assert [
         f.payload["criterion_status"] for f in result.findings if f.type == "criterion_result"
-    ] == ["flagged"]
+    ] == (["met"] if surety else ["flagged"])
     assert all(item.verified for item in [*assessed.evidence, *result.evidence])
     llm.chat.assert_not_called()

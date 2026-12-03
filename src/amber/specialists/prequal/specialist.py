@@ -29,6 +29,7 @@ class PrequalSpecialist(BaseSpecialist):
                 "vendor_screen_summary",
                 "expiry_before_milestone",
                 "possible_alteration",
+                "registry_exclusion_hit",
             ),
             "small",
             "Evaluate vendor evidence against a frozen criteria set.",

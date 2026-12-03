@@ -1,5 +1,6 @@
 from dataclasses import replace
 from datetime import date
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -33,17 +34,25 @@ def test_policy_expiration_is_bound_to_the_table_row(
     text = (
         "Certificate of Liability Insurance\nACORD 25 (2016/03)\n"
         "Insured: Synthetic Test Company\nCommercial General Liability 11/05/2026\n"
-        "Workers Compensation and Employers Liability 12/30/2026"
+        "Workers Compensation and Employers Liability 12/30/2026\n$900,000\n$2,000,000"
     )
     ctx = make_context({}, texts={DOC_A: (SCOPE_A, text)}).ctx
     original_page = ctx.docs.page
     date_box = (100.0, 60.0, 150.0, 70.0)
-    gl = (Cell("Commercial General Liability"), Cell("11/05/2026", date_box))
-    wc = (Cell("Workers Compensation and Employers Liability"), Cell("12/30/2026"))
+    gl = (Cell("Commercial General Liability"), Cell("11/05/2026", date_box), Cell("$900,000"))
+    wc = (
+        Cell("Workers Compensation and Employers Liability"),
+        Cell("12/30/2026"),
+        Cell("$2,000,000"),
+    )
     table = TableData(
         table_id="SYN-POLICIES",
         page_no=1,
-        header=(Cell("TYPE OF INSURANCE"), Cell("POLICY EXP (MM/DD/YYYY)")),
+        header=(
+            Cell("TYPE OF INSURANCE"),
+            Cell("POLICY EXP (MM/DD/YYYY)"),
+            Cell("EACH OCCURRENCE"),
+        ),
         rows=(gl, wc, gl) if case == "duplicate" else (gl, wc),
     )
 
@@ -93,6 +102,24 @@ def test_policy_expiration_is_bound_to_the_table_row(
         policy_date = next(ev for ev in citations if ev.quote == "11/05/2026")
         assert policy_date.locator is not None
         assert (policy_date.locator.table_id, policy_date.locator.row) == ("SYN-POLICIES", 1)
+        limit, limit_citations = certificate_facts(
+            ctx,
+            vendor,
+            criterion(
+                CriterionTemplate.insurance_limit,
+                parameter="gl_each_occurrence_usd",
+                policy_line="gl",
+                threshold=Decimal(1_000_000),
+            ),
+            [prepass],
+            date(2026, 11, 6),
+        )
+        assert limit.observed_value == Decimal(900_000)
+        assert {item.quote for item in limit_citations} == {
+            "Synthetic Test Company",
+            "Commercial General Liability",
+            "$900,000",
+        }
 
 
 def test_policy_expiry_citations_verify_against_original_pdf(tmp_path: Path) -> None:

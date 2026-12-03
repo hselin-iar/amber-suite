@@ -3,6 +3,8 @@
 import re
 from decimal import Decimal
 
+from pydantic import Field
+
 from amber.core.contract import Locator, StrictModel
 from amber.core.ingest import Cell, TableData
 from amber.specialists.prequal.prepass.anchors import FieldCandidate
@@ -24,11 +26,22 @@ _DATE_HEADERS = {
 }
 
 
+_LIMIT_COLUMNS = {
+    "gl": {
+        "each occurrence": "gl_each_occurrence_usd",
+        "general aggregate": "gl_aggregate_usd",
+    },
+    "umbrella": {"each occurrence": "umbrella_usd"},
+    "wc_el": {"e l each accident": "el_each_accident_usd"},
+}
+
+
 class PolicyRow(StrictModel):
     policy_line: str
     label: FieldCandidate
     expiration: FieldCandidate
     date_format: str | None
+    limits: dict[str, FieldCandidate] = Field(default_factory=dict[str, FieldCandidate])
 
 
 def _label(text: str) -> str:
@@ -80,6 +93,15 @@ def policy_rows(document_id: str, table: TableData) -> tuple[PolicyRow, ...]:
         line = _POLICY_LABELS.get(_label(label.text))
         if line is None:
             continue
+        relevant = _LIMIT_COLUMNS.get(line, {})
+        limits = {
+            field: _candidate(document_id, table, index, column, field, row[column], line)
+            for column, name in enumerate(header)
+            if (field := relevant.get(name)) is not None
+            and header.count(name) == 1
+            and row[column].text.strip()
+            and row[column].data_class is None
+        }
         found.append(
             PolicyRow(
                 policy_line=line,
@@ -88,6 +110,7 @@ def policy_rows(document_id: str, table: TableData) -> tuple[PolicyRow, ...]:
                     document_id, table, index, expiration_col, "policy_expiration", expiration, line
                 ),
                 date_format=date_format,
+                limits=limits,
             )
         )
     return tuple(found)
