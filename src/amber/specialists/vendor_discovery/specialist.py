@@ -54,7 +54,11 @@ class VendorDiscoverySpecialist(BaseSpecialist):
         ),
         "vendor_discovery.recheck_entities": ToolEntry(
             RecheckEntitiesTask,
-            ("vendor_discovery.entity_status_changed", "vendor_discovery.inactive_entity"),
+            (
+                "vendor_discovery.entity_status_changed",
+                "vendor_discovery.inactive_entity",
+                "vendor_discovery.entity_redirect",
+            ),
             "small",
             "Compare stored company records with verified registry evidence.",
         ),

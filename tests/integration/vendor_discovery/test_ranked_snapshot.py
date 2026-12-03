@@ -19,14 +19,26 @@ from tests.integration.toy.toy import SCOPE_A, make_context
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("use_point", [False, True])
+@pytest.mark.parametrize(
+    "channel",
+    [
+        SourceClass.REGISTRY_LICENCE,
+        SourceClass.REGISTRY_FEDERAL,
+        SourceClass.AWARD_NOTICE,
+        SourceClass.OPEN_POI_DATASET,
+    ],
+)
 async def test_ranked_registry_snapshot_filters_and_orders_vendors(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, use_point: bool
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    use_point: bool,
+    channel: SourceClass,
 ) -> None:
     task: dict[str, object] = {
         "need": {"kind": "TRADE", "trade_code": "ELECTRICAL", "scope_summary": "Electrical trade"},
         "region": {"anchor": {"country": "US", "iso_3166_2": "US-VA"}},
         "roles": ["INSTALLER"],
-        "source_classes": ["REGISTRY_LICENCE"],
+        "source_classes": [channel.value],
     }
     if use_point:
         task["region"] = {
@@ -62,7 +74,7 @@ async def test_ranked_registry_snapshot_filters_and_orders_vendors(
     )
     original = load_config(Path("config"))
     source = SourceRow(
-        source_class=SourceClass.REGISTRY_LICENCE,
+        source_class=channel,
         family="synthetic",
         rank=1,
         valid_days=30,
@@ -139,6 +151,20 @@ async def test_ranked_registry_snapshot_filters_and_orders_vendors(
             "legal_name": older["legal_name"],
         }
         rows.insert(-1, far_duplicate)
+    if channel != SourceClass.REGISTRY_LICENCE:
+        for item in rows:
+            del item["licence_class"]
+            del item["role"]
+            del item["number"]
+            del item["scheme"]
+            del item["jurisdiction"]
+            item["naics"] = "238210"
+        rows = [older, outside, inactive, stale, future, unsupported]
+        if use_point:
+            rows.insert(-1, outside_radius)
+            for key in ("licence_class", "role", "number", "scheme", "jurisdiction"):
+                outside_radius.pop(key, None)
+            outside_radius["naics"] = "238210"
     registries = Mock(
         sources=Mock(return_value=[source_id]),
         query=AsyncMock(return_value=rows),
@@ -163,6 +189,16 @@ async def test_ranked_registry_snapshot_filters_and_orders_vendors(
             ),
         )
         envelope = await VendorDiscoverySpecialist().run(ctx.tool, ctx.request, ctx)
+        if channel != SourceClass.REGISTRY_LICENCE:
+            assert envelope.status == "partial", envelope.errors
+            (finding,) = envelope.findings
+            assert finding.type == "vendor_discovery.vendor_lead_unranked"
+            assert finding.payload["surface_name"] == older["legal_name"]
+            assert finding.payload["identity_status"] == "UNVERIFIED"
+            assert finding.payload["fetch_receipt_ids"] == [receipt.receipt_id]
+            assert all(item.verified for item in envelope.evidence)
+            llm.chat.assert_not_called()
+            return
         candidates = [
             finding.payload
             for finding in envelope.findings

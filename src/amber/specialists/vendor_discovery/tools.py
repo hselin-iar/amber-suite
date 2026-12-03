@@ -4,11 +4,11 @@ from collections.abc import AsyncIterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date
 from os import environ
-from typing import Literal
+from typing import Any, Literal
 from urllib.parse import urlsplit
 
 from pydantic import Field, TypeAdapter, ValidationError
-from sqlalchemy import MetaData
+from sqlalchemy import MetaData, select
 from sqlalchemy.exc import IntegrityError
 
 from amber.core.contract import (
@@ -17,14 +17,18 @@ from amber.core.contract import (
     EvidenceSide,
     EvidenceTier,
     FetchReceipt,
+    Normalized,
     OpenModel,
     StrictModel,
     ids,
 )
 from amber.core.contract.tasks.vendor_discovery import (
     EntityRecord,
+    EntityRedirectPayload,
     EntityStatus,
     FindVendorsTask,
+    GeoPoint,
+    IdentityConfirmationDecision,
     ResolveIdentifier,
     SourceClass,
 )
@@ -32,10 +36,23 @@ from amber.core.evidence import CiteError
 from amber.core.fetch import FetchRefused, FetchTarget
 from amber.core.ingest import PageData
 from amber.core.specialist import RunContext
-from amber.core.store import FetchReceiptRepo, ScopeGuard, ScopeViolation, SnapshotRepo, Store
+from amber.core.store import (
+    DecisionRepo,
+    FetchReceiptRepo,
+    ScopeGuard,
+    ScopeViolation,
+    SnapshotRepo,
+    Store,
+)
+from amber.core.verifier import Calc, computed_content_hash, register_calcs
 from amber.specialists.vendor_discovery.config import DiscoveryConfig
 from amber.specialists.vendor_discovery.domain.codes import map_need
+from amber.specialists.vendor_discovery.domain.egress_text import (
+    redact_for_search,
+    scope_summary_ok,
+)
 from amber.specialists.vendor_discovery.domain.freshness import source_age_days
+from amber.specialists.vendor_discovery.domain.geo import haversine_km
 from amber.specialists.vendor_discovery.prepass.listing_extract import (
     ListingRow,
     extract_listings,
@@ -54,6 +71,109 @@ class PreparedSource:
     listings: tuple[ListingRow, ...] = ()
     quarantine_signal: Signal | None = None
     error_code: str | None = None
+
+
+_REDIRECT_CALC = "vd.redirect.v1"
+
+
+def _redirect_digest(_inputs: Sequence[Evidence], params: Mapping[str, Any]) -> str:
+    payload = EntityRedirectPayload.model_validate(params)
+    return ids.digest26(payload.model_dump(mode="json"))
+
+
+register_calcs(
+    [Calc(expr_id=_REDIRECT_CALC, version="1", fn=_redirect_digest, function=_REDIRECT_CALC)]
+)
+
+
+class RedirectRows:
+    def __init__(self, store: Store) -> None:
+        self._store = store
+
+    def get(self, company_id: str) -> EntityRedirectPayload | None:
+        with self._store.read() as conn:
+            tables = MetaData()
+            tables.reflect(bind=conn, only=["company_redirect"], resolve_fks=False)
+            table = tables.tables["company_redirect"]
+            rows = (
+                conn.execute(
+                    select(table)
+                    .where(table.c.old_company_id == company_id)
+                    .order_by(table.c.new_company_id)
+                )
+                .mappings()
+                .all()
+            )
+        if not rows or len({(row["kind"], row["decision_id"], row["at"]) for row in rows}) != 1:
+            return None
+        row = rows[0]
+        if not row["decision_id"]:
+            return None
+        payload = EntityRedirectPayload.model_validate(
+            {
+                "old_company_id": company_id,
+                "new_company_ids": [entry["new_company_id"] for entry in rows],
+                "kind": row["kind"],
+                "decision_id": row["decision_id"],
+                "at": row["at"],
+            }
+        )
+        at = (
+            payload.at.replace(tzinfo=UTC)
+            if payload.at.tzinfo is None
+            else payload.at.astimezone(UTC)
+        )
+        return payload.model_copy(update={"at": at})
+
+
+def confirmed_redirect(
+    ctx: RunContext, company_id: str
+) -> tuple[EntityRedirectPayload, Evidence] | None:
+    redirect = ctx.store.repo(RedirectRows).get(company_id)
+    if redirect is None:
+        return None
+    guard = ScopeGuard.for_run(ctx.scope_ids, ctx.access)
+    for decision in ctx.store.repo(DecisionRepo).for_subject(guard, company_id):
+        if decision.decision_id != redirect.decision_id or decision.kind != "identity_confirmation":
+            continue
+        if decision.decided_at > redirect.at:
+            continue
+        payload = IdentityConfirmationDecision.model_validate(decision.decision)
+        if company_id not in payload.subject_ids:
+            continue
+        if redirect.kind == "merge" and (
+            payload.action != "same" or redirect.new_company_ids != [payload.survivor_company_id]
+        ):
+            continue
+        if redirect.kind == "split" and (
+            payload.action != "split"
+            or len(redirect.new_company_ids) != len(payload.successor_groups)
+        ):
+            continue
+        params = redirect.model_dump(mode="json")
+        content_hash = computed_content_hash(_REDIRECT_CALC, "1", [], params)
+        evidence = Evidence(
+            evidence_id=ids.evidence_id([_REDIRECT_CALC, content_hash]),
+            tier=EvidenceTier.COMPUTED,
+            side=EvidenceSide.COMPUTED,
+            document_id=None,
+            document_version_hash=None,
+            locator=None,
+            content_hash=content_hash,
+            quote="A recorded identity decision supports this company redirect.",
+            normalized=Normalized(comparator="eq", value=_redirect_digest((), params)),
+            verified=False,
+            data_class=DataClass.INTERNAL,
+            verifier_log={
+                "expr_id": _REDIRECT_CALC,
+                "version": "1",
+                "inputs": [],
+                "params": params,
+            },
+        )
+        if ctx.verifier.verify(evidence).verified:
+            return redirect, evidence.model_copy(update={"verified": True})
+    return None
 
 
 class SnapshotListingPage(OpenModel):
@@ -277,15 +397,18 @@ async def offline_channel_listings(
             yield SnapshotListings(source_id, kind, prepared)
 
 
-class RegistryIdentityRow(StrictModel):
+class SnapshotRecordFields(StrictModel):
     snapshot_id: str = Field(min_length=1)
     record_ref: str = Field(min_length=1)
     content_hash: str = Field(min_length=1)
+    legal_name: str = Field(min_length=1)
+    status: str | None = None
+
+
+class RegistryIdentityRow(SnapshotRecordFields):
     scheme: str = Field(min_length=1)
     jurisdiction: str | None = None
     number: str = Field(min_length=1)
-    legal_name: str = Field(min_length=1)
-    status: str | None = None
     postal_code: str | None = None
 
 
@@ -302,7 +425,6 @@ def _registry_evidence(
     row: RegistryIdentityRow,
     extra_fields: Mapping[str, str] | None = None,
 ) -> dict[str, Evidence]:
-    evidence: dict[str, Evidence] = {}
     fields = {
         "legal_name": row.legal_name,
         "number": row.number,
@@ -312,6 +434,13 @@ def _registry_evidence(
         "postal_code": row.postal_code,
         **(extra_fields or {}),
     }
+    return _snapshot_record_evidence(ctx, source_id, row, fields)
+
+
+def _snapshot_record_evidence(
+    ctx: RunContext, source_id: str, row: SnapshotRecordFields, fields: Mapping[str, str | None]
+) -> dict[str, Evidence]:
+    evidence: dict[str, Evidence] = {}
     for field, value in fields.items():
         if not value:
             continue
@@ -332,6 +461,175 @@ def _registry_evidence(
         if ctx.verifier.verify(candidate).verified:
             evidence[field] = candidate.model_copy(update={"verified": True})
     return evidence
+
+
+async def _seal_registry_receipt(
+    ctx: RunContext,
+    receipt_id: str,
+    source_id: str,
+    key: bytes,
+) -> FetchReceipt | None:
+    gateway = ctx.fetch
+    if gateway is None:
+        return None
+    receipt = gateway.get_receipt(receipt_id)
+    if (
+        receipt is None
+        or receipt.receipt_id != receipt_id
+        or receipt.provider != "snapshot"
+        or receipt.terms_decision != "allowed"
+        or not receipt.warc_record_id
+        or not gateway.check_receipt(receipt.receipt_id).valid
+    ):
+        return None
+    policy = gateway.source_policy(urlsplit(receipt.final_url).hostname or "")
+    if policy.source_id != source_id or policy.robots == "disallowed":
+        return None
+    return (
+        receipt if await _write_source_seal(ctx, receipt, source_id, policy.robots, key) else None
+    )
+
+
+class SnapshotDatasetRow(SnapshotRecordFields):
+    naics: str = Field(pattern=r"^[0-9]{6}$")
+    region_code: str
+    observed_on: date
+    fetch_receipt_id: str = Field(min_length=1)
+    lat_deg: str | None = None
+    lon_deg: str | None = None
+    registered_address: str | None = None
+    precision_km: str | None = None
+
+
+@dataclass(frozen=True)
+class VerifiedDatasetLead:
+    source_id: str
+    row: SnapshotDatasetRow
+    evidence: dict[str, Evidence]
+
+
+_DATASET_CHANNELS = frozenset(
+    {SourceClass.REGISTRY_FEDERAL, SourceClass.AWARD_NOTICE, SourceClass.OPEN_POI_DATASET}
+)
+
+
+async def offline_dataset_leads(
+    ctx: RunContext,
+    task: FindVendorsTask,
+    config: DiscoveryConfig,
+) -> AsyncIterator[VerifiedDatasetLead]:
+    snapshot = ctx.request.snapshot_id
+    key = environ.get("AMBER_RECEIPT_SEAL_KEY", "").encode()
+    anchor = task.region.anchor
+    region = anchor.iso_3166_2
+    point = task.region.anchor_point
+    if (
+        ctx.request.mode != "OFFLINE_SNAPSHOT"
+        or not snapshot
+        or ctx.fetch is None
+        or not key
+        or not region
+        or not region.startswith(f"{anchor.country}-")
+        or (anchor.postal_code and point is None)
+    ):
+        return
+    jurisdiction = region.casefold().replace("-", "_")
+    if any(code != jurisdiction for code in task.region.jurisdictions):
+        return
+    need = map_need(task.need, config.codes)
+    if need.ambiguous:
+        return
+    codes: tuple[str, ...] = ()
+    if need.trade_code:
+        codes = (config.codes.trades[need.trade_code].naics,)
+    elif need.equipment_class:
+        equipment = config.codes.equipment[need.equipment_class]
+        codes = tuple(
+            dict.fromkeys(code for code in (equipment.maker, equipment.wholesale) if code)
+        )
+    if not codes:
+        return
+    today = ctx.clock.today()
+    evaluation = ctx.profile.flags.get("eval_mode") is True or ctx.request.caller.startswith("eval")
+    for source_id in sorted(set(ctx.registries.sources())):
+        source = config.sources.get(source_id)
+        if (
+            source is None
+            or source.source_class not in _DATASET_CHANNELS
+            or not source.offline_snapshot
+            or source.storage_allowed != "snapshot"
+            or source.valid_days is None
+            or (evaluation and not source.benchmark_allowed)
+            or (task.source_classes is not None and source.source_class not in task.source_classes)
+        ):
+            continue
+        for code in codes:
+            ctx.budget.charge(tools=1)
+            raw_rows = await ctx.registries.query(
+                source_id,
+                {
+                    "snapshot_id": snapshot,
+                    "jurisdiction": jurisdiction,
+                    "naics": code,
+                },
+            )
+            for raw in raw_rows:
+                try:
+                    row = SnapshotDatasetRow.model_validate(raw)
+                except ValidationError:
+                    continue
+                if (
+                    row.snapshot_id != snapshot
+                    or row.naics != code
+                    or row.region_code != region
+                    or row.status not in (None, EntityStatus.ACTIVE_PER_REGISTRY)
+                    or row.observed_on > today
+                    or source_age_days(row.observed_on, today) >= source.valid_days
+                    or not scope_summary_ok(
+                        row.legal_name, frozenset({ctx.request.project_id}), frozenset()
+                    )
+                    or redact_for_search(row.legal_name) != " ".join(row.legal_name.split())
+                ):
+                    continue
+                fields = {
+                    "snapshot_id": row.snapshot_id,
+                    "record_ref": row.record_ref,
+                    "legal_name": row.legal_name,
+                    "naics": row.naics,
+                    "region_code": row.region_code,
+                    "observed_on": row.observed_on.isoformat(),
+                    "fetch_receipt_id": row.fetch_receipt_id,
+                }
+                if row.status:
+                    fields["status"] = row.status
+                if point:
+                    try:
+                        location = GeoPoint.model_validate(
+                            {"lat_deg": row.lat_deg, "lon_deg": row.lon_deg}
+                        )
+                    except ValidationError:
+                        continue
+                    if (
+                        haversine_km(point, location) > task.region.radius_km
+                        or not row.lat_deg
+                        or not row.lon_deg
+                    ):
+                        continue
+                    fields.update(lat_deg=row.lat_deg, lon_deg=row.lon_deg)
+                evidence = _snapshot_record_evidence(ctx, source_id, row, fields)
+                if fields.keys() != evidence.keys():
+                    continue
+                receipt = await _seal_registry_receipt(ctx, row.fetch_receipt_id, source_id, key)
+                if receipt is None:
+                    continue
+                yield VerifiedDatasetLead(
+                    source_id,
+                    row,
+                    {
+                        field: cited.model_copy(update={"fetch_receipt_id": receipt.receipt_id})
+                        for field, cited in evidence.items()
+                    },
+                )
 
 
 async def lookup_identifier(
@@ -495,19 +793,8 @@ async def _trade_rows(
                 required = {"legal_name", "number", "scheme", "jurisdiction", "status", *extra}
                 if not required <= evidence.keys():
                     continue
-                receipt = gateway.get_receipt(row.fetch_receipt_id)
-                if (
-                    receipt is None
-                    or receipt.receipt_id != row.fetch_receipt_id
-                    or receipt.terms_decision != "allowed"
-                    or not receipt.warc_record_id
-                    or not gateway.check_receipt(receipt.receipt_id).valid
-                ):
-                    continue
-                policy = gateway.source_policy(urlsplit(receipt.final_url).hostname or "")
-                if policy.source_id != source_id or policy.robots == "disallowed":
-                    continue
-                if not await _write_source_seal(ctx, receipt, source_id, policy.robots, key):
+                receipt = await _seal_registry_receipt(ctx, row.fetch_receipt_id, source_id, key)
+                if receipt is None:
                     continue
                 cited = {
                     field: item.model_copy(update={"fetch_receipt_id": receipt.receipt_id})

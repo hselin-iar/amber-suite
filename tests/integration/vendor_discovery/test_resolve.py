@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 
 from amber.core.store import CompanyRepo, ScopeGuard, open_store, sqlite_url
+from amber.core.store.repos.company_write import CompanyWriter
 from amber.core.verifier import Verifier
 from amber.core.wiring import StoreHandle
 from amber.specialists.vendor_discovery.specialist import VendorDiscoverySpecialist
@@ -110,10 +111,17 @@ async def test_resolve_and_recheck_exact_registry_identity(
         assert company.legal_name == "Synthetic Supply"
         assert envelope.evidence
         assert all(item.verified for item in envelope.evidence)
+        await CompanyWriter(store).add_site(
+            site_id="SYN-REGISTERED",
+            company_id=company_id,
+            kind="registered",
+            postal_code="20101",
+        )
         changed = {
             **row,
             "legal_name": "Synthetic Supply West",
             "status": "INACTIVE_PER_REGISTRY",
+            "postal_code": "20102",
             "content_hash": "sha256:renamed",
         }
         registries.query.return_value = [changed]
@@ -125,7 +133,7 @@ async def test_resolve_and_recheck_exact_registry_identity(
                 update={
                     "task": {
                         "company_ids": [company_id],
-                        "checks": ["NAME", "STATUS"],
+                        "checks": ["NAME", "STATUS", "ADDRESS"],
                     }
                 }
             ),
@@ -133,10 +141,15 @@ async def test_resolve_and_recheck_exact_registry_identity(
         checked = await specialist.run(recheck.tool, recheck.request, recheck)
         assert checked.status == "complete", checked.errors
         change, inactive = checked.findings
-        assert change.payload["before"] == {"name": "Synthetic Supply", "status": "STATUS_UNKNOWN"}
+        assert change.payload["before"] == {
+            "name": "Synthetic Supply",
+            "status": "STATUS_UNKNOWN",
+            "address": "20101",
+        }
         assert change.payload["after"] == {
             "name": "Synthetic Supply West",
             "status": "INACTIVE_PER_REGISTRY",
+            "address": "20102",
         }
         assert inactive.type == "vendor_discovery.inactive_entity"
         assert inactive.payload["company_id"] == company_id

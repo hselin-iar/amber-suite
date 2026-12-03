@@ -1,7 +1,7 @@
 """Code-first vendor identity resolution for the fixed pipeline runner."""
 
 from collections import defaultdict
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -78,10 +78,12 @@ from amber.specialists.vendor_discovery.redirects import resolve_excluded_compan
 from amber.specialists.vendor_discovery.tools import (
     VerifiedIdentity,
     VerifiedTrade,
+    confirmed_redirect,
     extract_labelled_project_listings,
     lookup_identifier,
     lookup_registry_name,
     offline_channel_listings,
+    offline_dataset_leads,
     ranked_trade_rows,
 )
 
@@ -384,14 +386,49 @@ async def _recheck(ctx: RunContext, state: UnitState) -> None:
         raise TypeError("Vendor recheck state is missing")
     companies = ctx.store.repo(CompanyRepo)
     factory = FindingFactory()
-    for company_id in data.task.company_ids:
+    checks = data.task.checks
+    comparisons: dict[str, set[str]] = {}
+    for requested_id in data.task.company_ids:
+        company_id = requested_id
         company = companies.get(company_id)
         live_ids = companies.resolve_id(company_id)
+        compared: set[str] = set()
         if live_ids != [company_id]:
-            _review(state, ctx, company_id)
-            continue
+            confirmation = confirmed_redirect(ctx, company_id)
+            if confirmation is None:
+                _review(state, ctx, company_id)
+                continue
+            redirect, evidence = confirmation
+            if "REDIRECT" in checks:
+                finding = factory.build(
+                    "entity_redirect",
+                    redirect.model_dump(mode="json"),
+                    statement="A recorded identity decision redirects this company ID.",
+                    confidence=_CONFIDENCE,
+                    evidence_ids=[evidence.evidence_id],
+                )
+                state.findings.append(_with_name_evidence(finding))
+                state.evidence[evidence.evidence_id] = evidence
+                compared.add("REDIRECT")
+            if redirect.kind != "merge" or live_ids != redirect.new_company_ids:
+                _log_rechecks(state, requested_id, checks, compared)
+                if any(check != "REDIRECT" for check in checks):
+                    _review(state, ctx, company_id)
+                continue
+            company_id = redirect.new_company_ids[0]
+            company = companies.get(company_id)
         if company is None:
             raise SchemaInvalid(f"Unknown company_id {company_id!r}")
+        if "REDIRECT" in checks:
+            compared.add("REDIRECT")
+        if company_id in comparisons:
+            compared.update(comparisons[company_id])
+            _log_rechecks(state, requested_id, checks, compared)
+            continue
+        comparisons[company_id] = compared
+        if all(check == "REDIRECT" for check in checks):
+            _log_rechecks(state, requested_id, checks, compared)
+            continue
         identifiers = [
             ResolveIdentifier.model_validate(
                 {
@@ -408,6 +445,7 @@ async def _recheck(ctx: RunContext, state: UnitState) -> None:
             _review(state, ctx, company_id)
             continue
         if not matches:
+            _log_rechecks(state, requested_id, checks, compared)
             continue
 
         verified = next(iter(matches.values()))
@@ -415,7 +453,6 @@ async def _recheck(ctx: RunContext, state: UnitState) -> None:
         before: dict[str, str] = {}
         after: dict[str, str] = {}
         changed: list[Literal["name", "status", "address", "redirect"]] = []
-        compared: set[str] = set()
         if "NAME" in data.task.checks:
             compared.add("NAME")
             score = name_match(company.legal_name, row.legal_name)
@@ -438,17 +475,21 @@ async def _recheck(ctx: RunContext, state: UnitState) -> None:
                 if previous != raw_status:
                     changed.append("status")
                     before["status"], after["status"] = previous, raw_status
-        state.checks_run.extend(
-            CheckRun(
-                check_id="A3-H10",
-                result="pass" if check in compared else "skipped",
-                location=f"{company_id}/{check}",
-                message="Compared with verified registry evidence."
-                if check in compared
-                else "The requested comparison needs additional source evidence.",
-            )
-            for check in data.task.checks
-        )
+        if "ADDRESS" in checks and row.postal_code and "postal_code" in verified.evidence:
+            registered = {
+                postal
+                for site in companies.sites(company_id)
+                if site["kind"] == "registered"
+                and isinstance(postal := site["postal_code"], str)
+                and postal.strip()
+            }
+            if len(registered) == 1:
+                compared.add("ADDRESS")
+                previous = next(iter(registered))
+                if "".join(previous.upper().split()) != "".join(row.postal_code.upper().split()):
+                    changed.append("address")
+                    before["address"], after["address"] = previous, row.postal_code
+        _log_rechecks(state, requested_id, checks, compared)
         if changed:
             body = EntityStatusChangedPayload(
                 company_id=company_id,
@@ -486,6 +527,25 @@ async def _recheck(ctx: RunContext, state: UnitState) -> None:
                 state.findings.append(_with_name_evidence(inactive))
 
 
+def _log_rechecks(
+    state: UnitState,
+    company_id: str,
+    checks: Sequence[str],
+    compared: set[str],
+) -> None:
+    state.checks_run.extend(
+        CheckRun(
+            check_id="A3-H10",
+            result="pass" if check in compared else "skipped",
+            location=f"{company_id}/{check}",
+            message="The requested comparison ran against the available records."
+            if check in compared
+            else "The requested comparison needs additional source evidence.",
+        )
+        for check in checks
+    )
+
+
 RECHECK_PIPELINE = PipelineSpec(steps=(Step("recheck_entities", _recheck),))
 
 
@@ -497,6 +557,8 @@ async def _find_project_list(ctx: RunContext, state: UnitState) -> None:
     if ctx.request.mode != "OFFLINE_SNAPSHOT" or not ctx.request.snapshot_id:
         return
     if task.source_classes is not None and SourceClass.PROJECT_LIST not in task.source_classes:
+        return
+    if len(state.findings) >= task.target_count:
         return
 
     factory = FindingFactory()
@@ -559,7 +621,7 @@ async def _find_project_list(ctx: RunContext, state: UnitState) -> None:
             state.findings.append(_with_name_evidence(finding, evidence, field="surface_name"))
             state.evidence[evidence.evidence_id] = evidence.model_copy(update={"verified": True})
             seen.add(ident)
-            if len(seen) == task.target_count:
+            if len(state.findings) >= task.target_count:
                 return
 
 
@@ -639,6 +701,47 @@ async def _find_snapshot_listings(ctx: RunContext, state: UnitState) -> None:
             seen.add(ident)
             if len(state.findings) >= data.task.target_count:
                 return
+
+
+async def _find_dataset_listings(ctx: RunContext, state: UnitState) -> None:
+    data = state.data
+    if not isinstance(data, FindState) or len(state.findings) >= data.task.target_count:
+        return
+    factory = FindingFactory()
+    seen: set[str] = set()
+    confidence = Confidence(
+        band="low", kind="extraction", calibration="uncalibrated", method="snapshot_dataset_listing"
+    )
+    async for item in offline_dataset_leads(ctx, data.task, data.config):
+        row = item.row
+        normalized = name_match(row.legal_name, row.legal_name).normalised_a
+        ident = lead_id(normalized, item.source_id, row.record_ref)
+        if not normalized or ident in seen:
+            continue
+        payload = VendorLeadUnrankedPayload(
+            need_key=need_key(data.task),
+            lead_id=ident,
+            surface_name=row.legal_name,
+            role_basis=RoleBasis.DIRECTORY_LISTED,
+            reason="fewer_than_m_features",
+            source_ids=[item.source_id],
+            fetch_receipt_ids=[row.fetch_receipt_id],
+            rule_ids=["A3-H2"],
+        )
+        finding = factory.build(
+            "vendor_lead_unranked",
+            payload.model_dump(mode="json"),
+            statement="The captured dataset lists this name for the requested scope.",
+            confidence=confidence,
+            evidence_ids=[ev.evidence_id for ev in item.evidence.values()],
+        )
+        state.findings.append(
+            _with_name_evidence(finding, item.evidence["legal_name"], field="surface_name")
+        )
+        state.evidence.update((ev.evidence_id, ev) for ev in item.evidence.values())
+        seen.add(ident)
+        if len(state.findings) >= data.task.target_count:
+            return
 
 
 # Registry class evidence establishes the same role tier for every row in this lane.
@@ -827,5 +930,6 @@ FIND_PIPELINE = PipelineSpec(
         Step("rank_registry", _rank_registry),
         Step("find_project_list", _find_project_list),
         Step("find_snapshot_listings", _find_snapshot_listings),
+        Step("find_dataset_listings", _find_dataset_listings),
     )
 )
