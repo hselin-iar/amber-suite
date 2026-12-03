@@ -1,0 +1,124 @@
+"""Vendor identity entry point for the deterministic discovery pipeline."""
+
+from collections.abc import Mapping
+from decimal import Decimal
+from typing import ClassVar
+
+from amber.core.agent import CoreOutcome, GateEffect, PipelineSpec
+from amber.core.contract import ErrorItem, SpecialistId, StrictModel
+from amber.core.contract.registries import ErrorCode
+from amber.core.contract.tasks.vendor_discovery import (
+    FindVendorsTask,
+    RecheckEntitiesTask,
+    ResolveEntityTask,
+)
+from amber.core.specialist import (
+    BaseSpecialist,
+    CorePlan,
+    Phase,
+    RunContext,
+    ToolEntry,
+    register_specialist,
+)
+from amber.specialists.vendor_discovery.config import load_config
+from amber.specialists.vendor_discovery.pipeline import (
+    CONFIG_ROOT,
+    FIND_PIPELINE,
+    RECHECK_PIPELINE,
+    RESOLVE_PIPELINE,
+    FindState,
+    ResolveState,
+)
+
+
+@register_specialist
+class VendorDiscoverySpecialist(BaseSpecialist):
+    id: ClassVar[SpecialistId] = "vendor_discovery"
+    version: ClassVar[str] = "0.1.0"
+    tools: ClassVar[Mapping[str, ToolEntry]] = {
+        "vendor_discovery.find_vendors": ToolEntry(
+            FindVendorsTask,
+            ("vendor_discovery.vendor_candidate", "vendor_discovery.vendor_lead_unranked"),
+            "medium",
+            "Find source-backed company leads for discovery.",
+        ),
+        "vendor_discovery.resolve_entity": ToolEntry(
+            ResolveEntityTask,
+            (
+                "vendor_discovery.entity_resolved",
+                "vendor_discovery.match_candidates",
+                "vendor_discovery.identity_conflict",
+            ),
+            "small",
+            "Resolve stated company records against verified registry evidence.",
+        ),
+        "vendor_discovery.recheck_entities": ToolEntry(
+            RecheckEntitiesTask,
+            (
+                "vendor_discovery.entity_status_changed",
+                "vendor_discovery.inactive_entity",
+                "vendor_discovery.entity_redirect",
+            ),
+            "small",
+            "Compare stored company records with verified registry evidence.",
+        ),
+    }
+
+    def pipeline(self, tool: str) -> PipelineSpec:
+        if tool == "vendor_discovery.find_vendors":
+            return FIND_PIPELINE
+        if tool == "vendor_discovery.recheck_entities":
+            return RECHECK_PIPELINE
+        return RESOLVE_PIPELINE
+
+    def plan_core(self, ctx: RunContext) -> CorePlan:
+        if ctx.tool != "vendor_discovery.find_vendors":
+            return super().plan_core(ctx)
+        return CorePlan(
+            phases=[
+                Phase(name="find", toolset_phase="find", prompt_ids=[], budget_share=Decimal(1))
+            ]
+        )
+
+    async def pre_core(
+        self, tool: str, task: StrictModel, ctx: RunContext
+    ) -> ResolveState | FindState:
+        if isinstance(task, FindVendorsTask):
+            return FindState(task=task, config=load_config(CONFIG_ROOT))
+        if not isinstance(task, ResolveEntityTask | RecheckEntitiesTask):
+            raise TypeError("Vendor identity resolution requires ResolveEntityTask")
+        return ResolveState(task=task, config=load_config(CONFIG_ROOT))
+
+    async def post_core(self, tool: str, outcome: CoreOutcome, ctx: RunContext) -> CoreOutcome:
+        if tool == "vendor_discovery.find_vendors" and outcome.findings:
+            outcome.gates.append(GateEffect("A3-H10", "partial"))
+            return outcome
+        if tool == "vendor_discovery.recheck_entities" and outcome.checks_run:
+            if any(check.result != "pass" for check in outcome.checks_run):
+                outcome.gates.append(GateEffect("A3-H10", "partial"))
+            return outcome
+        if (
+            isinstance(outcome.data, ResolveState)
+            and isinstance(outcome.data.task, ResolveEntityTask)
+            and outcome.findings
+            and len(outcome.findings) < len(outcome.data.task.records)
+        ):
+            outcome.gates.append(GateEffect("A3-H10", "partial"))
+        if not outcome.findings and not outcome.open_items:
+            missing = not ctx.request.snapshot_id
+            outcome.gates.append(
+                GateEffect(
+                    "A3-H9" if missing else "A3-H10",
+                    "abstained",
+                    error=ErrorItem(
+                        code=ErrorCode.OFFLINE_NO_SNAPSHOT
+                        if missing
+                        else ErrorCode.INSUFFICIENT_EVIDENCE,
+                        message="No offline snapshot is available."
+                        if missing
+                        else "A verified registry match is unavailable.",
+                        retryable=False,
+                    ),
+                )
+            )
+        return outcome
