@@ -20,10 +20,8 @@ from amber.core.contract import (
     EvidenceSide,
     EvidenceTier,
     Finding,
-    OpenItem,
     ids,
 )
-from amber.core.contract.registries import OpenItemReason
 from amber.core.contract.tasks.vendor_discovery import (
     ConflictRecord,
     DistanceBasis,
@@ -74,6 +72,7 @@ from amber.specialists.vendor_discovery.domain.ranking import (
 from amber.specialists.vendor_discovery.findings import FindingFactory
 from amber.specialists.vendor_discovery.ids import lead_id, need_key, record_ref
 from amber.specialists.vendor_discovery.mint import CompanyMinter, MintBlocked
+from amber.specialists.vendor_discovery.open_items import possible_match_open_item
 from amber.specialists.vendor_discovery.prepass.listing_extract import extract_listings
 from amber.specialists.vendor_discovery.prepass.source_scan import scan_source
 from amber.specialists.vendor_discovery.redirects import resolve_excluded_companies
@@ -110,17 +109,10 @@ _CONFIDENCE = Confidence(
 
 def _review(state: UnitState, ctx: RunContext, ref: str, finding_id: str | None = None) -> None:
     state.open_items.append(
-        OpenItem(
-            open_item_id="OI-" + ids.digest26([ctx.run_id, ref, "POSSIBLE_MATCH"]),
-            reason_code=OpenItemReason.POSSIBLE_MATCH,
-            needed=f"Resolve the registry identity for {ref}.",
-            from_role="vendor_master_data_owner",
-            question="Which registry identifier identifies this company?",
-            answer_schema={"identifier": "string"},
-            blocking=True,
-            deadline=None,
-            finding_ids=[finding_id] if finding_id else [],
-            owner_role="vendor_master_data_owner",
+        possible_match_open_item(
+            "OI-" + ids.digest26([ctx.run_id, ref, "POSSIBLE_MATCH"]),
+            ctx.tool,
+            [finding_id] if finding_id else [],
         )
     )
 
@@ -209,6 +201,67 @@ def _release_identity_conflict(
     _review(state, ctx, ref, finding.finding_id)
 
 
+def _emit_match_candidates(
+    ctx: RunContext,
+    state: UnitState,
+    factory: FindingFactory,
+    ref: str,
+    surface_name: str,
+    candidates: list[MatchCandidate],
+    evidence: dict[str, Evidence],
+    reason: Literal["several_close", "below_t_match", "uncorroborated"],
+) -> None:
+    payload = MatchCandidatesPayload(
+        record_ref=ref,
+        surface_name=surface_name,
+        candidates=candidates,
+        reason=reason,
+    )
+    finding = factory.build(
+        "match_candidates",
+        payload.model_dump(mode="json"),
+        statement="A registry name match needs identity confirmation.",
+        confidence=Confidence(
+            band="low", kind="match", calibration="uncalibrated", method="registry_name_match"
+        ),
+        evidence_ids=list(evidence),
+    )
+    state.findings.append(_with_name_evidence(finding))
+    state.evidence.update(evidence)
+    _review(state, ctx, ref, finding.finding_id)
+
+
+def _resolve_domain(
+    ctx: RunContext,
+    state: UnitState,
+    factory: FindingFactory,
+    domain: str,
+    ref: str,
+    rows: Sequence[VerifiedIdentity],
+) -> VerifiedIdentity | None:
+    ordered = sorted(rows, key=lambda item: (item.source_id, item.row.record_ref))
+    if len(ordered) == 1:
+        return ordered[0]
+    if not ordered:
+        return None
+    candidates: list[MatchCandidate] = []
+    evidence: dict[str, Evidence] = {}
+    for verified in ordered[:10]:
+        candidates.append(
+            MatchCandidate(
+                source_id=verified.source_id,
+                record_ref=verified.row.record_ref,
+                legal_name=verified.row.legal_name,
+                name_match_score=Decimal(0),
+                shared_fields=["domain"],
+                evidence_id=verified.evidence["legal_name"].evidence_id,
+            )
+        )
+        evidence.update((item.evidence_id, item) for item in verified.evidence.values())
+    _emit_match_candidates(ctx, state, factory, ref, domain, candidates, evidence, "several_close")
+    return None
+
+
 def _resolve_name(
     ctx: RunContext,
     state: UnitState,
@@ -275,30 +328,14 @@ def _resolve_name(
             )
         )
         evidence.update((item.evidence_id, item) for item in verified.evidence.values())
-    payload = MatchCandidatesPayload(
-        record_ref=ref,
-        surface_name=name,
-        candidates=candidates,
-        reason=(
-            "several_close"
-            if len(scored) > 1
-            else "below_t_match"
-            if scored[0][1].name_score < params.t_match
-            else "uncorroborated"
-        ),
+    reason: Literal["several_close", "below_t_match", "uncorroborated"] = (
+        "several_close"
+        if len(scored) > 1
+        else "below_t_match"
+        if scored[0][1].name_score < params.t_match
+        else "uncorroborated"
     )
-    finding = factory.build(
-        "match_candidates",
-        payload.model_dump(mode="json"),
-        statement="A registry name match needs identity confirmation.",
-        confidence=Confidence(
-            band="low", kind="match", calibration="uncalibrated", method="registry_name_match"
-        ),
-        evidence_ids=list(evidence),
-    )
-    state.findings.append(_with_name_evidence(finding))
-    state.evidence.update(evidence)
-    _review(state, ctx, ref, finding.finding_id)
+    _emit_match_candidates(ctx, state, factory, ref, name, candidates, evidence, reason)
     return None
 
 
@@ -600,7 +637,7 @@ async def _resolve_maker(ctx: RunContext, state: UnitState) -> None:
         known = len(live) == 1 and companies.get(live[0]) is not None
         state.checks_run.append(
             CheckRun(
-                check_id="A3-H4",
+                check_id="VD-MAKER-STORE",
                 result="pass" if known else "skipped",
                 location=need.maker_company_id,
                 message=(
@@ -611,21 +648,32 @@ async def _resolve_maker(ctx: RunContext, state: UnitState) -> None:
             )
         )
         return
-    name = need.maker_entity_text
-    if not name:
+    name = (need.maker_entity_text or "").strip()
+    domain = need.maker_domain.strip().lower() if need.maker_domain else None
+    if not name and not domain:
         return
-    core = split_name(name).core
-    if not core:
-        return
-    ref = "MK-" + b32encode(sha256(core.encode()).digest()).decode("ascii")[:12]
-    rows = await lookup_registry_name(ctx, data.config, name, None, maker_only=True)
     factory = FindingFactory()
-    verified = _resolve_name(
-        ctx, state, data.config, factory, name, ref, rows, domain=need.maker_domain
-    )
+    if name:
+        core = split_name(name).core
+        if not core:
+            return
+        ref = "MK-" + b32encode(sha256(core.encode()).digest()).decode("ascii")[:12]
+        rows = await lookup_registry_name(ctx, data.config, name, None, maker_only=True)
+        verified = _resolve_name(
+            ctx, state, data.config, factory, name, ref, rows, domain=need.maker_domain
+        )
+        surface_name = name
+    else:
+        assert domain is not None
+        ref = "MK-" + b32encode(sha256(domain.encode()).digest()).decode("ascii")[:12]
+        rows = await lookup_registry_name(
+            ctx, data.config, None, None, domain=domain, maker_only=True
+        )
+        verified = _resolve_domain(ctx, state, factory, domain, ref, rows)
+        surface_name = verified.row.legal_name if verified is not None else domain
     if verified is not None:
         await _release_resolved(
-            ctx, state, factory, ctx.store.repo(CompanyMinter), verified, ref, name
+            ctx, state, factory, ctx.store.repo(CompanyMinter), verified, ref, surface_name
         )
 
 

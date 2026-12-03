@@ -24,8 +24,7 @@ from amber.core.contract.tasks.product_discovery import (
     PdHo4Task,
 )
 from amber.core.contract.tasks.vendor_discovery import FindVendorsTask, ResolveEntityTask
-
-from .domain.normalize import normalize_text
+from amber.core.domain import split_name
 
 _VERIFIED = {"VERIFIED_USER_DOCUMENT", "VERIFIED_MAKER_DOMAIN", "VERIFIED_REGISTRY"}
 
@@ -131,7 +130,7 @@ def build_pd_ho_3(
             source = PdHo3DocRef(document_id=evidence.document_id, locator=evidence.locator)
         else:
             continue
-        key = normalize_text(candidate.maker_entity_text)
+        key = split_name(candidate.maker_entity_text).core
         if not key or key in makers:
             continue
         digest = b32encode(sha256(key.encode()).digest()).decode("ascii")[:12]

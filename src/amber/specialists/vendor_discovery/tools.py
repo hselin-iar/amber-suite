@@ -713,9 +713,10 @@ _MAKER_REGISTRIES = frozenset({"sec_tickers", "gleif_golden", "sam_entity"})
 async def lookup_registry_name(
     ctx: RunContext,
     config: DiscoveryConfig,
-    name: str,
+    name: str | None,
     jurisdiction: str | None,
     *,
+    domain: str | None = None,
     maker_only: bool = False,
 ) -> tuple[VerifiedIdentity, ...]:
     snapshot = ctx.request.snapshot_id
@@ -723,9 +724,14 @@ async def lookup_registry_name(
         ctx.request.mode != "OFFLINE_SNAPSHOT"
         or not snapshot
         or (not jurisdiction and not maker_only)
+        or (not name and not domain)
     ):
         return ()
-    query = {"snapshot_id": snapshot, "name": name}
+    query: dict[str, str] = {"snapshot_id": snapshot}
+    if name:
+        query["name"] = name
+    elif domain:
+        query["domain"] = domain
     if jurisdiction:
         query["jurisdiction"] = jurisdiction
     found: dict[tuple[str, str, str], VerifiedIdentity] = {}
@@ -752,7 +758,13 @@ async def lookup_registry_name(
                 continue
             if row.snapshot_id != snapshot or (jurisdiction and row.jurisdiction != jurisdiction):
                 continue
-            fields = {"snapshot_id": snapshot, "record_ref": row.record_ref} if maker_only else {}
+            if not name and domain and row.domain != domain:
+                continue
+            fields: dict[str, str] = (
+                {"snapshot_id": snapshot, "record_ref": row.record_ref} if maker_only else {}
+            )
+            if not name and domain and row.domain:
+                fields["domain"] = row.domain
             evidence = _registry_evidence(ctx, source_id, row, fields)
             required = {"legal_name", "number", "scheme", *fields}
             if row.jurisdiction:
