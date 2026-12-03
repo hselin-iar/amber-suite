@@ -4,13 +4,16 @@ from dataclasses import dataclass
 from datetime import UTC
 from urllib.parse import urlsplit
 
+from pydantic import Field, ValidationError
 from sqlalchemy import MetaData
 from sqlalchemy.exc import IntegrityError
 
-from amber.core.contract import FetchReceipt
+from amber.core.contract import Evidence, EvidenceSide, EvidenceTier, FetchReceipt, StrictModel, ids
+from amber.core.contract.tasks.vendor_discovery import ResolveIdentifier
 from amber.core.fetch import FetchRefused, FetchTarget
 from amber.core.specialist import RunContext
 from amber.core.store import FetchReceiptRepo, ScopeGuard, ScopeViolation, Store
+from amber.specialists.vendor_discovery.config import DiscoveryConfig
 from amber.specialists.vendor_discovery.prepass.listing_extract import ListingRow, extract_listings
 from amber.specialists.vendor_discovery.prepass.source_scan import scan_source
 from amber.specialists.vendor_discovery.repo import ReceiptSeal, VdRepo
@@ -106,3 +109,95 @@ async def fetch_source_page(ctx: RunContext, target: FetchTarget, *, key: bytes)
         document_id=document.document_id,
         listings=extract_listings(pages),
     )
+
+
+class RegistryIdentityRow(StrictModel):
+    snapshot_id: str = Field(min_length=1)
+    record_ref: str = Field(min_length=1)
+    content_hash: str = Field(min_length=1)
+    scheme: str = Field(min_length=1)
+    jurisdiction: str | None = None
+    number: str = Field(min_length=1)
+    legal_name: str = Field(min_length=1)
+    status: str | None = None
+    postal_code: str | None = None
+
+
+@dataclass(frozen=True)
+class VerifiedIdentity:
+    source_id: str
+    row: RegistryIdentityRow
+    evidence: dict[str, Evidence]
+
+
+def _registry_evidence(
+    ctx: RunContext, source_id: str, row: RegistryIdentityRow
+) -> dict[str, Evidence]:
+    evidence: dict[str, Evidence] = {}
+    fields = {
+        "legal_name": row.legal_name,
+        "number": row.number,
+        "scheme": row.scheme,
+        "jurisdiction": row.jurisdiction,
+        "status": row.status,
+        "postal_code": row.postal_code,
+    }
+    for field, value in fields.items():
+        if not value:
+            continue
+        candidate = Evidence(
+            evidence_id=ids.evidence_id(
+                [source_id, row.snapshot_id, row.content_hash, field, value]
+            ),
+            tier=EvidenceTier.REGISTRY,
+            side=EvidenceSide.REGISTRY,
+            document_id=None,
+            document_version_hash=None,
+            locator=None,
+            content_hash=row.content_hash,
+            quote=value,
+            verified=False,
+            verifier_log={"field": field},
+        )
+        if ctx.verifier.verify(candidate).verified:
+            evidence[field] = candidate.model_copy(update={"verified": True})
+    return evidence
+
+
+async def lookup_identifier(
+    ctx: RunContext, config: DiscoveryConfig, identifier: ResolveIdentifier
+) -> tuple[VerifiedIdentity, ...]:
+    snapshot = ctx.request.snapshot_id
+    if (
+        ctx.request.mode != "OFFLINE_SNAPSHOT"
+        or not snapshot
+        or (identifier.scheme in {"SOS", "LICENCE"} and not identifier.jurisdiction)
+    ):
+        return ()
+    found: list[VerifiedIdentity] = []
+    for source_id in sorted(ctx.registries.sources()):
+        source = config.sources.get(source_id)
+        if source is None or not source.offline_snapshot or "identity" not in source.confers:
+            continue
+        query = {"snapshot_id": snapshot, "scheme": identifier.scheme, "number": identifier.value}
+        if identifier.jurisdiction:
+            query["jurisdiction"] = identifier.jurisdiction
+        for value in await ctx.registries.query(source_id, query):
+            try:
+                row = RegistryIdentityRow.model_validate(value)
+            except ValidationError:
+                continue
+            if (
+                row.snapshot_id != snapshot
+                or row.scheme != identifier.scheme
+                or row.number != identifier.value
+                or row.jurisdiction != identifier.jurisdiction
+            ):
+                continue
+            evidence = _registry_evidence(ctx, source_id, row)
+            required = {"legal_name", "number", "scheme"}
+            if row.jurisdiction:
+                required.add("jurisdiction")
+            if required <= evidence.keys():
+                found.append(VerifiedIdentity(source_id, row, evidence))
+    return tuple(found)
