@@ -23,6 +23,7 @@ from amber.core.contract import (
 )
 from amber.core.contract.registries import OpenItemReason
 from amber.core.contract.tasks.vendor_discovery import (
+    ConflictRecord,
     DistanceBasis,
     DocumentSourceRef,
     EntityRecord,
@@ -33,6 +34,7 @@ from amber.core.contract.tasks.vendor_discovery import (
     FitBasis,
     FitItem,
     GeoPoint,
+    IdentityConflictPayload,
     IdentityStatus,
     InactiveEntityPayload,
     MatchCandidate,
@@ -160,6 +162,49 @@ def _with_name_evidence(
     )
 
 
+def _release_identity_conflict(
+    ctx: RunContext,
+    state: UnitState,
+    factory: FindingFactory,
+    ref: str,
+    surface_name: str,
+    matches: Mapping[tuple[str, str, str], VerifiedIdentity],
+) -> None:
+    evidence: dict[str, Evidence] = {}
+    records: list[ConflictRecord] = []
+    for _, verified in sorted(matches.items()):
+        row = verified.row
+        evidence.update((item.evidence_id, item) for item in verified.evidence.values())
+        records.append(
+            ConflictRecord(
+                source_id=verified.source_id,
+                record_ref=row.record_ref,
+                legal_name=row.legal_name,
+                identifiers=[
+                    {"scheme": row.scheme, "jurisdiction": row.jurisdiction, "number": row.number}
+                ],
+                evidence_id=verified.evidence["legal_name"].evidence_id,
+            )
+        )
+    normalized = name_match(surface_name, surface_name).normalised_a
+    payload = IdentityConflictPayload(
+        lead_id=lead_id(normalized, SourceClass.REGISTRY_IDENTITY, ref),
+        surface_name=surface_name,
+        records=records,
+        conflict_kind="multiple_registry_records",
+    )
+    finding = factory.build(
+        "identity_conflict",
+        payload.model_dump(mode="json"),
+        statement="The supplied identifiers returned multiple verified registry records.",
+        confidence=_CONFIDENCE,
+        evidence_ids=list(evidence),
+    )
+    state.findings.append(_with_name_evidence(finding))
+    state.evidence.update(evidence)
+    _review(state, ctx, ref, finding.finding_id)
+
+
 async def _resolve_name(
     ctx: RunContext,
     state: UnitState,
@@ -259,7 +304,7 @@ async def _resolve(ctx: RunContext, state: UnitState) -> None:
     for ref, record in records:
         matches = await _lookup_all(ctx, data.config, record.identifiers)
         if len(matches) > 1:
-            _review(state, ctx, ref)
+            _release_identity_conflict(ctx, state, factory, ref, record.surface_name, matches)
             continue
         verified = next(iter(matches.values()), None)
         if verified is None:

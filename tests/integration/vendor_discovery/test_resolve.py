@@ -10,20 +10,21 @@ from amber.core.wiring import StoreHandle
 from amber.specialists.vendor_discovery.specialist import VendorDiscoverySpecialist
 from tests.integration.toy.toy import DOC_A, SCOPE_A, make_context
 
-IDENTITY_CASES: list[tuple[list[str], list[list[str]]]] = [
-    (["Synthetic Supply", "Synthetic Supply"], [[], []]),
-    (["Bidder Trade Name"], [["name"]]),
+IDENTITY_CASES: list[tuple[list[str], list[list[str]], bool]] = [
+    (["Synthetic Supply", "Synthetic Supply"], [[], []], False),
+    (["Bidder Trade Name"], [["name"]], False),
+    (["Synthetic Supply"], [], True),
 ]
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    ("names", "differences"),
+    ("names", "differences", "conflicting"),
     IDENTITY_CASES,
-    ids=["two_records_one_company", "stated_difference_reported"],
+    ids=["two_records_one_company", "stated_difference_reported", "conflicting_registry_rows"],
 )
 async def test_resolve_and_recheck_exact_registry_identity(
-    tmp_path: Path, names: list[str], differences: list[list[str]]
+    tmp_path: Path, names: list[str], differences: list[list[str]], conflicting: bool
 ) -> None:
     task = {
         "records": [
@@ -50,9 +51,15 @@ async def test_resolve_and_recheck_exact_registry_identity(
         "record_ref": "SYN-ROW",
         "content_hash": "sha256:synthetic-row",
     }
+    other = {
+        **row,
+        "legal_name": "Synthetic Other Company",
+        "record_ref": "SYN-OTHER-ROW",
+        "content_hash": "sha256:synthetic-other-row",
+    }
     registries = Mock(
         sources=Mock(return_value=[source]),
-        query=AsyncMock(return_value=[row]),
+        query=AsyncMock(return_value=[row, other] if conflicting else [row]),
     )
     llm = Mock()
     store = await open_store(sqlite_url(tmp_path / "identity.db"))
@@ -65,7 +72,9 @@ async def test_resolve_and_recheck_exact_registry_identity(
             scope_ids=frozenset({SCOPE_A}),
             store=StoreHandle(store, guard, SCOPE_A),
             registries=registries,
-            verifier=Verifier(None, manifest={"sha256:synthetic-row": fields}),
+            verifier=Verifier(
+                None, manifest={"sha256:synthetic-row": fields, "sha256:synthetic-other-row": other}
+            ),
             llm=llm,
             request=harness.ctx.request.model_copy(
                 update={"snapshot_id": "SYN-SNAPSHOT", "document_ids": [DOC_A]}
@@ -73,6 +82,21 @@ async def test_resolve_and_recheck_exact_registry_identity(
         )
         specialist = VendorDiscoverySpecialist()
         envelope = await specialist.run(ctx.tool, ctx.request, ctx)
+        if conflicting:
+            assert envelope.status == "needs_human", envelope.errors
+            (finding,) = envelope.findings
+            assert finding.type == "vendor_discovery.identity_conflict"
+            assert finding.payload["conflict_kind"] == "multiple_registry_records"
+            assert len(envelope.open_items) == 1
+            assert envelope.open_items[0].finding_ids == [finding.finding_id]
+            assert CompanyRepo(store).by_identifier("UEI", "", "SYN123456789") is None
+            assert {e.quote for e in envelope.evidence} >= {
+                "Synthetic Supply",
+                "Synthetic Other Company",
+            }
+            assert all(e.verified for e in envelope.evidence)
+            llm.chat.assert_not_called()
+            return
         assert envelope.status == "complete", envelope.errors
         payloads = [finding.payload for finding in envelope.findings]
         assert [item["surface_name"] for item in payloads] == names

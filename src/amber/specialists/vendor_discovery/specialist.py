@@ -44,7 +44,11 @@ class VendorDiscoverySpecialist(BaseSpecialist):
         ),
         "vendor_discovery.resolve_entity": ToolEntry(
             ResolveEntityTask,
-            ("vendor_discovery.entity_resolved", "vendor_discovery.match_candidates"),
+            (
+                "vendor_discovery.entity_resolved",
+                "vendor_discovery.match_candidates",
+                "vendor_discovery.identity_conflict",
+            ),
             "small",
             "Resolve stated company records against verified registry evidence.",
         ),
