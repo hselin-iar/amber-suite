@@ -16,6 +16,7 @@ from amber.core.llm.gateway import (
     ResolvedModel,
     ToolCallResult,
 )
+from amber.core.llm.local_safe import to_local_safe
 from amber.core.llm.models import CostRow, ModelEntry, ModelsFile, load_models
 from amber.core.llm.replay import RecordingTransport, ReplayMismatch, ReplayTransport
 
@@ -46,4 +47,5 @@ __all__ = [
     "StubEgressGuard",
     "ToolCallResult",
     "load_models",
+    "to_local_safe",
 ]

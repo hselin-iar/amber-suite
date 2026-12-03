@@ -1,0 +1,68 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "a_R_ANY_0": {
+      "description": "R-ANY-0: TRUE, FALSE or CANNOT_TELL",
+      "enum": [
+        "TRUE",
+        "FALSE",
+        "CANNOT_TELL"
+      ],
+      "title": "A R Any 0",
+      "type": "string"
+    },
+    "a_R_EQ_1": {
+      "description": "R-EQ-1: TRUE, FALSE or CANNOT_TELL",
+      "enum": [
+        "TRUE",
+        "FALSE",
+        "CANNOT_TELL"
+      ],
+      "title": "A R Eq 1",
+      "type": "string"
+    },
+    "a_R_EQ_2": {
+      "description": "R-EQ-2: TRUE, FALSE or CANNOT_TELL",
+      "enum": [
+        "TRUE",
+        "FALSE",
+        "CANNOT_TELL"
+      ],
+      "title": "A R Eq 2",
+      "type": "string"
+    },
+    "a_R_EQ_3": {
+      "description": "R-EQ-3: TRUE, FALSE or CANNOT_TELL",
+      "enum": [
+        "TRUE",
+        "FALSE",
+        "CANNOT_TELL"
+      ],
+      "title": "A R Eq 3",
+      "type": "string"
+    },
+    "evidence_ids": {
+      "description": "span ids relied on",
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 3,
+      "title": "Evidence Ids",
+      "type": "array"
+    },
+    "rationale": {
+      "maxLength": 720,
+      "title": "Rationale",
+      "type": "string"
+    }
+  },
+  "required": [
+    "a_R_EQ_1",
+    "a_R_EQ_2",
+    "a_R_EQ_3",
+    "a_R_ANY_0",
+    "rationale"
+  ],
+  "title": "ReviewerAnswer_equivalence",
+  "type": "object"
+}

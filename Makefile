@@ -31,6 +31,7 @@ gates:
 # JSON Schemas, ui/src/contract TS types (npx json-schema-to-typescript) and the schema snapshot.
 schemas:
 	$(RUN) python -m amber.core.contract.export
+	$(RUN) python -m amber.specialists.reviewer.flat
 
 test-contract:
 	$(RUN) pytest tests/contract -q

@@ -1,0 +1,11 @@
+{
+  "item.convert_units": "Convert a quantity between units (value as a decimal string). Answers INCOMPATIBLE_QUANTITY when the units measure different things.",
+  "item.get_finding": "Read a finding of this item by id: its claim, values, the datamarked spans it cites and the statements to answer. Call it first.",
+  "item.get_table": "Read a table a span of this item cites, by document id and table id (header and rows).",
+  "item.quote_span": "Quote the exact words you rely on from a page of this item. Returns your evidence id, or V2_FAIL when the words are not on that page.",
+  "item.read_page": "Re-open a page the item's spans cite (or a neighbouring page the item allows), by document id and 1-based page number. Returns the page text and its table ids.",
+  "item.submit_verdict": "Submit your answers, once: every statement TRUE, FALSE or CANNOT_TELL, the evidence ids quote_span returned, and a short plain rationale. Code maps the answers; do not state a verdict.",
+  "reviewer.challenge_pairwise": "Use to re-run a comparative judgment (A vs B: two bid lines, two products, two vendors' insurance wording) in both orders and report flips. Not for single-claim support (use review_findings). Flags only. Never decides, rewrites or approves.",
+  "reviewer.check_consistency": "Use when two or more findings from different specialists state the same fact (a company name, a screen result, a lead time, a need-by date, a clock start) and you need to know whether they agree. Not for checking one finding against its source, and not for comparing two bidders. Flags only. Never decides, rewrites or approves.",
+  "reviewer.review_findings": "Use to challenge the meaning of one to forty verified findings from one or more specialists: source support, equivalence, assumption, scope creep, memo lines. Called by the coordinator on triggers, or directly for a flagged finding. Not for extracting, recomputing or fixing anything, and not on findings that failed V1-V4. Flags only. Never decides, rewrites or approves."
+}

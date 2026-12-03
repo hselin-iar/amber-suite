@@ -24,17 +24,28 @@ from amber.core.contract.tasks.reviewer import (
     CodeResult,
     Heterogeneity,
     LinkState,
+    PairQuestion,
+    RubricItemId,
+    StatementAnswer,
     Verdict,
 )
+from amber.specialists.reviewer.rubric import Rubric
 
 __all__ = [
     "EvidenceView",
     "Extracted",
+    "ItemOrder",
+    "ItemSession",
     "PairResult",
+    "ReviewItem",
     "ReviewLinkRow",
     "RunState",
+    "Span",
+    "Submitted",
     "TargetView",
 ]
+
+ItemOrder = Literal["ab", "ba", "single"]
 
 
 class _Frozen(StrictModel):
@@ -55,14 +66,16 @@ class EvidenceView(_Frozen):
     url: str | None = None
     content_hash: str
     normalized: dict[str, Any] | None = None
+    data_class: str | None = None
 
 
 class TargetView(_Frozen):
     """The allow-listed view of a producer finding.
 
     Differs from §P.3.1 where the locked `ctx.findings` (a bare `Finding`) cannot fill a field:
-    `specialist_id` is resolved by `reader.py` from the wire type and may be None, `scope_id` is
-    None (not exposed), and `evidence` stays empty (no evidence read port); `evidence_ids` are kept.
+    `specialist_id` is resolved by `reader.py` from the wire type and may be None, and `scope_id`
+    is None (not exposed). `evidence` is read through `ctx.findings.evidence` when the reader has
+    it (`evidence_read`); `evidence_ids` are kept either way.
     """
 
     finding_id: FindingId
@@ -84,6 +97,8 @@ class TargetView(_Frozen):
     output_hash: str
     evidence_ids: list[EvidenceId] = Field(default_factory=lambda: list[EvidenceId]())
     evidence: list[EvidenceView] = Field(default_factory=lambda: list[EvidenceView]())
+    evidence_read: bool = False
+    """True when `ctx.findings` offered the evidence port (RC-1 version and RC-16 checks ran)."""
 
 
 class Extracted(_Frozen):
@@ -106,9 +121,82 @@ class PairResult(_Frozen):
     reason: str
 
 
+class Span(_Frozen):
+    """What the model sees: located text only, spotlighted by `domain/spans.datamark` (§P.3.1)."""
+
+    evidence_id: EvidenceId
+    document_id: DocumentId
+    document_version_hash: str
+    page: int
+    bbox: tuple[float, float, float, float] | None = None
+    table_id: str | None = None
+    quote: str
+    table_header: list[str] | None = None
+    finding_id: FindingId
+    """The finding that cites it (a pair or consistency item holds two findings' spans)."""
+    side: Literal["left", "right", "single"] = "single"
+
+
+class ReviewItem(_Frozen):
+    """The unit of work: one (target, kind), one memo line, one consistency pair or one pairwise
+    order and trial (§P.3.1). `lane="code"` items never reach the model."""
+
+    item_id: str
+    check_kind: CheckKind
+    targets: list[TargetView]
+    spans: list[Span] = Field(default_factory=lambda: list[Span]())
+    scope_ids: frozenset[str] = frozenset()
+    lane: Literal["code", "model"] = "model"
+    order: ItemOrder = "single"
+    trial_no: int = 1
+    memo_line_id: str | None = None
+    memo_text: str | None = None
+    row_key: str | None = None
+    """Consistency: the registry row key (`<row_id>:<field_key>`)."""
+    question: PairQuestion | None = None
+    base_payload: dict[str, Any] = Field(default_factory=lambda: dict[str, Any]())
+    """Payload fields known before the model answers (consistency row, memo ids, pair ids)."""
+    window: int = 0
+    """Pages either side of a cited page that `read_page` may open (rule pack `page_window`)."""
+
+    @property
+    def target_ids(self) -> list[str]:
+        return [t.finding_id for t in self.targets]
+
+
+class Submitted(_Frozen):
+    """A `submit_verdict` the code mapped (the model answers statements; code maps, §S.3)."""
+
+    item_id: str
+    answers: dict[RubricItemId, StatementAnswer]
+    verdict: Verdict
+    rubric_item: RubricItemId
+    evidence_ids: list[EvidenceId]
+    rationale: str
+    lane: Literal["agentic", "pipeline"]
+    tokens: int = 0
+
+
+@dataclass
+class ItemSession:
+    """Mutable per-item tool state (one unit writes it; post_core reads it)."""
+
+    item: ReviewItem
+    minted: dict[str, Evidence] = field(default_factory=lambda: dict[str, Evidence]())
+    """Evidence this item's `quote_span` minted and verified (V1-V2), by id."""
+    minted_for: dict[str, str] = field(default_factory=lambda: dict[str, str]())
+    """Producer span evidence id -> the reviewer's own evidence id for the same quote."""
+    v2_failures: int = 0
+    incompatible: bool = False
+    """A `convert_units` call answered INCOMPATIBLE_QUANTITY (R-EQ-3 maps to not_supported)."""
+    submitted: Submitted | None = None
+    refusals: int = 0
+    """Tool calls refused as out of the item (OUT_OF_ITEM_SCOPE / page window)."""
+
+
 @dataclass
 class RunState:
-    """`pre_core` result of a code-only run; `post_core` moves it into the CoreOutcome."""
+    """`pre_core` result; units add `submitted` verdicts; `post_core` builds the findings."""
 
     views: dict[str, TargetView] = field(default_factory=lambda: dict[str, TargetView]())
     findings: list[Finding] = field(default_factory=lambda: list[Finding]())
@@ -119,6 +207,21 @@ class RunState:
     fired: set[str] = field(default_factory=lambda: set[str]())
     """Rule ids that changed an outcome (Review.reason_codes)."""
     config_deps: list[DependsOn] = field(default_factory=lambda: list[DependsOn]())
+    # --- model lane (10b) ---------------------------------------------------------------------
+    tool: str = ""
+    rubric: Rubric | None = None
+    rubric_version: str = ""
+    heterogeneity: Heterogeneity = "same_model"
+    items: dict[str, ReviewItem] = field(default_factory=lambda: dict[str, ReviewItem]())
+    """Model items by item_id = CoreUnit.unit_id (code-lane items are decided in pre_core)."""
+    sessions: dict[str, ItemSession] = field(default_factory=lambda: dict[str, ItemSession]())
+    unit_of_budget: dict[int, str] = field(default_factory=lambda: dict[int, str]())
+    """id(CoreUnit.sub_budget) -> item_id: the locked `toolset(ctx)` sees only the unit's ctx."""
+    factory: Any = None
+    """The run's `FindingFactory` (uniqueness spans pre_core and post_core findings)."""
+    reviewed: int = 0
+    format_failed: set[str] = field(default_factory=lambda: set[str]())
+    """Items whose answer failed the flat schema after the gateway's repair (FORMAT_FAILED)."""
 
 
 class ReviewLinkRow(StrictModel):

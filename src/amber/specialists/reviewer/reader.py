@@ -1,11 +1,13 @@
 """`ReviewerFindingReader` over `ctx.findings` (DOC3-RC §P.5): keeps only the fields of
 `config/reviewer/read_fields.yaml`; the only way reviewer code reads another specialist's finding.
 
-The locked `ctx.findings.get` returns a bare `Finding` (no producer id, scope or evidence), so:
-the producer is resolved from the wire type (`<prefix>.<type>`, or a bare type listed under exactly
+The locked `ctx.findings.get` returns a bare `Finding` (no producer id or scope), so: the
+producer is resolved from the wire type (`<prefix>.<type>`, or a bare type listed under exactly
 one producer in read_fields.yaml); `output_hash` is core's `output_hash` of the finding as read;
-`scope_id` stays None and `evidence` empty (no evidence read port; RC-1 checks `evidence_ids`
-only and RC-16 checks freshness only, and a `checks_run` row says so).
+`scope_id` stays None. Cited evidence is read through `ctx.findings.evidence`
+(CR-DOC3-reviewer_challenger-02) when the reader offers it (`evidence_read=True`); an evidence id
+that is unknown or in another scope is left out. Without the port `evidence` stays empty, RC-1
+checks `evidence_ids` only, RC-16 checks freshness only, and a `checks_run` row says so.
 """
 
 from __future__ import annotations
@@ -14,15 +16,16 @@ from typing import cast, get_args
 
 from amber.core.contract.base import PRICE_FIELDS, SpecialistId
 from amber.core.contract.envelope import Access
+from amber.core.contract.evidence import Evidence
 from amber.core.contract.finding import Finding
-from amber.core.contract.registries import ErrorCode
+from amber.core.contract.registries import DataClass, ErrorCode
 from amber.core.contract.tasks.reviewer import ReviewFindingType
 from amber.core.errors import map_exception
-from amber.core.specialist import FindingReader
+from amber.core.specialist import FindingEvidenceReader, FindingReader
 from amber.core.store import output_hash
 from amber.specialists.reviewer.config import ReadFields, TypeFields
 from amber.specialists.reviewer.domain.paths import type_matches
-from amber.specialists.reviewer.models import TargetView
+from amber.specialists.reviewer.models import EvidenceView, TargetView
 
 __all__ = ["ReviewerFindingReader"]
 
@@ -72,7 +75,40 @@ class ReviewerFindingReader:
             if map_exception(exc).code == ErrorCode.SCOPE_VIOLATION:
                 return None
             raise
-        return self.view(finding)
+        view = self.view(finding)
+        if not isinstance(self._findings, FindingEvidenceReader):
+            return view
+        evidence = [e for e in map(self.evidence_view, finding.evidence_ids) if e is not None]
+        return view.model_copy(update={"evidence": evidence, "evidence_read": True})
+
+    def evidence_view(self, evidence_id: str) -> EvidenceView | None:
+        """One evidence by id through the port; None when unknown, in another scope, or when
+        `ctx.findings` has no evidence port."""
+        if not isinstance(self._findings, FindingEvidenceReader):
+            return None
+        try:
+            ev: Evidence = self._findings.evidence(evidence_id)
+        except KeyError:
+            return None
+        except Exception as exc:
+            if map_exception(exc).code == ErrorCode.SCOPE_VIOLATION:
+                return None
+            raise
+        hidden = not self.price_view and ev.data_class == DataClass.PRICE
+        return EvidenceView(
+            evidence_id=ev.evidence_id,
+            tier=str(ev.tier),
+            side=str(ev.side),
+            verified=ev.verified,
+            document_id=ev.document_id,
+            document_version_hash=ev.document_version_hash,
+            locator=ev.locator,
+            quote="" if hidden else ev.quote,
+            url=ev.url,
+            content_hash=ev.content_hash,
+            normalized=None if ev.normalized is None else ev.normalized.model_dump(mode="json"),
+            data_class=None if ev.data_class is None else str(ev.data_class),
+        )
 
     def view(self, finding: Finding) -> TargetView:
         specialist, bare = self.producer(finding.type)
