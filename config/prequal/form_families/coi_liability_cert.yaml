@@ -7,6 +7,7 @@ editions:
     anchors:
       insured_name: ["Insured"]
       certificate_holder: ["Certificate Holder"]
+      project_id: ["Project ID"]
       policy_expiration: ["Policy expiration"]
       policy_number: ["Policy number"]
     widgets: {}
@@ -15,6 +16,7 @@ editions:
     anchors:
       insured_name: ["Insured"]
       certificate_holder: ["Certificate Holder"]
+      project_id: ["Project ID"]
       policy_expiration: ["Policy expiration"]
       policy_number: ["Policy number", "Policy no."]
     widgets: {}

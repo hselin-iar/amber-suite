@@ -17,6 +17,7 @@ _LABELS = {
     "effective date": "effective",
     "expiration date": "expiration",
 }
+_CONDITION = re.compile(r"coverage applies only when \S.+[.]", re.I)
 _FIELD = re.compile(r"([^:\r\n]+):[ \t]*(\S(?:[^\r\n]*\S)?)")
 
 
@@ -28,12 +29,18 @@ class NamedEndorsement(StrictModel):
     effective: FieldCandidate
     expiration: FieldCandidate
     grant: FieldCandidate
+    condition: FieldCandidate | None = None
 
 
 def named_endorsement(document_id: str, page: PageData) -> NamedEndorsement | None:
     if page.route != "text":
         return None
     lines = list(re.finditer(r"\S[^\r\n]*", page.text))
+    condition = (
+        lines.pop()
+        if len(lines) == len(_LABELS) + 3 and _CONDITION.fullmatch(lines[-1][0].rstrip())
+        else None
+    )
     if (
         len(lines) != len(_LABELS) + 2
         or lines[0][0].strip().casefold() != _TITLE
@@ -72,4 +79,18 @@ def named_endorsement(document_id: str, page: PageData) -> NamedEndorsement | No
         method="anchor",
         score=Decimal(1),
     )
+    if condition is not None:
+        text = condition[0].rstrip()
+        fields["condition"] = FieldCandidate(
+            field="endorsement_condition",
+            raw_text=text,
+            document_id=document_id,
+            locator=Locator(
+                page=page.page_no,
+                bbox=None,
+                char_span=(condition.start(), condition.start() + len(text)),
+            ),
+            method="anchor",
+            score=Decimal(1),
+        )
     return NamedEndorsement.model_validate(fields)

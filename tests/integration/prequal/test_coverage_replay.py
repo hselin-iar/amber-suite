@@ -46,7 +46,11 @@ def coverage_reply(policy_line: str = "gl") -> Reply:
 
 
 async def run_coverage(
-    tmp_path: Path, gateway: LLMGateway, *, per_project: bool = False
+    tmp_path: Path,
+    gateway: LLMGateway,
+    *,
+    per_project: bool = False,
+    stated_project: str | None = None,
 ) -> tuple[Envelope, Envelope]:
     rule = criterion(
         CriterionTemplate.insurance_limit,
@@ -94,7 +98,8 @@ async def run_coverage(
                 "Certificate of Liability Insurance\nACORD 25 (2016/03)\n"
                 "Insured: Synthetic Test Company\n"
                 "Commercial General Liability 11/30/2026 Claims-made USD 2,000,000"
-                + (" Project" if per_project else ""),
+                + (" Project" if per_project else "")
+                + (f"\nProject ID: {stated_project}" if stated_project else ""),
             )
         },
         llm=gateway,
@@ -114,7 +119,7 @@ async def run_coverage(
             (
                 Cell("Commercial General Liability"),
                 Cell("11/30/2026"),
-                Cell("Occurrence" if per_project else CLAIMS_MADE),
+                Cell("Occurrence" if per_project or stated_project else CLAIMS_MADE),
                 Cell("USD 2,000,000"),
                 *((Cell("Project"),) if per_project else ()),
             ),
@@ -223,6 +228,34 @@ async def test_per_project_aggregate_remains_a_coverage_claim(tmp_path: Path) ->
     assert notice.payload["issue"] == "per_project_aggregate_claimed"
     assert notice.payload["policy_line"] == "gl"
     assert any(item.reason_code == "COVERAGE_TERM" for item in result.open_items)
+    (limit,) = [finding for finding in result.findings if finding.type == "criterion_result"]
+    assert limit.payload["criterion_status"] == "met"
+    assert not transport.interactions
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("stated_project", ["P-1", "P-2"])
+async def test_only_a_mismatched_project_id_flags_description(
+    tmp_path: Path, stated_project: str
+) -> None:
+    transport = RecordingTransport(FakeOpenAIServer().transport())
+    result, _ = await run_coverage(
+        tmp_path, gateway_over(transport, "cloud"), stated_project=stated_project
+    )
+    assert not result.errors, result.errors
+    notices = [finding for finding in result.findings if finding.type == "coverage_term_issue"]
+    if stated_project == "P-2":
+        (notice,) = notices
+        assert notice.payload["issue"] == "description_mismatch"
+        assert any(
+            item.quote == stated_project
+            and item.verified
+            and item.evidence_id in notice.evidence_ids
+            for item in result.evidence
+        )
+        assert any(item.reason_code == "COVERAGE_TERM" for item in result.open_items)
+    else:
+        assert not notices
     (limit,) = [finding for finding in result.findings if finding.type == "criterion_result"]
     assert limit.payload["criterion_status"] == "met"
     assert not transport.interactions

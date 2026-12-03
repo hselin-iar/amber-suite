@@ -84,7 +84,7 @@ def certificate_facts(
     name = _name(vendor.legal_name)
     values: set[date | Decimal | str] = set()
     citations: dict[str, Evidence] = {}
-    endorsements: dict[tuple[date, date], tuple[Evidence, ...]] = {}
+    endorsements: dict[tuple[date, date, bool], tuple[Evidence, ...]] = {}
     for prepass in prepasses:
         if prepass.quarantined or prepass.form_family != "coi_liability_cert":
             continue
@@ -147,16 +147,20 @@ def certificate_facts(
                 )
 
     if len(endorsements) == 1:
-        (effective, expiry), endorsement_evidence = next(iter(endorsements.items()))
+        (effective, expiry, conditional), endorsement_evidence = next(iter(endorsements.items()))
         citations.update((item.evidence_id, item) for item in endorsement_evidence)
         return (
             CriterionFacts(
                 as_of=as_of,
-                observed_value="named endorsement on file",
+                observed_value=(
+                    "named endorsement has an unresolved condition"
+                    if conditional
+                    else "named endorsement on file"
+                ),
                 document_date=effective,
                 expires_on=expiry,
                 requires_endorsement=True,
-                has_endorsement=True,
+                has_endorsement=not conditional,
                 evidence_ids=tuple(sorted(citations)),
                 evidence_rank=EvidenceRank.self_stated,
             ),
@@ -196,7 +200,7 @@ def _matching_endorsements(
     prepasses: Sequence[PrepassResult],
     insured: str,
     as_of: date,
-) -> dict[tuple[date, date], tuple[Evidence, ...]]:
+) -> dict[tuple[date, date, bool], tuple[Evidence, ...]]:
     holder = _unique_fields(certificate, ("certificate_holder",)).get("certificate_holder")
     end_of_policy = parse_date(row.expiration.raw_text, "unknown", row.date_format).value
     if holder is None or row.number is None or end_of_policy is None or end_of_policy < as_of:
@@ -206,7 +210,7 @@ def _matching_endorsements(
     )
     if any(item is None for item in certificate_evidence):
         return {}
-    matches: dict[tuple[date, date], tuple[Evidence, ...]] = {}
+    matches: dict[tuple[date, date, bool], tuple[Evidence, ...]] = {}
     for prepass in prepasses:
         endorsement = prepass.endorsement
         if prepass.quarantined or endorsement is None:
@@ -232,23 +236,24 @@ def _matching_endorsements(
                 endorsement.effective,
                 endorsement.expiration,
                 endorsement.grant,
+                *((endorsement.condition,) if endorsement.condition is not None else ()),
             )
         )
         if any(item is None for item in cites):
             continue
-        matches[(effective, min(expiration, end_of_policy))] = tuple(
-            item for item in (*certificate_evidence, *cites) if item is not None
+        matches[(effective, min(expiration, end_of_policy), endorsement.condition is not None)] = (
+            tuple(item for item in (*certificate_evidence, *cites) if item is not None)
         )
     return matches
 
 
 @dataclass(frozen=True)
 class CoverageCandidate:
-    policy_line: PolicyLine
+    policy_line: PolicyLine | Literal["other"]
     trigger: Evidence
-    row: Evidence
+    row: Evidence | None
     identity: Evidence
-    issue: Literal["claims_made_trigger", "per_project_aggregate_claimed"]
+    issue: Literal["claims_made_trigger", "per_project_aggregate_claimed", "description_mismatch"]
 
 
 def coverage_candidates(
@@ -265,6 +270,13 @@ def coverage_candidates(
     if identity is None:
         return ()
     result: list[CoverageCandidate] = []
+    project = _unique_fields(prepass, ("project_id",)).get("project_id")
+    if project is not None and _name(project.raw_text) != _name(ctx.request.project_id):
+        stated_project = _verified_citation(ctx, project)
+        if stated_project is not None:
+            result.append(
+                CoverageCandidate("other", stated_project, None, identity, "description_mismatch")
+            )
     for row in prepass.policy_rows:
         policy = _verified_citation(ctx, row.label)
         if policy is None:

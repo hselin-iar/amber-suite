@@ -1,5 +1,7 @@
+import json
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
+from hashlib import sha256
 from pathlib import Path
 from unittest.mock import AsyncMock, Mock
 
@@ -9,7 +11,9 @@ from amber.core.contract.tasks.prequal import CriterionTemplate, TradeScope
 from amber.core.store import ScopeGuard, open_store, sqlite_url
 from amber.core.store.schema import metadata
 from amber.core.verifier import Verifier
-from amber.core.wiring import StoreHandle
+from amber.core.wiring import Registries, StoreHandle
+from amber.specialists.prequal.adapters.base import SnapshotManifest
+from amber.specialists.prequal.adapters.sam_exclusions import SamExclusionSnapshot
 from amber.specialists.prequal.domain.criteria_hash import criteria_set_hash
 from amber.specialists.prequal.models import CriteriaSet
 from amber.specialists.prequal.repo import PrequalRepo
@@ -27,6 +31,8 @@ from tests.unit.prequal.test_criteria import criterion
         "name_only",
         "no_rows",
         "covered_empty",
+        "file_coverage",
+        "file_no_coverage",
         "unverified_coverage",
         "stale_coverage",
         "coverage_only",
@@ -111,6 +117,25 @@ async def test_exact_exclusion_requires_verified_snapshot_row(tmp_path: Path, ca
         sources=Mock(return_value=["sam_exclusions"]), query=AsyncMock(return_value=records)
     )
     verifier = Verifier(None, manifest=manifest)
+    registries = gateway
+    if case in {"file_coverage", "file_no_coverage"}:
+        payload = json.dumps([coverage] if case == "file_coverage" else []).encode()
+        path = tmp_path / "sam-exclusions.json"
+        path.write_bytes(payload)
+        capture = SnapshotManifest(
+            source_id="sam_exclusions",
+            snapshot_id="SYN-SNAPSHOT",
+            as_of=date(2026, 11, 28),
+            content_hash="sha256:" + sha256(payload).hexdigest(),
+        )
+        provider = SamExclusionSnapshot.load(path, capture, as_of=date(2026, 11, 28))
+        registries = Registries({capture.source_id: provider})
+        verifier = Verifier(None, manifest=provider.verifier_manifest())
+        assert await provider.query({"snapshot_id": "SYN-OTHER", "uei": uei}) == []
+        assert await provider.query({"snapshot_id": "SYN-SNAPSHOT", "uei": "OTHER1234567"}) == []
+        path.write_bytes(payload + b" ")
+        with pytest.raises(ValueError, match="hash"):
+            SamExclusionSnapshot.load(path, capture, as_of=date(2026, 11, 28))
     llm = Mock()
     store = await open_store(sqlite_url(tmp_path / "exclusion.db"))
     try:
@@ -124,7 +149,7 @@ async def test_exact_exclusion_requires_verified_snapshot_row(tmp_path: Path, ca
             specialist_id="vendor_prequalification",
             tool="prequal.assess_vendors",
             llm=llm,
-            registries=gateway,
+            registries=registries,
             verifier=verifier,
             scope_ids=frozenset({SCOPE_A}),
             store=StoreHandle(store, guard, SCOPE_A),
@@ -144,7 +169,7 @@ async def test_exact_exclusion_requires_verified_snapshot_row(tmp_path: Path, ca
             assert by_type["criterion_result"]["criterion_status"] == "not_met"
             assert outcome.evidence
             assert all(item.verified for item in outcome.evidence)
-        elif case == "covered_empty":
+        elif case in {"covered_empty", "file_coverage"}:
             by_type = {item.type: item.payload for item in outcome.findings}
             assert "criterion_result" in by_type, (outcome.status, outcome.errors)
             assert by_type["criterion_result"]["criterion_status"] == "met"
@@ -153,7 +178,8 @@ async def test_exact_exclusion_requires_verified_snapshot_row(tmp_path: Path, ca
             assert by_type["criterion_result"]["expires_on"] == "2026-12-31"
             assert outcome.evidence
             assert all(item.verified for item in outcome.evidence)
-            gateway.query.assert_awaited_once()
+            if case == "covered_empty":
+                gateway.query.assert_awaited_once()
         elif case == "name_only":
             by_type = {item.type: item.payload for item in outcome.findings}
             assert by_type["criterion_result"]["criterion_status"] == "flagged"

@@ -348,6 +348,14 @@ def test_named_endorsement_requires_matching_policy_holder_and_dates(
             date(2026, 12, 1),
         )
         assert renewal.status == CriterionStatus.flagged
+    elif case == "conditional":
+        assert evaluation.status == CriterionStatus.flagged
+        assert not facts.has_endorsement
+        assert facts.observed_value == "named endorsement has an unresolved condition"
+        assert any(
+            item.document_id == documents[1].document_id and "written contract" in item.quote
+            for item in evidence
+        )
     else:
         assert evaluation.status == CriterionStatus.flagged
         assert not facts.has_endorsement

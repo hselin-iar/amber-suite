@@ -117,6 +117,7 @@ def run_prepass(ctx: RunContext, document_id: str, layouts: Sequence[FormLayout]
                     endorsement.effective,
                     endorsement.expiration,
                     endorsement.grant,
+                    *((endorsement.condition,) if endorsement.condition is not None else ()),
                 ),
             )
             if alterations:
