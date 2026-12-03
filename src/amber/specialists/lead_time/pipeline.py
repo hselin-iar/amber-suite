@@ -160,6 +160,10 @@ def _clock_words(text: str, rules: tuple[ClockPhrase, ...]) -> str | None:
     return None
 
 
+def _is_private(ctx: RunContext) -> bool:
+    return ctx.profile.location_policy == "LOCAL_ONLY" or ctx.profile.kind == "private"
+
+
 async def _model_quote_candidate(
     ctx: RunContext,
     pages: list[tuple[int, str]],
@@ -174,6 +178,7 @@ async def _model_quote_candidate(
     page, line, match = candidates[0]
     if ctx.budget.exhausted:
         raise BudgetExhausted("No budget remains for quote extraction.")
+    prompt_ver = "lt_quote_extract_local_v1" if _is_private(ctx) else "lead_time_quote_extract_v1"
     result = await ctx.llm.chat(
         "small",
         [
@@ -186,7 +191,7 @@ async def _model_quote_candidate(
         response_schema=DeliveryExtraction,
         ctx=ctx,
         purpose="lead_time.extract_quote",
-        prompt_version="lead_time_quote_extract_v1",
+        prompt_version=prompt_ver,
         temperature=0,
     )
     ctx.budget.charge(tokens=result.tokens_in + result.tokens_out)

@@ -7,6 +7,7 @@ from amber.core.agent import CoreOutcome, GateEffect, PipelineSpec
 from amber.core.contract import Envelope, SpecialistId, StrictModel
 from amber.core.contract.tasks.prequal import AssessVendorsTask, CheckExpiryTask
 from amber.core.specialist import BaseSpecialist, RunContext, ToolEntry, register_specialist
+from amber.core.tools import ToolSet
 from amber.specialists.prequal.pipeline import (
     ASSESS_VENDORS_PIPELINE,
     CHECK_EXPIRY_PIPELINE,
@@ -15,6 +16,7 @@ from amber.specialists.prequal.pipeline import (
     assessment_state,
 )
 from amber.specialists.prequal.repo import PolicyBlocked
+from amber.specialists.prequal.tools import build_toolset
 
 
 @register_specialist
@@ -43,6 +45,9 @@ class PrequalSpecialist(BaseSpecialist):
             "Recheck stored vendor criterion expiry dates.",
         ),
     }
+
+    def toolset(self, ctx: RunContext) -> ToolSet:
+        return build_toolset(ctx)
 
     def pipeline(self, tool: str) -> PipelineSpec:
         if tool == "prequal.assess_vendors":

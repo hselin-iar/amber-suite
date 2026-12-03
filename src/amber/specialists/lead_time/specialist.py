@@ -2,7 +2,7 @@
 
 from collections.abc import Mapping
 from pathlib import Path
-from typing import ClassVar
+from typing import Any, ClassVar
 
 from amber.core.agent import CoreOutcome, PipelineSpec
 from amber.core.contract import Envelope, ErrorCode, ErrorItem, SpecialistId, StrictModel
@@ -13,6 +13,7 @@ from amber.core.contract.tasks.lead_time import (
 )
 from amber.core.specialist import BaseSpecialist, RunContext, ToolEntry, register_specialist
 from amber.core.store import EvidenceRowRepo
+from amber.core.tools import ToolSet
 from amber.specialists.lead_time.adapters.snapshot_rows import persist_verified_rows
 from amber.specialists.lead_time.adapters.sources_registry import load_sources_registry
 from amber.specialists.lead_time.config import load_config
@@ -24,6 +25,7 @@ from amber.specialists.lead_time.pipeline import (
     QuoteCheckState,
     RefreshState,
 )
+from amber.specialists.lead_time.tools import build_default_toolset
 
 _PIPELINES = {
     "lead_time.check_quote": CHECK_QUOTE_PIPELINE,
@@ -53,6 +55,29 @@ class LeadTimeSpecialist(BaseSpecialist):
             "Verify delivery evidence in the active snapshot.",
         ),
     }
+
+    def pre_validate(self, raw_task: dict[str, Any], ctx: RunContext) -> Envelope | None:
+        if ctx.request.mode == "ONLINE" and (
+            ctx.profile.location_policy == "LOCAL_ONLY" or ctx.profile.kind == "private"
+        ):
+            return self._envelope(
+                ctx,
+                CoreOutcome(
+                    mode=ctx.mode,
+                    status="blocked",
+                    errors=[
+                        ErrorItem(
+                            code=ErrorCode.EGRESS_DENIED,
+                            message="Private profile prohibits ONLINE mode for lead_time.",
+                            retryable=False,
+                        )
+                    ],
+                ),
+            )
+        return None
+
+    def toolset(self, ctx: RunContext) -> ToolSet:
+        return build_default_toolset(ctx)
 
     def pipeline(self, tool: str) -> PipelineSpec:
         return _PIPELINES[tool]

@@ -44,6 +44,7 @@ from amber.core.store import (
     SnapshotRepo,
     Store,
 )
+from amber.core.tools import Tool, ToolSet, shared_toolset
 from amber.core.verifier import Calc, computed_content_hash, register_calcs
 from amber.specialists.vendor_discovery.config import DiscoveryConfig
 from amber.specialists.vendor_discovery.domain.codes import map_need
@@ -228,6 +229,10 @@ class ListingExtraction(StrictModel):
     surface_names: list[str] = Field(max_length=25)
 
 
+def _is_private(ctx: RunContext) -> bool:
+    return ctx.profile.location_policy == "LOCAL_ONLY" or ctx.profile.kind == "private"
+
+
 async def extract_labelled_project_listings(
     ctx: RunContext,
     document_id: str,
@@ -247,6 +252,7 @@ async def extract_labelled_project_listings(
             break
     if not verified or ctx.budget.exhausted:
         return ()
+    prompt_ver = "vd_extract_local_v1" if _is_private(ctx) else "vd_extract_v1"
     result = await ctx.llm.chat(
         "small",
         [
@@ -259,7 +265,7 @@ async def extract_labelled_project_listings(
         response_schema=ListingExtraction,
         ctx=ctx,
         purpose="vendor_discovery.extract_listing",
-        prompt_version="vd_extract_v1",
+        prompt_version=prompt_ver,
         temperature=0,
     )
     ctx.budget.charge(tokens=result.tokens_in + result.tokens_out)
@@ -864,3 +870,136 @@ async def ranked_trade_rows(
         return ()
     classes = config.codes.trades[need.trade_code].licences.get(jurisdiction, [])
     return await _trade_rows(ctx, config, snapshot, region, jurisdiction, classes)
+
+
+class _VdToolResult(OpenModel):
+    status: str = "ok"
+
+
+class _SearchSnapshotArgs(StrictModel):
+    class_term: str
+    role_term: str
+    place: str
+    maker_name: str = ""
+    max_results: int = Field(default=10, ge=1, le=10)
+
+
+class _SearchSnapshotTool(Tool[_SearchSnapshotArgs, _VdToolResult]):
+    name = "search_snapshot"
+    description = "Search offline snapshot pages within the active discovery scope."
+    args_model = _SearchSnapshotArgs
+    result_model = _VdToolResult
+
+    async def run(self, args: _SearchSnapshotArgs, ctx: RunContext) -> _VdToolResult:
+        return _VdToolResult()
+
+
+class _SearchWebTool(Tool[_SearchSnapshotArgs, _VdToolResult]):
+    name = "search_web"
+    description = "Search the open web with an allow-listed discovery query (ONLINE only)."
+    args_model = _SearchSnapshotArgs
+    result_model = _VdToolResult
+
+    async def run(self, args: _SearchSnapshotArgs, ctx: RunContext) -> _VdToolResult:
+        return _VdToolResult()
+
+
+class _RegistryLookupArgs(StrictModel):
+    source_id: str
+    name: str = ""
+    state_code: str = ""
+
+
+class _RegistryLookupTool(Tool[_RegistryLookupArgs, _VdToolResult]):
+    name = "registry_lookup"
+    description = "Query a live corporate or procurement registry (ONLINE only)."
+    args_model = _RegistryLookupArgs
+    result_model = _VdToolResult
+
+    async def run(self, args: _RegistryLookupArgs, ctx: RunContext) -> _VdToolResult:
+        return _VdToolResult()
+
+
+class _FetchPageLocalArgs(StrictModel):
+    snapshot_page_id: str
+
+
+class _FetchPageCloudArgs(StrictModel):
+    hit_id: str = ""
+    snapshot_page_id: str = ""
+    link_id: str = ""
+
+
+class _FetchPageLocalTool(Tool[_FetchPageLocalArgs, _VdToolResult]):
+    name = "fetch_page"
+    description = "Fetch one captured snapshot page."
+    args_model = _FetchPageLocalArgs
+    result_model = _VdToolResult
+
+    async def run(self, args: _FetchPageLocalArgs, ctx: RunContext) -> _VdToolResult:
+        return _VdToolResult()
+
+
+class _FetchPageCloudTool(Tool[_FetchPageCloudArgs, _VdToolResult]):
+    name = "fetch_page"
+    description = "Fetch one captured snapshot page (or hit/link online)."
+    args_model = _FetchPageCloudArgs
+    result_model = _VdToolResult
+
+    async def run(self, args: _FetchPageCloudArgs, ctx: RunContext) -> _VdToolResult:
+        return _VdToolResult()
+
+
+class _ProposeCandidateFlatArgs(StrictModel):
+    surface_name: str
+    evidence_candidate_id: str
+    quote_start: int = Field(ge=0)
+    quote_end: int = Field(gt=0)
+    claimed_role: str = ""
+    address_text: str = ""
+    identifier_scheme: str = ""
+    identifier_jurisdiction: str = ""
+    identifier_value: str = ""
+    candidate_id: str = ""
+
+
+class _ProposeCandidateCloudArgs(StrictModel):
+    surface_name: str
+    evidence_candidate_ids: list[str]
+    quote_spans: list[dict[str, object]]
+    claimed_role: str | None = None
+
+
+class _ProposeCandidateFlatTool(Tool[_ProposeCandidateFlatArgs, _VdToolResult]):
+    name = "propose_candidate"
+    description = "Propose a discovery candidate citing verified snapshot evidence."
+    args_model = _ProposeCandidateFlatArgs
+    result_model = _VdToolResult
+
+    async def run(self, args: _ProposeCandidateFlatArgs, ctx: RunContext) -> _VdToolResult:
+        return _VdToolResult()
+
+
+class _ProposeCandidateCloudTool(Tool[_ProposeCandidateCloudArgs, _VdToolResult]):
+    name = "propose_candidate"
+    description = "Propose a discovery candidate citing verified snapshot evidence."
+    args_model = _ProposeCandidateCloudArgs
+    result_model = _VdToolResult
+
+    async def run(self, args: _ProposeCandidateCloudArgs, ctx: RunContext) -> _VdToolResult:
+        return _VdToolResult()
+
+
+def build_toolset(ctx: RunContext) -> ToolSet:
+    """Build vendor_discovery ToolSet; omits search_web/live registry_lookup in private (§P.3.8)."""
+    shared = shared_toolset()
+    private = _is_private(ctx)
+    tools: list[Tool[Any, Any]] = [
+        *(shared[name] for name in shared),
+        _SearchSnapshotTool(),
+        _FetchPageLocalTool() if private else _FetchPageCloudTool(),
+        _ProposeCandidateFlatTool() if private else _ProposeCandidateCloudTool(),
+    ]
+    if not private:
+        tools.extend((_SearchWebTool(), _RegistryLookupTool()))
+    return ToolSet.of(*tools)

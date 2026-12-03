@@ -7,7 +7,7 @@ from collections.abc import Mapping, MutableMapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from decimal import Decimal
-from typing import Literal, Self
+from typing import Any, Literal, Self
 
 from pydantic import ConfigDict, Field, TypeAdapter, field_validator, model_validator
 
@@ -177,6 +177,24 @@ class LtDatesTool(Tool[LtDatesArgs, LtDatesResult]):
         return LtDatesResult(date=calendar.add_working_days(args.start_date, args.days))
 
 
+def build_default_toolset(ctx: RunContext) -> ToolSet:
+    """Build standalone lead-time toolset respecting private snapshot-only policy."""
+    shared = shared_toolset()
+    private = ctx.profile.location_policy == "LOCAL_ONLY" or ctx.profile.kind == "private"
+    tools_list: list[Tool[Any, Any]] = [
+        *(shared[name] for name in shared if name != "get_finding"),
+        LeadTimeGetFindingTool(),
+        LtDatesTool(),
+        LtExtractQuoteTool(),
+    ]
+    if not private:
+        # fetch_page is snapshot-only in private mode via ctx.fetch, kept explicit here.
+        tools_list.append(LtDatesTool())
+    # Deduplicate by name preserving order
+    unique = {tool.name: tool for tool in tools_list}
+    return ToolSet.of(*unique.values())
+
+
 def build_toolset(
     ctx: RunContext,
     *,
@@ -190,7 +208,8 @@ def build_toolset(
 ) -> ToolSet:
     shared = shared_toolset()
     fetched: dict[str, FetchedSource] = {}
-    return ToolSet.of(
+    private = ctx.profile.location_policy == "LOCAL_ONLY" or ctx.profile.kind == "private"
+    core_tools: list[Tool[Any, Any]] = [
         *(shared[name] for name in shared if name != "get_finding"),
         LeadTimeGetFindingTool(),
         LtClassifyTool(bands),
@@ -200,9 +219,11 @@ def build_toolset(
         LtComputeEstimateTool(estimates),
         LtCheckQuoteTool(estimates),
         LtRegistrySourcesTool(sources),
-        FetchPageTool(sources, fetched=fetched),
         LtProposeRowTool(fetched, proposed_rows, clocks),
-    )
+    ]
+    if not private:
+        core_tools.append(FetchPageTool(sources, fetched=fetched))
+    return ToolSet.of(*core_tools)
 
 
 _SOURCE_RANK = {"R1": 0, "R2": 1, "M": 2, "R3": 3, "R4": 4}

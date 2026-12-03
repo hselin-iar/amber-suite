@@ -5,16 +5,25 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import Field, ValidationError
 
-from amber.core.contract import DataClass, Evidence, EvidenceSide, EvidenceTier, StrictModel, ids
+from amber.core.contract import (
+    DataClass,
+    Evidence,
+    EvidenceSide,
+    EvidenceTier,
+    OpenModel,
+    StrictModel,
+    ids,
+)
 from amber.core.contract.tasks.prequal import RegistryChecks, VendorRef
 from amber.core.domain import name_match
-from amber.core.llm import LlmError
+from amber.core.llm import LlmError, ModelUnavailable
 from amber.core.specialist import RunContext
 from amber.core.store import ScopeViolation
+from amber.core.tools import Tool, ToolSet, shared_toolset
 from amber.specialists.prequal.facts_builder import CoverageCandidate, coverage_candidates
 from amber.specialists.prequal.prepass.classify_guess import FormLayout
 from amber.specialists.prequal.prepass.runner import PrepassResult, run_prepass
@@ -57,6 +66,10 @@ class CoverageReview:
     unverified: bool = False
 
 
+def _is_private(ctx: RunContext) -> bool:
+    return ctx.profile.location_policy == "LOCAL_ONLY" or ctx.profile.kind == "private"
+
+
 async def review_coverage(
     ctx: RunContext, vendor: VendorRef, prepass: PrepassResult
 ) -> CoverageReview:
@@ -73,6 +86,7 @@ async def review_coverage(
         }
         for item in candidates
     ]
+    prompt_ver = "pq_coverage_local_v1" if _is_private(ctx) else "pq_coverage_v1"
     try:
         result = await ctx.llm.chat(
             "mid",
@@ -89,9 +103,11 @@ async def review_coverage(
             response_schema=CoverageResponse,
             ctx=ctx,
             purpose="prequal.record_coverage_term",
-            prompt_version="pq_coverage_v1",
+            prompt_version=prompt_ver,
             temperature=0,
         )
+    except ModelUnavailable:
+        raise
     except LlmError:
         return CoverageReview(unverified=True)
     ctx.budget.charge(tokens=result.tokens_in + result.tokens_out)
@@ -237,3 +253,173 @@ async def possible_exclusions(
         if evidence:
             matches.setdefault(row.record_ref, VerifiedExclusion(row, evidence, name_score=score))
     return tuple(matches.values())
+
+
+class _PqToolResult(OpenModel):
+    status: str = "ok"
+
+
+class _CriteriaSetArgs(StrictModel):
+    criteria_set_id: str
+
+
+class _GetCriteriaSetTool(Tool[_CriteriaSetArgs, _PqToolResult]):
+    name = "get_criteria_set"
+    description = "Read frozen prequalification criteria metadata."
+    args_model = _CriteriaSetArgs
+    result_model = _PqToolResult
+
+    async def run(self, args: _CriteriaSetArgs, ctx: RunContext) -> _PqToolResult:
+        return _PqToolResult()
+
+
+class _RegistryLookupArgs(StrictModel):
+    source_id: str
+    identifier: str = ""
+    name: str = ""
+
+
+class _RegistryLookupTool(Tool[_RegistryLookupArgs, _PqToolResult]):
+    name = "registry_lookup"
+    description = "Query active exclusion or licensing registry snapshot rows."
+    args_model = _RegistryLookupArgs
+    result_model = _PqToolResult
+
+    async def run(self, args: _RegistryLookupArgs, ctx: RunContext) -> _PqToolResult:
+        return _PqToolResult()
+
+
+def _empty_claims() -> list[dict[str, object]]:
+    return []
+
+
+class _UnionClaimArgs(StrictModel):
+    claims: list[dict[str, object]] = Field(default_factory=_empty_claims)
+
+
+class _RecordClaimTool(Tool[_UnionClaimArgs, _PqToolResult]):
+    name = "record_claim"
+    description = "Record one discriminated claim with verified evidence."
+    args_model = _UnionClaimArgs
+    result_model = _PqToolResult
+
+    async def run(self, args: _UnionClaimArgs, ctx: RunContext) -> _PqToolResult:
+        return _PqToolResult()
+
+
+class _DocClassArgs(StrictModel):
+    document_id: str
+    doc_class: str
+    evidence_ids: list[str] = Field(default_factory=list)
+
+
+class _FieldValueArgs(StrictModel):
+    document_id: str
+    field: str
+    value_text: str
+    unit: str = ""
+    evidence_ids: list[str] = Field(default_factory=list)
+
+
+class _SupersessionArgs(StrictModel):
+    newer_document_id: str
+    older_document_id: str
+    evidence_ids: list[str] = Field(default_factory=list)
+
+
+class _CoverageTermArgs(StrictModel):
+    issue: str
+    policy_line: str
+    evidence_ids: list[str] = Field(default_factory=list)
+
+
+class _AdverseItemArgs(StrictModel):
+    item_kind: str
+    item_date_text: str = ""
+    evidence_ids: list[str] = Field(default_factory=list)
+
+
+class _ExperienceArgs(StrictModel):
+    project_label: str
+    value_text: str = ""
+    similar_mission_critical: bool = False
+    year_text: str = ""
+    evidence_ids: list[str] = Field(default_factory=list)
+
+
+class _FinancialNoteArgs(StrictModel):
+    statement_type: str
+    evidence_ids: list[str] = Field(default_factory=list)
+
+
+class _PolicyLineMappingArgs(StrictModel):
+    template: str = ""
+    parameter: str = ""
+    operator: str = ""
+    threshold_text: str = ""
+    hard_hint: bool = False
+    evidence_ids: list[str] = Field(default_factory=list)
+
+
+class _InsufficientArgs(StrictModel):
+    field: str
+    reason: str
+    document_id: str = ""
+
+
+def _flat_claim_tool(tool_name: str, desc: str, schema: type[StrictModel]) -> Tool[Any, Any]:
+    class _FlatTool(Tool[schema, _PqToolResult]):  # type: ignore[valid-type]
+        name = tool_name
+        description = desc
+        args_model = schema
+        result_model = _PqToolResult
+
+        async def run(self, args: Any, ctx: RunContext) -> _PqToolResult:
+            return _PqToolResult()
+
+    return _FlatTool()
+
+
+def build_toolset(ctx: RunContext) -> ToolSet:
+    """Replace discriminated record_claim with flat per-kind tools in private mode (§P.3.7)."""
+    shared = shared_toolset()
+    tools: list[Tool[Any, Any]] = [
+        *(shared[name] for name in shared),
+        _GetCriteriaSetTool(),
+        _RegistryLookupTool(),
+    ]
+    if _is_private(ctx):
+        tools.extend(
+            [
+                _flat_claim_tool("record_doc_class", "Record document class claim.", _DocClassArgs),
+                _flat_claim_tool(
+                    "record_field_value", "Record field value claim.", _FieldValueArgs
+                ),
+                _flat_claim_tool(
+                    "record_supersession", "Record supersession claim.", _SupersessionArgs
+                ),
+                _flat_claim_tool(
+                    "record_coverage_term", "Record coverage term claim.", _CoverageTermArgs
+                ),
+                _flat_claim_tool(
+                    "record_adverse_item", "Record adverse item claim.", _AdverseItemArgs
+                ),
+                _flat_claim_tool(
+                    "record_experience", "Record project experience claim.", _ExperienceArgs
+                ),
+                _flat_claim_tool(
+                    "record_financial_note", "Record financial note claim.", _FinancialNoteArgs
+                ),
+                _flat_claim_tool(
+                    "record_policy_line_mapping",
+                    "Record policy line mapping claim.",
+                    _PolicyLineMappingArgs,
+                ),
+                _flat_claim_tool(
+                    "record_insufficient", "Record insufficient evidence.", _InsufficientArgs
+                ),
+            ]
+        )
+    else:
+        tools.append(_RecordClaimTool())
+    return ToolSet.of(*tools)

@@ -12,6 +12,7 @@ from amber.core.contract.tasks.product_discovery import (
     ResolveProductTask,
 )
 from amber.core.specialist import BaseSpecialist, RunContext, ToolEntry, register_specialist
+from amber.core.tools import ToolSet
 from amber.specialists.product_discovery.handoffs import (
     build_pd_ho_1,
     build_pd_ho_2,
@@ -19,6 +20,7 @@ from amber.specialists.product_discovery.handoffs import (
     build_pd_ho_4,
 )
 from amber.specialists.product_discovery.pipeline import FIND_PIPELINE, RESOLVE_PIPELINE
+from amber.specialists.product_discovery.tools import build_toolset
 
 
 @register_specialist
@@ -53,6 +55,9 @@ class ProductDiscoverySpecialist(BaseSpecialist):
         ),
     }
 
+    def toolset(self, ctx: RunContext) -> ToolSet:
+        return build_toolset(ctx)
+
     def pipeline(self, tool: str) -> PipelineSpec:
         return FIND_PIPELINE if tool == "product_discovery.find_alternatives" else RESOLVE_PIPELINE
 
@@ -63,7 +68,11 @@ class ProductDiscoverySpecialist(BaseSpecialist):
             return self.policy_blocked(
                 ctx, "Product discovery evaluations require an offline snapshot."
             )
-        if ctx.profile.location_policy == "LOCAL_ONLY" or ctx.profile.web_mode != "ONLINE":
+        if (
+            ctx.profile.location_policy == "LOCAL_ONLY"
+            or ctx.profile.kind == "private"
+            or ctx.profile.web_mode != "ONLINE"
+        ):
             return self.policy_blocked(
                 ctx, "The selected profile prohibits online product discovery."
             )
