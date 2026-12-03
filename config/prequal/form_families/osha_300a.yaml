@@ -1,0 +1,12 @@
+form_family: osha_300a
+doc_class: osha_300a
+title_markers: ["osha form 300a"]
+editions:
+  labelled:
+    markers: ["total hours worked", "annual average number of employees"]
+    anchors:
+      contractor_name: ["Establishment name"]
+      calendar_year: ["Calendar year", "Year"]
+      hours_worked: ["Total hours worked", "Total hours worked by all employees last year"]
+      employees: ["Annual average number of employees"]
+    widgets: {}

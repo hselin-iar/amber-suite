@@ -15,6 +15,7 @@ from __future__ import annotations
 import hashlib
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Any
 
 from amber.core.contract.base import Severity
@@ -28,7 +29,7 @@ from amber.specialists.reviewer.domain.severity import max_severity, severity_fo
 from amber.specialists.reviewer.findings import GATE_CALC, FindingFactory, code_evidence
 from amber.specialists.reviewer.models import ItemSession, ReviewItem, RunState, Submitted
 from amber.specialists.reviewer.open_items import open_item
-from amber.specialists.reviewer.rules import gates
+from amber.specialists.reviewer.rules import gates, second_signal
 from amber.specialists.reviewer.rules.pairwise import apply_orders
 from amber.specialists.reviewer.rules.support import finding_type_for
 
@@ -40,6 +41,7 @@ _CAUSE: dict[str, EquivalenceCause] = {
     "R-EQ-3": "quantity_type_mismatch",
 }
 _NOT_FLAGS = frozenset({"no_challenge_raised", "review_inconclusive"})
+_RANK: dict[str, int] = {"info": 0, "review": 1, "blocking": 2}
 
 
 @dataclass(frozen=True)
@@ -94,6 +96,9 @@ class _Builder:
             "minted": len(sub.evidence_ids) if sub is not None else 0,
             "budget_cut": session.item.item_id in self.partial,
             "format_failed": session.item.item_id in self.state.format_failed,
+            "second_wanted": session.second_wanted,
+            "second_verdict": session.second_verdict,
+            "second_cut": session.second_cut,
         }
         reason = gates.model_abstain_reason(
             submitted=params["submitted"],
@@ -101,6 +106,9 @@ class _Builder:
             minted=params["minted"],
             budget_cut=params["budget_cut"],
             format_failed=params["format_failed"],
+            second_wanted=params["second_wanted"],
+            second_verdict=params["second_verdict"],
+            second_cut=params["second_cut"],
         )
         if params["format_failed"]:
             self.state.checks_run.append(
@@ -148,8 +156,12 @@ class _Builder:
         trials: int = 1,
         agree: bool = False,
         reason: str | None = None,
+        checker_label: Any = None,
+        severity_cap: Severity | None = None,
     ) -> Finding:
         severity = self._severity(type_, item)
+        if severity_cap is not None and _RANK[severity] > _RANK[severity_cap]:
+            severity = severity_cap
         finding = self.factory.build(
             type_,
             {**payload, "heterogeneity": self.state.heterogeneity},
@@ -160,6 +172,7 @@ class _Builder:
                 trials=trials,
                 trials_agree=agree,
                 heterogeneity=self.state.heterogeneity,
+                checker_label=checker_label,
                 inconclusive_reason=reason,
                 cap_band=self.cfg.cap_band,
             ),
@@ -185,7 +198,13 @@ class _Builder:
             )
         elif type_ not in _NOT_FLAGS:
             self.flagged += 1
-            self.state.fired.add(ids.RC_11 if item.check_kind == "pairwise" else ids.RC_2)
+            self.state.fired.add(
+                ids.RC_11
+                if item.check_kind == "pairwise"
+                else ids.RC_19
+                if type_ == "reviewer_disagreement"
+                else ids.RC_2
+            )
             self.state.open_items.append(
                 open_item(
                     "REVIEW_CHALLENGE",
@@ -217,7 +236,7 @@ class _Builder:
             payload = {
                 **base,
                 "reason": reason,
-                "verdicts_seen": [] if sub is None else [sub.verdict],
+                "verdicts_seen": _seen(session),
             }
             if sub is not None:
                 payload["rubric_item"] = sub.rubric_item
@@ -233,6 +252,17 @@ class _Builder:
             return
         type_ = finding_type_for(item.check_kind, sub.verdict, sub.answers)
         payload = self._judged(item, sub, type_, base)
+        trials = len(payload.get("trial_verdicts", [])) or 1
+        if session.second_wanted:
+            payload["trial_verdicts"] = _seen(session)
+            payload["self_consistency"] = Decimal(1)  # both trials map to the same verdict
+            trials = 2
+        signal = self._signal(session)
+        if signal is not None and type_ != "review_inconclusive":
+            payload["second_signal"] = signal
+            if second_signal.disagrees(sub.verdict, signal["label"]):
+                self._disagreement(session, sub, base, signal, trials)
+                return
         self._emit(
             type_,
             payload,
@@ -240,6 +270,60 @@ class _Builder:
             statement=_statement(type_, item, sub),
             evidence_ids=self._evidence([session], None),
             target_ids=targets,
+            trials=trials,
+            agree=trials >= 2,
+            checker_label=None if signal is None else signal["label"],
+        )
+
+    def _signal(self, session: ItemSession) -> dict[str, Any] | None:
+        """The SecondSignal payload (RC-19/RC-20) when the checker was consulted."""
+        run = session.signal
+        if run is None:
+            return None
+        return {
+            "checker_id": run.checker_id,
+            "family": run.family,
+            "label": run.label,
+            "raw_score": run.raw_score,
+            "claim_sentences": run.sentences,
+        }
+
+    def _disagreement(
+        self,
+        session: ItemSession,
+        sub: Submitted,
+        base: dict[str, Any],
+        signal: dict[str, Any],
+        trials: int,
+    ) -> None:
+        """RC-19: the checker's label differs from the verdict. The verdict is shown, never
+        changed; the checker never raises severity above `review` (no `source_mismatch`)."""
+        item = session.item
+        payload = {
+            **base,
+            "reviewer_verdict": sub.verdict,
+            "checker_label": signal["label"],
+            "second_signal": signal,
+            "rule_id": ids.RC_19,
+            "rubric_item": sub.rubric_item,
+            "trial_verdicts": _seen(session),
+        }
+        self.state.fired.add(ids.RC_19)
+        self._emit(
+            "reviewer_disagreement",
+            payload,
+            item,
+            statement=(
+                f"The reviewer found {sub.verdict.replace('_', ' ')} for "
+                f"{', '.join(item.target_ids)}; the checker labelled it {signal['label']}. "
+                "A person decides."
+            ),
+            evidence_ids=self._evidence([session], None),
+            target_ids=item.target_ids,
+            trials=trials,
+            agree=trials >= 2,
+            checker_label=signal["label"],
+            severity_cap=second_signal.RC19_SEVERITY_CAP,
         )
 
     def _judged(
@@ -403,6 +487,14 @@ def _statement(type_: ReviewFindingType, item: ReviewItem, sub: Submitted) -> st
         return f"Not decided for {targets} ({item.check_kind}): cannot_assess."
     what = type_.replace("_", " ").capitalize()
     return f"{what} on {targets} ({item.check_kind}, {sub.rubric_item})."
+
+
+def _seen(session: ItemSession) -> list[str]:
+    """Verdicts of the trials that ran, first then second (`verdicts_seen` / `trial_verdicts`)."""
+    seen = [] if session.submitted is None else [session.submitted.verdict]
+    if session.second_verdict is not None:
+        seen.append(session.second_verdict)
+    return seen
 
 
 def memo_sha(text: str) -> str:

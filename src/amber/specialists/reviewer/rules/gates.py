@@ -8,6 +8,7 @@ from typing import Any
 
 from amber.core.contract.tasks.reviewer import InconclusiveReason, MissingEvidenceReason
 from amber.specialists.reviewer.models import TargetView
+from amber.specialists.reviewer.rules import abstain
 from amber.specialists.reviewer.rules.equivalence import check_both_sides
 
 __all__ = [
@@ -44,21 +45,27 @@ def missing_evidence_reason(
 
 
 def model_abstain_reason(
-    *, submitted: bool, verdict: str | None, minted: int, budget_cut: bool, format_failed: bool
+    *,
+    submitted: bool,
+    verdict: str | None,
+    minted: int,
+    budget_cut: bool,
+    format_failed: bool,
+    second_wanted: bool = False,
+    second_verdict: str | None = None,
+    second_cut: bool = False,
 ) -> InconclusiveReason | None:
-    """Why a model item releases no verdict (RC-17 as far as 10b goes; trials are 10c), or None.
-
-    A verdict is released only with at least one of the reviewer's own quotes that passed V1-V2
-    (E15): a model answer that quotes nothing is `own_quote_failed_v2`."""
-    if format_failed:
-        return "cannot_assess"
-    if not submitted:
-        return "budget_exhausted" if budget_cut else "cannot_assess"
-    if minted == 0:
-        return "own_quote_failed_v2"
-    if verdict == "cannot_assess":
-        return "cannot_assess"
-    return None
+    """RC-17 (`rules.abstain.on_quote_or_trials`), kept here for `gate_reason`'s recompute."""
+    return abstain.on_quote_or_trials(
+        submitted=submitted,
+        verdict=verdict,
+        minted=minted,
+        budget_cut=budget_cut,
+        format_failed=format_failed,
+        second_wanted=second_wanted,
+        second_verdict=second_verdict,
+        second_cut=second_cut,
+    )
 
 
 def check_evidence(t: TargetView) -> MissingEvidenceReason | None:
@@ -102,6 +109,9 @@ def gate_reason(params: Mapping[str, Any]) -> str:
                 minted=int(params["minted"]),
                 budget_cut=bool(params["budget_cut"]),
                 format_failed=bool(params["format_failed"]),
+                second_wanted=bool(params.get("second_wanted", False)),
+                second_verdict=params.get("second_verdict"),
+                second_cut=bool(params.get("second_cut", False)),
             )
         )
     if rule == "RC-4":

@@ -29,6 +29,10 @@ class SourcePolicy(BaseModel):
     def terms_ok(self) -> bool:
         return self.automation_allowed and self.terms_checked_at is not None
 
+    @property
+    def snapshot_terms_ok(self) -> bool:
+        return self.terms_checked_at is not None and self.storage_allowed is True
+
 
 def load_sources(path: Path) -> dict[str, SourcePolicy]:
     data = (

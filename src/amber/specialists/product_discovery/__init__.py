@@ -1,3 +1,5 @@
-"""Product discovery specialist."""
+"""Product and substitution discovery specialist."""
 
-__all__: list[str] = []
+from amber.specialists.product_discovery.specialist import ProductDiscoverySpecialist
+
+__all__ = ["ProductDiscoverySpecialist"]

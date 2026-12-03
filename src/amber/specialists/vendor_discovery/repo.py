@@ -1,7 +1,7 @@
 """Persist scope-checked vendor discovery working state."""
 
 from collections.abc import Mapping, Sequence
-from datetime import datetime
+from datetime import UTC, datetime
 
 from sqlalchemy import Connection, Table, select
 from sqlalchemy.dialects.sqlite import insert
@@ -164,8 +164,13 @@ class VdRepo:
             )
             if previous is None:
                 conn.execute(insert(table).values(**values))
-            elif dict(previous) != values:
-                raise SchemaInvalid("Receipt seal already exists with a different binding")
+            else:
+                saved = dict(previous)
+                created = saved["created_at"]
+                if isinstance(created, datetime) and created.tzinfo is None:
+                    saved["created_at"] = created.replace(tzinfo=UTC)
+                if saved != values:
+                    raise SchemaInvalid("Receipt seal already exists with a different binding")
 
         await self._store.write(write)
 
