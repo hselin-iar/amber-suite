@@ -6,6 +6,7 @@ editions:
     markers: ["ACORD 25 (2016/03)"]
     anchors:
       insured_name: ["Insured"]
+      certificate_holder: ["Certificate Holder"]
       policy_expiration: ["Policy expiration"]
       policy_number: ["Policy number"]
     widgets: {}
@@ -13,6 +14,7 @@ editions:
     markers: ["ACORD 25 (2025/12)"]
     anchors:
       insured_name: ["Insured"]
+      certificate_holder: ["Certificate Holder"]
       policy_expiration: ["Policy expiration"]
       policy_number: ["Policy number", "Policy no."]
     widgets: {}

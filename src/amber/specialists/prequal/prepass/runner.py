@@ -11,6 +11,7 @@ from amber.specialists.prequal.prepass.acroform import acroform_extract
 from amber.specialists.prequal.prepass.alteration import AlterationSignal, detect_alteration_signals
 from amber.specialists.prequal.prepass.anchors import FieldCandidate, anchor_extract
 from amber.specialists.prequal.prepass.classify_guess import FormLayout, classify_form
+from amber.specialists.prequal.prepass.endorsement import NamedEndorsement, named_endorsement
 from amber.specialists.prequal.prepass.injection import InstructionHit, locate_instructions
 from amber.specialists.prequal.prepass.policy_rows import PolicyRow, policy_rows
 
@@ -23,6 +24,7 @@ class PrepassResult(StrictModel):
     form_edition: str | None
     candidates: tuple[FieldCandidate, ...]
     policy_rows: tuple[PolicyRow, ...] = ()
+    endorsement: NamedEndorsement | None = None
     instruction_hits: tuple[InstructionHit, ...]
     hidden_text_hits: tuple[Locator, ...]
     alteration_signals: tuple[AlterationSignal, ...] = ()
@@ -56,6 +58,7 @@ def run_prepass(ctx: RunContext, document_id: str, layouts: Sequence[FormLayout]
     candidates: tuple[FieldCandidate, ...] = ()
     alterations: tuple[AlterationSignal, ...] = ()
     policy_lines: tuple[PolicyRow, ...] = ()
+    endorsement = None
     if layout is not None and edition is not None and not quarantined:
         spec = layout.editions[edition]
         anchors = anchor_extract(ctx, document_id, layout.form_family, spec.anchors)
@@ -84,6 +87,7 @@ def run_prepass(ctx: RunContext, document_id: str, layouts: Sequence[FormLayout]
             for field in (
                 row.label,
                 row.expiration,
+                row.number,
                 *row.limits.values(),
                 row.additional_insured,
                 row.coverage_trigger,
@@ -99,14 +103,35 @@ def run_prepass(ctx: RunContext, document_id: str, layouts: Sequence[FormLayout]
             candidates = ()
             policy_lines = ()
             quarantined = True
+    if layout is None and not quarantined and not unavailable and len(parsed) == 1:
+        endorsement = named_endorsement(document_id, parsed[0])
+        if endorsement is not None:
+            alterations = detect_alteration_signals(
+                parsed[0],
+                (
+                    endorsement.insured,
+                    endorsement.policy_number,
+                    endorsement.policy_type,
+                    endorsement.holder,
+                    endorsement.effective,
+                    endorsement.expiration,
+                    endorsement.grant,
+                ),
+            )
+            if alterations:
+                endorsement = None
+                quarantined = True
     return PrepassResult(
         document_id=document_id,
         document_version_hash=document.document_version_hash,
-        doc_class_guess=layout.doc_class if layout else None,
+        doc_class_guess=(
+            DocClass.insurance_endorsement if endorsement else layout.doc_class if layout else None
+        ),
         form_family=layout.form_family if layout else None,
         form_edition=edition,
         candidates=candidates,
         policy_rows=policy_lines,
+        endorsement=endorsement,
         instruction_hits=hits,
         hidden_text_hits=hidden,
         alteration_signals=alterations,

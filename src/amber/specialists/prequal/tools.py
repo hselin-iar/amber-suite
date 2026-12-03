@@ -1,7 +1,7 @@
 """Scoped document access for the pre-qualification pipeline."""
 
 import json
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
@@ -127,6 +127,23 @@ class ExclusionRow(StrictModel):
     valid_until: date
 
 
+class ExclusionCoverage(StrictModel):
+    snapshot_id: str = Field(min_length=1)
+    registry_source_id: Literal["sam_exclusions"]
+    content_hash: str = Field(min_length=1)
+    uei: str = Field(pattern=r"^[A-Z0-9]{12}$")
+    query_basis: Literal["identifier"]
+    coverage_note: str = Field(min_length=1, max_length=200)
+    effective_on: date
+    valid_until: date
+
+
+@dataclass(frozen=True)
+class VerifiedExclusionCoverage:
+    record: ExclusionCoverage
+    evidence: tuple[Evidence, ...]
+
+
 @dataclass(frozen=True)
 class VerifiedExclusion:
     record: ExclusionRow
@@ -148,15 +165,21 @@ def _exclusion_evidence(
     }
     if name:
         fields["legal_name"] = name
+    return _verified_registry_fields(ctx, row.content_hash, fields)
+
+
+def _verified_registry_fields(
+    ctx: RunContext, content_hash: str, fields: Mapping[str, str]
+) -> tuple[Evidence, ...]:
     evidence = [
         Evidence(
-            evidence_id=ids.evidence_id([_SAM_EXCLUSIONS, row.content_hash, field, value]),
+            evidence_id=ids.evidence_id([_SAM_EXCLUSIONS, content_hash, field, value]),
             tier=EvidenceTier.REGISTRY,
             side=EvidenceSide.REGISTRY,
             document_id=None,
             document_version_hash=None,
             locator=None,
-            content_hash=row.content_hash,
+            content_hash=content_hash,
             quote=value,
             verified=False,
             verifier_log={"field": field},
@@ -168,9 +191,38 @@ def _exclusion_evidence(
     return tuple(item.model_copy(update={"verified": True}) for item in evidence)
 
 
+def _verified_coverage(
+    ctx: RunContext, raw: Mapping[str, object], snapshot: str, uei: str, as_of: date
+) -> VerifiedExclusionCoverage | None:
+    try:
+        record = ExclusionCoverage.model_validate(raw)
+    except ValidationError:
+        return None
+    if (
+        record.snapshot_id != snapshot
+        or record.uei != uei
+        or not record.effective_on <= as_of <= record.valid_until
+    ):
+        return None
+    evidence = _verified_registry_fields(
+        ctx,
+        record.content_hash,
+        {
+            "snapshot_id": record.snapshot_id,
+            "registry_source_id": record.registry_source_id,
+            "uei": record.uei,
+            "query_basis": record.query_basis,
+            "coverage_note": record.coverage_note,
+            "effective_on": record.effective_on.isoformat(),
+            "valid_until": record.valid_until.isoformat(),
+        },
+    )
+    return VerifiedExclusionCoverage(record, evidence) if evidence else None
+
+
 async def exact_exclusions(
     ctx: RunContext, checks: RegistryChecks, vendor: VendorRef, as_of: date
-) -> tuple[VerifiedExclusion, ...]:
+) -> tuple[tuple[VerifiedExclusion, ...], VerifiedExclusionCoverage | None]:
     snapshot = ctx.request.snapshot_id
     uei = vendor.identifiers.uei
     if (
@@ -180,7 +232,7 @@ async def exact_exclusions(
         or _SAM_EXCLUSIONS not in checks.enabled
         or _SAM_EXCLUSIONS not in ctx.registries.sources()
     ):
-        return ()
+        return (), None
     rows = await ctx.registries.query(_SAM_EXCLUSIONS, {"snapshot_id": snapshot, "uei": uei})
     matches: dict[str, VerifiedExclusion] = {}
     for raw in rows:
@@ -195,7 +247,12 @@ async def exact_exclusions(
         evidence = _exclusion_evidence(ctx, row)
         if evidence:
             matches.setdefault(row.record_ref, VerifiedExclusion(row, evidence))
-    return tuple(matches.values())
+    # An identifier query can return one coverage record in place of matching rows.
+    # A missing response or a mixture with ordinary rows cannot establish absence.
+    coverage = None
+    if set(checks.enabled) == {_SAM_EXCLUSIONS} and len(rows) == 1:
+        coverage = _verified_coverage(ctx, rows[0], snapshot, uei, as_of)
+    return tuple(matches.values()), coverage
 
 
 async def possible_exclusions(
@@ -204,7 +261,7 @@ async def possible_exclusions(
     vendor: VendorRef,
     as_of: date,
     minimum: Decimal,
-) -> tuple[VerifiedExclusion, ...]:
+) -> tuple[tuple[VerifiedExclusion, ...], bool]:
     snapshot = ctx.request.snapshot_id
     if (
         checks.mode != "snapshot"
@@ -213,7 +270,7 @@ async def possible_exclusions(
         or _SAM_EXCLUSIONS not in checks.enabled
         or _SAM_EXCLUSIONS not in ctx.registries.sources()
     ):
-        return ()
+        return (), False
     rows = await ctx.registries.query(
         _SAM_EXCLUSIONS, {"snapshot_id": snapshot, "name": vendor.legal_name}
     )
@@ -236,4 +293,4 @@ async def possible_exclusions(
         evidence = _exclusion_evidence(ctx, row, name=row.legal_name)
         if evidence:
             matches.setdefault(row.record_ref, VerifiedExclusion(row, evidence, name_score=score))
-    return tuple(matches.values())
+    return tuple(matches.values()), not rows
