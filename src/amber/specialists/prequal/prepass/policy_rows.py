@@ -2,6 +2,7 @@
 
 import re
 from decimal import Decimal
+from typing import Literal
 
 from pydantic import Field
 
@@ -9,7 +10,9 @@ from amber.core.contract import Locator, StrictModel
 from amber.core.ingest import Cell, TableData
 from amber.specialists.prequal.prepass.anchors import FieldCandidate
 
-_POLICY_LABELS = {
+type PolicyLine = Literal["gl", "auto", "umbrella", "excess", "wc_el"]
+
+_POLICY_LABELS: dict[str, PolicyLine] = {
     "commercial general liability": "gl",
     "automobile liability": "auto",
     "umbrella liability": "umbrella",
@@ -25,6 +28,7 @@ _DATE_HEADERS = {
     "policy expiration mm dd yyyy",
 }
 _ADDITIONAL_INSURED_HEADERS = {"addl insr", "additional insured"}
+_COVERAGE_HEADERS = {"coverage basis", "basis of coverage", "policy trigger"}
 
 
 _LIMIT_COLUMNS = {
@@ -38,12 +42,13 @@ _LIMIT_COLUMNS = {
 
 
 class PolicyRow(StrictModel):
-    policy_line: str
+    policy_line: PolicyLine
     label: FieldCandidate
     expiration: FieldCandidate
     date_format: str | None
     limits: dict[str, FieldCandidate] = Field(default_factory=dict[str, FieldCandidate])
     additional_insured: FieldCandidate | None = None
+    coverage_trigger: FieldCandidate | None = None
 
 
 def _label(text: str) -> str:
@@ -82,6 +87,7 @@ def policy_rows(document_id: str, table: TableData) -> tuple[PolicyRow, ...]:
     labels = [i for i, name in enumerate(header) if name == "type of insurance"]
     expirations = [i for i, name in enumerate(header) if name in _DATE_HEADERS]
     ai_columns = [i for i, name in enumerate(header) if name in _ADDITIONAL_INSURED_HEADERS]
+    coverage_columns = [i for i, name in enumerate(header) if name in _COVERAGE_HEADERS]
     if len(labels) != 1 or len(expirations) != 1:
         return ()
     label_col, expiration_col = labels[0], expirations[0]
@@ -113,6 +119,14 @@ def policy_rows(document_id: str, table: TableData) -> tuple[PolicyRow, ...]:
                 additional_insured = _candidate(
                     document_id, table, index, column, "additional_insured", cell, line
                 )
+        coverage_trigger = None
+        if len(coverage_columns) == 1:
+            column = coverage_columns[0]
+            cell = row[column]
+            if cell.data_class is None and _label(cell.text) == "claims made":
+                coverage_trigger = _candidate(
+                    document_id, table, index, column, "coverage_trigger", cell, line
+                )
         found.append(
             PolicyRow(
                 policy_line=line,
@@ -123,6 +137,7 @@ def policy_rows(document_id: str, table: TableData) -> tuple[PolicyRow, ...]:
                 date_format=date_format,
                 limits=limits,
                 additional_insured=additional_insured,
+                coverage_trigger=coverage_trigger,
             )
         )
     return tuple(found)

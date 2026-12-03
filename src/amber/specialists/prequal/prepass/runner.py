@@ -81,7 +81,13 @@ def run_prepass(ctx: RunContext, document_id: str, layouts: Sequence[FormLayout]
         policy_fields = tuple(
             field
             for row in policy_lines
-            for field in (row.label, row.expiration, *row.limits.values(), row.additional_insured)
+            for field in (
+                row.label,
+                row.expiration,
+                *row.limits.values(),
+                row.additional_insured,
+                row.coverage_trigger,
+            )
             if field is not None
         )
         alterations = tuple(

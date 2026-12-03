@@ -30,6 +30,8 @@ class PrequalSpecialist(BaseSpecialist):
                 "expiry_before_milestone",
                 "possible_alteration",
                 "registry_exclusion_hit",
+                "registry_possible_match",
+                "coverage_term_issue",
             ),
             "small",
             "Evaluate vendor evidence against a frozen criteria set.",
@@ -81,6 +83,7 @@ class PrequalSpecialist(BaseSpecialist):
                 len(assessments) < total
                 or outcome.data.task.registry_checks.enabled
                 or outcome.data.task.restrict_mode != "none"
+                or any(check.check_id == "PQ-10" for check in outcome.checks_run)
             ):
                 outcome.gates.append(GateEffect("PQ-2", "partial"))
         return outcome

@@ -19,10 +19,8 @@ from tests.unit.prequal.test_criteria import criterion
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("verified", [True, False])
-async def test_exact_exclusion_requires_verified_snapshot_row(
-    tmp_path: Path, verified: bool
-) -> None:
+@pytest.mark.parametrize("case", ["exact", "unverified", "name_only", "no_rows"])
+async def test_exact_exclusion_requires_verified_snapshot_row(tmp_path: Path, case: str) -> None:
     rule = criterion(
         CriterionTemplate.exclusion_screen, operator="present", threshold=None, unit="enum"
     )
@@ -30,7 +28,7 @@ async def test_exact_exclusion_requires_verified_snapshot_row(
         criteria_set_id=rule.criteria_set_id,
         package_id="SYN-PACKAGE",
         version=1,
-        policy_profile_id="test",
+        policy_profile_id="prequal_default_us",
         policy_profile_hash="sha256:fixture",
         jurisdiction_profile_id="test",
         work_states=("VA",),
@@ -50,7 +48,8 @@ async def test_exact_exclusion_requires_verified_snapshot_row(
         "snapshot_id": "SYN-SNAPSHOT",
         "record_ref": "SYN-ROW",
         "content_hash": "sha256:fixture",
-        "uei": uei,
+        "uei": "OTHER1234567" if case == "name_only" else uei,
+        "legal_name": "Synthetic Supply",
         "exclusion_status": "active",
         "effective_on": "2026-01-01",
         "valid_until": "2026-12-31",
@@ -61,13 +60,20 @@ async def test_exact_exclusion_requires_verified_snapshot_row(
             "criteria_set_hash": digest,
             "as_of_date": "2026-11-28",
             "registry_checks": {"enabled": ["sam_exclusions"], "mode": "snapshot"},
-            "vendors": [{"company_id": "SYN-COMPANY", "identifiers": {"uei": uei}}],
+            "vendors": [
+                {
+                    "company_id": "SYN-COMPANY",
+                    "identifiers": {"uei": uei},
+                    "legal_name": "Synthetic Supply" if case == "name_only" else None,
+                }
+            ],
         }
     )
     gateway = Mock(
-        sources=Mock(return_value=["sam_exclusions"]), query=AsyncMock(return_value=[raw])
+        sources=Mock(return_value=["sam_exclusions"]),
+        query=AsyncMock(return_value=[] if case == "no_rows" else [raw]),
     )
-    verifier = Verifier(None, manifest={"sha256:fixture": raw} if verified else {})
+    verifier = Verifier(None, manifest={"sha256:fixture": raw} if case != "unverified" else {})
     llm = Mock()
     store = await open_store(sqlite_url(tmp_path / "exclusion.db"))
     try:
@@ -94,12 +100,22 @@ async def test_exact_exclusion_requires_verified_snapshot_row(
             ),
         )
         outcome = await PrequalSpecialist().run(ctx.tool, ctx.request, ctx)
-        if verified:
+        if case == "exact":
             assert outcome.status == "needs_human", outcome.errors
             by_type = {item.type: item.payload for item in outcome.findings}
             assert by_type["registry_exclusion_hit"]["uei"] == uei
             assert by_type["criterion_result"]["criterion_status"] == "not_met"
             assert outcome.evidence
+            assert all(item.verified for item in outcome.evidence)
+        elif case == "name_only":
+            by_type = {item.type: item.payload for item in outcome.findings}
+            assert by_type["criterion_result"]["criterion_status"] == "flagged"
+            assert by_type["registry_possible_match"]["identifier_agreement"] is False
+            assert "registry_exclusion_hit" not in by_type
+            assert any(
+                item.reason_code == "POSSIBLE_MATCH" and not item.blocking
+                for item in outcome.open_items
+            )
             assert all(item.verified for item in outcome.evidence)
         else:
             assert not outcome.findings

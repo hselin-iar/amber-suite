@@ -11,6 +11,7 @@ from pydantic import model_validator
 
 from amber.core.agent import PipelineSpec, Step, UnitState
 from amber.core.contract import (
+    CheckRun,
     Confidence,
     DataClass,
     Evidence,
@@ -24,6 +25,7 @@ from amber.core.contract.registries import OpenItemReason
 from amber.core.contract.tasks.prequal import (
     AssessVendorsTask,
     CheckExpiryTask,
+    CoverageTermIssuePayload,
     CriterionResultPayload,
     CriterionStatus,
     CriterionTemplate,
@@ -32,6 +34,7 @@ from amber.core.contract.tasks.prequal import (
     NotAssessedReason,
     PossibleAlterationPayload,
     RegistryExclusionHitPayload,
+    RegistryPossibleMatchPayload,
     ScreenCounts,
     ScreenResult,
     VendorRef,
@@ -40,6 +43,8 @@ from amber.core.contract.tasks.prequal import (
 from amber.core.evidence import CiteError
 from amber.core.specialist import RunContext
 from amber.core.store import EvidenceRepo, ResultRepo, ScopeGuard, ScopeViolation, Store
+from amber.specialists.prequal.confidence import confidence_for
+from amber.specialists.prequal.config import load_config
 from amber.specialists.prequal.domain.expiry import expiries_before_milestones
 from amber.specialists.prequal.facts_builder import form_facts
 from amber.specialists.prequal.findings import FindingFactory
@@ -52,7 +57,9 @@ from amber.specialists.prequal.rules.criteria import CriterionEval, CriterionFac
 from amber.specialists.prequal.tools import (
     VerifiedExclusion,
     exact_exclusions,
+    possible_exclusions,
     read_vendor_prepasses,
+    review_coverage,
 )
 
 FORM_FAMILIES = Path(__file__).resolve().parents[4] / "config" / "prequal" / "form_families"
@@ -89,6 +96,7 @@ class StoredExpiryFacts(StrictModel):
     evaluations: tuple[SavedCriterionEvaluation, ...]
     open_adverse: bool = False
     package_id: str | None = None
+    coverage_evidence_ids: tuple[str, ...] = ()
 
 
 def _decimal_from_store(value: str) -> Decimal | str:
@@ -292,7 +300,8 @@ def _append_recheck(
                 )
             )
     state.findings.extend(criterion_findings)
-    all_ids = sorted({ident for ids in cited.values() for ident in ids})
+    coverage_ids = _verified_ids(ctx, state, evidence_repo, scope, facts.coverage_evidence_ids)
+    all_ids = sorted({ident for ids in cited.values() for ident in ids} | set(coverage_ids))
     if not all_ids:
         return None
     current_expiries = [
@@ -306,7 +315,7 @@ def _append_recheck(
         criteria_set_hash=summary.criteria_set_hash,
         screen_result=screen_result(
             assessments,
-            restricted=summary.restricted,
+            restricted=summary.restricted or bool(facts.coverage_evidence_ids and not coverage_ids),
             open_adverse=facts.open_adverse,
         ),
         counts=ScreenCounts.model_validate(count_data),
@@ -482,26 +491,43 @@ def _exclusion_facts(
         if record.record_ref in reported:
             continue
         reported.add(record.record_ref)
-        payload = RegistryExclusionHitPayload(
-            criteria_set_id=criterion.criteria_set_id,
-            company_id=vendor.company_id,
-            criterion_id=criterion.criterion_id,
-            registry_source_id=hit.source_id,
-            snapshot_id=record.snapshot_id,
-            record_ref=record.record_ref,
-            uei=record.uei,
+        exact = hit.name_score is None
+        common = {
+            "criteria_set_id": criterion.criteria_set_id,
+            "company_id": vendor.company_id,
+            "registry_source_id": hit.source_id,
+            "snapshot_id": record.snapshot_id,
+            "record_ref": record.record_ref,
+        }
+        payload = (
+            RegistryExclusionHitPayload.model_validate(
+                {**common, "criterion_id": criterion.criterion_id, "uei": record.uei}
+            )
+            if hit.name_score is None
+            else RegistryPossibleMatchPayload(
+                **common,
+                match_score=hit.name_score,
+                match_basis="name",
+                identifier_agreement=False,
+            )
         )
         finding = _computed(
             factory.build(
-                "registry_exclusion_hit",
+                "registry_exclusion_hit" if exact else "registry_possible_match",
                 payload.model_dump(mode="json"),
-                statement="The vendor identifier matches an active registry record.",
-                severity="blocking",
+                statement=(
+                    "The vendor identifier matches an active registry record."
+                    if exact
+                    else "The vendor name may match the cited registry record."
+                ),
+                severity="blocking" if exact else "review",
                 confidence=Confidence(
-                    band="medium",
+                    band="medium" if exact else "low",
                     kind="match",
                     calibration="uncalibrated",
-                    method="prequal.verified_registry_identifier",
+                    method="prequal.verified_registry_identifier"
+                    if exact
+                    else "prequal.registry_name_match",
                 ),
                 evidence_ids=[item.evidence_id for item in hit.evidence],
             )
@@ -513,12 +539,18 @@ def _exclusion_facts(
                 + ids.digest26(
                     [ctx.run_id, criterion.criterion_id, vendor.company_id, record.record_ref]
                 ),
-                reason_code=OpenItemReason.POLICY_DECISION_NEEDED,
+                reason_code=OpenItemReason.POLICY_DECISION_NEEDED
+                if exact
+                else OpenItemReason.POSSIBLE_MATCH,
                 needed=f"Review the registry record matched to {vendor.company_id}.",
-                from_role="counsel",
-                question="What action should follow from the exact identifier match?",
+                from_role="counsel" if exact else "qualification_officer",
+                question=(
+                    "What action should follow from the exact identifier match?"
+                    if exact
+                    else "Does this registry record identify the vendor?"
+                ),
                 answer_schema={"decision": "string"},
-                blocking=True,
+                blocking=exact,
                 deadline=None,
                 finding_ids=[finding.finding_id],
                 owner_role="qualification_officer",
@@ -529,7 +561,8 @@ def _exclusion_facts(
             as_of=as_of,
             evidence_ids=tuple(sorted(cited)),
             evidence_rank=EvidenceRank.issuing_authority,
-            active_exact_exclusion=True,
+            active_exact_exclusion=any(hit.name_score is None for hit in hits),
+            possible_registry_hit=any(hit.name_score is not None for hit in hits),
         ),
         tuple(cited.values()),
     )
@@ -558,6 +591,10 @@ async def _assess_vendors(ctx: RunContext, state: UnitState) -> None:
                 _request_security_review(ctx, state, data, vendor, prepass, factory)
         rows: list[SavedCriterionEvaluation] = []
         evidence: dict[str, Evidence] = {}
+        coverage_ids = await _record_coverage(
+            ctx, state, data, vendor, prepasses, factory, evidence
+        )
+        coverage_evidence_ids = tuple(evidence)
         exclusions: tuple[VerifiedExclusion, ...] | None = None
         reported_exclusions: set[str] = set()
         for criterion in data.criteria.criteria:
@@ -576,6 +613,22 @@ async def _assess_vendors(ctx: RunContext, state: UnitState) -> None:
                     exclusions = await exact_exclusions(
                         ctx, data.task.registry_checks, vendor, data.as_of
                     )
+                    if not exclusions and vendor.legal_name:
+                        try:
+                            config = load_config(
+                                FORM_FAMILIES.parents[1], data.criteria.policy_profile_id
+                            )
+                        except FileNotFoundError:
+                            config = None
+                        setting = config.profile.get("match.name_possible") if config else None
+                        if setting and isinstance(setting.value, (int, float, str)):
+                            exclusions = await possible_exclusions(
+                                ctx,
+                                data.task.registry_checks,
+                                vendor,
+                                data.as_of,
+                                Decimal(str(setting.value)),
+                            )
                 if exclusions:
                     facts, citations = _exclusion_facts(
                         ctx,
@@ -633,7 +686,12 @@ async def _assess_vendors(ctx: RunContext, state: UnitState) -> None:
             evidence.update((item.evidence_id, item) for item in citations)
 
         await evidence_repo.add(guard, scope_id, evidence.values())
-        snapshot = StoredExpiryFacts(evaluations=tuple(rows), package_id=data.criteria.package_id)
+        snapshot = StoredExpiryFacts(
+            evaluations=tuple(rows),
+            package_id=data.criteria.package_id,
+            open_adverse=bool(coverage_ids),
+            coverage_evidence_ids=coverage_evidence_ids,
+        )
         screen = VendorScreenSummaryPayload(
             criteria_set_id=data.task.criteria_set_id,
             criteria_set_hash=data.task.criteria_set_hash,
@@ -642,6 +700,7 @@ async def _assess_vendors(ctx: RunContext, state: UnitState) -> None:
             counts=ScreenCounts(),
             valid_until=None,
             restricted=data.task.restrict_mode != "none",
+            pending_human_checks=coverage_ids,
         )
         refreshed = _append_recheck(
             ctx,
@@ -659,6 +718,77 @@ async def _assess_vendors(ctx: RunContext, state: UnitState) -> None:
             await repo.save_vendor_screen(
                 refreshed, ctx.run_id, ref, scope_id=scope_id, created_at=ctx.clock.now()
             )
+
+
+async def _record_coverage(
+    ctx: RunContext,
+    state: UnitState,
+    data: AssessmentState,
+    vendor: VendorRef,
+    prepasses: Sequence[PrepassResult],
+    factory: FindingFactory,
+    evidence: dict[str, Evidence],
+) -> list[str]:
+    if data.task.restrict_mode != "none":
+        return []
+    seen: set[str] = set()
+    open_ids: list[str] = []
+    for prepass in prepasses:
+        review = await review_coverage(ctx, vendor, prepass)
+        if review.unverified:
+            state.checks_run.append(
+                CheckRun(
+                    check_id="PQ-10",
+                    result="skipped",
+                    location=prepass.document_id,
+                    message="Coverage terms could not all be verified by the fixed judgment step.",
+                )
+            )
+        for candidate in review.supported:
+            if candidate.policy_line in seen:
+                continue
+            seen.add(candidate.policy_line)
+            citations = (candidate.trigger, candidate.row, candidate.identity)
+            evidence.update((item.evidence_id, item) for item in citations)
+            state.evidence.update((item.evidence_id, item) for item in citations)
+            payload = CoverageTermIssuePayload(
+                criteria_set_id=data.task.criteria_set_id,
+                company_id=vendor.company_id,
+                criterion_id=None,
+                issue="claims_made_trigger",
+                policy_line=candidate.policy_line,
+                agreement=Decimal(1),
+            )
+            finding = _computed(
+                factory.build(
+                    "coverage_term_issue",
+                    payload.model_dump(mode="json"),
+                    statement="The certificate lists a claims-made trigger for this policy line.",
+                    severity="review",
+                    confidence=confidence_for(
+                        "judgment", "pq_coverage_v1", "table", Decimal(1), "skipped"
+                    ),
+                    evidence_ids=[item.evidence_id for item in citations],
+                )
+            )
+            state.findings.append(finding)
+            item_id = "OI-" + ids.digest26([ctx.run_id, finding.finding_id, "COVERAGE_TERM"])
+            open_ids.append(item_id)
+            state.open_items.append(
+                OpenItem(
+                    open_item_id=item_id,
+                    reason_code=OpenItemReason.COVERAGE_TERM,
+                    needed="Review how the cited policy trigger applies to this work.",
+                    from_role="risk_manager",
+                    question="Can the applicable coverage and trigger be verified?",
+                    answer_schema={"document_id": "string"},
+                    blocking=False,
+                    deadline=None,
+                    finding_ids=[finding.finding_id],
+                    owner_role="risk_manager",
+                )
+            )
+    return open_ids
 
 
 ASSESS_VENDORS_PIPELINE = PipelineSpec(steps=(Step("assess_vendors", _assess_vendors),))

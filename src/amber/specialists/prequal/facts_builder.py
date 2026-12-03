@@ -13,6 +13,7 @@ from amber.specialists.prequal.domain.dates import parse_date
 from amber.specialists.prequal.domain.money import parse_money
 from amber.specialists.prequal.models import Criterion
 from amber.specialists.prequal.prepass.anchors import FieldCandidate
+from amber.specialists.prequal.prepass.policy_rows import PolicyLine
 from amber.specialists.prequal.prepass.runner import PrepassResult
 from amber.specialists.prequal.rules.criteria import CriterionFacts
 
@@ -162,6 +163,38 @@ def _unique_fields(prepass: PrepassResult, names: tuple[str, ...]) -> dict[str, 
             return {}
         found[name] = candidates[0]
     return found
+
+
+@dataclass(frozen=True)
+class CoverageCandidate:
+    policy_line: PolicyLine
+    trigger: Evidence
+    row: Evidence
+    identity: Evidence
+
+
+def coverage_candidates(
+    ctx: RunContext,
+    vendor: VendorRef,
+    prepass: PrepassResult,
+) -> tuple[CoverageCandidate, ...]:
+    if prepass.quarantined or prepass.form_family != "coi_liability_cert" or not vendor.legal_name:
+        return ()
+    fields = _unique_fields(prepass, ("insured_name",))
+    if not fields or _name(fields["insured_name"].raw_text) != _name(vendor.legal_name):
+        return ()
+    identity = _verified_citation(ctx, fields["insured_name"])
+    if identity is None:
+        return ()
+    result: list[CoverageCandidate] = []
+    for row in prepass.policy_rows:
+        if row.coverage_trigger is None:
+            continue
+        trigger = _verified_citation(ctx, row.coverage_trigger)
+        policy = _verified_citation(ctx, row.label)
+        if trigger is not None and policy is not None:
+            result.append(CoverageCandidate(row.policy_line, trigger, policy, identity))
+    return tuple(result)
 
 
 def _capacity_facts(

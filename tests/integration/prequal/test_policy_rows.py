@@ -20,7 +20,7 @@ from amber.core.ingest import (
     register_document,
 )
 from amber.core.verifier import Verifier
-from amber.specialists.prequal.facts_builder import certificate_facts
+from amber.specialists.prequal.facts_builder import certificate_facts, coverage_candidates
 from amber.specialists.prequal.prepass.classify_guess import load_form_families
 from amber.specialists.prequal.prepass.runner import run_prepass
 from amber.specialists.prequal.rules.criteria import check_criterion
@@ -165,19 +165,22 @@ def test_policy_citations_verify_against_original_pdf(tmp_path: Path, edition: s
     pdf.drawString(42, 794, "Certificate of Liability Insurance")
     pdf.drawString(42, 778, f"ACORD 25 ({edition})")
     pdf.drawString(42, 756, "Insured: Synthetic Test Company")
-    for pos in (42, 360, 520, 580):
+    for pos in (42, 293, 445, 505, 590):
         pdf.line(pos, 664, pos, 730)
     for pos in (664, 686, 708, 730):
-        pdf.line(42, pos, 580, pos)
+        pdf.line(42, pos, 590, pos)
     pdf.setFont("Helvetica", 10)
-    for y, label, expiry, ai in (
-        (715, "TYPE OF INSURANCE", "POLICY EXP (MM/DD/YYYY)", "ADDL INSR"),
-        (693, "Commercial General Liability", "11/05/2026", "Y"),
-        (671, "Workers Compensation and Employers Liability", "12/30/2026", ""),
+    for y, label, expiry, ai, basis in (
+        (715, "TYPE OF INSURANCE", "POLICY EXP (MM/DD/YYYY)", "ADDL INSR", "COVERAGE BASIS"),
+        (693, "Commercial General Liability", "11/05/2026", "Y", "Claims-made"),
+        (671, "Workers Compensation and Employers Liability", "12/30/2026", "", "Occurrence"),
     ):
         pdf.drawString(47, y, label)
-        pdf.drawString(364, y, expiry)
-        pdf.drawString(524, y, ai)
+        pdf.drawString(297, y, expiry)
+        pdf.drawString(449, y, ai)
+        pdf.setFont("Helvetica", 8)
+        pdf.drawString(508, y, basis)
+        pdf.setFont("Helvetica", 10)
     pdf.save()
 
     originals = OriginalStore(tmp_path / "originals")
@@ -235,6 +238,17 @@ def test_policy_citations_verify_against_original_pdf(tmp_path: Path, edition: s
     cell = next(item for item in evidence if item.quote == "Y")
     assert cell.locator is not None
     assert (cell.locator.row, cell.locator.col) == (1, 3)
+    candidates = coverage_candidates(ctx, vendor, prepass)
+    assert len(candidates) == 1, [
+        ([cell.text for cell in table.header], [[cell.text for cell in row] for row in table.rows])
+        for table in page.tables
+    ]
+    (coverage,) = candidates
+    assert coverage.policy_line == "gl"
+    assert coverage.trigger.verified
+    assert coverage.trigger.quote == "Claims-made"
+    assert coverage.trigger.locator is not None
+    assert (coverage.trigger.locator.row, coverage.trigger.locator.col) == (1, 4)
 
     unsigned = required.model_copy(update={"threshold": None})
     unknown, evidence = certificate_facts(ctx, vendor, unsigned, [prepass], day)
