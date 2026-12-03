@@ -1,9 +1,13 @@
 """Code-first vendor identity resolution for the fixed pipeline runner."""
 
+from collections import defaultdict
 from collections.abc import Mapping
 from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Literal
+
+from pydantic import TypeAdapter, ValidationError
 
 from amber.core.agent import PipelineSpec, Step, UnitState
 from amber.core.contract import (
@@ -18,19 +22,26 @@ from amber.core.contract import (
 )
 from amber.core.contract.registries import OpenItemReason
 from amber.core.contract.tasks.vendor_discovery import (
+    DistanceBasis,
     DocumentSourceRef,
     EntityRecord,
     EntityResolvedPayload,
     EntityStatus,
     EntityStatusChangedPayload,
     FindVendorsTask,
+    FitBasis,
+    FitItem,
+    GeoPoint,
     IdentityStatus,
+    NearestSite,
     RecheckEntitiesTask,
     RegistryRefOut,
     ResolveEntityTask,
     ResolveIdentifier,
+    Role,
     RoleBasis,
     SourceClass,
+    VendorCandidatePayload,
     VendorLeadUnrankedPayload,
 )
 from amber.core.domain import name_match
@@ -39,17 +50,41 @@ from amber.core.specialist import RunContext
 from amber.core.store import CompanyRepo, SchemaInvalid
 from amber.core.tools import Tool
 from amber.specialists.vendor_discovery.config import DiscoveryConfig
+from amber.specialists.vendor_discovery.domain.geo import (
+    border_flag,
+    haversine_km,
+    local_offsets_km,
+)
+from amber.specialists.vendor_discovery.domain.ranking import (
+    SortKey,
+    evidence_completeness,
+    is_eligible,
+    sort_key,
+    tie_groups,
+)
 from amber.specialists.vendor_discovery.findings import FindingFactory
-from amber.specialists.vendor_discovery.ids import lead_id, record_ref
+from amber.specialists.vendor_discovery.ids import lead_id, need_key, record_ref
 from amber.specialists.vendor_discovery.mint import CompanyMinter, MintBlocked
 from amber.specialists.vendor_discovery.prepass.listing_extract import extract_listings
 from amber.specialists.vendor_discovery.prepass.source_scan import scan_source
-from amber.specialists.vendor_discovery.tools import VerifiedIdentity, lookup_identifier
+from amber.specialists.vendor_discovery.redirects import resolve_excluded_companies
+from amber.specialists.vendor_discovery.tools import (
+    VerifiedIdentity,
+    VerifiedTrade,
+    lookup_identifier,
+    ranked_trade_rows,
+)
 
 
 @dataclass(frozen=True)
 class ResolveState:
     task: ResolveEntityTask | RecheckEntitiesTask
+    config: DiscoveryConfig
+
+
+@dataclass(frozen=True)
+class FindState:
+    task: FindVendorsTask
     config: DiscoveryConfig
 
 
@@ -295,9 +330,10 @@ RECHECK_PIPELINE = PipelineSpec(steps=(Step("recheck_entities", _recheck),))
 
 
 def _find_project_list(ctx: RunContext, state: UnitState) -> None:
-    task = state.data
-    if not isinstance(task, FindVendorsTask):
+    data = state.data
+    if not isinstance(data, FindState):
         raise TypeError("Vendor discovery task is missing")
+    task = data.task
     if ctx.request.mode != "OFFLINE_SNAPSHOT" or not ctx.request.snapshot_id:
         return
     if task.source_classes is not None and SourceClass.PROJECT_LIST not in task.source_classes:
@@ -373,4 +409,187 @@ def _find_project_list(ctx: RunContext, state: UnitState) -> None:
                 return
 
 
-FIND_PIPELINE = PipelineSpec(steps=(Step("find_project_list", _find_project_list),))
+# Registry class evidence establishes the same role tier for every row in this lane.
+_REGISTRY_CLASS_TIER = 2
+
+
+@dataclass(frozen=True)
+class RankedTrade:
+    candidate: VendorCandidatePayload
+    evidence: dict[str, Evidence]
+    key: SortKey
+
+
+@dataclass(frozen=True)
+class TradeDistance:
+    nearest: NearestSite | None = None
+    distance: Decimal | None = None
+    border: bool = False
+
+
+def _distance(task: FindVendorsTask, verified: VerifiedTrade) -> TradeDistance | None:
+    anchor = task.region.anchor_point
+    if anchor is None:
+        return TradeDistance()
+    required = {"lat_deg", "lon_deg", "precision_km", "registered_address"}
+    if not required <= verified.evidence.keys():
+        return None
+    row = verified.row
+    if row.lat_deg is None or row.lon_deg is None or row.precision_km is None:
+        return None
+    try:
+        point = GeoPoint.model_validate({"lat_deg": row.lat_deg, "lon_deg": row.lon_deg})
+        precision = Decimal(row.precision_km)
+    except (ValidationError, InvalidOperation):
+        return None
+    if not precision.is_finite() or precision < 0:
+        return None
+    distance = haversine_km(anchor, point)
+    if distance > task.region.radius_km:
+        return None
+    east, north = local_offsets_km(anchor, point)
+    return TradeDistance(
+        nearest=NearestSite(
+            lat_deg=point.lat_deg,
+            lon_deg=point.lon_deg,
+            precision_km=precision,
+            east_km=east,
+            north_km=north,
+            postal_code=row.postal_code if "postal_code" in verified.evidence else None,
+        ),
+        distance=distance,
+        border=border_flag(distance, task.region.radius_km, precision),
+    )
+
+
+def _shortlist_rows(
+    task: FindVendorsTask, rows: tuple[VerifiedTrade, ...]
+) -> tuple[tuple[VerifiedTrade, TradeDistance], ...]:
+    by_identifier: dict[tuple[str | None, str], list[VerifiedTrade]] = defaultdict(list)
+    for verified in rows:
+        by_identifier[verified.row.jurisdiction, verified.row.number].append(verified)
+
+    shortlisted: list[tuple[VerifiedTrade, TradeDistance]] = []
+    for group in by_identifier.values():
+        names = {name_match(row.row.legal_name, row.row.legal_name).normalised_a for row in group}
+        roles = {row.row.role for row in group}
+        statuses = {row.row.status for row in group}
+        if len(names) != 1 or len(roles) != 1 or statuses != {EntityStatus.ACTIVE_PER_REGISTRY}:
+            continue
+        reachable = [
+            (row, distance)
+            for row in group
+            if row.row.role in task.roles and (distance := _distance(task, row)) is not None
+        ]
+        if reachable:
+            shortlisted.append(min(reachable, key=_site_order))
+    return tuple(shortlisted)
+
+
+def _site_order(row: tuple[VerifiedTrade, TradeDistance]) -> tuple[Decimal, int, str, str]:
+    verified, distance = row
+    return (
+        distance.distance or Decimal(0),
+        verified.age_days,
+        verified.source_id,
+        verified.row.record_ref,
+    )
+
+
+async def _rank_registry(ctx: RunContext, state: UnitState) -> None:
+    data = state.data
+    if not isinstance(data, FindState):
+        raise TypeError("Vendor discovery task is missing")
+    task = data.task
+    shortlisted = _shortlist_rows(task, await ranked_trade_rows(ctx, task, data.config))
+    if not shortlisted:
+        return
+    rules = data.config.rules.vendor_discovery
+    min_features = TypeAdapter(int).validate_python(rules["features.m"].value, strict=True)
+    bands = TypeAdapter(list[int]).validate_python(rules["radius.bands_km"].value, strict=True)
+    companies = ctx.store.repo(CompanyRepo)
+    minter = ctx.store.repo(CompanyMinter)
+    excluded = resolve_excluded_companies(companies, task.exclude_company_ids)
+    ranked: dict[str, RankedTrade] = {}
+    for verified, distance in shortlisted:
+        row = verified.row
+        evidence = verified.evidence
+        mint = await minter.mint_or_reuse(
+            IdentityStatus.REGISTRY_MATCHED,
+            [("LICENCE", row.jurisdiction or "", row.number)],
+            unresolved_match=False,
+            legal_name=row.legal_name,
+            source_id=verified.source_id,
+            observed_at=ctx.clock.now(),
+            evidence_id=evidence["number"].evidence_id,
+        )
+        if isinstance(mint, MintBlocked) or mint.company_id in excluded:
+            continue
+        body = VendorCandidatePayload(
+            need_key=need_key(task),
+            company_id=mint.company_id,
+            legal_name=row.legal_name,
+            registry_refs=[
+                RegistryRefOut(
+                    scheme="LICENCE",
+                    jurisdiction=row.jurisdiction,
+                    number=row.number,
+                    source_id=verified.source_id,
+                    evidence_id=evidence["number"].evidence_id,
+                )
+            ],
+            identity_status="REGISTRY_MATCHED",
+            entity_status=EntityStatus.ACTIVE_PER_REGISTRY,
+            role=Role(row.role),
+            role_basis=RoleBasis.REGISTRY_CLASS,
+            products_or_trades=[
+                FitItem(code=row.licence_class, basis=FitBasis.LICENCE_CLASS_RECORD)
+            ],
+            anchor_precision="POINT" if distance.nearest else "REGION",
+            nearest_site=distance.nearest,
+            distance_km=distance.distance,
+            distance_basis=DistanceBasis.REGISTERED_ADDRESS if distance.nearest else None,
+            border=distance.border,
+            evidence_completeness=evidence_completeness(True, True, True, True),
+            source_age_days=verified.age_days,
+            rank=0,
+            sort_key=[],
+            snapshot_only=True,
+            fetch_receipt_ids=[row.fetch_receipt_id],
+        )
+        if not is_eligible(
+            body, role_matches=row.role in task.roles, in_scope=True, min_features=min_features
+        ):
+            continue
+        key = sort_key(body, role_tier=_REGISTRY_CLASS_TIER, bands_km=bands)
+        current = ranked.get(mint.company_id)
+        if current is None or key < current.key:
+            ranked[mint.company_id] = RankedTrade(body, evidence, key)
+
+    keys = {company_id: item.key for company_id, item in ranked.items()}
+    by_tie = tie_groups(keys)
+    factory = FindingFactory()
+    for position, item in enumerate(
+        sorted(ranked.values(), key=lambda row: row.key)[: task.target_count], 1
+    ):
+        body = item.candidate.model_copy(
+            update={
+                "rank": position,
+                "sort_key": [str(entry) for entry in item.key],
+                "tie_group": by_tie[item.candidate.company_id],
+            }
+        )
+        finding = factory.build(
+            "vendor_candidate",
+            body.model_dump(mode="json"),
+            statement="The registry links this company to the requested trade and jurisdiction.",
+            confidence=_CONFIDENCE,
+            evidence_ids=[evidence.evidence_id for evidence in item.evidence.values()],
+        )
+        state.findings.append(_with_name_evidence(finding, item.evidence["legal_name"]))
+        state.evidence.update((piece.evidence_id, piece) for piece in item.evidence.values())
+
+
+FIND_PIPELINE = PipelineSpec(
+    steps=(Step("rank_registry", _rank_registry), Step("find_project_list", _find_project_list))
+)

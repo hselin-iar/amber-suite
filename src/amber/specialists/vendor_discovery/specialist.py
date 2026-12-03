@@ -26,6 +26,7 @@ from amber.specialists.vendor_discovery.pipeline import (
     FIND_PIPELINE,
     RECHECK_PIPELINE,
     RESOLVE_PIPELINE,
+    FindState,
     ResolveState,
 )
 
@@ -37,7 +38,7 @@ class VendorDiscoverySpecialist(BaseSpecialist):
     tools: ClassVar[Mapping[str, ToolEntry]] = {
         "vendor_discovery.find_vendors": ToolEntry(
             FindVendorsTask,
-            ("vendor_discovery.vendor_lead_unranked",),
+            ("vendor_discovery.vendor_candidate", "vendor_discovery.vendor_lead_unranked"),
             "medium",
             "Find source-backed company leads for discovery.",
         ),
@@ -73,9 +74,9 @@ class VendorDiscoverySpecialist(BaseSpecialist):
 
     async def pre_core(
         self, tool: str, task: StrictModel, ctx: RunContext
-    ) -> ResolveState | FindVendorsTask:
+    ) -> ResolveState | FindState:
         if isinstance(task, FindVendorsTask):
-            return task
+            return FindState(task=task, config=load_config(CONFIG_ROOT))
         if not isinstance(task, ResolveEntityTask | RecheckEntitiesTask):
             raise TypeError("Vendor identity resolution requires ResolveEntityTask")
         return ResolveState(task=task, config=load_config(CONFIG_ROOT))
