@@ -13,15 +13,16 @@ Each track owner updates only their own row, after every completed step and befo
 |-------|-------|--------------|----------------|--------|
 | A | Nilesh (Claude Code) | A11 Operator console on `feat/a-a11`, one PR (shell + components); SP8 publishes when it merges. Decided 2 Dec: one PR instead of the shell/rest split; Radix + CSS tokens accepted instead of shadcn/ui; `@img/sharp-libvips` LGPL-3.0 row accepted (optional next dependency, image optimisation off). Open for Nilesh: visual call on density/colour (YOUR JOB); server gaps in the [A/A11] log line. Cloud model names in `config/models.yaml` are placeholders pending Nilesh | A9 Generator framework and eval harness (#30, main a9f89a7): SP7 published. A8 (#28), A7 (#26), A6 (#16), A4 (#10) merged 1 Dec: SP3-SP5 published; M2 chain extended for Track B (#29) | ACTIVE |
 | B | Yash (Claude Code) | B5 Schedule risk runtime (PR 2 B1+B4 rebased onto `origin/main` 827c383) | B4 Compliance runtime (`feat/b-b4`, `b4_sc_store` on `b6_bl_store`) | ACTIVE |
-| C | Arya (Codex) | C6 Store tables for the four specialists | C5 Product discovery pure layers (PRs #20–#22 merged) | BLOCKED |
+| C | Sohan (Codex) | C7 pipelines and tools (#35, #37, #38, #41) | C6 store verification (#27 merged) | ACTIVE |
 
-PAUSED_AT (per mid-flight row): A: — · B: — · C: C6 product discovery is ready locally. M2 needs Track A migration test and ordering decisions.
+PAUSED_AT (per mid-flight row): A: — · B: — · C: C7 pipeline PRs await Track A review. The specialist acceptance gaps are recorded in the PRs.
 
-- Done (C6): Product-discovery schema and revision c6_pd_store apply on SQLite WAL, with no metadata drift.
-- In flight (C6): Draft PR #23. The lead-time, pre-qualification, and vendor-discovery preparations are pushed as separate branches.
-- Next (C6): Run the store migration suite after Track A updates its baseline-only assertions.
-- Open (C6): Track A migration assertions, M2 order, and a transaction boundary for vendor company writes and the decision cursor.
-- Files (C6): core/store/schema_product_discovery.py, c6_pd_store.py, shared schema registration, product_discovery/repo.py, and test_repo.py.
+- Done (C7): Lead-time, pre-qualification, vendor discovery, and product discovery have pipeline PRs and named evidence. Vendor discovery includes scoped redirect and address rechecks and snapshot-backed federal, award, and POI leads (153 local tests passed).
+- In flight (C7): PRs #35, #37, #38, and #41 await Track A integration.
+- Next (C7): Check the four PRs and retest the named specialist suites on main after integration.
+- Open (C7): Vendor role-source rechecks need scoped maker-role provenance. Deployment and remaining specialist acceptance gaps are listed in the PRs.
+- Files (C7 VD): tools.py, pipeline.py, specialist.py, and the vendor discovery integration tests for snapshot leads, redirects, and registry resolution.
+
 NEXT SYNC POINT DUE: SP7 Generator framework and eval harness (A9). SP3, SP4 and SP5 published 1 Dec (main 2b96acb); SP2 published 29 Nov; SP1 published 28 Nov (main 11b91f3).
 
 ## Load Order (follow exactly; do not load speculatively)
@@ -145,3 +146,9 @@ Append-only, one line each, written when learned: `[Track/Step] — what was dis
 - [B/B1] — J6 only compares one pinned identity across separate documents; multiple identities within one document remain for SC-12 variant-pinning and produce no J6 mismatch finding. — 2026-11-29
 - [B/B1] — `product_discovery.py` (merged at C5) already exports `RequirementAmbiguousPayload`, so compliance's `requirement_ambiguous` payload model is named `ScRequirementAmbiguousPayload` (matching Track C's `PdEvidenceConflictPayload` prefix convention) while keeping `PAYLOAD_BY_TYPE["requirement_ambiguous"]`. `subject_ids_for` returns `dict[str, Any]` to match `core.contract.ids.subject_key` (`Mapping[str, Any]`). On Windows, `export.py` needs `PYTHONUTF8=1` so `§` in existing schema descriptions is not rewritten as `\ufffd`. — 2026-12-01
 - [B/B4] — Compliance runtime (`feat/b-b4`): added `schema_compliance.py` + `b4_sc_store` Alembic revision (`M2_CHAIN` shared line), standalone `compliance/store/tables.py` (keeps `amber.specialists` free of `amber.core.store.**` imports), `prompts/v1/*.v1.md` (`PromptRegistry` requires `<id>.v<N>.md` in root; put `splitting.md` under `examples/`), mutable `RunState(frozen=False)`, ReportLab `Canvas(..., invariant=1)` for deterministic replay PDFs, and ensured only evidence-backed numeric `Value`s carry `evidence_ids` so V3 prose matching passes. — 2026-12-01
+- [C/C7] — Vendor discovery binds offline source receipts to the active run. SQLite reflection returns naive audit timestamps, so seal retries compare them as UTC. — 2026-12-03
+- [C/C7] — The exact registry identifier path verifies source fields before minting and preserves distinct caller records. E37 and E38 pass, as does a registry name recheck with no store mutation. — 2026-12-03
+- [C/C7] — find_vendors returns verified unranked project-list leads, records A3-H6 quarantine and reports partial discovery. Full C7-C10 acceptance remains the target. — 2026-12-03
+- [C/C7] — Trade ranking requires verified registry role, class, location, freshness and status plus a run-bound receipt seal. It ranks reachable locations after excluding conflicting and inactive identity rows. — 2026-12-03
+- [C/C7] — Vendor discovery fixed pipeline now verifies registry name corroboration, rejects unpinned page receipts, and replays exact labelled listing names. — 2026-12-03
+- [C/C7] — Redirect rechecks require a scoped identity decision matching the stored redirect. Dataset leads require verified source fields and sealed, pinned snapshot receipts. — 2026-12-03
