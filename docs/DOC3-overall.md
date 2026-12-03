@@ -332,7 +332,8 @@ class RunContext:
     budget: BudgetHandle                          # .remaining(), .charge(tools=, tokens=, cost=), .exhausted
     llm: LLMGateway                               # .chat(role, ...) — role aliases only
     docs: DocumentReader                          # pages/tokens/tables/cite, scope-checked
-    findings: FindingReader                       # upstream findings by id, field-allowlisted, price-gated
+    findings: FindingReader                       # upstream findings by id, field-allowlisted, price-gated;
+                                                  #   may also be a FindingEvidenceReader: + .evidence(evidence_id), scope-checked, price-redacted (CR-DOC3-reviewer_challenger-02, additive)
     store: SpecialistStore                        # repos for this specialist's own tables + Edge recording
     fetch: FetchGateway | None                    # SearchProvider/FetchProvider (None when the tool needs no web)
     registries: RegistryReader                    # snapshot loaders (SAM extract, licence files, …) by source_id
