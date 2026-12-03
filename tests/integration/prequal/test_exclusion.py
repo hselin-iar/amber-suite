@@ -1,0 +1,126 @@
+from dataclasses import replace
+from datetime import UTC, datetime
+from pathlib import Path
+from unittest.mock import AsyncMock, Mock
+
+import pytest
+
+from amber.core.contract.tasks.prequal import CriterionTemplate, TradeScope
+from amber.core.store import ScopeGuard, open_store, sqlite_url
+from amber.core.store.schema import metadata
+from amber.core.verifier import Verifier
+from amber.core.wiring import StoreHandle
+from amber.specialists.prequal.domain.criteria_hash import criteria_set_hash
+from amber.specialists.prequal.models import CriteriaSet
+from amber.specialists.prequal.repo import PrequalRepo
+from amber.specialists.prequal.specialist import PrequalSpecialist
+from tests.integration.toy.toy import SCOPE_A, make_context
+from tests.unit.prequal.test_criteria import criterion
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("case", ["exact", "unverified", "name_only", "no_rows"])
+async def test_exact_exclusion_requires_verified_snapshot_row(tmp_path: Path, case: str) -> None:
+    rule = criterion(
+        CriterionTemplate.exclusion_screen, operator="present", threshold=None, unit="enum"
+    )
+    criteria = CriteriaSet(
+        criteria_set_id=rule.criteria_set_id,
+        package_id="SYN-PACKAGE",
+        version=1,
+        policy_profile_id="prequal_default_us",
+        policy_profile_hash="sha256:fixture",
+        jurisdiction_profile_id="test",
+        work_states=("VA",),
+        package_value_usd=None,
+        naics_code=None,
+        trade_scope=TradeScope(work_states=["VA"]),
+        criteria=(rule,),
+        source_document_hashes={},
+        restricted_templates={},
+        frozen_at=None,
+        hash=None,
+        created_by_result_id="SYN-CRITERIA",
+    )
+    digest = criteria_set_hash(criteria)
+    uei = "SYN123456789"
+    raw = {
+        "snapshot_id": "SYN-SNAPSHOT",
+        "record_ref": "SYN-ROW",
+        "content_hash": "sha256:fixture",
+        "uei": "OTHER1234567" if case == "name_only" else uei,
+        "legal_name": "Synthetic Supply",
+        "exclusion_status": "active",
+        "effective_on": "2026-01-01",
+        "valid_until": "2026-12-31",
+    }
+    harness = make_context(
+        {
+            "criteria_set_id": criteria.criteria_set_id,
+            "criteria_set_hash": digest,
+            "as_of_date": "2026-11-28",
+            "registry_checks": {"enabled": ["sam_exclusions"], "mode": "snapshot"},
+            "vendors": [
+                {
+                    "company_id": "SYN-COMPANY",
+                    "identifiers": {"uei": uei},
+                    "legal_name": "Synthetic Supply" if case == "name_only" else None,
+                }
+            ],
+        }
+    )
+    gateway = Mock(
+        sources=Mock(return_value=["sam_exclusions"]),
+        query=AsyncMock(return_value=[] if case == "no_rows" else [raw]),
+    )
+    verifier = Verifier(None, manifest={"sha256:fixture": raw} if case != "unverified" else {})
+    llm = Mock()
+    store = await open_store(sqlite_url(tmp_path / "exclusion.db"))
+    try:
+        guard = ScopeGuard.for_run({SCOPE_A}, harness.ctx.access)
+        repo = PrequalRepo(store, guard, tables=metadata.tables)
+        now = datetime(2026, 11, 28, tzinfo=UTC)
+        await repo.save_criteria_set(criteria, scope_id=SCOPE_A, created_at=now)
+        await repo.freeze_criteria_set(criteria.criteria_set_id, digest, scope_id=SCOPE_A, at=now)
+        ctx = replace(
+            harness.ctx,
+            specialist_id="vendor_prequalification",
+            tool="prequal.assess_vendors",
+            llm=llm,
+            registries=gateway,
+            verifier=verifier,
+            scope_ids=frozenset({SCOPE_A}),
+            store=StoreHandle(store, guard, SCOPE_A),
+            request=harness.ctx.request.model_copy(
+                update={
+                    "snapshot_id": "SYN-SNAPSHOT",
+                    "package_id": criteria.package_id,
+                    "document_ids": [],
+                }
+            ),
+        )
+        outcome = await PrequalSpecialist().run(ctx.tool, ctx.request, ctx)
+        if case == "exact":
+            assert outcome.status == "needs_human", outcome.errors
+            by_type = {item.type: item.payload for item in outcome.findings}
+            assert by_type["registry_exclusion_hit"]["uei"] == uei
+            assert by_type["criterion_result"]["criterion_status"] == "not_met"
+            assert outcome.evidence
+            assert all(item.verified for item in outcome.evidence)
+        elif case == "name_only":
+            by_type = {item.type: item.payload for item in outcome.findings}
+            assert by_type["criterion_result"]["criterion_status"] == "flagged"
+            assert by_type["registry_possible_match"]["identifier_agreement"] is False
+            assert "registry_exclusion_hit" not in by_type
+            assert any(
+                item.reason_code == "POSSIBLE_MATCH" and not item.blocking
+                for item in outcome.open_items
+            )
+            assert all(item.verified for item in outcome.evidence)
+        else:
+            assert not outcome.findings
+            assert not outcome.evidence
+        llm.chat.assert_not_called()
+    finally:
+        await store.stop()
+        store.close()
