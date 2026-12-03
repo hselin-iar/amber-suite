@@ -13,16 +13,26 @@ from amber.core.contract import (
     EvidenceTier,
     FetchReceipt,
     Locator,
+    ids,
+)
+from amber.core.contract.tasks.product_discovery import (
+    RATING_UNIT_ALIASES,
+    CandidateProductPayload,
+    FindAlternativesTask,
+    SpecRef,
 )
 from amber.core.evidence import CiteError
 from amber.core.fetch import FetchedPage, FetchTarget
-from amber.core.specialist import RunContext
+from amber.core.specialist import FindingEvidenceReader, RunContext
 from amber.core.store import ScopeViolation
 from amber.core.tools import Tool
 
+from .config import PdConfig
+from .domain.cells import Offer, Requirement
 from .domain.clause import ClauseInput, ClauseSpan, scan_clause_candidates
 from .domain.domains import registrable_domain
 from .domain.normalize import find_model_span
+from .domain.requirements_view import from_compliance
 from .verify.gates import GateReport, run_gates
 from .verify.sources import Proposal, SourceView
 
@@ -126,20 +136,35 @@ class SnapshotPage:
     official_domains: frozenset[str]
 
 
+class SearchUnavailable(RuntimeError):
+    """The configured search gateway exhausted its source retries."""
+
+
 async def _snapshot_pages(
     ctx: RunContext, equipment_class: str, limit: int
 ) -> AsyncIterator[SnapshotPage]:
     fetch = ctx.fetch
-    if fetch is None or ctx.request.mode != "OFFLINE_SNAPSHOT" or not ctx.request.snapshot_id:
+    online = ctx.request.mode == "ONLINE" and ctx.profile.web_mode == "ONLINE"
+    offline = ctx.request.mode != "ONLINE" and bool(ctx.request.snapshot_id)
+    if fetch is None or not (online or offline):
         return
     official = fetch.maker_domains(equipment_class)
     if not official:
         return
 
     # Only the public class vocabulary enters the query.
-    search = await fetch.search_snapshot(
-        f"{equipment_class.replace('_', ' ')} datasheet", source_ids=None, max_results=limit
-    )
+    query = f"{equipment_class.replace('_', ' ')} datasheet"
+    try:
+        if online:
+            search = await fetch.search(query, class_hint=equipment_class, max_results=limit)
+        else:
+            search = await fetch.search_snapshot(query, source_ids=None, max_results=limit)
+    except PermissionError:
+        return
+    except RuntimeError as exc:
+        if str(exc) != "SOURCE_UNAVAILABLE":
+            raise
+        raise SearchUnavailable from exc
     for hit in search.hits[:limit]:
         if hit.snapshot_page_id is None or registrable_domain(hit.url) not in official:
             continue
@@ -189,6 +214,8 @@ def _snapshot_quote(
 async def resolve_snapshot_product(
     ctx: RunContext, equipment_class: str, maker: str, model: str
 ) -> ObservedProduct | None:
+    if ctx.request.mode == "ONLINE":
+        return None
     async for page in _snapshot_pages(ctx, equipment_class, 1):
         offset = 0
         for line in page.text.splitlines(keepends=True):
@@ -254,3 +281,193 @@ async def find_snapshot_candidates(
                 ObservedProduct(evidence, page.domain, page.receipt.receipt_id),
                 report,
             )
+
+
+@dataclass(frozen=True)
+class SourcedRequirement:
+    parameter: str
+    requirement: Requirement
+    evidence: Evidence
+    modal_word: str | None = None
+
+
+def forwarded_requirements(
+    ctx: RunContext, task: FindAlternativesTask, config: PdConfig
+) -> tuple[SourcedRequirement, ...]:
+    reader = ctx.findings
+    if task.requirement_set_id is None or not isinstance(reader, FindingEvidenceReader):
+        return ()
+    requirements: dict[str, SourcedRequirement] = {}
+    fields = (
+        "requirement_id",
+        "operator",
+        "value",
+        "unit",
+        "condition",
+        "obligation",
+        "status",
+        "must_check",
+        "applies_to",
+    )
+    for finding_id in dict.fromkeys(task.origin_finding_ids):
+        try:
+            finding = reader.get(finding_id)
+        except KeyError:
+            continue
+        if (
+            finding.type != "requirement_record"
+            or finding.freshness != "fresh"
+            or finding.dispute_state == "disputed"
+            or finding.payload.get("requirement_set_id") != task.requirement_set_id
+        ):
+            continue
+        parameter = finding.payload.get("parameter")
+        if not isinstance(parameter, str) or parameter not in config.vocab.features:
+            continue
+        record = {field: finding.payload.get(field) for field in fields}
+        if any(not isinstance(record[field], str) for field in ("requirement_id", "operator")):
+            continue
+        if record["obligation"] not in ("required", "preferred", "informational"):
+            continue
+        requirement = from_compliance(record, config.units)
+        if not isinstance(requirement, Requirement):
+            continue
+        if requirement.requirement_id in requirements:
+            continue
+        for evidence_id in finding.evidence_ids:
+            try:
+                evidence = reader.evidence(evidence_id)
+            except KeyError:
+                continue
+            if (
+                evidence.verified
+                and evidence.data_class != DataClass.PRICE
+                and ctx.verifier.verify(evidence).verified
+            ):
+                requirements[requirement.requirement_id] = SourcedRequirement(
+                    parameter, requirement, evidence
+                )
+                break
+    return tuple(requirements.values())
+
+
+@dataclass(frozen=True)
+class SourcedOffer:
+    offer: Offer
+    evidence: Evidence
+
+
+def read_numeric_offers(
+    ctx: RunContext,
+    candidate: CandidateProductPayload,
+    parameter: str,
+    config: PdConfig,
+) -> tuple[SourcedOffer, ...]:
+    if parameter not in config.vocab.features:
+        return ()
+    document_id = candidate.source_document_id
+    Tool.check_document(ctx, document_id)
+    page = ctx.docs.page(document_id, 1)
+    label = re.escape(parameter.replace("_", " ")).replace(r"\ ", r"[ _]+")
+    pattern = re.compile(
+        r"^[ \t]*(?i:" + label + r")[ \t]*:[ \t]*"
+        r"(?P<number>[+-]?\d+(?:\.\d+)?)[ \t]+(?P<unit>[^\s]+)[ \t]*$",
+        re.M,
+    )
+    results: list[SourcedOffer] = []
+    for match in pattern.finditer(page.text):
+        unit = RATING_UNIT_ALIASES.get(match["unit"], match["unit"])
+        if unit not in config.units:
+            continue
+        evidence = verified_text(
+            ctx,
+            document_id,
+            Locator(page=1, bbox=None, char_span=match.span()),
+            match[0],
+            side=EvidenceSide.WEB,
+            tier=EvidenceTier.MANUFACTURER_WEB,
+        )
+        if (
+            evidence is not None
+            and evidence.fetch_receipt_id == candidate.fetch_receipt_id
+            and evidence.document_id == document_id
+        ):
+            results.append(
+                SourcedOffer(
+                    Offer(
+                        Decimal(match["number"]),
+                        unit,
+                        config.units[unit].kind,
+                        "DATASHEET",
+                        verified=True,
+                    ),
+                    evidence,
+                )
+            )
+    return tuple(results)
+
+
+_SECTION = re.compile(r"^(?:SECTION[ \t]+)?(\d{2} \d{2} \d{2}(?:\.\d{2})?)\b", re.I)
+_PART = re.compile(r"^PART[ \t]+([0-9]+)\b", re.I)
+_MODAL_NUMERIC = re.compile(
+    r"^(?P<parameter>[a-z_ ]+?)[ \t]+(?P<modal>shall|must)[ \t]+be[ \t]+"
+    r"(?P<bound>at least|at most|equal to)[ \t]+(?P<value>[+-]?\d+(?:\.\d+)?)[ \t]+"
+    r"(?P<unit>[^\s]+?)[.]?$",
+    re.I,
+)
+_BOUND: dict[str, Literal[">=", "<=", "="]] = {"at least": ">=", "at most": "<=", "equal to": "="}
+
+
+def inline_requirements(
+    ctx: RunContext, spec: SpecRef, config: PdConfig
+) -> tuple[SourcedRequirement, ...]:
+    if spec.articles:
+        return ()
+    found: list[SourcedRequirement] = []
+    section: str | None = None
+    part: str | None = None
+    for row in _lines(ctx, spec.document_id):
+        text = row.text.strip()
+        section_match = _SECTION.match(text)
+        if section_match:
+            section, part = section_match[1], None
+            continue
+        part_match = _PART.match(text)
+        if part_match:
+            part = part_match[1]
+            continue
+        if section != spec.section or part != "2":
+            continue
+        match = _MODAL_NUMERIC.fullmatch(text)
+        if match is None:
+            continue
+        parameter = match["parameter"].casefold().replace(" ", "_")
+        unit = RATING_UNIT_ALIASES.get(match["unit"], match["unit"])
+        if parameter not in config.vocab.features or unit not in config.units:
+            continue
+        evidence = verified_text(
+            ctx, row.document_id, row.locator, row.text, side=EvidenceSide.REQUIREMENT
+        )
+        if evidence is None:
+            continue
+        ident = (
+            "PDR-"
+            + ids.digest26(
+                [row.document_id, spec.section, row.locator.model_dump(mode="json"), parameter]
+            )[:12]
+        )
+        found.append(
+            SourcedRequirement(
+                parameter,
+                Requirement(
+                    ident,
+                    _BOUND[match["bound"].casefold()],
+                    Decimal(match["value"]),
+                    unit,
+                    config.units[unit].kind,
+                ),
+                evidence,
+                modal_word=match["modal"].casefold(),
+            )
+        )
+    return tuple(found)

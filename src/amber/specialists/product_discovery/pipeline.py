@@ -1,25 +1,37 @@
 """Deterministic product identity and substitution preflight."""
 
+from decimal import Decimal
 from hashlib import sha256
+from pathlib import Path
 
 from amber.core.agent import PipelineSpec, Step, UnitState
-from amber.core.contract import Confidence, DataClass
+from amber.core.contract import CheckRun, Confidence, DataClass
 from amber.core.contract.tasks.product_discovery import (
     CandidateProductPayload,
     CandidateVerificationPayload,
     FindAlternativesTask,
+    MatrixCellPayload,
+    OfferedValue,
+    RequirementExtractedPayload,
     ResolveProductTask,
     SpecifiedProductIdentityPayload,
+    SpecValue,
     SubstitutionClausePayload,
 )
 from amber.core.specialist import RunContext
 
+from .config import load_config
+from .domain.cells import compute_cell
 from .domain.identity import product_id
 from .domain.normalize import normalize_text
 from .findings import FindingFactory
 from .tools import (
+    SearchUnavailable,
     blocking_clause,
     find_snapshot_candidates,
+    forwarded_requirements,
+    inline_requirements,
+    read_numeric_offers,
     resolve_datasheet,
     resolve_snapshot_product,
 )
@@ -125,6 +137,20 @@ async def _resolve_product(ctx: RunContext, state: UnitState) -> None:
 
 
 async def _find_alternatives(ctx: RunContext, state: UnitState) -> None:
+    try:
+        await _search_alternatives(ctx, state)
+    except SearchUnavailable:
+        state.checks_run.append(
+            CheckRun(
+                check_id="PD-S3",
+                result="fail",
+                location="search",
+                message="The search source is unavailable after gateway retries.",
+            )
+        )
+
+
+async def _search_alternatives(ctx: RunContext, state: UnitState) -> None:
     task = state.data
     if not isinstance(task, FindAlternativesTask):
         raise TypeError("Product discovery task is missing")
@@ -203,10 +229,138 @@ async def _find_alternatives(ctx: RunContext, state: UnitState) -> None:
             return
 
 
+_CONFIG = Path(__file__).resolve().parents[4] / "config"
+_NUMERIC_RULES = {
+    ">=": "CELL-NUM-GE",
+    ">": "CELL-NUM-GT",
+    "<=": "CELL-NUM-LE",
+    "<": "CELL-NUM-LT",
+    "=": "CELL-NUM-EQ",
+    "range": "CELL-NUM-RANGE",
+}
+
+
+def _record_matrix(ctx: RunContext, state: UnitState) -> None:
+    task = state.data
+    if not isinstance(task, FindAlternativesTask):
+        return
+    candidates = [
+        CandidateProductPayload.model_validate(finding.payload)
+        for finding in state.findings
+        if finding.type == "product_discovery.candidate_product"
+    ]
+    if not candidates or not (task.spec_ref or task.origin_finding_ids):
+        return
+    config = load_config(_CONFIG)
+    configured = config.rules.settings.get("near_miss_pct")
+    raw = configured.value if configured else None
+    near_miss = Decimal(str(raw)) if isinstance(raw, (int, float, str)) else None
+    requirements = forwarded_requirements(ctx, task, config)
+    factory = FindingFactory()
+    if not task.requirement_set_id and task.spec_ref:
+        requirements = inline_requirements(ctx, task.spec_ref, config)
+        for sourced in requirements:
+            req = sourced.requirement
+            payload = RequirementExtractedPayload.model_validate(
+                {
+                    "requirement_id": req.requirement_id,
+                    "parameter": sourced.parameter,
+                    "operator": req.operator,
+                    "value": req.value,
+                    "unit_ucum": req.unit,
+                    "requirement_class": req.requirement_class,
+                    "modal_words": [sourced.modal_word] if sourced.modal_word else [],
+                    "kind": req.kind,
+                }
+            )
+            finding = factory.build(
+                "requirement_extracted",
+                payload.model_dump(mode="json"),
+                statement="The cited specification states this numeric requirement.",
+                confidence=_CONFIDENCE,
+                evidence_ids=[sourced.evidence.evidence_id],
+            )
+            state.evidence[sourced.evidence.evidence_id] = sourced.evidence
+            state.findings.append(
+                finding.model_copy(
+                    update={
+                        "values": [
+                            value.model_copy(update={"evidence_ids": []})
+                            for value in finding.values
+                        ]
+                    }
+                )
+            )
+    for candidate in candidates:
+        for sourced in requirements:
+            req = sourced.requirement
+            if req.kind != "numeric":
+                continue
+            offers = read_numeric_offers(ctx, candidate, sourced.parameter, config)
+            result = compute_cell(
+                req, [row.offer for row in offers], near_miss_pct=near_miss, item_id=task.item_id
+            )
+            if result.status == "NOT_APPLICABLE":
+                continue
+            offered = None
+            matching = next((row for row in offers if row.offer.unit_kind == req.unit_kind), None)
+            if matching is not None and result.offered_value is not None:
+                offered = OfferedValue(
+                    value=matching.offer.value,
+                    unit_ucum=matching.offer.unit,
+                    original_string=matching.evidence.quote,
+                    evidence_id=matching.evidence.evidence_id,
+                    document_id=candidate.source_document_id,
+                    doc_revision_date=candidate.doc_revision_date,
+                )
+            spec = req.value
+            payload = MatrixCellPayload(
+                product_id=candidate.product_id,
+                requirement_id=req.requirement_id,
+                status=result.status,
+                spec_value=SpecValue.model_validate(
+                    {
+                        "op": req.operator,
+                        "value": list(spec) if isinstance(spec, tuple) else spec,
+                        "unit_ucum": req.unit,
+                        "condition": req.condition,
+                    }
+                ),
+                offered_value=offered,
+                delta_pct=result.delta_pct,
+                evidence_level=result.evidence_level,
+                comparison_rule_id=result.comparison_rule_id
+                or _NUMERIC_RULES.get(req.operator, "PD-U1"),
+                reason_codes=list(result.reason_codes),
+                requirement_class=req.requirement_class,
+                must_match=req.must_match,
+            )
+            citations = (sourced.evidence, *(row.evidence for row in offers))
+            finding = factory.build(
+                "matrix_cell",
+                payload.model_dump(mode="json"),
+                statement="The comparison uses the cited requirement and datasheet evidence.",
+                confidence=_CONFIDENCE,
+                evidence_ids=[evidence.evidence_id for evidence in citations],
+            )
+            state.evidence.update((evidence.evidence_id, evidence) for evidence in citations)
+            state.findings.append(
+                finding.model_copy(
+                    update={
+                        "values": [
+                            value.model_copy(update={"evidence_ids": []})
+                            for value in finding.values
+                        ]
+                    }
+                )
+            )
+
+
 FIND_PIPELINE = PipelineSpec(
     steps=(
         Step("gate_clause", _find_preflight),
         Step("find_snapshot_candidates", _find_alternatives),
+        Step("record_matrix", _record_matrix),
     )
 )
 RESOLVE_PIPELINE = PipelineSpec(steps=(Step("resolve_supplied_datasheets", _resolve_product),))

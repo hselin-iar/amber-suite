@@ -28,7 +28,12 @@ class ProductDiscoverySpecialist(BaseSpecialist):
     tools: ClassVar[Mapping[str, ToolEntry]] = {
         "product_discovery.find_alternatives": ToolEntry(
             FindAlternativesTask,
-            ("product_discovery.substitution_clause", "product_discovery.candidate_product"),
+            (
+                "product_discovery.substitution_clause",
+                "product_discovery.candidate_product",
+                "product_discovery.matrix_cell",
+                "product_discovery.requirement_extracted",
+            ),
             "medium",
             "Check substitution constraints before seeking alternatives.",
         ),
@@ -65,6 +70,17 @@ class ProductDiscoverySpecialist(BaseSpecialist):
                     ),
                 )
             )
+        elif any(
+            check.check_id == "PD-S3" and check.result == "fail" for check in outcome.checks_run
+        ):
+            outcome.status = "partial"
+            outcome.errors.append(
+                ErrorItem(
+                    code=ErrorCode.SOURCE_UNAVAILABLE,
+                    message="The search source is unavailable after gateway retries.",
+                    retryable=True,
+                )
+            )
         elif not outcome.findings:
             outcome.gates.append(
                 GateEffect(
@@ -97,8 +113,15 @@ class ProductDiscoverySpecialist(BaseSpecialist):
                 if not evidence.verified:
                     continue
                 makers.append((candidate, evidence))
+                linked_ids = [finding.finding_id]
+                linked_ids.extend(
+                    cell.finding_id
+                    for cell in outcome.findings
+                    if cell.type == "product_discovery.matrix_cell"
+                    and cell.payload.get("product_id") == candidate.product_id
+                )
                 for handoff in (
-                    build_pd_ho_1(candidate, task, [finding.finding_id]),
+                    build_pd_ho_1(candidate, task, linked_ids),
                     build_pd_ho_2(candidate, task, large=ctx.size == "large"),
                     build_pd_ho_4(candidate, task, large=ctx.size == "large"),
                 ):
