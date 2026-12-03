@@ -1,13 +1,18 @@
+from base64 import b32encode
 from dataclasses import replace
+from hashlib import sha256
 from pathlib import Path
 from unittest.mock import AsyncMock, Mock
 
 import pytest
 
+from amber.core.contract.tasks.vendor_discovery import SourceClass
+from amber.core.domain import split_name
 from amber.core.store import CompanyRepo, ScopeGuard, open_store, sqlite_url
 from amber.core.store.repos.company_write import CompanyWriter
 from amber.core.verifier import Verifier
 from amber.core.wiring import StoreHandle
+from amber.specialists.vendor_discovery.config import DiscoveryConfig, load_config
 from amber.specialists.vendor_discovery.specialist import VendorDiscoverySpecialist
 from tests.integration.toy.toy import DOC_A, SCOPE_A, make_context
 
@@ -234,6 +239,123 @@ async def test_resolve_snapshot_name_requires_corroboration(
             source,
             {"snapshot_id": "SYN-SNAPSHOT", "jurisdiction": "us_va", "name": "Synthetic Supply"},
         )
+        llm.chat.assert_not_called()
+    finally:
+        await store.stop()
+        store.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "case", ["corroborated", "name_only", "unverified_domain", "foreign_snapshot", "stored_maker"]
+)
+async def test_find_vendors_resolves_maker_from_verified_registry(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, case: str
+) -> None:
+    name = "Synthetic Switch Works"
+    domain = "synthetic.example"
+    need = {
+        "kind": "PRODUCT_CLASS",
+        "equipment_class": "ats",
+        "scope_summary": "Transfer switches",
+    }
+    if case == "stored_maker":
+        need["maker_company_id"] = "SYN-MAKER-COMPANY"
+    else:
+        need["maker_entity_text"] = name
+    if case != "name_only":
+        need["maker_domain"] = domain
+    task = {
+        "need": need,
+        "region": {"anchor": {"country": "US", "iso_3166_2": "US-VA"}},
+        "roles": ["AUTHORIZED_DISTRIBUTOR"],
+        "target_count": 1,
+        "source_classes": ["REGISTRY_IDENTITY"],
+    }
+    harness = make_context(task)
+    base_config = load_config(Path("config"))
+    source_id = "sam_entity"
+    source = base_config.sources["synthetic_vendor_discovery"].model_copy(
+        update={"source_class": SourceClass.REGISTRY_FEDERAL, "rank": 1, "family": "sam"}
+    )
+
+    def config_for_test(_root: Path) -> DiscoveryConfig:
+        return base_config.model_copy(update={"sources": {source_id: source}})
+
+    monkeypatch.setattr(
+        "amber.specialists.vendor_discovery.specialist.load_config", config_for_test
+    )
+    row = {
+        "snapshot_id": "SYN-OTHER-SNAPSHOT" if case == "foreign_snapshot" else "SYN-SNAPSHOT",
+        "record_ref": "SYN-MAKER",
+        "content_hash": "sha256:synthetic-maker",
+        "legal_name": name,
+        "domain": domain,
+        "scheme": "UEI",
+        "number": "SYN123456789",
+    }
+    verified_fields = {**row, "domain": "other.example"} if case == "unverified_domain" else row
+    registries = Mock(sources=Mock(return_value=[source_id]), query=AsyncMock(return_value=[row]))
+    llm = Mock()
+    store = await open_store(sqlite_url(tmp_path / "maker.db"))
+    try:
+        if case == "stored_maker":
+            writer = CompanyWriter(store)
+            await writer.write_all(
+                writer.mint_op(
+                    company_id="SYN-MAKER-COMPANY", legal_name=name, created_at=harness.clock.now()
+                )
+            )
+        guard = ScopeGuard.for_run({SCOPE_A}, harness.ctx.access)
+        ctx = replace(
+            harness.ctx,
+            specialist_id="vendor_discovery",
+            tool="vendor_discovery.find_vendors",
+            scope_ids=frozenset({SCOPE_A}),
+            store=StoreHandle(store, guard, SCOPE_A),
+            registries=registries,
+            verifier=Verifier(None, manifest={row["content_hash"]: verified_fields}),
+            llm=llm,
+            fetch=None,
+            request=harness.ctx.request.model_copy(
+                update={"document_ids": [], "snapshot_id": "SYN-SNAPSHOT"}
+            ),
+        )
+        outcome = await VendorDiscoverySpecialist().run(ctx.tool, ctx.request, ctx)
+        matches = [
+            item for item in outcome.findings if item.type == "vendor_discovery.entity_resolved"
+        ]
+        owner = CompanyRepo(store).by_identifier("UEI", "", row["number"])
+        if case == "corroborated":
+            (maker,) = matches
+            assert owner
+            assert maker.payload["company_id"] == owner
+            digest = b32encode(sha256(split_name(name).core.encode()).digest()).decode()[:12]
+            assert maker.payload["record_ref"] == f"MK-{digest}"
+            assert maker.payload["matched_via"] == "name_corroborated"
+            assert domain in {
+                e.quote for e in outcome.evidence if e.evidence_id in maker.evidence_ids
+            }
+        else:
+            assert not matches
+            assert owner is None
+            if case in {"name_only", "unverified_domain"}:
+                (possible,) = outcome.findings
+                assert possible.type == "vendor_discovery.match_candidates"
+                assert possible.payload["reason"] == "uncorroborated"
+            else:
+                assert not outcome.findings
+        assert all(e.verified for e in outcome.evidence)
+        assert not any(f.payload.get("role") == "AUTHORIZED_DISTRIBUTOR" for f in outcome.findings)
+        if case == "stored_maker":
+            registries.query.assert_not_awaited()
+            assert any(
+                check.check_id == "A3-H4" and check.result == "pass" for check in outcome.checks_run
+            )
+        else:
+            registries.query.assert_awaited_once_with(
+                source_id, {"snapshot_id": "SYN-SNAPSHOT", "name": name}
+            )
         llm.chat.assert_not_called()
     finally:
         await store.stop()
