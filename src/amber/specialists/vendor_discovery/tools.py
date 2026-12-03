@@ -1,17 +1,26 @@
 """ID-based, offline fetch preparation for vendor discovery."""
 
-from collections.abc import Mapping, Sequence
+from collections.abc import AsyncIterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date
 from os import environ
 from typing import Literal
 from urllib.parse import urlsplit
 
-from pydantic import Field, ValidationError
+from pydantic import Field, TypeAdapter, ValidationError
 from sqlalchemy import MetaData
 from sqlalchemy.exc import IntegrityError
 
-from amber.core.contract import Evidence, EvidenceSide, EvidenceTier, FetchReceipt, StrictModel, ids
+from amber.core.contract import (
+    DataClass,
+    Evidence,
+    EvidenceSide,
+    EvidenceTier,
+    FetchReceipt,
+    OpenModel,
+    StrictModel,
+    ids,
+)
 from amber.core.contract.tasks.vendor_discovery import (
     EntityRecord,
     EntityStatus,
@@ -19,13 +28,19 @@ from amber.core.contract.tasks.vendor_discovery import (
     ResolveIdentifier,
     SourceClass,
 )
+from amber.core.evidence import CiteError
 from amber.core.fetch import FetchRefused, FetchTarget
+from amber.core.ingest import PageData
 from amber.core.specialist import RunContext
-from amber.core.store import FetchReceiptRepo, ScopeGuard, ScopeViolation, Store
+from amber.core.store import FetchReceiptRepo, ScopeGuard, ScopeViolation, SnapshotRepo, Store
 from amber.specialists.vendor_discovery.config import DiscoveryConfig
 from amber.specialists.vendor_discovery.domain.codes import map_need
 from amber.specialists.vendor_discovery.domain.freshness import source_age_days
-from amber.specialists.vendor_discovery.prepass.listing_extract import ListingRow, extract_listings
+from amber.specialists.vendor_discovery.prepass.listing_extract import (
+    ListingRow,
+    extract_listings,
+    labelled_listings,
+)
 from amber.specialists.vendor_discovery.prepass.source_scan import scan_source
 from amber.specialists.vendor_discovery.repo import ReceiptSeal, VdRepo
 from amber.specialists.vendor_discovery.rules.keep import ReceiptSpan, seal_receipt
@@ -39,6 +54,63 @@ class PreparedSource:
     listings: tuple[ListingRow, ...] = ()
     quarantine_signal: Signal | None = None
     error_code: str | None = None
+
+
+class SnapshotListingPage(OpenModel):
+    source_id: str
+    url: str
+    content_hash: str
+    warc_record_id: str
+
+
+@dataclass(frozen=True)
+class SnapshotListings:
+    source_id: str
+    source_class: SourceClass
+    prepared: PreparedSource
+
+
+class ListingExtraction(StrictModel):
+    surface_names: list[str] = Field(max_length=25)
+
+
+async def extract_labelled_project_listings(
+    ctx: RunContext,
+    document_id: str,
+    page: PageData,
+) -> tuple[ListingRow, ...]:
+    verified: dict[str, ListingRow] = {}
+    for row in labelled_listings(page):
+        try:
+            evidence = ctx.docs.cite(
+                document_id, row.locator, row.surface_name, side=EvidenceSide.CLAIM
+            )
+        except CiteError:
+            continue
+        if evidence.data_class != DataClass.PRICE and ctx.verifier.verify(evidence).verified:
+            verified.setdefault(row.surface_name, row)
+        if len(verified) == 25:
+            break
+    if not verified or ctx.budget.exhausted:
+        return ()
+    result = await ctx.llm.chat(
+        "small",
+        [
+            {
+                "role": "system",
+                "content": "Copy the exact company names from the labelled listing fields.",
+            },
+            {"role": "user", "content": "\n".join(verified)},
+        ],
+        response_schema=ListingExtraction,
+        ctx=ctx,
+        purpose="vendor_discovery.extract_listing",
+        prompt_version="vd_extract_v1",
+        temperature=0,
+    )
+    ctx.budget.charge(tokens=result.tokens_in + result.tokens_out)
+    selected = set(ListingExtraction.model_validate(result.parsed).surface_names)
+    return tuple(row for name, row in verified.items() if name in selected)
 
 
 async def _save_receipt(receipts: FetchReceiptRepo, receipt: FetchReceipt) -> bool:
@@ -91,7 +163,13 @@ async def _write_source_seal(
     return True
 
 
-async def fetch_source_page(ctx: RunContext, target: FetchTarget, *, key: bytes) -> PreparedSource:
+async def fetch_source_page(
+    ctx: RunContext,
+    target: FetchTarget,
+    *,
+    key: bytes,
+    permitted_pages: Sequence[SnapshotListingPage] | None = None,
+) -> PreparedSource:
     if ctx.fetch is None:
         return PreparedSource(error_code="SOURCE_UNAVAILABLE")
     if ctx.request.mode != "OFFLINE_SNAPSHOT":
@@ -112,6 +190,15 @@ async def fetch_source_page(ctx: RunContext, target: FetchTarget, *, key: bytes)
     source_id = ctx.fetch.source_policy(urlsplit(receipt.final_url).hostname or "").source_id
     if not source_id:
         return PreparedSource(error_code="SOURCE_UNAVAILABLE")
+    if permitted_pages is not None and (
+        receipt.provider != "snapshot"
+        or not any(
+            (source_id, receipt.final_url, receipt.content_hash, receipt.warc_record_id)
+            == (page.source_id, page.url, page.content_hash, page.warc_record_id)
+            for page in permitted_pages
+        )
+    ):
+        return PreparedSource(error_code="OFFLINE_NO_SNAPSHOT")
     scope_id = ctx.store.write_scope
     document = ctx.docs.document(fetched.document_id)
     if document.scope_id != scope_id or scope_id not in ctx.scope_ids:
@@ -130,6 +217,64 @@ async def fetch_source_page(ctx: RunContext, target: FetchTarget, *, key: bytes)
         document_id=document.document_id,
         listings=extract_listings(pages),
     )
+
+
+async def offline_channel_listings(
+    ctx: RunContext, task: FindVendorsTask, config: DiscoveryConfig
+) -> AsyncIterator[SnapshotListings]:
+    gateway = ctx.fetch
+    snapshot_id = ctx.request.snapshot_id
+    region = task.region.anchor.iso_3166_2
+    key = environ.get("AMBER_RECEIPT_SEAL_KEY", "").encode()
+    if (
+        not gateway
+        or ctx.request.mode != "OFFLINE_SNAPSHOT"
+        or not snapshot_id
+        or not region
+        or not key
+    ):
+        return
+    sources = {
+        source_id: source.source_class
+        for source_id, source in config.sources.items()
+        if source.source_class in {SourceClass.MAKER_CHANNEL, SourceClass.TRADE_DIRECTORY}
+        and source.offline_snapshot
+        and source.storage_allowed == "snapshot"
+        and (task.source_classes is None or source.source_class in task.source_classes)
+    }
+    if not sources:
+        return
+    snapshot = ctx.store.repo(SnapshotRepo).get(snapshot_id)
+    if snapshot is None:
+        return
+    try:
+        pages = TypeAdapter(list[SnapshotListingPage]).validate_python(
+            snapshot.manifest.get("pages")
+        )
+    except ValidationError:
+        return
+
+    for source_id, kind in sorted(sources.items()):
+        permitted = [
+            page
+            for page in pages
+            if page.source_id == source_id
+            and (
+                kind != SourceClass.MAKER_CHANNEL
+                or task.need.maker_domain is None
+                or urlsplit(page.url).hostname == task.need.maker_domain
+            )
+        ]
+        if not permitted:
+            continue
+        for link in gateway.channel_pages(source_id, region):
+            if not link.terms_ok or link.source_id != source_id:
+                continue
+            ctx.budget.charge(tools=1)
+            prepared = await fetch_source_page(
+                ctx, FetchTarget(link_id=link.link_id), key=key, permitted_pages=permitted
+            )
+            yield SnapshotListings(source_id, kind, prepared)
 
 
 class RegistryIdentityRow(StrictModel):

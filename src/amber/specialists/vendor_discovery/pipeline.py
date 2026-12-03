@@ -16,6 +16,7 @@ from amber.core.contract import (
     DataClass,
     Evidence,
     EvidenceSide,
+    EvidenceTier,
     Finding,
     OpenItem,
     ids,
@@ -75,8 +76,10 @@ from amber.specialists.vendor_discovery.redirects import resolve_excluded_compan
 from amber.specialists.vendor_discovery.tools import (
     VerifiedIdentity,
     VerifiedTrade,
+    extract_labelled_project_listings,
     lookup_identifier,
     lookup_registry_name,
+    offline_channel_listings,
     ranked_trade_rows,
 )
 
@@ -138,14 +141,16 @@ async def _lookup_all(
     return matches
 
 
-def _with_name_evidence(finding: Finding, evidence: Evidence | None = None) -> Finding:
+def _with_name_evidence(
+    finding: Finding, evidence: Evidence | None = None, *, field: str = "legal_name"
+) -> Finding:
     return finding.model_copy(
         update={
             "values": [
                 value.model_copy(
                     update={
                         "evidence_ids": [evidence.evidence_id]
-                        if evidence is not None and value.field == "legal_name"
+                        if evidence is not None and value.field == field
                         else []
                     }
                 )
@@ -439,7 +444,7 @@ async def _recheck(ctx: RunContext, state: UnitState) -> None:
 RECHECK_PIPELINE = PipelineSpec(steps=(Step("recheck_entities", _recheck),))
 
 
-def _find_project_list(ctx: RunContext, state: UnitState) -> None:
+async def _find_project_list(ctx: RunContext, state: UnitState) -> None:
     data = state.data
     if not isinstance(data, FindState):
         raise TypeError("Vendor discovery task is missing")
@@ -473,7 +478,12 @@ def _find_project_list(ctx: RunContext, state: UnitState) -> None:
                 )
             )
             continue
-        for row in extract_listings(pages):
+        rows = list(extract_listings(pages))
+        table_pages = {row.locator.page for row in rows}
+        for page in pages:
+            if page.page_no not in table_pages:
+                rows.extend(await extract_labelled_project_listings(ctx, document_id, page))
+        for row in rows:
             normalized = name_match(row.surface_name, row.surface_name).normalised_a
             ident = lead_id(normalized, SourceClass.PROJECT_LIST, document_id)
             if ident in seen:
@@ -501,21 +511,88 @@ def _find_project_list(ctx: RunContext, state: UnitState) -> None:
                 confidence=confidence,
                 evidence_ids=[evidence.evidence_id],
             )
-            state.findings.append(
-                finding.model_copy(
-                    update={
-                        "values": [
-                            value
-                            if value.field == "surface_name"
-                            else value.model_copy(update={"evidence_ids": []})
-                            for value in finding.values
-                        ]
-                    }
-                )
-            )
-            state.evidence[evidence.evidence_id] = evidence
+            state.findings.append(_with_name_evidence(finding, evidence, field="surface_name"))
+            state.evidence[evidence.evidence_id] = evidence.model_copy(update={"verified": True})
             seen.add(ident)
             if len(seen) == task.target_count:
+                return
+
+
+async def _find_snapshot_listings(ctx: RunContext, state: UnitState) -> None:
+    data = state.data
+    if (
+        not isinstance(data, FindState)
+        or ctx.fetch is None
+        or len(state.findings) >= data.task.target_count
+    ):
+        return
+    gateway = ctx.fetch
+    factory = FindingFactory()
+    seen: set[str] = set()
+    confidence = Confidence(
+        band="low", kind="extraction", calibration="uncalibrated", method="snapshot_listing"
+    )
+    async for channel in offline_channel_listings(ctx, data.task, data.config):
+        prepared = channel.prepared
+        if prepared.quarantine_signal:
+            state.checks_run.append(
+                CheckRun(
+                    check_id="A3-H6",
+                    result="fail",
+                    location=channel.source_id,
+                    message="The captured source was quarantined during the document scan.",
+                )
+            )
+        document_id = prepared.document_id
+        receipt = gateway.get_receipt(prepared.receipt_id) if prepared.receipt_id else None
+        if not document_id or receipt is None:
+            continue
+        maker = channel.source_class == SourceClass.MAKER_CHANNEL
+        for row in prepared.listings:
+            if len(state.findings) >= data.task.target_count:
+                return
+            normalized = name_match(row.surface_name, row.surface_name).normalised_a
+            ident = lead_id(normalized, channel.source_class, channel.source_id)
+            if not normalized or ident in seen:
+                continue
+            try:
+                evidence = ctx.docs.cite(
+                    document_id,
+                    row.locator,
+                    row.surface_name,
+                    side=EvidenceSide.WEB,
+                    tier=EvidenceTier.MANUFACTURER_WEB if maker else EvidenceTier.CLAIM_ONLY,
+                ).model_copy(
+                    update={
+                        "url": receipt.final_url,
+                        "retrieved_at": receipt.fetched_at,
+                        "fetch_receipt_id": receipt.receipt_id,
+                    }
+                )
+            except CiteError:
+                continue
+            if evidence.data_class == DataClass.PRICE or not ctx.verifier.verify(evidence).verified:
+                continue
+            payload = VendorLeadUnrankedPayload(
+                lead_id=ident,
+                surface_name=row.surface_name,
+                role_basis=RoleBasis.MAKER_CHANNEL if maker else RoleBasis.DIRECTORY_LISTED,
+                reason="no_registry_match" if maker else "directory_only",
+                source_ids=[channel.source_id],
+                fetch_receipt_ids=[receipt.receipt_id],
+                rule_ids=["A3-H10" if maker else "A3-H2"],
+            )
+            finding = factory.build(
+                "vendor_lead_unranked",
+                payload.model_dump(mode="json"),
+                statement="The captured source lists this company.",
+                confidence=confidence,
+                evidence_ids=[evidence.evidence_id],
+            )
+            state.findings.append(_with_name_evidence(finding, evidence, field="surface_name"))
+            state.evidence[evidence.evidence_id] = evidence.model_copy(update={"verified": True})
+            seen.add(ident)
+            if len(state.findings) >= data.task.target_count:
                 return
 
 
@@ -701,5 +778,9 @@ async def _rank_registry(ctx: RunContext, state: UnitState) -> None:
 
 
 FIND_PIPELINE = PipelineSpec(
-    steps=(Step("rank_registry", _rank_registry), Step("find_project_list", _find_project_list))
+    steps=(
+        Step("rank_registry", _rank_registry),
+        Step("find_project_list", _find_project_list),
+        Step("find_snapshot_listings", _find_snapshot_listings),
+    )
 )
