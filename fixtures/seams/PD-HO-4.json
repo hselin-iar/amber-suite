@@ -1,0 +1,33 @@
+{
+  "target_specialist": "vendor_discovery",
+  "tool": "vendor_discovery.find_vendors",
+  "task": {
+    "need": {
+      "kind": "PRODUCT_CLASS",
+      "equipment_class": "generator_diesel",
+      "product_id": "PD-CAND-1",
+      "maker_entity_text": "Synthetic Power Inc",
+      "maker_domain": null,
+      "maker_company_id": null,
+      "spec_section": "26 32 13",
+      "requirement_set_id": "RS-PD-1",
+      "scope_summary": "generator diesel"
+    },
+    "region": {
+      "anchor": {
+        "postal_code": null,
+        "iso_3166_2": "US-VA",
+        "country": "US"
+      }
+    },
+    "roles": [
+      "MANUFACTURER",
+      "AUTHORIZED_DISTRIBUTOR",
+      "MANUFACTURER_REP"
+    ],
+    "target_count": 10
+  },
+  "reason_code": "PD-HO-4",
+  "finding_ids": [],
+  "mode": "same_run"
+}

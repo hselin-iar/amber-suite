@@ -5,12 +5,13 @@ from decimal import Decimal
 from typing import ClassVar
 
 from amber.core.agent import CoreOutcome, GateEffect, PipelineSpec
-from amber.core.contract import ErrorItem, SpecialistId, StrictModel
+from amber.core.contract import Envelope, ErrorItem, SpecialistId, StrictModel
 from amber.core.contract.registries import ErrorCode
 from amber.core.contract.tasks.vendor_discovery import (
     FindVendorsTask,
     RecheckEntitiesTask,
     ResolveEntityTask,
+    VendorCandidatePayload,
 )
 from amber.core.specialist import (
     BaseSpecialist,
@@ -20,7 +21,13 @@ from amber.core.specialist import (
     ToolEntry,
     register_specialist,
 )
+from amber.core.store import Staleness
 from amber.specialists.vendor_discovery.config import load_config
+from amber.specialists.vendor_discovery.handoffs import (
+    build_prequal_handoff,
+    build_review_handoff,
+    record_vd_edges,
+)
 from amber.specialists.vendor_discovery.pipeline import (
     CONFIG_ROOT,
     FIND_PIPELINE,
@@ -89,13 +96,25 @@ class VendorDiscoverySpecialist(BaseSpecialist):
             raise TypeError("Vendor identity resolution requires ResolveEntityTask")
         return ResolveState(task=task, config=load_config(CONFIG_ROOT))
 
+    async def _record_staleness(self, outcome: CoreOutcome, ctx: RunContext) -> None:
+        if not outcome.findings:
+            return
+        try:
+            staleness = ctx.store.repo(Staleness)
+        except RuntimeError:
+            staleness = None
+        if isinstance(staleness, Staleness):
+            await record_vd_edges(staleness, ctx, outcome.findings, outcome.evidence)
+
     async def post_core(self, tool: str, outcome: CoreOutcome, ctx: RunContext) -> CoreOutcome:
         if tool == "vendor_discovery.find_vendors" and outcome.findings:
             outcome.gates.append(GateEffect("A3-H10", "partial"))
+            await self._record_staleness(outcome, ctx)
             return outcome
         if tool == "vendor_discovery.recheck_entities" and outcome.checks_run:
             if any(check.result != "pass" for check in outcome.checks_run):
                 outcome.gates.append(GateEffect("A3-H10", "partial"))
+            await self._record_staleness(outcome, ctx)
             return outcome
         if (
             isinstance(outcome.data, ResolveState)
@@ -121,4 +140,32 @@ class VendorDiscoverySpecialist(BaseSpecialist):
                     ),
                 )
             )
+        await self._record_staleness(outcome, ctx)
         return outcome
+
+    def assemble(self, tool: str, outcome: CoreOutcome, ctx: RunContext) -> Envelope:
+        if (
+            tool == "vendor_discovery.find_vendors"
+            and outcome.status != "blocked"
+            and outcome.findings
+        ):
+            candidates: list[tuple[str, VendorCandidatePayload]] = []
+            resolved_ids: dict[str, str] = {}
+            for finding in outcome.findings:
+                if finding.type == "vendor_discovery.entity_resolved":
+                    cid = finding.payload.get("company_id")
+                    if isinstance(cid, str):
+                        resolved_ids.setdefault(cid, finding.finding_id)
+                elif finding.type == "vendor_discovery.vendor_candidate":
+                    candidates.append(
+                        (
+                            finding.finding_id,
+                            VendorCandidatePayload.model_validate(finding.payload),
+                        )
+                    )
+            if candidates:
+                outcome.handoff_requests.extend(
+                    build_prequal_handoff(candidates, resolved_finding_ids=resolved_ids or None)
+                )
+            outcome.handoff_requests.extend(build_review_handoff(outcome.findings))
+        return super().assemble(tool, outcome, ctx)

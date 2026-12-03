@@ -1,0 +1,31 @@
+{
+  "target_specialist": "vendor_discovery",
+  "tool": "vendor_discovery.resolve_entity",
+  "task": {
+    "records": [
+      {
+        "record_ref": "MK-H2O27ZSACKG3",
+        "surface_name": "Synthetic Power Inc",
+        "domain": null,
+        "country": null,
+        "source_ref": {
+          "document_id": "DOC-PD-1",
+          "locator": {
+            "page": 1,
+            "bbox": null,
+            "table_id": null,
+            "row": null,
+            "col": null,
+            "char_span": [
+              0,
+              19
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "reason_code": "PD-HO-3",
+  "finding_ids": [],
+  "mode": "same_run"
+}

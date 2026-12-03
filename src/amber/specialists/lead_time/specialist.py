@@ -1,21 +1,22 @@
 """Lead-time specialist entry points for the shared runner."""
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import ClassVar
+from typing import Any, ClassVar, cast
 
 from amber.core.agent import CoreOutcome, PipelineSpec
-from amber.core.contract import Envelope, ErrorCode, ErrorItem, SpecialistId, StrictModel
+from amber.core.contract import Envelope, ErrorCode, ErrorItem, Finding, SpecialistId, StrictModel
 from amber.core.contract.tasks.lead_time import (
     CheckQuoteTask,
     EstimateLeadTimeTask,
     RefreshEvidenceTask,
 )
 from amber.core.specialist import BaseSpecialist, RunContext, ToolEntry, register_specialist
-from amber.core.store import EvidenceRowRepo
+from amber.core.store import EvidenceRowRepo, ParentRef, Ref, Staleness
 from amber.specialists.lead_time.adapters.snapshot_rows import persist_verified_rows
 from amber.specialists.lead_time.adapters.sources_registry import load_sources_registry
 from amber.specialists.lead_time.config import load_config
+from amber.specialists.lead_time.handoffs import plan_handoffs
 from amber.specialists.lead_time.pipeline import (
     CHECK_QUOTE_PIPELINE,
     ESTIMATE_PIPELINE,
@@ -30,6 +31,55 @@ _PIPELINES = {
     "lead_time.estimate_lead_time": ESTIMATE_PIPELINE,
     "lead_time.refresh_evidence": REFRESH_PIPELINE,
 }
+
+
+async def record_lead_time_edges(
+    staleness: Staleness,
+    ctx: RunContext,
+    findings: Sequence[Finding],
+    evidence: Mapping[str, object],
+) -> None:
+    """Record staleness edges for released lead-time findings (DOC3 §P.5)."""
+    parents: list[ParentRef] = []
+    for doc_id in ctx.request.document_ids:
+        try:
+            rec = ctx.docs.document(doc_id)
+        except KeyError:
+            continue
+        parents.append(ParentRef(doc_id, "document", rec.document_version_hash))
+    if ctx.request.snapshot_id:
+        parents.append(ParentRef(ctx.request.snapshot_id, "snapshot", ctx.request.snapshot_id))
+    parents.append(ParentRef(f"rulepack:{ctx.rulepack.id}", "config", ctx.rulepack.hash))
+    parents.append(
+        ParentRef(f"jurisdiction:{ctx.jurisdiction.id}", "config", ctx.jurisdiction.hash)
+    )
+    raw_items = ctx.request.task.get("items")
+    if isinstance(raw_items, list):
+        for item in cast("list[Any]", raw_items):
+            if not isinstance(item, Mapping):
+                continue
+            item_map = cast("Mapping[str, Any]", item)
+            for ref_key in ("quote_refs", "maker_evidence_refs"):
+                raw_refs = item_map.get(ref_key)
+                if not isinstance(raw_refs, list):
+                    continue
+                for ref in cast("list[Any]", raw_refs):
+                    if isinstance(ref, Mapping):
+                        ref_fid = cast("Mapping[str, Any]", ref).get("finding_id")
+                        if isinstance(ref_fid, str):
+                            parents.append(ParentRef(ref_fid, "finding", ref_fid))
+    for finding in findings:
+        item_parents = list(parents)
+        for eid in finding.evidence_ids:
+            ev = evidence.get(eid)
+            doc_id = getattr(ev, "document_id", None)
+            doc_hash = getattr(ev, "document_version_hash", None)
+            if isinstance(doc_id, str) and isinstance(doc_hash, str) and doc_hash:
+                item_parents.append(ParentRef(doc_id, "document", doc_hash))
+            ch = getattr(ev, "content_hash", None)
+            if isinstance(ch, str) and ch:
+                item_parents.append(ParentRef(eid, "evidence", ch))
+        await staleness.record_edges(Ref(finding.finding_id, "finding"), item_parents)
 
 
 @register_specialist
@@ -59,20 +109,34 @@ class LeadTimeSpecialist(BaseSpecialist):
 
     async def post_core(self, tool: str, outcome: CoreOutcome, ctx: RunContext) -> CoreOutcome:
         data = outcome.data
-        if not isinstance(data, RefreshState) or not data.rows or not ctx.request.snapshot_id:
-            return outcome
-        for finding in outcome.findings:
-            if finding.type != "lead_time.evidence_row_set" or not finding.evidence_ids:
-                continue
-            results = ctx.verifier.verify_finding(finding, outcome.evidence)
-            if {result.evidence_id for result in results if result.verified} != set(
-                finding.evidence_ids
-            ):
-                continue
-            await persist_verified_rows(
-                data.rows.values(), ctx.request.snapshot_id, ctx.store.repo(EvidenceRowRepo)
-            )
+        if isinstance(data, RefreshState) and data.rows and ctx.request.snapshot_id:
+            for finding in outcome.findings:
+                if finding.type != "lead_time.evidence_row_set" or not finding.evidence_ids:
+                    continue
+                results = ctx.verifier.verify_finding(finding, outcome.evidence)
+                if {result.evidence_id for result in results if result.verified} != set(
+                    finding.evidence_ids
+                ):
+                    continue
+                await persist_verified_rows(
+                    data.rows.values(), ctx.request.snapshot_id, ctx.store.repo(EvidenceRowRepo)
+                )
+        if outcome.findings:
+            try:
+                staleness = ctx.store.repo(Staleness)
+            except RuntimeError:
+                staleness = None
+            if isinstance(staleness, Staleness):
+                await record_lead_time_edges(staleness, ctx, outcome.findings, outcome.evidence)
         return outcome
+
+    def assemble(self, tool: str, outcome: CoreOutcome, ctx: RunContext) -> Envelope:
+        envelope = super().assemble(tool, outcome, ctx)
+        if not outcome.handoff_requests:
+            planned = plan_handoffs(ctx, outcome, envelope.result_id)
+            if planned:
+                return envelope.model_copy(update={"handoff_requests": planned})
+        return envelope
 
     async def pre_core(
         self, tool: str, task: StrictModel, ctx: RunContext

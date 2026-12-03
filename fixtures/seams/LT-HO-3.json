@@ -1,0 +1,31 @@
+{
+  "target_specialist": "product_discovery",
+  "tool": "product_discovery.resolve_product",
+  "task": {
+    "mentions": [
+      {
+        "mention_id": "IT-2",
+        "free_text": "generator_diesel",
+        "source_ref": {
+          "document_id": "DOC-LT-1",
+          "locator": {
+            "page": 1,
+            "bbox": null,
+            "table_id": null,
+            "row": null,
+            "col": null,
+            "char_span": [
+              0,
+              12
+            ]
+          }
+        }
+      }
+    ],
+    "equipment_class": "generator_diesel",
+    "spec_section": "26 32 13"
+  },
+  "reason_code": "LT-HO-3",
+  "finding_ids": [],
+  "mode": "same_run"
+}

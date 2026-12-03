@@ -4,7 +4,7 @@ from base64 import b32encode
 from collections.abc import Sequence
 from hashlib import sha256
 
-from amber.core.contract import Evidence, HandoffRequest, StrictModel
+from amber.core.contract import Evidence, Finding, HandoffRequest, StrictModel
 from amber.core.contract.tasks.compliance import CheckCandidateTask
 from amber.core.contract.tasks.lead_time import EstimateLeadTimeTask
 from amber.core.contract.tasks.product_discovery import (
@@ -23,6 +23,7 @@ from amber.core.contract.tasks.product_discovery import (
     PdHo4Region,
     PdHo4Task,
 )
+from amber.core.contract.tasks.reviewer import ReviewFindingsTask
 from amber.core.contract.tasks.vendor_discovery import FindVendorsTask, ResolveEntityTask
 
 from .domain.normalize import normalize_text
@@ -183,4 +184,44 @@ def build_pd_ho_4(
         task=_payload(mirror, FindVendorsTask),
         reason_code="PD-HO-4",
         finding_ids=[],
+    )
+
+
+def build_pd_ho_5(findings: Sequence[Finding]) -> HandoffRequest | None:
+    """PD-HO-5 (`REVIEW_REQUESTED`) for judgment supersession or tied completeness."""
+    stale_targets = [
+        f.finding_id
+        for f in findings
+        if f.type == "product_discovery.stale_maker_document"
+        and f.freshness == "fresh"
+        and f.evidence_ids
+        and f.confidence.kind == "judgment"
+    ]
+    by_score: dict[tuple[str, int], list[str]] = {}
+    for f in findings:
+        if (
+            f.type != "product_discovery.candidate_completeness"
+            or f.freshness != "fresh"
+            or not f.evidence_ids
+        ):
+            continue
+        pct = f.payload.get("completeness_pct")
+        unk = f.payload.get("unknown_count")
+        if pct is None or unk is None:
+            continue
+        by_score.setdefault((str(pct), int(unk)), []).append(f.finding_id)
+    tie_targets = [fid for group in by_score.values() if len(group) >= 2 for fid in group]
+    target_ids = list(dict.fromkeys([*stale_targets, *tie_targets]))[:40]
+    if not target_ids:
+        return None
+    validated = ReviewFindingsTask.model_validate(
+        {"target_finding_ids": target_ids, "check_kinds": ["source_support"]}
+    ).model_dump(mode="json", exclude_none=True)
+    return HandoffRequest(
+        target_specialist="reviewer_challenger",
+        tool="reviewer.review_findings",
+        mode="same_run",
+        reason_code="REVIEW_REQUESTED",
+        task=validated,
+        finding_ids=target_ids,
     )
