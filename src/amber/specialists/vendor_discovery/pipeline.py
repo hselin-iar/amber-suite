@@ -7,11 +7,11 @@ from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from hashlib import sha256
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal, cast
 
 from pydantic import TypeAdapter, ValidationError
 
-from amber.core.agent import PipelineSpec, Step, UnitState
+from amber.core.agent import CLAIMS, AgentClaim, PipelineSpec, Step, UnitState
 from amber.core.contract import (
     CheckRun,
     Confidence,
@@ -63,6 +63,7 @@ from amber.specialists.vendor_discovery.domain.geo import (
     haversine_km,
     local_offsets_km,
 )
+from amber.specialists.vendor_discovery.domain.lint import lint_neutral
 from amber.specialists.vendor_discovery.domain.pairs import PairScore, ResolutionParams, decide_pair
 from amber.specialists.vendor_discovery.domain.ranking import (
     SortKey,
@@ -1012,6 +1013,65 @@ async def _rank_registry(ctx: RunContext, state: UnitState) -> None:
         state.evidence.update((piece.evidence_id, piece) for piece in item.evidence.values())
 
 
+def _ingest_agent_claims(ctx: RunContext, state: UnitState) -> None:
+    data = state.data
+    if not isinstance(data, FindState):
+        return
+    raw_claims = state.observations.get(CLAIMS)
+    if not isinstance(raw_claims, list):
+        return
+    claims_seq = cast("list[Any]", raw_claims)
+    existing = {
+        name_match(str(name), str(name)).normalised_a
+        for finding in state.findings
+        if (name := finding.payload.get("surface_name"))
+    }
+    factory = FindingFactory()
+    confidence = Confidence(
+        band="low", kind="extraction", calibration="uncalibrated", method="project_vendor_list"
+    )
+    for claim in claims_seq:
+        if not isinstance(claim, AgentClaim):
+            continue
+        evidences = [
+            ev
+            for eid in claim.evidence_ids
+            if (ev := state.evidence.get(eid)) is not None and ctx.verifier.verify(ev).verified
+        ]
+        if not evidences:
+            continue
+        primary = evidences[0]
+        surface_name = (claim.value or primary.quote or "").strip()
+        if not surface_name or lint_neutral(surface_name):
+            continue
+        normalized = name_match(surface_name, surface_name).normalised_a
+        if not normalized or normalized in existing:
+            continue
+        source_id = primary.document_id or "agent"
+        payload = VendorLeadUnrankedPayload(
+            need_key=need_key(data.task),
+            lead_id=lead_id(normalized, SourceClass.PROJECT_LIST, source_id),
+            surface_name=surface_name,
+            role_basis=RoleBasis.PROJECT_LIST,
+            reason="fewer_than_m_features",
+            source_ids=[source_id],
+            rule_ids=["A3-H2"],
+        )
+        finding = factory.build(
+            "vendor_lead_unranked",
+            payload.model_dump(mode="json"),
+            statement="Verified run evidence lists this company for the requested scope.",
+            confidence=confidence,
+            evidence_ids=[ev.evidence_id for ev in evidences],
+        )
+        state.findings.append(_with_name_evidence(finding, primary, field="surface_name"))
+        for ev in evidences:
+            state.evidence[ev.evidence_id] = ev.model_copy(update={"verified": True})
+        existing.add(normalized)
+        if _vendor_count(state) >= data.task.target_count:
+            return
+
+
 FIND_PIPELINE = PipelineSpec(
     steps=(
         Step("resolve_maker", _resolve_maker),
@@ -1019,5 +1079,6 @@ FIND_PIPELINE = PipelineSpec(
         Step("find_project_list", _find_project_list),
         Step("find_snapshot_listings", _find_snapshot_listings),
         Step("find_dataset_listings", _find_dataset_listings),
+        Step("ingest_agent_claims", _ingest_agent_claims),
     )
 )

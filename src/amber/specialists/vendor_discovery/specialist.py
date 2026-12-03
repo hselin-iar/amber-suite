@@ -4,9 +4,9 @@ from collections.abc import Mapping
 from decimal import Decimal
 from typing import ClassVar
 
-from amber.core.agent import CoreOutcome, GateEffect, PipelineSpec
+from amber.core.agent import AgentSpec, CoreOutcome, GateEffect, PipelineSpec, register_agent_spec
 from amber.core.contract import ErrorItem, SpecialistId, StrictModel
-from amber.core.contract.registries import ErrorCode
+from amber.core.contract.registries import ErrorCode, RoleAlias
 from amber.core.contract.tasks.vendor_discovery import (
     FindVendorsTask,
     RecheckEntitiesTask,
@@ -20,6 +20,7 @@ from amber.core.specialist import (
     ToolEntry,
     register_specialist,
 )
+from amber.core.tools import ToolSet
 from amber.specialists.vendor_discovery.config import load_config
 from amber.specialists.vendor_discovery.pipeline import (
     CONFIG_ROOT,
@@ -29,6 +30,8 @@ from amber.specialists.vendor_discovery.pipeline import (
     FindState,
     ResolveState,
 )
+from amber.specialists.vendor_discovery.prompts import VD_PROMPTS
+from amber.specialists.vendor_discovery.tools import build_toolset
 
 
 @register_specialist
@@ -69,6 +72,11 @@ class VendorDiscoverySpecialist(BaseSpecialist):
         ),
     }
 
+    def toolset(self, ctx: RunContext) -> ToolSet:
+        if ctx.tool in {"vendor_discovery.recheck_entities", "vendor_discovery.resolve_entity"}:
+            return ToolSet.empty()
+        return build_toolset(ctx)
+
     def pipeline(self, tool: str) -> PipelineSpec:
         if tool == "vendor_discovery.find_vendors":
             return FIND_PIPELINE
@@ -79,9 +87,23 @@ class VendorDiscoverySpecialist(BaseSpecialist):
     def plan_core(self, ctx: RunContext) -> CorePlan:
         if ctx.tool != "vendor_discovery.find_vendors":
             return super().plan_core(ctx)
+        prompt_ids = (
+            [
+                "vd_lead_local"
+                if ctx.profile.kind == "private" or ctx.profile.location_policy == "LOCAL_ONLY"
+                else "vd_lead"
+            ]
+            if ctx.mode == "agentic"
+            else []
+        )
         return CorePlan(
             phases=[
-                Phase(name="find", toolset_phase="find", prompt_ids=[], budget_share=Decimal(1))
+                Phase(
+                    name="find",
+                    toolset_phase="find",
+                    prompt_ids=prompt_ids,
+                    budget_share=Decimal(1),
+                )
             ]
         )
 
@@ -95,6 +117,8 @@ class VendorDiscoverySpecialist(BaseSpecialist):
         return ResolveState(task=task, config=load_config(CONFIG_ROOT))
 
     async def post_core(self, tool: str, outcome: CoreOutcome, ctx: RunContext) -> CoreOutcome:
+        if outcome.budget_exhausted:
+            return outcome
         if tool == "vendor_discovery.find_vendors" and outcome.findings:
             outcome.gates.append(GateEffect("A3-H10", "partial"))
             return outcome
@@ -127,3 +151,14 @@ class VendorDiscoverySpecialist(BaseSpecialist):
                 )
             )
         return outcome
+
+
+register_agent_spec(
+    "vendor_discovery",
+    AgentSpec(
+        role=RoleAlias.MID,
+        claim_role=RoleAlias.MID,
+        prompts=VD_PROMPTS,
+    ),
+    phase="find",
+)
