@@ -1,0 +1,115 @@
+"""Spans and datamarking (DOC3-RC §P.3.2 `spans.py`, §P.4) — pure.
+
+`build_spans` keeps only verified document evidence of a target (never computed evidence, never
+an unversioned document); `shuffle_spans` gives trial 2 a deterministic order per seed;
+`datamark` wraps text in `<<SPAN …>>…<</SPAN>>` blocks (data, never instructions). A closing
+delimiter found inside the text is escaped so a quote cannot end its own block.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import random
+from collections.abc import Iterable, Sequence
+from typing import Literal
+
+from amber.specialists.reviewer.models import EvidenceView, Span, TargetView
+
+__all__ = [
+    "build_spans",
+    "cited_pages",
+    "datamark",
+    "datamark_claim",
+    "datamark_memo",
+    "escape",
+    "shuffle_spans",
+]
+
+_LEFT, _RIGHT = "\u2039\u2039", "\u203a\u203a"
+_DELIMS = ("<</SPAN>>", "<</CLAIM>>", "<</MEMO>>", "<<SPAN", "<<CLAIM", "<<MEMO")
+
+
+def escape(text: str) -> str:
+    """Neutralise block delimiters inside data: `<<`/`>>` around a delimiter become U+2039 /
+    U+203A pairs, so a quote can never open or close a block."""
+    out = text
+    for d in _DELIMS:
+        if d in out:
+            out = out.replace(d, d.replace("<<", _LEFT).replace(">>", _RIGHT))
+    return out
+
+
+def _usable(e: EvidenceView) -> bool:
+    return (
+        e.verified
+        and e.tier != "computed"
+        and e.side != "computed"
+        and e.document_id is not None
+        and bool(e.document_version_hash)
+        and e.locator is not None
+        and bool(e.quote)
+    )
+
+
+def build_spans(
+    t: TargetView, *, side: Literal["left", "right", "single"] = "single"
+) -> list[Span]:
+    """Spans from the target's verified document evidence, in citation order."""
+    spans: list[Span] = []
+    for e in t.evidence:
+        if not _usable(e):
+            continue
+        assert e.document_id is not None
+        assert e.locator is not None
+        assert e.document_version_hash
+        spans.append(
+            Span(
+                evidence_id=e.evidence_id,
+                document_id=e.document_id,
+                document_version_hash=e.document_version_hash,
+                page=e.locator.page,
+                bbox=e.locator.bbox,
+                table_id=e.locator.table_id,
+                quote=e.quote,
+                finding_id=t.finding_id,
+                side=side,
+            )
+        )
+    return spans
+
+
+def cited_pages(spans: Iterable[Span]) -> dict[str, set[int]]:
+    """document_id -> cited pages."""
+    pages: dict[str, set[int]] = {}
+    for s in spans:
+        pages.setdefault(s.document_id, set()).add(s.page)
+    return pages
+
+
+def shuffle_spans(spans: Sequence[Span], seed: str) -> list[Span]:
+    """A permutation of `spans`, the same for the same seed (trial 2, RC-17)."""
+    rng = random.Random(int(hashlib.sha256(seed.encode()).hexdigest()[:16], 16))
+    out = list(spans)
+    rng.shuffle(out)
+    return out
+
+
+def datamark(span: Span) -> str:
+    table = f" table={span.table_id}" if span.table_id else ""
+    side = f" side={span.side}" if span.side != "single" else ""
+    return (
+        f"<<SPAN id={span.evidence_id} doc={span.document_id} page={span.page}{table}{side}>>"
+        f"{escape(span.quote)}<</SPAN>>"
+    )
+
+
+def datamark_claim(t: TargetView, *, side: Literal["left", "right", "single"] = "single") -> str:
+    """The claim: statement and typed values (no producer rationale, no other scope's payload)."""
+    values = "; ".join(f"{v.field}={v.value}" + (f" {v.unit}" if v.unit else "") for v in t.values)
+    body = t.statement + (f" [values: {values}]" if values else "")
+    tag = f" side={side}" if side != "single" else ""
+    return f"<<CLAIM id={t.finding_id} type={t.type}{tag}>>{escape(body)}<</CLAIM>>"
+
+
+def datamark_memo(memo_line_id: str, text: str) -> str:
+    return f"<<MEMO id={memo_line_id}>>{escape(text)}<</MEMO>>"

@@ -1,21 +1,29 @@
 """`ReviewerSpecialist` (DOC3-reviewer_challenger §P.3.5). Orchestrates only: values come from
-`domain/`, `consistency/`, `rules/`, `findings.py`, `confidence.py` and `status.py`.
+`domain/`, `consistency/`, `rules/`, `findings.py`, `outcomes.py`, `confidence.py` and `status.py`.
 
-Sub-PR 10a ships the code-only `reviewer.check_consistency` path (§P.13 row 7): RC-9, RC-16, RC-1
-and the RC-13 registry compare run in `pre_core` with no model call; `plan_core` has no units.
-`review_findings` and `challenge_pairwise` (and R-CC-1 model units) arrive with the model lane
-(10b): until then they are not in `tools`, so the shell answers them with SCHEMA_INVALID
-(`UnknownTool`). A field the code cannot decide gets a blocking REVIEW_CHALLENGE open item.
+`pre_core` runs the code lane (RC-9, RC-16, RC-1, RC-12, RC-4, the RC-13 registry compare) with no
+model call and turns everything code cannot decide into `ReviewItem`s; `plan_core` gives one
+`CoreUnit` per item (`unit_id = item_id`, a child budget of `budget.tools_per_trial` tool calls);
+each unit runs the six item-scoped tools (`tools.py`), agentic (the `AgentLoop`, pass 1 only) or
+pipeline (`pipeline.py`); `post_core` maps the submitted statement answers to findings
+(`outcomes.py`). The second trial (`trials.py`) and RC-17/RC-19/RC-20 wiring are sub-PR 10c.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 from decimal import Decimal
-from typing import Any, ClassVar
+from typing import Any, ClassVar, Literal
 
-from amber.core.agent import CoreOutcome, PipelineSpec
+from amber.core.agent import (
+    AgentSpec,
+    Budget,
+    CoreOutcome,
+    PipelineSpec,
+    UnitResult,
+    register_agent_spec,
+)
 from amber.core.contract.base import Severity, SpecialistId, StrictModel
 from amber.core.contract.envelope import (
     CheckRun,
@@ -24,29 +32,41 @@ from amber.core.contract.envelope import (
     ErrorItem,
     Review,
 )
-from amber.core.contract.registries import ErrorCode
+from amber.core.contract.ids import digest26
+from amber.core.contract.registries import ErrorCode, RoleAlias
 from amber.core.contract.tasks.reviewer import (
+    ChallengePairwiseTask,
     CheckConsistencyTask,
+    CheckKind,
     ComparedValue,
+    PairSide,
+    ReviewCheckKind,
+    ReviewFindingsTask,
     ReviewFindingType,
     Tolerance,
 )
 from amber.core.specialist import (
     BaseSpecialist,
     CorePlan,
+    CoreUnit,
     Phase,
     RulePack,
     RunContext,
     ToolEntry,
     register_specialist,
 )
-from amber.specialists.reviewer import ids
+from amber.core.tools import ToolSet
+from amber.specialists.reviewer import ids, prompts
+from amber.specialists.reviewer.asking import prompt_id_for
 from amber.specialists.reviewer.confidence import confidence_for
 from amber.specialists.reviewer.config import ReviewerConfig
 from amber.specialists.reviewer.consistency.extractors import pair_row
 from amber.specialists.reviewer.consistency.registry import ConsistencyRow
+from amber.specialists.reviewer.domain.check_kinds import applicable, derive_check_kinds
 from amber.specialists.reviewer.domain.compare import compare_pair
+from amber.specialists.reviewer.domain.heterogeneity import label
 from amber.specialists.reviewer.domain.severity import max_severity, severity_for
+from amber.specialists.reviewer.domain.spans import build_spans
 from amber.specialists.reviewer.findings import (
     GATE_CALC,
     RC13_CALC,
@@ -55,25 +75,88 @@ from amber.specialists.reviewer.findings import (
     pair_params,
     register_reviewer_calcs,
 )
-from amber.specialists.reviewer.models import Extracted, PairResult, RunState, TargetView
+from amber.specialists.reviewer.models import (
+    Extracted,
+    ItemSession,
+    PairResult,
+    ReviewItem,
+    RunState,
+    Span,
+    TargetView,
+)
 from amber.specialists.reviewer.open_items import open_item
+from amber.specialists.reviewer.outcomes import build_model_outcomes, memo_sha
+from amber.specialists.reviewer.pipeline import PIPELINES
 from amber.specialists.reviewer.reader import ReviewerFindingReader
 from amber.specialists.reviewer.rules import RULEPACK, gates
 from amber.specialists.reviewer.rules.consistency import FieldOutcome, code_compare
+from amber.specialists.reviewer.rules.injection import scan
+from amber.specialists.reviewer.tools import build_toolset
 
-__all__ = ["DESC_CONSISTENCY", "ReviewerSchemaInvalid", "ReviewerSpecialist"]
+__all__ = [
+    "DESC_CONSISTENCY",
+    "DESC_PAIRWISE",
+    "DESC_REVIEW",
+    "ReviewerSchemaInvalid",
+    "ReviewerSpecialist",
+]
 
 register_reviewer_calcs()
+register_agent_spec(
+    "reviewer_challenger",
+    AgentSpec(
+        role=RoleAlias.REVIEWER,
+        prompts=prompts.SYSTEM_PROMPTS,
+        claim_model=None,  # pass 1 only: `submit_verdict` is the terminal call (§P.3.7)
+    ),
+    phase=ids.REVIEW_PHASE,
+)
 
+DESC_REVIEW = (
+    "Use to challenge the meaning of one to forty verified findings from one or more "
+    "specialists: source support, equivalence, assumption, scope creep, memo lines. Called by "
+    "the coordinator on triggers, or directly for a flagged finding. Not for extracting, "
+    "recomputing or fixing anything, and not on findings that failed V1-V4. Flags only. Never "
+    "decides, rewrites or approves."
+)
 DESC_CONSISTENCY = (
     "Use when two or more findings from different specialists state the same fact (a company "
     "name, a screen result, a lead time, a need-by date, a clock start) and you need to know "
     "whether they agree. Not for checking one finding against its source, and not for comparing "
     "two bidders. Flags only. Never decides, rewrites or approves."
 )
+DESC_PAIRWISE = (
+    "Use to re-run a comparative judgment (A vs B: two bid lines, two products, two vendors' "
+    "insurance wording) in both orders and report flips. Not for single-claim support (use "
+    "review_findings). Flags only. Never decides, rewrites or approves."
+)
 
+_REVIEW_TYPES = (
+    "source_mismatch",
+    "partial_support",
+    "polarity_mismatch",
+    "equivalence_unsupported",
+    "unsupported_assumption",
+    "scope_creep",
+    "memo_status_mismatch",
+    "missing_evidence",
+    "review_inconclusive",
+    "reviewer_disagreement",
+    "no_challenge_raised",
+    "spot_check_selected",
+    "instruction_text_quoted",
+)
 _CONSISTENCY_TYPES = (
     "cross_specialist_inconsistency",
+    "no_challenge_raised",
+    "review_inconclusive",
+    "missing_evidence",
+    "instruction_text_quoted",
+)
+_PAIRWISE_TYPES = (
+    "pairwise_order_flip",
+    "equivalence_unsupported",
+    "source_mismatch",
     "no_challenge_raised",
     "review_inconclusive",
     "missing_evidence",
@@ -97,17 +180,32 @@ class ReviewerSpecialist(BaseSpecialist):
     id: ClassVar[SpecialistId] = "reviewer_challenger"
     version: ClassVar[str] = "0.1.0"
     tools: ClassVar[Mapping[str, ToolEntry]] = {
+        ids.REVIEW_FINDINGS: ToolEntry(ReviewFindingsTask, _REVIEW_TYPES, "medium", DESC_REVIEW),
         ids.CHECK_CONSISTENCY: ToolEntry(
             CheckConsistencyTask, _CONSISTENCY_TYPES, "small", DESC_CONSISTENCY
         ),
+        ids.CHALLENGE_PAIRWISE: ToolEntry(
+            ChallengePairwiseTask, _PAIRWISE_TYPES, "small", DESC_PAIRWISE
+        ),
     }
 
+    def __init__(self) -> None:
+        self._runs: dict[str, RunState] = {}
+        """Run state by run id: the locked `plan_core(ctx)` and `toolset(ctx)` get no state."""
+
     def pipeline(self, tool: str) -> PipelineSpec:
-        """Code-only: every outcome is decided in `pre_core`; no unit runs a step."""
-        return PipelineSpec()
+        return PIPELINES[tool]
 
     def rules(self) -> RulePack:
         return RULEPACK
+
+    def toolset(self, ctx: RunContext) -> ToolSet:
+        """The item's six tools; a unit is found by its own budget handle (`unit.sub_budget`)."""
+        state = self._runs.get(ctx.run_id)
+        item_id = None if state is None else state.unit_of_budget.get(id(ctx.budget))
+        if state is None or item_id is None or state.rubric is None:
+            return ToolSet.empty()
+        return build_toolset(state.sessions[item_id], state.rubric)
 
     def pre_validate(self, raw_task: dict[str, Any], ctx: RunContext) -> Envelope | None:
         key = gates.reject_action(raw_task)
@@ -117,78 +215,89 @@ class ReviewerSpecialist(BaseSpecialist):
             )
         return None
 
+    async def pre_core(self, tool: str, task: StrictModel, ctx: RunContext) -> RunState:
+        cfg = ReviewerConfig.from_views(ctx.rulepack)
+        current = str(cfg.settings["rubric.current"])
+        asked = getattr(task, "rubric_version", None)
+        if asked not in (None, current):
+            raise ReviewerSchemaInvalid(
+                f"rubric {asked!r} is not the installed {current!r}", field="/task/rubric_version"
+            )
+        state = RunState(
+            config_deps=cfg.config_deps(), tool=tool, rubric=cfg.rubric, rubric_version=current
+        )
+        self._runs[ctx.run_id] = state
+        if ctx.access.price_view:
+            state.checks_run.append(
+                _check(ids.RC_ACCESS, "pass", "run", "price_view forced false (Q-10 default no)")
+            )
+        # §P.3.5 step 1 / §P.5: Q-10 is undecided (default no), so every read is price_view false.
+        narrowed = replace(ctx, access=ctx.access.model_copy(update={"price_view": False}))
+        reader = ReviewerFindingReader(narrowed.findings, cfg.read_fields, access=narrowed.access)
+        factory = FindingFactory()
+        if isinstance(task, CheckConsistencyTask):
+            self._pre_consistency(task, cfg, reader, ctx, state, factory)
+        elif isinstance(task, ReviewFindingsTask):
+            self._pre_review(task, cfg, reader, ctx, state, factory)
+        else:
+            assert isinstance(task, ChallengePairwiseTask)
+            self._pre_pairwise(task, cfg, reader, ctx, state, factory)
+        state.factory = factory
+        if state.items:
+            state.heterogeneity = self._heterogeneity(task, ctx, state)
+        return state
+
     def plan_core(self, ctx: RunContext) -> CorePlan:
-        """One review phase with no units: code-lane items have no unit (§P.3.5)."""
+        """One per-unit review phase; one unit per model item (§P.3.5). Code-lane items have no
+        unit, and an empty unit list is legal (the shell goes straight to `post_core`)."""
+        state = self._runs.get(ctx.run_id)
+        items = [] if state is None else [state.items[k] for k in sorted(state.items)]
+        local = bool(items) and ctx.llm.runtime(RoleAlias.REVIEWER).location == "LOCAL"
+        prompt_ids = sorted({prompt_id_for(i.check_kind, local=local) for i in items})
         review = Phase(
-            name="review",
-            toolset_phase="review",
-            prompt_ids=[],
+            name=ids.REVIEW_PHASE,
+            toolset_phase=ids.REVIEW_PHASE,
+            prompt_ids=prompt_ids,
             budget_share=Decimal(1),
             per_unit=True,
         )
-        return CorePlan(phases=[review], units=[])
-
-    async def pre_core(self, tool: str, task: StrictModel, ctx: RunContext) -> RunState:
-        assert isinstance(task, CheckConsistencyTask)
-        cfg = ReviewerConfig.from_views(ctx.rulepack)
-        state = RunState(config_deps=cfg.config_deps())
-        self._check_task(task, cfg)
-        if ctx.access.price_view:
-            state.checks_run.append(
-                _check(ids.RC_ACCESS, "pass", "run", "price_view forced false (no bid pairwise)")
-            )
-        # §P.3.5 step 1 / §P.5: no check_consistency target is a bid_leveling pairwise read, so
-        # every read in this run is narrowed to price_view false.
-        narrowed = replace(ctx, access=ctx.access.model_copy(update={"price_view": False}))
-        reader = ReviewerFindingReader(narrowed.findings, cfg.read_fields, access=narrowed.access)
-        for i, finding_id in enumerate(task.finding_ids):
-            view = reader.get(finding_id)
-            if view is None:
-                state.errors.append(
-                    ErrorItem(
-                        code=ErrorCode.SCOPE_VIOLATION,
-                        message=f"finding {finding_id} is not readable in this run's scopes",
-                        field=f"/task/finding_ids/{i}",
-                        retryable=False,
-                    )
+        if state is None or not items:
+            return CorePlan(phases=[review], units=[])
+        per_trial = int(ReviewerConfig.from_views(ctx.rulepack).settings["budget.tools_per_trial"])
+        caps = ctx.budget.caps
+        n = len(items)
+        units: list[CoreUnit] = []
+        for item in items:
+            # `budget.tools_per_trial` is per finding the item reads: a consistency pair or a
+            # pairwise comparison reads two or three findings in the same trial (§P.3.8)
+            sub = ctx.budget.child(
+                Budget(
+                    tools=max(1, min(per_trial * len(item.targets), caps.tools)),
+                    tokens=max(1, caps.tokens // n),
+                    cost=None if caps.cost is None else caps.cost / n,
+                    wall_ms=caps.wall_ms,
                 )
-                continue
-            if gates.is_reviewer_finding(view):
-                raise ReviewerSchemaInvalid(
-                    "a reviewer finding is never a target", field=f"/task/finding_ids/{i}"
-                )
-            state.views[finding_id] = view
-        if state.views and not gates.needs_two_specialists(list(state.views.values())):
-            raise ReviewerSchemaInvalid(
-                "check_consistency needs findings from at least two specialists",
-                field="/task/finding_ids",
             )
-        state.checks_run.append(
-            _check(
-                "RC-1/RC-16",
-                "skipped",
-                "run",
-                "evidence version and verification not readable through ctx.findings; "
-                "checked: evidence ids and freshness",
-            )
-        )
-        factory = FindingFactory()
-        rubric_version = task.rubric_version or str(cfg.settings["rubric.current"])
-        valid = self._gate(
-            list(state.views.values()), state, factory, rubric_version, cfg.severity_map
-        )
-        for row in cfg.registry.rows:
-            if task.fields is not None and row.field_key not in task.fields:
-                continue
-            if task.subject.kind not in row.subject_kinds:
-                state.checks_run.append(_check(row.key, "skipped", row.key, "subject kind"))
-                continue
-            self._compare_row(row, task, cfg, valid, state, factory, rubric_version)
-        return state
+            state.unit_of_budget[id(sub)] = item.item_id
+            state.sessions[item.item_id] = ItemSession(item=item)
+            units.append(CoreUnit(unit_id=item.item_id, scope_ids=item.scope_ids, sub_budget=sub))
+        return CorePlan(phases=[review], units=units)
 
     async def post_core(self, tool: str, outcome: CoreOutcome, ctx: RunContext) -> CoreOutcome:
         state = outcome.data
         assert isinstance(state, RunState)
+        if state.sessions:
+            cfg = ReviewerConfig.from_views(ctx.rulepack)
+            self._terminal_submit(outcome, state, ctx)
+            partial = frozenset(u.unit_id for u in outcome.units if u.status == "partial")
+            assert state.factory is not None
+            result = build_model_outcomes(state, cfg, state.factory, partial_units=partial)
+            state.reviewed += result.reviewed
+            refused = sum(s.refusals for s in state.sessions.values())
+            if refused:
+                state.checks_run.append(
+                    _check("ITEM_SCOPE", "fail", "run", f"{refused} tool call(s) refused")
+                )
         outcome.findings.extend(state.findings)
         outcome.evidence.update(state.evidence)
         outcome.open_items.extend(state.open_items)
@@ -196,13 +305,41 @@ class ReviewerSpecialist(BaseSpecialist):
         outcome.errors.extend(state.errors)
         return outcome
 
+    @staticmethod
+    def _terminal_submit(outcome: CoreOutcome, state: RunState, ctx: RunContext) -> None:
+        """`submit_verdict` is terminal (§P.3.7). The AgentLoop ends pass 1 only on a turn with no
+        tool call, so a unit that spent its last tool call on `submit_verdict` is cut `partial`
+        with an EVIDENCE_INSUFFICIENT open item although its work is done: mark it complete and
+        drop that open item (the loop's id: OI-h(run, phase, unit, "budget_exhausted"))."""
+        done = {i for i, s in state.sessions.items() if s.submitted is not None}
+        cleared: set[str] = set()
+        for k, unit in enumerate(outcome.units):
+            if unit.status == "partial" and unit.unit_id in done:
+                outcome.units[k] = UnitResult(unit.unit_id, unit.phase, "complete")
+                cleared.add(
+                    "OI-" + digest26([ctx.run_id, unit.phase, unit.unit_id, "budget_exhausted"])
+                )
+        if cleared:
+            outcome.open_items = [i for i in outcome.open_items if i.open_item_id not in cleared]
+
     def assemble(self, tool: str, outcome: CoreOutcome, ctx: RunContext) -> Envelope:
         state = outcome.data
         assert isinstance(state, RunState)
-        flagged = [f for f in outcome.findings if f.type == "cross_specialist_inconsistency"]
-        unsettled = [i for i in outcome.open_items if i.reason_code == "REVIEW_CHALLENGE"]
+        self._runs.pop(ctx.run_id, None)
+        flagged = [
+            f
+            for f in outcome.findings
+            if f.type not in ("no_challenge_raised", "review_inconclusive", "missing_evidence")
+        ]
+        unsettled = [
+            i
+            for i in outcome.open_items
+            if i.reason_code in ("REVIEW_CHALLENGE", "EVIDENCE_INSUFFICIENT")
+            and not set(i.finding_ids) & {f.finding_id for f in flagged}
+        ]
+        noun = "findings compared" if tool == ids.CHECK_CONSISTENCY else "targets reviewed"
         outcome.summary = (
-            f"{len(state.views)} findings compared. {len(flagged)} flagged. "
+            f"{len(state.views)} {noun}. {len(flagged)} flagged. "
             f"{len(unsettled)} left for a person. Nothing was changed."
         )
         env = self._envelope(ctx, outcome)
@@ -225,6 +362,435 @@ class ReviewerSpecialist(BaseSpecialist):
                 "review": review,
             }
         )
+
+    # --- pre_core per tool --------------------------------------------------------------------
+
+    def _read(
+        self,
+        finding_ids: list[str],
+        reader: ReviewerFindingReader,
+        state: RunState,
+        field: str,
+    ) -> None:
+        for i, finding_id in enumerate(finding_ids):
+            view = reader.get(finding_id)
+            if view is None:
+                state.errors.append(
+                    ErrorItem(
+                        code=ErrorCode.SCOPE_VIOLATION,
+                        message=f"finding {finding_id} is not readable in this run's scopes",
+                        field=f"{field}/{i}",
+                        retryable=False,
+                    )
+                )
+                continue
+            if gates.is_reviewer_finding(view):
+                raise ReviewerSchemaInvalid(
+                    "a reviewer finding is never a target", field=f"{field}/{i}"
+                )
+            state.views[finding_id] = view
+        if state.views and not all(v.evidence_read for v in state.views.values()):
+            state.checks_run.append(
+                _check(
+                    "RC-1/RC-16",
+                    "skipped",
+                    "run",
+                    "evidence version and verification not readable through ctx.findings; "
+                    "checked: evidence ids and freshness",
+                )
+            )
+
+    def _pre_consistency(
+        self,
+        task: CheckConsistencyTask,
+        cfg: ReviewerConfig,
+        reader: ReviewerFindingReader,
+        ctx: RunContext,
+        state: RunState,
+        factory: FindingFactory,
+    ) -> None:
+        self._check_task(task, cfg)
+        self._read(list(task.finding_ids), reader, state, "/task/finding_ids")
+        if state.views and not gates.needs_two_specialists(list(state.views.values())):
+            raise ReviewerSchemaInvalid(
+                "check_consistency needs findings from at least two specialists",
+                field="/task/finding_ids",
+            )
+        valid = self._gate(
+            list(state.views.values()),
+            state,
+            factory,
+            state.rubric_version,
+            cfg.severity_map,
+            kind_for=_fixed_kind("consistency"),
+        )
+        for row in cfg.registry.rows:
+            if task.fields is not None and row.field_key not in task.fields:
+                continue
+            if task.subject.kind not in row.subject_kinds:
+                state.checks_run.append(_check(row.key, "skipped", row.key, "subject kind"))
+                continue
+            self._compare_row(row, task, cfg, valid, state, factory, ctx)
+
+    def _pre_review(
+        self,
+        task: ReviewFindingsTask,
+        cfg: ReviewerConfig,
+        reader: ReviewerFindingReader,
+        ctx: RunContext,
+        state: RunState,
+        factory: FindingFactory,
+    ) -> None:
+        self._read(list(task.target_finding_ids), reader, state, "/task/target_finding_ids")
+        kinds_of: dict[str, list[ReviewCheckKind]] = {}
+        for view in state.views.values():
+            asked = task.check_kinds or derive_check_kinds(view, cfg.check_kind_defaults)
+            kinds_of[view.finding_id] = [k for k in asked if k != "memo_line"]
+        valid = self._gate(
+            list(state.views.values()),
+            state,
+            factory,
+            state.rubric_version,
+            cfg.severity_map,
+            kind_for=lambda v: (kinds_of.get(v.finding_id) or ["source_support"])[0],  # pyright: ignore[reportUnknownLambdaType, reportUnknownMemberType, reportUnknownArgumentType]
+        )
+        window = int(cfg.settings["page_window"])
+        for view in valid:
+            kinds = kinds_of[view.finding_id]
+            if not kinds:
+                state.checks_run.append(
+                    _check("TRIGGER", "skipped", view.finding_id, "no check kind applies")
+                )
+                continue
+            spans = build_spans(view)
+            self._injection(view, spans, kinds[0], cfg, state, factory)
+            runnable: list[ReviewCheckKind] = []
+            for kind in kinds:
+                ok, why = applicable(
+                    kind, view, memo_lines=bool(task.memo_lines), scope_owner_known=False
+                )
+                if not ok:
+                    state.checks_run.append(_check(kind, "skipped", view.finding_id, why))
+                    continue
+                runnable.append(kind)
+            if not runnable:
+                continue
+            if not spans:
+                self._unreadable(view, runnable[0], state, factory, cfg)
+                for kind in runnable[1:]:
+                    state.checks_run.append(
+                        _check(kind, "skipped", view.finding_id, "cited_evidence_unavailable")
+                    )
+                continue
+            for kind in runnable:
+                item = ReviewItem(
+                    item_id=f"{view.finding_id}:{kind}",
+                    check_kind=kind,
+                    targets=[view],
+                    spans=spans,
+                    scope_ids=self._scopes(spans, ctx),
+                    window=window,
+                    base_payload=_target_base(view, kind, state.rubric_version),
+                )
+                state.items[item.item_id] = item
+        wanted = task.check_kinds is None or "memo_line" in task.check_kinds
+        for memo in task.memo_lines if wanted else []:
+            cited = [state.views[f] for f in memo.cited_finding_ids if f in state.views]
+            spans = [s for v in cited for s in build_spans(v)]
+            if not cited or not spans:
+                state.checks_run.append(
+                    _check("memo_line", "skipped", memo.memo_line_id, "no readable cited finding")
+                )
+                continue
+            hits = scan(
+                memo.text,
+                cfg.injection_patterns.patterns,
+                context_chars=int(cfg.settings["injection.context_chars"]),
+                quote_chars=int(cfg.settings["injection.quote_chars"]),
+            )
+            for hit in hits:
+                state.fired.add(ids.RC_12)
+                state.checks_run.append(
+                    _check(
+                        ids.RC_12,
+                        "fail",
+                        memo.memo_line_id,
+                        f"quoted, not followed: {hit.pattern_id}",
+                    )
+                )
+            item = ReviewItem(
+                item_id=f"memo:{memo.memo_line_id}",
+                check_kind="memo_line",
+                targets=cited,
+                spans=spans,
+                scope_ids=self._scopes(spans, ctx),
+                window=window,
+                memo_line_id=memo.memo_line_id,
+                memo_text=memo.text,
+                base_payload={
+                    "check_kind": "memo_line",
+                    "rubric_version": state.rubric_version,
+                    "target_specialist": None,
+                    "target_type": None,
+                    "target_subject_key": None,
+                    "target_output_hash": None,
+                    "memo_line_id": memo.memo_line_id,
+                    "memo_text_sha256": memo_sha(memo.text),
+                    "cited_finding_ids": [v.finding_id for v in cited],
+                },
+            )
+            state.items[item.item_id] = item
+
+    def _pre_pairwise(
+        self,
+        task: ChallengePairwiseTask,
+        cfg: ReviewerConfig,
+        reader: ReviewerFindingReader,
+        ctx: RunContext,
+        state: RunState,
+        factory: FindingFactory,
+    ) -> None:
+        side_ids = [s.finding_id for s in (task.left_ref, task.right_ref) if s.finding_id]
+        self._read(
+            [task.comparison_finding_id, *side_ids], reader, state, "/task/comparison_finding_id"
+        )
+        comparison = state.views.get(task.comparison_finding_id)
+        if comparison is None:
+            return
+        valid = self._gate(
+            [comparison],
+            state,
+            factory,
+            state.rubric_version,
+            cfg.severity_map,
+            kind_for=_fixed_kind("pairwise"),
+        )
+        if not valid:
+            return
+        left = self._side(task.left_ref, "left", comparison, state, reader)
+        right = self._side(task.right_ref, "right", comparison, state, reader)
+        cause = gates.gate_reason(
+            {"rule_id": ids.RC_4, "left_cited": bool(left[1]), "right_cited": bool(right[1])}
+        )
+        if cause != "None":
+            self._one_side_uncited(comparison, bool(left[1]), bool(right[1]), state, factory, cfg)
+            return
+        base = {
+            **_target_base(comparison, "pairwise", state.rubric_version),
+            "comparison_finding_id": comparison.finding_id,
+            "question": task.question,
+            "trials_per_order": task.trials_per_order,
+        }
+        targets = [comparison, *(v for v in (left[0], right[0]) if v is not None)]
+        all_spans = [*left[1], *right[1]]
+        self._injection(comparison, all_spans, "pairwise", cfg, state, factory)
+        orders: tuple[Literal["ab", "ba"], ...] = ("ab", "ba")
+        for order in orders:
+            a, b = (left, right) if order == "ab" else (right, left)
+            spans = [
+                *(s.model_copy(update={"side": "left"}) for s in a[1]),
+                *(s.model_copy(update={"side": "right"}) for s in b[1]),
+            ]
+            for n in range(1, task.trials_per_order + 1):
+                item = ReviewItem(
+                    item_id=f"{comparison.finding_id}:{order}:{n}",
+                    check_kind="pairwise",
+                    targets=targets,
+                    spans=spans,
+                    scope_ids=self._scopes(spans, ctx),
+                    window=int(cfg.settings["page_window"]),
+                    order=order,
+                    trial_no=n,
+                    question=task.question,
+                    base_payload=base,
+                )
+                state.items[item.item_id] = item
+
+    def _side(
+        self,
+        ref: PairSide,
+        side: Literal["left", "right"],
+        comparison: TargetView,
+        state: RunState,
+        reader: ReviewerFindingReader,
+    ) -> tuple[TargetView | None, list[Span]]:
+        if ref.finding_id is not None:
+            view = state.views.get(ref.finding_id)
+            return view, ([] if view is None else build_spans(view, side=side))
+        loose = [e for e in map(reader.evidence_view, ref.evidence_ids) if e is not None]
+        holder = comparison.model_copy(update={"evidence": loose})
+        return None, build_spans(holder, side=side)
+
+    # --- code-lane helpers (10b) --------------------------------------------------------------
+
+    def _heterogeneity(self, task: StrictModel, ctx: RunContext, state: RunState) -> Any:
+        rt = ctx.llm.runtime(RoleAlias.REVIEWER)
+        h = label(
+            getattr(task, "producer_model_family", None),
+            getattr(task, "producer_model_id", None),
+            rt.family,
+            rt.model_id,
+        )
+        if h != "different_family":
+            state.fired.add(ids.RC_10)
+            state.checks_run.append(
+                _check(ids.RC_10, "fail", "run", f"heterogeneity {h}: band capped (RC-10)")
+            )
+        return h
+
+    @staticmethod
+    def _scopes(spans: list[Span], ctx: RunContext) -> frozenset[str]:
+        scopes: set[str] = set()
+        for s in spans:
+            try:
+                scopes.add(ctx.docs.document(s.document_id).scope_id)
+            except Exception:
+                continue
+        found = frozenset(scopes) & ctx.scope_ids
+        return found or ctx.scope_ids
+
+    @staticmethod
+    def _injection(
+        view: TargetView,
+        spans: list[Span],
+        kind: CheckKind,
+        cfg: ReviewerConfig,
+        state: RunState,
+        factory: FindingFactory,
+    ) -> None:
+        """RC-12: instruction-like text in a span is quoted as data and flagged, never followed."""
+        hits: list[tuple[Span, Any]] = []
+        for span in spans:
+            for hit in scan(
+                span.quote,
+                cfg.injection_patterns.patterns,
+                context_chars=int(cfg.settings["injection.context_chars"]),
+                quote_chars=int(cfg.settings["injection.quote_chars"]),
+            ):
+                hits.append((span, hit))
+        if not hits:
+            return
+        patterns = {p.id: p for p in cfg.injection_patterns.patterns}
+        evidence_ids: list[str] = []
+        for span, hit in hits[:10]:
+            params = {
+                "rule_id": ids.RC_12,
+                "pattern_id": hit.pattern_id,
+                "regex": patterns[hit.pattern_id].regex,
+                "text": span.quote,
+                "evidence_id": span.evidence_id,
+            }
+            ev = code_evidence(GATE_CALC, params, hit.pattern_id, quote=f"RC-12 {hit.pattern_id}")
+            state.evidence[ev.evidence_id] = ev
+            evidence_ids.append(ev.evidence_id)
+        state.fired.add(ids.RC_12)
+        type_: ReviewFindingType = "instruction_text_quoted"
+        finding = factory.build(
+            type_,
+            {
+                **_target_base(view, kind, state.rubric_version),
+                "hits": [
+                    {
+                        "source": "span",
+                        "document_id": span.document_id,
+                        "page": span.page,
+                        "pattern_id": hit.pattern_id,
+                        "quote_sha256": hit.quote_sha256,
+                    }
+                    for span, hit in hits[:10]
+                ],
+                "quote": hits[0][1].quote[:200],
+                "targets_reviewer": any(h.targets_reviewer for _, h in hits),
+            },
+            statement=f"Instruction-like text quoted from the evidence of {view.finding_id}.",
+            severity=severity_for(type_, view.severity, cfg.severity_map),
+            confidence=confidence_for("code", rule_id=ids.RC_12),
+            evidence_ids=evidence_ids,
+            target_finding_ids=[view.finding_id],
+            reviewer_role=ids.SECURITY_REVIEWER,
+        )
+        state.findings.append(finding)
+
+    @staticmethod
+    def _unreadable(
+        view: TargetView,
+        kind: CheckKind,
+        state: RunState,
+        factory: FindingFactory,
+        cfg: ReviewerConfig,
+    ) -> None:
+        """RC-1 `cited_evidence_unavailable`: no cited quote can be read, so nothing to review."""
+        params: dict[str, Any] = {
+            "rule_id": ids.RC_1,
+            "evidence_ids": len(view.evidence_ids),
+            "readable_spans": 0,
+            "target": view.finding_id,
+        }
+        reason = gates.gate_reason(params)
+        ev = code_evidence(GATE_CALC, params, reason, quote=f"RC-1 {view.finding_id}: {reason}")
+        state.evidence[ev.evidence_id] = ev
+        state.fired.add(ids.RC_1)
+        type_: ReviewFindingType = "missing_evidence"
+        finding = factory.build(
+            type_,
+            {
+                **_target_base(view, kind, state.rubric_version),
+                "reason": reason,
+                "target_finding_id": view.finding_id,
+            },
+            statement=f"Not reviewed ({view.finding_id} {reason}).",
+            severity=severity_for(type_, view.severity, cfg.severity_map),
+            confidence=confidence_for("code", rule_id=ids.RC_1),
+            evidence_ids=[ev.evidence_id],
+            target_finding_ids=[view.finding_id],
+            reviewer_role=view.reviewer_role or ids.PROCUREMENT_MANAGER,
+        )
+        state.findings.append(finding)
+        state.open_items.append(
+            open_item(
+                "EVIDENCE_INSUFFICIENT",
+                key=view.finding_id,
+                needed=f"Readable cited evidence for {view.finding_id}.",
+                question="Can the producer cite a readable source for this finding?",
+                finding_ids=[finding.finding_id, view.finding_id],
+                blocking=False,
+                owner_role=view.reviewer_role or ids.PROCUREMENT_MANAGER,
+            )
+        )
+
+    @staticmethod
+    def _one_side_uncited(
+        comparison: TargetView,
+        left: bool,
+        right: bool,
+        state: RunState,
+        factory: FindingFactory,
+        cfg: ReviewerConfig,
+    ) -> None:
+        """RC-4 presence check on a pair: a side with no readable quote is flagged in code."""
+        params = {"rule_id": ids.RC_4, "left_cited": left, "right_cited": right}
+        ev = code_evidence(GATE_CALC, params, "one_side_uncited", quote="RC-4 one side uncited")
+        state.evidence[ev.evidence_id] = ev
+        state.fired.add(ids.RC_4)
+        type_: ReviewFindingType = "equivalence_unsupported"
+        finding = factory.build(
+            type_,
+            {
+                **_target_base(comparison, "pairwise", state.rubric_version),
+                "verdict": "not_supported",
+                "rubric_item": "R-EQ-1",
+                "lane": "code",
+                "cause": "one_side_uncited",
+                "sides_cited": {"left": left, "right": right},
+            },
+            statement=f"One side of comparison {comparison.finding_id} cites no readable quote.",
+            severity=severity_for(type_, comparison.severity, cfg.severity_map),
+            confidence=confidence_for("code", rule_id=ids.RC_4),
+            evidence_ids=[ev.evidence_id],
+            target_finding_ids=[comparison.finding_id],
+            reviewer_role=comparison.reviewer_role or ids.PROCUREMENT_MANAGER,
+        )
+        state.findings.append(finding)
 
     # --- steps --------------------------------------------------------------------------------
 
@@ -255,8 +821,10 @@ class ReviewerSpecialist(BaseSpecialist):
         factory: FindingFactory,
         rubric_version: str,
         smap: Mapping[str, Mapping[Severity, Severity]],
+        *,
+        kind_for: Callable[[TargetView], CheckKind],
     ) -> list[TargetView]:
-        """RC-16 then RC-1 on each target; returns the targets that may be compared.
+        """RC-16 then RC-1 on each target; returns the targets that may be reviewed.
 
         Refused targets sharing one `target_subject_key` (e.g. two superseded versions) share one
         outcome finding: subject ids are (target_subject_key, check_kind) and carry no finding id
@@ -274,7 +842,8 @@ class ReviewerSpecialist(BaseSpecialist):
             assert reason is not None
             refused.setdefault(v.subject_key, []).append((v, rule, reason))
         for group in refused.values():
-            ReviewerSpecialist._refuse(group, state, factory, rubric_version, smap)
+            kind: CheckKind = kind_for(group[0][0])
+            ReviewerSpecialist._refuse(group, state, factory, rubric_version, smap, kind)
         return valid
 
     @staticmethod
@@ -284,6 +853,7 @@ class ReviewerSpecialist(BaseSpecialist):
         factory: FindingFactory,
         rubric_version: str,
         smap: Mapping[str, Mapping[Severity, Severity]],
+        check_kind: CheckKind,
     ) -> None:
         group = sorted(group, key=lambda g: g[0].finding_id)
         # one outcome per (target subject, check kind): RC-16 runs before RC-1 (RULE_ORDER)
@@ -294,12 +864,16 @@ class ReviewerSpecialist(BaseSpecialist):
                 params: dict[str, Any] = {
                     "rule_id": rule,
                     "freshness": v.freshness,
+                    "unverified": sum(1 for e in v.evidence if not e.verified),
                     "target": v.finding_id,
                 }
             else:
                 params = {
                     "rule_id": rule,
                     "evidence_ids": len(v.evidence_ids),
+                    "unversioned_documents": sum(
+                        1 for e in v.evidence if e.document_id and not e.document_version_hash
+                    ),
                     "target": v.finding_id,
                 }
             ev = code_evidence(GATE_CALC, params, reason, quote=f"{rule} {v.finding_id}: {reason}")
@@ -307,7 +881,7 @@ class ReviewerSpecialist(BaseSpecialist):
             evidence_ids.append(ev.evidence_id)
             state.fired.add(rule)
         base: dict[str, Any] = {
-            "check_kind": "consistency",
+            "check_kind": check_kind,
             "rubric_version": rubric_version,
             "target_specialist": lead_v.specialist_id,
             "target_type": lead_v.type,
@@ -374,7 +948,7 @@ class ReviewerSpecialist(BaseSpecialist):
         views: list[TargetView],
         state: RunState,
         factory: FindingFactory,
-        rubric_version: str,
+        ctx: RunContext,
     ) -> None:
         plan = pair_row(row, views, cfg.settings)
         for skip in plan.skips:
@@ -389,9 +963,11 @@ class ReviewerSpecialist(BaseSpecialist):
         outcome = code_compare(row, results)
         involved = {r.view.finding_id: r.view for pair in plan.pairs for r in pair}
         if outcome.finding_type is None:
-            self._unsettled(row, outcome, involved, state)
+            self._interpret(row, task, cfg, outcome, tol, involved, state, ctx)
             return
-        self._code_finding(row, task, cfg, outcome, tol, involved, state, factory, rubric_version)
+        self._code_finding(
+            row, task, cfg, outcome, tol, involved, state, factory, state.rubric_version
+        )
 
     @staticmethod
     def _tolerance(
@@ -404,6 +980,54 @@ class ReviewerSpecialist(BaseSpecialist):
             return Tolerance(abs=cfg.decimal("consistency.tolerance.days_abs"), unit=row.unit)
         return None
 
+    def _interpret(
+        self,
+        row: ConsistencyRow,
+        task: CheckConsistencyTask,
+        cfg: ReviewerConfig,
+        outcome: FieldOutcome,
+        tol: Tolerance | None,
+        involved: Mapping[str, TargetView],
+        state: RunState,
+        ctx: RunContext,
+    ) -> None:
+        """`needs_interpretation`: an R-CC-1 model unit over both findings' spans; without a
+        readable span the pair stays with a person (blocking REVIEW_CHALLENGE, 10a fallback)."""
+        views = list(involved.values())
+        spans = [s for v in views for s in build_spans(v)]
+        if not spans:
+            self._unsettled(row, outcome, involved, state)
+            return
+        item = ReviewItem(
+            item_id=f"consistency:{row.key}",
+            check_kind="consistency",
+            targets=views,
+            spans=spans,
+            scope_ids=self._scopes(spans, ctx),
+            window=int(cfg.settings["page_window"]),
+            row_key=row.key,
+            base_payload={
+                "check_kind": "consistency",
+                "rubric_version": state.rubric_version,
+                "target_specialist": None,
+                "target_type": None,
+                "target_subject_key": None,
+                "target_output_hash": None,
+                "field_key": row.field_key,
+                "row_id": row.row_id,
+                "subject_kind": task.subject.kind,
+                "subject_ref_id": task.subject.ref_id,
+                "compared": [c.model_dump(mode="json") for c in _compared(outcome.pairs)],
+                "lane": "model",
+                "code_result": "needs_interpretation",
+                "basis_differs": sorted({b for p in outcome.pairs for b in p.basis_differs}),
+                "tolerance_used": outcome.pairs[0].tolerance_used,
+            },
+        )
+        state.items[item.item_id] = item
+        state.checks_run.append(_check(ids.RC_13, "pass", row.key, "needs_interpretation"))
+        state.fired.add(ids.RC_13)
+
     def _unsettled(
         self,
         row: ConsistencyRow,
@@ -411,7 +1035,7 @@ class ReviewerSpecialist(BaseSpecialist):
         involved: Mapping[str, TargetView],
         state: RunState,
     ) -> None:
-        """`needs_interpretation`: R-CC-1 is a model unit, which this build does not run."""
+        """`needs_interpretation` with no readable span: no model unit can look at it."""
         reasons = sorted({p.reason for p in outcome.pairs if p.code_result != "equal"})
         basis = sorted({b for p in outcome.pairs for b in p.basis_differs})
         if basis:
@@ -421,7 +1045,7 @@ class ReviewerSpecialist(BaseSpecialist):
                 "R-CC-1",
                 "skipped",
                 row.key,
-                f"needs interpretation ({', '.join(reasons)}); no model unit in this build",
+                f"needs interpretation ({', '.join(reasons)}); no readable span for a model unit",
             )
         )
         state.open_items.append(
@@ -539,3 +1163,18 @@ def _compared(pairs: tuple[PairResult, ...]) -> list[ComparedValue]:
 
 def _check(check_id: str, result: Any, location: str, message: str) -> CheckRun:
     return CheckRun(check_id=check_id, result=result, location=location, message=message)
+
+
+def _target_base(view: TargetView, kind: CheckKind, rubric_version: str) -> dict[str, Any]:
+    return {
+        "check_kind": kind,
+        "rubric_version": rubric_version,
+        "target_specialist": view.specialist_id,
+        "target_type": view.type,
+        "target_subject_key": view.subject_key,
+        "target_output_hash": view.output_hash,
+    }
+
+
+def _fixed_kind(kind: CheckKind) -> Callable[[TargetView], CheckKind]:
+    return lambda _view: kind

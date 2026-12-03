@@ -18,6 +18,7 @@ __all__ = [
     "OUTCOME_TYPES",
     "PACKAGE_OWNER",
     "PROCUREMENT_MANAGER",
+    "RATIONALE_MAX_WORDS",
     "READ_FIELDS_PATH",
     "REVIEW_FINDINGS",
     "RUBRIC_DIR",
@@ -48,6 +49,25 @@ RC_1, RC_2, RC_3, RC_4, RC_5, RC_6, RC_7 = (f"RC-{n}" for n in range(1, 8))
 RC_8, RC_9, RC_10, RC_11, RC_12, RC_13, RC_14 = (f"RC-{n}" for n in range(8, 15))
 RC_15, RC_16, RC_17, RC_18, RC_19, RC_20, RC_21 = (f"RC-{n}" for n in range(15, 22))
 RC_ACCESS: Final = "RC-ACCESS"
+
+RATIONALE_MAX_WORDS: Final = 60
+"""`submit_verdict.rationale` cap (§P.3.7 tool contract, not a tunable threshold)."""
+FLAT_EVIDENCE_MAX: Final = 3
+"""`evidence_ids` items in the flat answer schema (§P.4 flat schemas)."""
+REVIEW_PHASE: Final = "review"
+
+# Tool names of the agent-visible ToolSet (§P.3.7)
+T_READ_PAGE: Final = "read_page"
+T_GET_TABLE: Final = "get_table"
+T_GET_FINDING: Final = "get_finding"
+T_CONVERT_UNITS: Final = "convert_units"
+T_QUOTE_SPAN: Final = "quote_span"
+T_SUBMIT_VERDICT: Final = "submit_verdict"
+OUT_OF_ITEM_SCOPE: Final = "OUT_OF_ITEM_SCOPE"
+PAGE_OUTSIDE_WINDOW: Final = "PAGE_OUTSIDE_WINDOW"
+V2_FAIL: Final = "V2_FAIL"
+INCOMPATIBLE_QUANTITY: Final = "INCOMPATIBLE_QUANTITY"
+FORMAT_FAILED: Final = "FORMAT_FAILED"
 
 # Roles (§P.2.5)
 PROCUREMENT_MANAGER: Final = "procurement_manager"

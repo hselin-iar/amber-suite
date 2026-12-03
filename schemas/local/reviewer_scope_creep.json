@@ -1,0 +1,46 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "a_R_ANY_0": {
+      "description": "R-ANY-0: TRUE, FALSE or CANNOT_TELL",
+      "enum": [
+        "TRUE",
+        "FALSE",
+        "CANNOT_TELL"
+      ],
+      "title": "A R Any 0",
+      "type": "string"
+    },
+    "a_R_SC_1": {
+      "description": "R-SC-1: TRUE, FALSE or CANNOT_TELL",
+      "enum": [
+        "TRUE",
+        "FALSE",
+        "CANNOT_TELL"
+      ],
+      "title": "A R Sc 1",
+      "type": "string"
+    },
+    "evidence_ids": {
+      "description": "span ids relied on",
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 3,
+      "title": "Evidence Ids",
+      "type": "array"
+    },
+    "rationale": {
+      "maxLength": 720,
+      "title": "Rationale",
+      "type": "string"
+    }
+  },
+  "required": [
+    "a_R_SC_1",
+    "a_R_ANY_0",
+    "rationale"
+  ],
+  "title": "ReviewerAnswer_scope_creep",
+  "type": "object"
+}

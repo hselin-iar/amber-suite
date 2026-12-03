@@ -288,12 +288,12 @@ async def test_reviewer_finding_not_a_target() -> None:
 
 
 @pytest.mark.asyncio
-async def test_tools_not_built_in_10a_are_refused_not_stubbed() -> None:
+async def test_unknown_target_of_review_findings_is_a_scope_violation_without_a_model() -> None:
+    """10b exposes review_findings; a target the run cannot read never reaches the model."""
     task = {"target_finding_ids": ["F-SYNLT0000000000000000000001"], "trigger_codes": ["TR-6"]}
     run = await run_tool(StoreFindings(), task, tool="reviewer.review_findings")
     (error,) = run.envelope.errors
-    assert str(error.code) == "SCHEMA_INVALID"
-    assert "no tool" in error.message
+    assert str(error.code) == "SCOPE_VIOLATION"
     _no_model(run)
 
 
