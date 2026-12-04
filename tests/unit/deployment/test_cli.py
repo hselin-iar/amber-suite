@@ -56,6 +56,7 @@ class Rig:
             "AMBER_PROFILE_PATH": str(self.root / "profiles" / "private.yaml"),
             "AMBER_DB_URL": sqlite_url(self.db),
             "AMBER_LOGS_DIR": str(self.logs),
+            "AMBER_CONTROL_SOCKET": str(self.logs / "missing-control.sock"),
         }
 
 
