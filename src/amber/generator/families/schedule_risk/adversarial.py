@@ -23,6 +23,7 @@ from amber.generator.families.schedule_risk.mutators import (
     build_dc_schedule,
     serialize_schedule,
 )
+from amber.generator.families.schedule_risk.reference import verify_schedule_bytes
 from amber.generator.names import product_name
 from amber.generator.seed import rng
 
@@ -100,6 +101,17 @@ class ScheduleAdversarialFamily:
             content=content,
             provenance=prov,
         )
+        agreement = verify_schedule_bytes(
+            content,
+            file_name=doc.file_name,
+            document_id=doc.document_id,
+            document_version_hash=doc.sha256,
+        )
+        if not agreement.agreed:
+            raise ValueError(
+                f"{case_id} failed reference CPM agreement: {agreement.reason} "
+                f"(delta={agreement.finish_delta_days} wd)"
+            )
         task: dict[str, Any] = {
             "schedule_document_id": sched_doc_id,
             "project_finish_activity_ref": "105" if fmt == "MSPDI" else "FINISH",

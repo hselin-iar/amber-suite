@@ -1,15 +1,17 @@
 """Store pre-qualification criteria and scoped vendor evidence."""
 
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel
-from sqlalchemy import Connection, RowMapping, Select, Table, select, update
+from sqlalchemy import Connection, MetaData, RowMapping, Select, Table, select, update
 from sqlalchemy.dialects.sqlite import insert
 
 from amber.core.contract.registries import DataClass, ErrorCode
 from amber.core.contract.tasks.prequal import VendorScreenSummaryPayload
+from amber.core.ports import Clock
 from amber.core.store import ScopeGuard, Store, StoreError, TraceBlobRepo
 
 from .domain.criteria_hash import criteria_set_hash
@@ -31,6 +33,13 @@ class PolicyBlocked(StoreError):
     code = ErrorCode.POLICY_BLOCKED
 
 
+@dataclass(frozen=True)
+class StoredVendorScreen:
+    result_id: str
+    scope_id: str
+    screen: VendorScreenSummaryPayload
+
+
 class PrequalRepo:
     def __init__(
         self,
@@ -44,6 +53,37 @@ class PrequalRepo:
         self._guard = guard
         self._tables = tables
         self._blobs = blobs
+
+    @classmethod
+    def for_run(cls, store: Store, guard: ScopeGuard, clock: Clock) -> "PrequalRepo":
+        with store.read() as conn:
+            tables = MetaData()
+            tables.reflect(
+                bind=conn,
+                only=("prequal_criteria_set", "prequal_vendor_screen"),
+                resolve_fks=False,
+            )
+        return cls(store, guard, tables=tables.tables, blobs=TraceBlobRepo(store, clock))
+
+    def screens_for_results(self, result_ids: Sequence[str]) -> tuple[StoredVendorScreen, ...]:
+        table = self._tables["prequal_vendor_screen"]
+        query = (
+            select(table.c.result_id, table.c.scope_id, table.c.record)
+            .where(
+                table.c.result_id.in_(result_ids),
+                table.c.scope_id.in_(self._guard.scope_ids),
+            )
+            .order_by(table.c.created_at.desc(), table.c.result_id, table.c.scope_id)
+        )
+        with self._store.read() as conn:
+            return tuple(
+                StoredVendorScreen(
+                    result_id=row.result_id,
+                    scope_id=row.scope_id,
+                    screen=VendorScreenSummaryPayload.model_validate(row.record),
+                )
+                for row in conn.execute(query)
+            )
 
     def _criteria(self, scope_id: str, criteria_set_id: str) -> Select[tuple[Any, ...]]:
         table = self._tables["prequal_criteria_set"]

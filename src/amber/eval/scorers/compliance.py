@@ -29,8 +29,9 @@ from amber.core.contract.tasks.compliance import (
 from amber.eval.digest import outcome_digest
 from amber.eval.results import EvalFieldScore, EvalItemResult
 from amber.eval.scorers import match_by_subject_key, register_scorer, score_fields
+from amber.eval.scorers._headlines import record_case_headlines
 from amber.eval.stats import AbstentionStats, RateCI, jaccard_set, wilson_ci
-from amber.generator.case import Case
+from amber.generator.case import Case, GoldRow
 
 __all__ = [
     "AnswerKeyCompliance",
@@ -40,6 +41,7 @@ __all__ = [
     "PairMatch",
     "RequirementMatch",
     "abstention_quality",
+    "answer_key_from_case",
     "false_compliant_rate",
     "false_compliant_share",
     "locator_matches",
@@ -629,6 +631,133 @@ def write_sc14_calibration(dev_matches: Sequence[PairMatch], path: Path) -> None
     path.write_text(json.dumps(out, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
+def _default_offered_key(case: Case) -> str:
+    task = cast("Mapping[str, Any]", case.request.get("task") or {})
+    if case.tool == "compliance.check_candidate" and task.get("product_id"):
+        return str(task["product_id"])
+    sub_id = str(task.get("submittal_id") or "")
+    offered_items = cast("Sequence[Mapping[str, Any]]", task.get("offered_items") or ())
+    item_id = str(offered_items[0].get("item_id") or "") if offered_items else ""
+    return f"{sub_id}|{item_id}" if (sub_id or item_id) else "default"
+
+
+def answer_key_from_case(case: Case, envelope: Envelope | None = None) -> AnswerKeyCompliance:
+    """Reconstruct typed `AnswerKeyCompliance` from `case.key.rows` and optional `envelope`."""
+    env_by_sk: dict[str, Finding] = {}
+    req_recs: dict[str, Mapping[str, Any]] = {}
+    if envelope is not None:
+        for f in envelope.findings:
+            env_by_sk.setdefault(f.subject_key, f)
+            if f.type == "requirement_record" and "requirement_id" in f.payload:
+                req_recs[str(f.payload["requirement_id"])] = f.payload
+
+    verdict_types = frozenset(VERDICT_TO_TYPE.values())
+    default_ok = _default_offered_key(case)
+    requirements: list[KeyRequirement] = []
+    seen_reqs: set[str] = set()
+    pairs: list[KeyPair] = []
+    pkg_issues: list[dict[str, Any]] = []
+    other_expected: list[dict[str, Any]] = []
+
+    for row in case.key.rows:
+        if row.finding_type in verdict_types:
+            pred_f = env_by_sk.get(row.subject_key)
+            p = pred_f.payload if pred_f is not None else {}
+            rid = str(
+                p.get("requirement_id") or row.fields.get("requirement_id") or row.subject_key
+            )
+            ok = str(p.get("offered_key") or default_ok)
+            ver_str = str(row.fields.get("verdict") or row.finding_type.removeprefix("verdict_"))
+            safety = bool(
+                p["safety_class"]
+                if "safety_class" in p
+                else req_recs.get(rid, {}).get(
+                    "safety_class",
+                    row.dangerous_if_missed or row.severity == "blocking" or "RATED_POWER" in rid,
+                )
+            )
+            must_check = bool(
+                p["must_check"]
+                if "must_check" in p
+                else req_recs.get(rid, {}).get("must_check", True)
+            )
+            if rid not in seen_reqs:
+                seen_reqs.add(rid)
+                requirements.append(
+                    KeyRequirement(
+                        key_requirement_id=rid,
+                        section=str(req_recs.get(rid, {}).get("section") or "26 32 15"),
+                        article=str(req_recs.get(rid, {}).get("article") or "2.1"),
+                        parameter=str(
+                            p.get("parameter")
+                            or req_recs.get(rid, {}).get("parameter")
+                            or "rated_power"
+                        ),
+                        operator=cast("Operator", p.get("operator") or "ge"),
+                        value=cast("RequiredValue", p.get("required_value") or "2000"),
+                        unit=cast("str | None", p.get("required_unit")),
+                        safety_class=safety,
+                        must_check=must_check,
+                        locator=Locator(page=1, bbox=None),
+                        document_id=str(
+                            case.documents[0].document_id if case.documents else "DOC-SPEC"
+                        ),
+                    )
+                )
+            pairs.append(
+                KeyPair(
+                    key_requirement_id=rid,
+                    offered_key=ok,
+                    verdict=cast("Verdict", ver_str),
+                    planted_issue_id=row.planted_issue_id,
+                    planted_code=row.planted_issue_id,
+                    expected_types=[cast("ComplianceFindingType", row.finding_type)],
+                    answerable=case.key.answerable,
+                )
+            )
+        elif row.finding_type.startswith("package_"):
+            pkg_issues.append(
+                {"expected_type": row.finding_type, "sd_code": row.fields.get("sd_code")}
+            )
+        else:
+            other_expected.append(
+                {"finding_type": row.finding_type, "subject_key": row.subject_key}
+            )
+
+    return AnswerKeyCompliance(
+        case_id=case.case_id,
+        family=case.family,
+        seed=case.provenance.seed,
+        split=case.split,
+        requirements=requirements,
+        pairs=pairs,
+        package_issues=pkg_issues,
+        other_expected=other_expected,
+    )
+
+
+def _pair_compliance_rows(
+    findings: Sequence[Finding], gold: Sequence[GoldRow]
+) -> list[tuple[Finding | None, GoldRow | None]]:
+    """Pair verdict_* findings to verdict_* gold rows on subject_key."""
+    verdict_types = frozenset(VERDICT_TO_TYPE.values())
+    v_findings = [f for f in findings if f.type in verdict_types]
+    v_gold = [r for r in gold if r.finding_type in verdict_types]
+    o_findings = [f for f in findings if f.type not in verdict_types]
+    o_gold = [r for r in gold if r.finding_type not in verdict_types]
+
+    pairs = match_by_subject_key(o_findings, o_gold)
+    by_sk: dict[str, list[Finding]] = {}
+    for f in sorted(v_findings, key=lambda item: item.finding_id):
+        by_sk.setdefault(f.subject_key, []).append(f)
+    for row in v_gold:
+        bucket = by_sk.get(row.subject_key)
+        pairs.append((bucket.pop(0) if bucket else None, row))
+    extras = [f for bucket in by_sk.values() for f in bucket]
+    pairs.extend((f, None) for f in sorted(extras, key=lambda item: item.finding_id))
+    return pairs
+
+
 def _sc_dangerous_error(finding: Finding | None, row_fields: Mapping[str, Any]) -> bool:
     if finding is None:
         return True
@@ -645,10 +774,47 @@ def _sc_dangerous_error(finding: Finding | None, row_fields: Mapping[str, Any]) 
 
 
 def score_case(case: Case, envelope: Envelope) -> list[EvalItemResult]:
-    """Turn `(case, envelope)` into `EvalItemResult` rows joined on `(subject_key, type)`."""
+    """Score `(case, envelope)` into `EvalItemResult` rows, running `match_pairs` & FCR/UAD."""
+    verdict_types = frozenset(VERDICT_TO_TYPE.values())
+    key = answer_key_from_case(case, envelope)
+    if key.pairs:
+        matches = match_pairs(envelope.findings, key)
+        fcr_all = false_compliant_rate(matches, safety_only=False)
+        fcr_safety = false_compliant_rate(matches, safety_only=True)
+        uad = undisclosed_as_declared_rate(matches)
+        record_case_headlines(
+            "spec_submittal_compliance",
+            case.case_id,
+            {
+                "false_compliant_rate_all": fcr_all,
+                "false_compliant_rate_safety": fcr_safety,
+                "undisclosed_as_declared_rate": uad,
+            },
+        )
+
     items: list[EvalItemResult] = []
-    for finding, row in match_by_subject_key(envelope.findings, case.key.rows):
-        fields: list[EvalFieldScore] = score_fields(finding, row)
+    for finding, row in _pair_compliance_rows(envelope.findings, case.key.rows):
+        if finding is not None and row is not None and row.finding_type in verdict_types:
+            other_gold = row.model_copy(
+                update={"fields": {k: v for k, v in row.fields.items() if k != "verdict"}}
+            )
+            fields = score_fields(finding, other_gold)
+            key_verdict = str(
+                row.fields.get("verdict") or row.finding_type.removeprefix("verdict_")
+            )
+            pred_verdict = str(
+                finding.payload.get("verdict")
+                or next((v.value for v in finding.values if v.field == "verdict"), "")
+            )
+            fields.append(
+                EvalFieldScore(
+                    field_type="verdict",
+                    score="exact" if pred_verdict == key_verdict else "wrong",
+                )
+            )
+        else:
+            fields = score_fields(finding, row)
+
         if finding is None:
             assert row is not None
             items.append(

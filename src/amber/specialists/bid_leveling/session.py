@@ -217,6 +217,8 @@ class BidLevelingSession:
     )
     recorded_evidence: dict[str, Evidence] = field(default_factory=dict[str, Evidence])
     price_evidence_ids: set[str] = field(default_factory=set[str])
+    accepted_upstream: list[Any] = field(default_factory=list[Any])
+    decisions_read: dict[str, str] = field(default_factory=dict[str, str])
     rule_effects: list[RuleEffect] = field(default_factory=list[RuleEffect])
     currency_status_by_bidder: dict[str, CurrencyAddenda] = field(
         default_factory=dict[str, CurrencyAddenda]

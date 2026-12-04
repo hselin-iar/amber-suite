@@ -975,6 +975,9 @@ class CpmCrosscheckEvent(OpenModel):
 DOMAIN_EVENTS: dict[str, type[OpenModel]] = {"cpm_crosscheck": CpmCrosscheckEvent}
 
 
+register_decision_payload(DecisionKind.LINK_CONFIRMATION, LinkConfirmationDecision)
+
+
 def default_risk_seed(request_id: str) -> int:
     """First 8 hex characters of sha256(request_id) interpreted as an unsigned int."""
     return int(hashlib.sha256(request_id.encode("utf-8")).hexdigest()[:8], 16)

@@ -20,6 +20,7 @@ from amber.generator.families import register_family
 from amber.generator.families.schedule_risk.compliance_fixtures import make_compliance_fixture
 from amber.generator.families.schedule_risk.lead_time_fixtures import make_lead_time_fixture
 from amber.generator.families.schedule_risk.mutators import build_dc_schedule, serialize_schedule
+from amber.generator.families.schedule_risk.reference import verify_schedule_bytes
 from amber.generator.names import product_name
 from amber.generator.seed import rng
 
@@ -71,6 +72,17 @@ class ScheduleProcurementAssessFamily:
             content=content,
             provenance=prov,
         )
+        agreement = verify_schedule_bytes(
+            content,
+            file_name=doc.file_name,
+            document_id=doc.document_id,
+            document_version_hash=doc.sha256,
+        )
+        if not agreement.agreed:
+            raise ValueError(
+                f"{case_id} failed reference CPM agreement: {agreement.reason} "
+                f"(delta={agreement.finish_delta_days} wd)"
+            )
 
         # Activity refs are numeric UIDs in MSPDI and string codes in XER.
         del_ref = "103" if fmt == "MSPDI" else "DEL-GEN-01"

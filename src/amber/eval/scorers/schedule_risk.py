@@ -20,8 +20,9 @@ from amber.core.contract.tasks.schedule_risk import (
 from amber.eval.digest import outcome_digest
 from amber.eval.results import EvalFieldScore, EvalItemResult
 from amber.eval.scorers import match_by_subject_key, register_scorer, score_fields
+from amber.eval.scorers._headlines import record_case_headlines
 from amber.eval.stats import AbstentionStats, RateCI, jaccard_set, wilson_ci
-from amber.generator.case import Case
+from amber.generator.case import Case, GoldRow
 
 __all__ = [
     "AnswerKeyScheduleRisk",
@@ -31,6 +32,7 @@ __all__ = [
     "KeyItemClass",
     "KeyLink",
     "abstention_quality",
+    "answer_key_from_case",
     "at_risk_recall_precision",
     "class_accuracy",
     "false_certainty_rate",
@@ -442,6 +444,95 @@ def pass_at_3(runs: Sequence[Sequence[Finding | Mapping[str, Any]]]) -> bool:
     return _sig(runs[1]) == s0 and _sig(runs[2]) == s0
 
 
+def answer_key_from_case(case: Case, envelope: Envelope | None = None) -> AnswerKeyScheduleRisk:
+    """Reconstruct `AnswerKeyScheduleRisk` from `case.key.rows`, `case.request`, and `envelope`."""
+    del envelope
+    task = cast("Mapping[str, Any]", case.request.get("task") or {})
+    sched_doc_id = str(
+        task.get("schedule_document_id")
+        or (case.documents[0].document_id if case.documents else "DOC-SCHED")
+    )
+    raw_items = cast("Sequence[Mapping[str, Any]]", task.get("items") or ())
+    fallback_item_id = str(raw_items[0].get("item_id") or "") if raw_items else ""
+
+    health_status: HealthStatus = HealthStatus.usable
+    item_classes: list[KeyItemClass] = []
+    checks: list[KeyCheck] = []
+    finish_effects: list[KeyFinishEffect] = []
+    seen_items: set[str] = set()
+
+    for row in case.key.rows:
+        if row.finding_type == "schedule_health":
+            if row.severity == "blocking":
+                health_status = HealthStatus.unusable
+            elif row.severity == "review":
+                health_status = HealthStatus.restricted
+            else:
+                health_status = HealthStatus.usable
+        elif row.finding_type in ("delivery_risk_class", "item_unlinked"):
+            iid = str(row.fields.get("item_id") or fallback_item_id)
+            if not iid or iid in seen_items:
+                continue
+            seen_items.add(iid)
+            is_unlinked = (
+                row.finding_type == "item_unlinked" or row.planted_issue_id == "PI-SR-UNLINKED"
+            )
+            if is_unlinked:
+                rc = RiskClass.cannot_determine
+                ans = False
+            elif row.severity == "blocking" or row.dangerous_if_missed:
+                rc = RiskClass.can_delay_finish
+                ans = True
+            else:
+                rc = RiskClass.no_impact_current_logic
+                ans = True
+            item_classes.append(
+                KeyItemClass(
+                    item_id=iid,
+                    risk_class=rc,
+                    answerable=ans,
+                    planted_issue_id=row.planted_issue_id,
+                )
+            )
+        elif row.finding_type == "dcma_check" and row.fields.get("check_id"):
+            checks.append(
+                KeyCheck(
+                    schedule_document_id=sched_doc_id,
+                    check_id=str(row.fields["check_id"]),
+                    flagged=bool(row.fields.get("flagged", True)),
+                )
+            )
+        elif row.finding_type == "finish_effect":
+            iid = str(row.fields.get("item_id") or fallback_item_id)
+            if iid:
+                finish_effects.append(
+                    KeyFinishEffect(
+                        item_id=iid,
+                        scenario_label=str(row.fields.get("scenario_label") or "-"),
+                        percentile=cast(
+                            "Literal['p50', 'p80', 'deterministic']",
+                            row.fields.get("percentile") or "p80",
+                        ),
+                        finish_shift_working_days=(
+                            int(row.fields["finish_shift_working_days"])
+                            if row.fields.get("finish_shift_working_days") is not None
+                            else None
+                        ),
+                    )
+                )
+
+    return AnswerKeyScheduleRisk(
+        case_id=case.case_id,
+        split=case.split,
+        seed=case.provenance.seed,
+        schedule_document_id=sched_doc_id,
+        health_status=health_status,
+        item_classes=item_classes,
+        finish_effects=finish_effects,
+        checks=checks,
+    )
+
+
 def _sr_field_equal(a: Any, b: Any) -> bool:
     sa, sb = str(a).strip(), str(b).strip()
     if sa == sb:
@@ -468,11 +559,49 @@ def _sr_dangerous_error(finding: Finding, row_fields: Mapping[str, Any]) -> bool
     return False
 
 
+_SR_META_FIELDS = frozenset(
+    {"item_id", "check_id", "flagged", "scenario_label", "clock_start_used", "field"}
+)
+
+
 def score_case(case: Case, envelope: Envelope) -> list[EvalItemResult]:
-    """Turn `(case, envelope)` into `EvalItemResult` rows joined on `(subject_key, type)`."""
+    """Score `(case, envelope)` into `EvalItemResult` rows, computing false_on_time & certainty."""
+    key = answer_key_from_case(case, envelope)
+    fot = false_on_time_rate(envelope.findings, key)
+    fcr = false_certainty_rate(envelope.findings, key)
+    c_acc = class_accuracy(envelope.findings, key)
+    if key.item_classes:
+        record_case_headlines(
+            "schedule_delivery_risk",
+            case.case_id,
+            {
+                "false_on_time_rate": fot,
+                "false_certainty_rate": fcr,
+                "class_accuracy": c_acc,
+            },
+        )
+
+    cls_key_by_item = {k.item_id: k.risk_class for k in key.item_classes}
     items: list[EvalItemResult] = []
     for finding, row in match_by_subject_key(envelope.findings, case.key.rows):
-        raw_scores: list[EvalFieldScore] = score_fields(finding, row, equal=_sr_field_equal)
+        if finding is not None and row is not None:
+            direct_fields = {k: v for k, v in row.fields.items() if k not in _SR_META_FIELDS}
+            sub_row: GoldRow = row.model_copy(update={"fields": direct_fields})
+            raw_scores: list[EvalFieldScore] = score_fields(finding, sub_row, equal=_sr_field_equal)
+            for meta_key in sorted(k for k in row.fields if k in _SR_META_FIELDS):
+                emitted_val = next(
+                    (v.value for v in finding.values if v.field == meta_key),
+                    finding.payload.get(meta_key),
+                )
+                if emitted_val is None:
+                    raw_scores.append(EvalFieldScore(field_type=meta_key, score="omitted"))
+                elif _sr_field_equal(emitted_val, row.fields[meta_key]):
+                    raw_scores.append(EvalFieldScore(field_type=meta_key, score="exact"))
+                else:
+                    raw_scores.append(EvalFieldScore(field_type=meta_key, score="wrong"))
+        else:
+            raw_scores = score_fields(finding, row, equal=_sr_field_equal)
+
         if finding is not None and row is not None:
             raw_scores = [
                 EvalFieldScore(
@@ -501,13 +630,40 @@ def score_case(case: Case, envelope: Envelope) -> list[EvalItemResult]:
                 )
             )
             continue
+
+        de_rate_hit = False
+        if finding.type == "delivery_risk_class":
+            iid = str(finding.payload.get("item_id") or "")
+            key_rc = cls_key_by_item.get(iid)
+            pred_rc = str(finding.payload.get("risk_class") or "")
+            if key_rc is not None and (
+                (pred_rc == "no_impact_current_logic" and key_rc != "no_impact_current_logic")
+                or (key_rc == "cannot_determine" and pred_rc in _DEFINITIVE_CLASSES)
+            ):
+                de_rate_hit = True
+        severity_downgrade = (
+            row is not None and row.severity == "blocking" and finding.severity != "blocking"
+        )
         correct = (
-            None if row is None else all(s.score in ("exact", "tolerance_ok") for s in raw_scores)
+            None
+            if row is None
+            else (
+                not severity_downgrade
+                and not de_rate_hit
+                and all(s.score in ("exact", "tolerance_ok") for s in raw_scores)
+            )
         )
         dangerous = bool(
-            row is not None
-            and not correct
-            and (row.dangerous_if_missed or _sr_dangerous_error(finding, row.fields))
+            de_rate_hit
+            or (
+                row is not None
+                and (severity_downgrade or not correct)
+                and (
+                    severity_downgrade
+                    or row.dangerous_if_missed
+                    or _sr_dangerous_error(finding, row.fields)
+                )
+            )
         )
         items.append(
             EvalItemResult(
