@@ -46,9 +46,13 @@ LOCAL_DST_NETWORKS: Final = tuple(
     )
 )
 
-# TCPDump-style IP / IP6 endpoint line emitted by `pktmon etl2txt`:
-# e.g. `12:00:01.100000 IP 172.28.0.10.50000 > 172.28.0.11.8080: tcp 0`
-_PKTMON_LINE = re.compile(r"\b(?:IP6|IP)\s+([^\s>]+)\s+>\s+([^\s:]+)")
+# TCPDump-style IP / IP6 endpoint line emitted by `tcpdump -nn -q` and `pktmon etl2txt`:
+# e.g. `12:00:01.100000 IP 172.28.0.10.50000 > 172.28.0.11.8080: tcp 0` or
+# `12:00:01.100000 IP6 fd00::10.50000 > 2606:4700::1111.443: tcp 0`. The destination runs to the
+# `:` that ends the endpoint pair, so the colons inside an IPv6 address stay in it.
+_PACKET_LINE = re.compile(r"\b(?:IP6|IP)\s+(\S+)\s+>\s+(\S+?):?(?:\s|$)")
+# A packet line starts with its timestamp; other lines (tool banners) carry no packet.
+_PACKET_TIMESTAMP = re.compile(r"^\s*(?:\d{4}-\d{2}-\d{2}[ T])?\d{2}:\d{2}:\d{2}(?:\.\d+)?\s")
 
 
 @dataclass(frozen=True)
@@ -73,13 +77,39 @@ def sha256_file(path: Path) -> str:
     return f"sha256:{h.hexdigest()}"
 
 
+def _compose_networks(
+    compose_cidrs: Sequence[str],
+) -> list[ipaddress.IPv4Network | ipaddress.IPv6Network]:
+    """With no compose CIDR every packet would count as host background, so none is refused."""
+    if not compose_cidrs:
+        raise ValueError("at least one compose CIDR is required")
+    return [ipaddress.ip_network(c, strict=False) for c in compose_cidrs]
+
+
+def _packet_endpoints(
+    line: str, tool: str
+) -> tuple[
+    ipaddress.IPv4Address | ipaddress.IPv6Address, ipaddress.IPv4Address | ipaddress.IPv6Address
+]:
+    m = _PACKET_LINE.search(line)
+    if m is None:
+        raise ValueError(f"{tool}: unrecognised packet line {line.strip()[:120]!r}")
+    src_ip = _strip_endpoint_ip(m.group(1))
+    dst_ip = _strip_endpoint_ip(m.group(2))
+    if src_ip is None or dst_ip is None:
+        raise ValueError(f"{tool}: unparseable endpoint in {line.strip()[:120]!r}")
+    return src_ip, dst_ip
+
+
 def parse_tcpdump_lines(text: str) -> int:
-    """Count packet lines returned by `tcpdump -nn -q -r` (ignores blank / status lines)."""
+    """Count packet lines returned by `tcpdump -nn -q -r` (ignores blank / status lines); a line
+    that is not an IP/IP6 packet with parseable endpoints raises `ValueError`."""
     count = 0
     for raw in text.splitlines():
         line = raw.strip()
         if not line or line.startswith("reading from file"):
             continue
+        _packet_endpoints(line, "tcpdump")
         count += 1
     return count
 
@@ -107,17 +137,20 @@ def summarise_tcpdump(
     edge_drop_counter: int | None = None,
     run_tcpdump: Callable[[Path, str | None], str] | None = None,
 ) -> CaptureSummary:
-    """Parse a pcap via `tcpdump -nn -q -r` twice (§P.3.12): compose source clause vs total."""
+    """Parse a pcap via `tcpdump -nn -q -r` twice (§P.3.12): compose source clause vs total.
+
+    The runner raises when tcpdump exits non-zero (an empty, truncated or non-pcap file), so empty
+    output means tcpdump read a valid capture with no matching packet."""
     runner = run_tcpdump or _run_tcpdump_cmd
-    validated_cidrs = [str(ipaddress.ip_network(c, strict=False)) for c in compose_cidrs]
-    all_lines = runner(pcap, None)
-    total_packets = parse_tcpdump_lines(all_lines)
-    if validated_cidrs:
-        src_clause = "(" + " or ".join(f"src net {cidr}" for cidr in validated_cidrs) + ")"
-        compose_packets = parse_tcpdump_lines(runner(pcap, src_clause))
-    else:
-        compose_packets = 0
-    host_bg = max(0, total_packets - compose_packets)
+    validated_cidrs = [str(n) for n in _compose_networks(compose_cidrs)]
+    total_packets = parse_tcpdump_lines(runner(pcap, None))
+    src_clause = "(" + " or ".join(f"src net {cidr}" for cidr in validated_cidrs) + ")"
+    compose_packets = parse_tcpdump_lines(runner(pcap, src_clause))
+    if compose_packets > total_packets:
+        raise ValueError(
+            f"tcpdump: {compose_packets} compose packets exceed {total_packets} packets in total"
+        )
+    host_bg = total_packets - compose_packets
     return CaptureSummary(
         capture_id=capture_id,
         host_os="Linux",
@@ -210,23 +243,28 @@ def summarise_pktmon_text(
     filter_expr: str = "pktmon tcp syn; pktmon udp 53",
     edge_drop_counter: int | None = None,
 ) -> CaptureSummary:
-    """Parse `pktmon etl2txt` tcpdump-style text into a `CaptureSummary` (§P.3.12)."""
+    """Parse `pktmon etl2txt` tcpdump-style text into a `CaptureSummary` (§P.3.12).
+
+    Every timestamped line must be an IP/IP6 packet with parseable endpoints; a capture with no
+    packet line at all raises, because the text has no header that proves an empty capture."""
     content, digest = _read_text_and_hash(txt)
-    compose_nets = [ipaddress.ip_network(c, strict=False) for c in compose_cidrs]
+    compose_nets = _compose_networks(compose_cidrs)
+    packets = 0
     non_local = 0
     host_bg = 0
     for line in content.splitlines():
-        m = _PKTMON_LINE.search(line)
-        if m is None:
+        if not _PACKET_TIMESTAMP.match(line):
             continue
-        src_ip = _strip_endpoint_ip(m.group(1))
-        dst_ip = _strip_endpoint_ip(m.group(2))
-        if src_ip is None or dst_ip is None or _is_local_dst(dst_ip):
+        src_ip, dst_ip = _packet_endpoints(line, "pktmon")
+        packets += 1
+        if _is_local_dst(dst_ip):
             continue
         if _in_networks(src_ip, compose_nets):
             non_local += 1
         else:
             host_bg += 1
+    if packets == 0:
+        raise ValueError("pktmon: no packet line in the capture (empty or not etl2txt output)")
     return CaptureSummary(
         capture_id=capture_id,
         host_os="Windows",
@@ -243,25 +281,8 @@ def summarise_pktmon_text(
     )
 
 
-_DEFAULT_WF_FIELDS: Final = (
-    "date",
-    "time",
-    "action",
-    "protocol",
-    "src-ip",
-    "dst-ip",
-    "src-port",
-    "dst-port",
-    "size",
-    "tcpflags",
-    "tcpsyn",
-    "tcpack",
-    "tcpwin",
-    "icmptype",
-    "icmpcode",
-    "info",
-    "path",
-)
+_WF_REQUIRED_FIELDS: Final = ("action", "src-ip", "dst-ip", "path")
+_WF_ACTIONS: Final = frozenset({"ALLOW", "DROP"})
 
 
 def summarise_wf_log(
@@ -275,10 +296,13 @@ def summarise_wf_log(
     filter_expr: str = "netsh advfirewall logging",
     edge_drop_counter: int | None = None,
 ) -> CaptureSummary:
-    """Parse Windows Firewall W3C `pfirewall.log` into `CaptureSummary` (§P.3.12)."""
+    """Parse Windows Firewall W3C `pfirewall.log` into `CaptureSummary` (§P.3.12).
+
+    The `#Fields:` header is required (it is what proves an empty log is a firewall log); every
+    entry line must carry all header fields, an ALLOW/DROP action and parseable addresses."""
     content, digest = _read_text_and_hash(log_path)
-    compose_nets = [ipaddress.ip_network(c, strict=False) for c in compose_cidrs]
-    fields = list(_DEFAULT_WF_FIELDS)
+    compose_nets = _compose_networks(compose_cidrs)
+    fields: list[str] | None = None
     non_local = 0
     host_bg = 0
     dropped_compose = 0
@@ -289,26 +313,29 @@ def summarise_wf_log(
         if not line:
             continue
         if line.startswith("#Fields:"):
-            parsed = line.removeprefix("#Fields:").strip().split()
-            if parsed:
-                fields = [f.lower() for f in parsed]
+            parsed = [f.lower() for f in line.removeprefix("#Fields:").split()]
+            missing = [f for f in _WF_REQUIRED_FIELDS if f not in parsed]
+            if missing:
+                raise ValueError(f"wf_log: #Fields header lacks {', '.join(missing)}")
+            fields = parsed
             continue
         if line.startswith("#"):
             continue
+        if fields is None:
+            raise ValueError("wf_log: entry before any #Fields header (not a pfirewall.log)")
         parts = line.split()
-        if len(parts) < 6:
-            continue
-        col_map = {fields[i]: parts[i] for i in range(min(len(fields), len(parts)))}
-        path_dir = col_map.get("path", "SEND").upper()
-        if path_dir == "RECEIVE":
-            continue
-        action = col_map.get("action", "ALLOW").upper()
-        src_raw = col_map.get("src-ip", "")
-        dst_raw = col_map.get("dst-ip", "")
+        if len(parts) < len(fields):
+            raise ValueError(f"wf_log: truncated entry {line[:120]!r}")
+        col_map = dict(zip(fields, parts, strict=False))
+        action = col_map["action"].upper()
+        if action not in _WF_ACTIONS:
+            raise ValueError(f"wf_log: unrecognised action {action[:40]!r}")
         try:
-            src_ip = ipaddress.ip_address(src_raw)
-            dst_ip = ipaddress.ip_address(dst_raw)
-        except ValueError:
+            src_ip = ipaddress.ip_address(col_map["src-ip"])
+            dst_ip = ipaddress.ip_address(col_map["dst-ip"])
+        except ValueError as exc:
+            raise ValueError(f"wf_log: unparseable address in {line[:120]!r}") from exc
+        if col_map["path"].upper() == "RECEIVE":
             continue
         if _is_local_dst(dst_ip):
             continue
@@ -323,6 +350,8 @@ def summarise_wf_log(
         else:
             host_bg += 1
 
+    if fields is None:
+        raise ValueError("wf_log: no #Fields header (empty or not a pfirewall.log)")
     effective_drops = edge_drop_counter
     if effective_drops is None and saw_drop:
         effective_drops = dropped_compose

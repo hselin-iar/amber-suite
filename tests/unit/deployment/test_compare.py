@@ -752,11 +752,24 @@ def test_cli_compare_dry_run_and_darwin_refusal(tmp_path: Path) -> None:
     assert list(tmp_path.iterdir()) == []
 
 
-def test_cli_compare_writes_report_on_linux(tmp_path: Path) -> None:
+def test_cli_compare_writes_report_on_linux(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("platform.system", lambda: "Linux")
     code, out, err = _cli(*_fixture_args(), "--host-os", "Linux", "--out-dir", str(tmp_path))
     assert code == 0, err
     rid = json.loads(out)["report_id"]
     assert sorted(p.name for p in tmp_path.iterdir()) == [f"parity_{rid}.json", f"parity_{rid}.md"]
+
+
+def test_cli_compare_host_os_cannot_unlock_a_report_on_macos(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("platform.system", lambda: "Darwin")
+    code, _, err = _cli(*_fixture_args(), "--host-os", "Linux", "--out-dir", str(tmp_path))
+    assert code == 1
+    assert "--host-os" in err
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_cli_compare_refusal_exits_1() -> None:

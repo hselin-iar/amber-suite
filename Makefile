@@ -134,13 +134,16 @@ define not_built_a13
 	@if [ "$$(uname -s)" = Darwin ]; then echo "make $@: DEV MODE (macOS): no decision report is written on this host" >&2; fi
 	$(call not_built,A13)
 endef
+# DRY_RUN=1 evaluates recorded synthetic fixtures (capture + audit envelope): never a proof.
+PROOF_FIXTURES := tests/fixtures/deployment/proof
 private-proof:
 	@if [ "$$(uname -s)" = Darwin ]; then echo "make $@: DEV MODE (macOS): no decision report is written on this host" >&2; fi
 ifdef DRY_RUN
-	$(PY) -m amber.deployment.cli proof --dry-run --tool pktmon --input tests/fixtures/deployment/proof/pktmon_clean.txt --compose-cidr 172.28.0.0/16 --capture-id CAP-SYN-DRYRUN --host-os "$$(uname -s)"
+	$(PY) -m amber.deployment.cli proof --dry-run --tool pktmon --input $(PROOF_FIXTURES)/pktmon_clean.txt --compose-cidr 172.28.0.0/16 --capture-id CAP-SYN-DRYRUN --audit-envelope $(PROOF_FIXTURES)/audit_run_clean.envelope.json --net-off-confirmed --host-os "$$(uname -s)"
 else
 	@if [ "$$(uname -s)" = Darwin ]; then exit 2; fi
-	deploy/proof/capture_linux.sh
+	@if [ -z "$(DURATION)" ]; then echo "make $@: needs DURATION=<seconds> covering the network-off run" >&2; exit 2; fi
+	deploy/proof/capture_linux.sh --duration "$(DURATION)"
 endif
 private-smoke:
 	$(not_built_a13)

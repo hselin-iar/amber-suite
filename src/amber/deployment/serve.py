@@ -13,8 +13,10 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import os
 import sys
+import uuid
 from collections.abc import Awaitable, Callable, Mapping
 from contextlib import suppress
 from pathlib import Path
@@ -45,6 +47,7 @@ from amber.servers.auth import ApiKeys
 from amber.servers.http_app import create_app
 
 __all__ = [
+    "CONTROL_READ_TIMEOUT_S",
     "DEFAULT_CONTROL_SOCKET",
     "EXIT_OK",
     "EXIT_REFUSED",
@@ -66,6 +69,13 @@ DEFAULT_CONTROL_SOCKET = "/tmp/amber-deploy-control.sock"
 DEFAULT_HOST = "0.0.0.0"
 DEFAULT_PORT = 8000
 MAX_POSTURE_REFRESH_S = 90.0
+CONTROL_READ_TIMEOUT_S = 10.0
+"""A control client must send its one request line within this many seconds."""
+CONTROL_ROLES = ["caller"]
+"""`cli check`/`audit` run as a plain caller: `Coordinator.run` needs no other role, and the
+control socket never acts as a named human."""
+
+_log = logging.getLogger(__name__)
 
 
 class _Refused(Exception):
@@ -80,24 +90,28 @@ def posture_refresh_interval_s(rt: DeploymentRuntime) -> float:
 
 
 def _format_cli_result(env: Envelope, *, command: str) -> dict[str, Any]:
+    """Exit 0 only for `complete` without a blocking finding; `error` is 2; any other status
+    (`partial`, `blocked`, `needs_human`, `abstained`) is 1. stderr lists blocking findings and
+    every `errors[]` item."""
     blocking = [f for f in env.findings if f.severity == "blocking"]
+    errors = [f"{e.code}: {e.message}" + (f" ({e.field})" if e.field else "") for e in env.errors]
     if env.status == "error":
-        msg = "; ".join(f"{e.code}: {e.message}" for e in env.errors) or f"{command} error"
+        msg = "\n".join(errors) or f"{command}: error"
         return {"exit_code": 2, "stdout": "", "stderr": msg + "\n"}
-    if blocking or env.status == "blocked":
-        lines = [f"{f.type}: {f.statement}" for f in blocking] or [
-            f"{command}: blocked ({env.status})"
-        ]
-        return {
-            "exit_code": 1,
-            "stdout": f"result_id {env.result_id} status {env.status}\n",
-            "stderr": "\n".join(lines) + "\n",
-        }
+    stdout = f"result_id {env.result_id} status {env.status} ({len(env.findings)} findings)\n"
+    if env.status == "complete" and not blocking:
+        return {"exit_code": 0, "stdout": stdout, "stderr": ""}
+    lines = [f"{f.type}: {f.statement}" for f in blocking] + errors
     return {
-        "exit_code": 0,
-        "stdout": f"result_id {env.result_id} status {env.status} ({len(env.findings)} findings)\n",
-        "stderr": "",
+        "exit_code": 1,
+        "stdout": stdout,
+        "stderr": "\n".join(lines or [f"{command}: {env.status}"]) + "\n",
     }
+
+
+def _control_ids(command: str) -> tuple[str, str]:
+    token = uuid.uuid4().hex
+    return f"REQ-CLI-{command.upper()}-{token}", f"COR-CLI-{command.upper()}-{token}"
 
 
 async def _dispatch_control(
@@ -109,12 +123,13 @@ async def _dispatch_control(
     command = payload.get("command")
     await hooks.refresh_posture()
     profile_id = rt.profile.file.profile_id
-    access = Access(roles=["caller", "viewer", "operator", "human"], price_view=False)
+    access = Access(roles=list(CONTROL_ROLES), price_view=False)
     if command == "check":
+        request_id, correlation_id = _control_ids("check")
         req = Request(
             schema_version=SCHEMA_VERSION,
-            request_id=f"REQ-CLI-CHECK-{int(rt.clock.now().timestamp())}",
-            correlation_id=f"COR-CLI-CHECK-{int(rt.clock.now().timestamp())}",
+            request_id=request_id,
+            correlation_id=correlation_id,
             caller="deployment",
             project_id=DEPLOYMENT_SCOPE,
             package_id=None,
@@ -135,8 +150,12 @@ async def _dispatch_control(
         scopes = (
             [str(s) for s in cast("list[Any]", scopes_raw)] if isinstance(scopes_raw, list) else []
         )
-        if not scopes:
-            return {"exit_code": 2, "stdout": "", "stderr": "audit requires at least one --scope\n"}
+        if len(scopes) != 1:
+            return {
+                "exit_code": 2,
+                "stdout": "",
+                "stderr": f"audit requires exactly one --scope (got {len(scopes)})\n",
+            }
         req_id = payload.get("request_id")
         corr_id = payload.get("correlation_id")
         run_ref: dict[str, str] = {}
@@ -150,10 +169,11 @@ async def _dispatch_control(
                 "stdout": "",
                 "stderr": "audit requires request_id or correlation_id\n",
             }
+        request_id, correlation_id = _control_ids("audit")
         req = Request(
             schema_version=SCHEMA_VERSION,
-            request_id=f"REQ-CLI-AUDIT-{int(rt.clock.now().timestamp())}",
-            correlation_id=f"COR-CLI-AUDIT-{int(rt.clock.now().timestamp())}",
+            request_id=request_id,
+            correlation_id=correlation_id,
             caller="deployment",
             project_id=scopes[0],
             package_id=None,
@@ -184,12 +204,18 @@ async def _start_control_server(
 
     async def handle(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         try:
-            line = await reader.readline()
             try:
+                line = await asyncio.wait_for(reader.readline(), timeout=CONTROL_READ_TIMEOUT_S)
                 req_obj: Any = json.loads(line.decode("utf-8"))
                 if not isinstance(req_obj, dict):
                     raise ValueError("control message must be a JSON object")
                 resp = await _dispatch_control(cast("dict[str, Any]", req_obj), coord, rt, hooks)
+            except TimeoutError:
+                resp = {
+                    "exit_code": 2,
+                    "stdout": "",
+                    "stderr": f"control request timed out after {CONTROL_READ_TIMEOUT_S} s\n",
+                }
             except Exception as exc:
                 resp = {"exit_code": 2, "stdout": "", "stderr": f"{type(exc).__name__}: {exc}\n"}
             writer.write((json.dumps(resp) + "\n").encode("utf-8"))
@@ -276,7 +302,10 @@ async def serve(
             bind_audit_sources(StoreAuditSources.for_runtime(rt, store))
 
             hooks = deployment_hooks(rt, store=store, requests_dir=requests_dir)
-            await hooks.refresh_posture()
+            try:
+                await hooks.refresh_posture()
+            except Exception as exc:
+                raise _Refused(f"posture refresh failed ({type(exc).__name__}: {exc})") from exc
 
             wiring = ProductionRunWiring(
                 store=store,
@@ -309,7 +338,12 @@ async def serve(
                         await asyncio.wait_for(shutdown.wait(), timeout=refresh_s)
                         return
                     except TimeoutError:
-                        await hooks.refresh_posture()
+                        try:
+                            await hooks.refresh_posture()
+                        except Exception:
+                            # The posture keeps its last state and goes stale; a stale posture
+                            # fails closed at admission (T-6). Retry at the next interval.
+                            _log.exception("posture refresh failed; retrying in %s s", refresh_s)
 
             ctrl_server = await _start_control_server(control_sock, coord, rt, hooks)
             posture_task = asyncio.create_task(_posture_loop(), name="deployment-posture-refresh")
