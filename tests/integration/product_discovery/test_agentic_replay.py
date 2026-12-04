@@ -154,7 +154,8 @@ async def test_pd_compare_candidates_cross_candidate_scope_canary() -> None:
     # Full run refuses cross-candidate read in AgentLoop and releases zero findings
     env = await spec.run(ctx.tool, ctx.request, ctx)
     assert replay.remaining == 0
-    assert env.status == "error"
+    assert env.status == "blocked"
+    assert any(err.code == ErrorCode.SCOPE_VIOLATION for err in env.errors)
     assert not env.findings
     assert not any("Maker Beta" in str(ev.quote) for ev in env.evidence)
 
