@@ -1,4 +1,4 @@
-"""Versioned prompts for vendor_discovery (DOC3 §P.4, DOC4 C13)."""
+"""Versioned agent prompts for vendor_discovery (DOC3 §P.4, DOC4 C8)."""
 
 from __future__ import annotations
 

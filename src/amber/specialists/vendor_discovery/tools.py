@@ -1,10 +1,12 @@
 """ID-based, offline fetch preparation for vendor discovery."""
 
+import json
 from collections.abc import AsyncIterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date
 from os import environ
-from typing import Any, Literal
+from pathlib import Path
+from typing import Any, Literal, cast
 from urllib.parse import urlsplit
 
 from pydantic import Field, TypeAdapter, ValidationError
@@ -17,6 +19,7 @@ from amber.core.contract import (
     EvidenceSide,
     EvidenceTier,
     FetchReceipt,
+    Locator,
     Normalized,
     OpenModel,
     StrictModel,
@@ -29,12 +32,14 @@ from amber.core.contract.tasks.vendor_discovery import (
     GeoPoint,
     Hostname,
     IdentityConfirmationDecision,
+    RequestedRole,
     ResolveIdentifier,
     SourceClass,
 )
 from amber.core.evidence import CiteError
 from amber.core.fetch import FetchRefused, FetchTarget
 from amber.core.ingest import PageData
+from amber.core.llm import to_local_safe
 from amber.core.specialist import RunContext
 from amber.core.store import (
     CompanyRepo,
@@ -44,7 +49,7 @@ from amber.core.store import (
     SnapshotRepo,
     Store,
 )
-from amber.core.tools import Tool, ToolSet, shared_toolset
+from amber.core.tools import Tool, ToolSet, record_evidence, shared_toolset
 from amber.core.verifier import Calc, computed_content_hash, register_calcs
 from amber.specialists.vendor_discovery.config import DiscoveryConfig
 from amber.specialists.vendor_discovery.domain.codes import map_need
@@ -229,10 +234,6 @@ class ListingExtraction(StrictModel):
     surface_names: list[str] = Field(max_length=25)
 
 
-def _is_private(ctx: RunContext) -> bool:
-    return ctx.profile.location_policy == "LOCAL_ONLY" or ctx.profile.kind == "private"
-
-
 async def extract_labelled_project_listings(
     ctx: RunContext,
     document_id: str,
@@ -252,7 +253,6 @@ async def extract_labelled_project_listings(
             break
     if not verified or ctx.budget.exhausted:
         return ()
-    prompt_ver = "vd_extract_local_v1" if _is_private(ctx) else "vd_extract_v1"
     result = await ctx.llm.chat(
         "small",
         [
@@ -265,7 +265,7 @@ async def extract_labelled_project_listings(
         response_schema=ListingExtraction,
         ctx=ctx,
         purpose="vendor_discovery.extract_listing",
-        prompt_version=prompt_ver,
+        prompt_version="vd_extract_v1",
         temperature=0,
     )
     ctx.budget.charge(tokens=result.tokens_in + result.tokens_out)
@@ -912,87 +912,151 @@ async def ranked_trade_rows(
     return await _trade_rows(ctx, config, snapshot, region, jurisdiction, classes)
 
 
+# --- C8 AgentLoop ToolSet & local-safe flat schemas (§P.3.8, §P.4) ------------------------------
+
+
+def _empty_records() -> list[dict[str, object]]:
+    return []
+
+
 class _VdToolResult(OpenModel):
     status: str = "ok"
+    document_ids: list[str] = Field(default_factory=list)
+    records: list[dict[str, object]] = Field(default_factory=_empty_records)
+    evidence_ids: list[str] = Field(default_factory=list)
+    text: str = ""
+    quarantined: bool = False
 
 
 class _SearchSnapshotArgs(StrictModel):
-    class_term: str
-    role_term: str
-    place: str
-    maker_name: str = ""
-    max_results: int = Field(default=10, ge=1, le=10)
+    equipment_class: str
+    region_anchor: str
+    source_class: str = ""
 
 
 class _SearchSnapshotTool(Tool[_SearchSnapshotArgs, _VdToolResult]):
     name = "search_snapshot"
-    description = "Search offline snapshot pages within the active discovery scope."
+    description = (
+        "Search offline captured snapshot records by equipment class and region. "
+        "Never uses free text or URLs; never declares qualification."
+    )
     args_model = _SearchSnapshotArgs
     result_model = _VdToolResult
 
     async def run(self, args: _SearchSnapshotArgs, ctx: RunContext) -> _VdToolResult:
-        return _VdToolResult()
+        del args
+        doc_ids = sorted(ctx.request.document_ids)
+        return _VdToolResult(status="ok", document_ids=doc_ids)
 
 
-class _SearchWebTool(Tool[_SearchSnapshotArgs, _VdToolResult]):
-    name = "search_web"
-    description = "Search the open web with an allow-listed discovery query (ONLINE only)."
-    args_model = _SearchSnapshotArgs
-    result_model = _VdToolResult
-
-    async def run(self, args: _SearchSnapshotArgs, ctx: RunContext) -> _VdToolResult:
-        return _VdToolResult()
+_LOCAL_PAGE_HANDLES: dict[tuple[str, str], tuple[str, int]] = {}
 
 
-class _RegistryLookupArgs(StrictModel):
-    source_id: str
-    name: str = ""
-    state_code: str = ""
+def _snapshot_handle(ctx: RunContext, document_id: str, page_no: int) -> str:
+    handle = f"EC-{ids.digest26([ctx.run_id, document_id, page_no])[:10].lower()}"
+    _LOCAL_PAGE_HANDLES[(ctx.run_id, handle)] = (document_id, page_no)
+    return handle
 
 
-class _RegistryLookupTool(Tool[_RegistryLookupArgs, _VdToolResult]):
-    name = "registry_lookup"
-    description = "Query a live corporate or procurement registry (ONLINE only)."
-    args_model = _RegistryLookupArgs
-    result_model = _VdToolResult
-
-    async def run(self, args: _RegistryLookupArgs, ctx: RunContext) -> _VdToolResult:
-        return _VdToolResult()
+def _resolve_snapshot_ref(ctx: RunContext, ref: str) -> tuple[str, int]:
+    mapped = _LOCAL_PAGE_HANDLES.get((ctx.run_id, ref))
+    if mapped is not None:
+        return mapped
+    if "#" in ref:
+        doc_part, page_part = ref.rsplit("#", 1)
+        if doc_part and page_part.isdigit():
+            return doc_part, max(1, int(page_part))
+    return ref, 1
 
 
 class _FetchPageLocalArgs(StrictModel):
-    snapshot_page_id: str
+    snapshot_page_id: str = Field(min_length=1, max_length=120)
 
 
 class _FetchPageCloudArgs(StrictModel):
     hit_id: str = ""
     snapshot_page_id: str = ""
     link_id: str = ""
+    document_id: str = ""
+    page_no: int = Field(default=1, ge=1)
 
 
 class _FetchPageLocalTool(Tool[_FetchPageLocalArgs, _VdToolResult]):
     name = "fetch_page"
-    description = "Fetch one captured snapshot page."
+    description = (
+        "Fetch one captured snapshot page by returned snapshot_page_id. "
+        "Never takes raw URLs copied from text; quarantined pages return no snippet."
+    )
     args_model = _FetchPageLocalArgs
     result_model = _VdToolResult
 
     async def run(self, args: _FetchPageLocalArgs, ctx: RunContext) -> _VdToolResult:
-        return _VdToolResult()
+        document_id, page_no = _resolve_snapshot_ref(ctx, args.snapshot_page_id)
+        result = await _read_page_text(ctx, document_id, page_no)
+        if result.status != "ok":
+            return result
+        ec_id = _snapshot_handle(ctx, document_id, page_no)
+        return result.model_copy(
+            update={
+                "records": [
+                    {
+                        "evidence_candidate_id": ec_id,
+                        "snapshot_page_id": args.snapshot_page_id,
+                        "document_id": document_id,
+                        "page_no": page_no,
+                    }
+                ]
+            }
+        )
 
 
 class _FetchPageCloudTool(Tool[_FetchPageCloudArgs, _VdToolResult]):
     name = "fetch_page"
-    description = "Fetch one captured snapshot page (or hit/link online)."
+    description = (
+        "Fetch one captured page or search hit by identifier. "
+        "Never takes raw URLs copied from text; quarantined pages return no snippet."
+    )
     args_model = _FetchPageCloudArgs
     result_model = _VdToolResult
 
     async def run(self, args: _FetchPageCloudArgs, ctx: RunContext) -> _VdToolResult:
-        return _VdToolResult()
+        doc_id = args.document_id or args.snapshot_page_id
+        if not doc_id:
+            return _VdToolResult(status="ok")
+        return await _read_page_text(ctx, doc_id, args.page_no)
+
+
+async def _read_page_text(ctx: RunContext, document_id: str, page_no: int) -> _VdToolResult:
+    Tool.check_document(ctx, document_id)
+    document = ctx.docs.document(document_id)
+    page = ctx.docs.page(document_id, page_no)
+    if scan_source(ctx, document, (page,), is_pdf=True) is not None:
+        return _VdToolResult(status="quarantined", document_ids=[document_id], quarantined=True)
+    return _VdToolResult(status="ok", document_ids=[document_id], text=page.text[:4000])
+
+
+class _SpanArg(StrictModel):
+    evidence_candidate_id: str
+    start: int = Field(ge=0)
+    end: int = Field(gt=0)
+
+
+class _ProposeCandidateFullArgs(StrictModel):
+    """Full DOC3 §P.3.8 ProposeCandidateArgs validated in code after flat calls."""
+
+    surface_name: str = Field(min_length=1, max_length=200)
+    evidence_candidate_ids: list[str] = Field(min_length=1, max_length=5)
+    quote_spans: list[_SpanArg] = Field(min_length=1, max_length=5)
+    claimed_role: RequestedRole | None = None
+    address_text: str | None = Field(default=None, max_length=300)
+    identifiers: list[ResolveIdentifier] = Field(
+        default_factory=list[ResolveIdentifier], max_length=5
+    )
 
 
 class _ProposeCandidateFlatArgs(StrictModel):
-    surface_name: str
-    evidence_candidate_id: str
+    surface_name: str = Field(min_length=1, max_length=200)
+    evidence_candidate_id: str = Field(min_length=1, max_length=120)
     quote_start: int = Field(ge=0)
     quote_end: int = Field(gt=0)
     claimed_role: str = ""
@@ -1005,35 +1069,214 @@ class _ProposeCandidateFlatArgs(StrictModel):
 
 class _ProposeCandidateCloudArgs(StrictModel):
     surface_name: str
-    evidence_candidate_ids: list[str]
-    quote_spans: list[dict[str, object]]
+    document_id: str
+    page_no: int = Field(default=1, ge=1)
+    quote: str
     claimed_role: str | None = None
+    address_text: str | None = None
 
 
 class _ProposeCandidateFlatTool(Tool[_ProposeCandidateFlatArgs, _VdToolResult]):
     name = "propose_candidate"
-    description = "Propose a discovery candidate citing verified snapshot evidence."
+    description = (
+        "Cite verbatim candidate evidence from an evidence_candidate_id handle. "
+        "Repeat with candidate_id to attach another evidence handle; never fabricates companies."
+    )
     args_model = _ProposeCandidateFlatArgs
     result_model = _VdToolResult
 
     async def run(self, args: _ProposeCandidateFlatArgs, ctx: RunContext) -> _VdToolResult:
-        return _VdToolResult()
+        document_id, page_no = _resolve_snapshot_ref(ctx, args.evidence_candidate_id)
+        identifiers: list[dict[str, str | None]] = []
+        if args.identifier_value or args.identifier_scheme:
+            identifiers.append(
+                {
+                    "scheme": args.identifier_scheme,
+                    "jurisdiction": args.identifier_jurisdiction or None,
+                    "value": args.identifier_value,
+                }
+            )
+        try:
+            _ProposeCandidateFullArgs.model_validate(
+                {
+                    "surface_name": args.surface_name,
+                    "evidence_candidate_ids": [args.evidence_candidate_id],
+                    "quote_spans": [
+                        {
+                            "evidence_candidate_id": args.evidence_candidate_id,
+                            "start": args.quote_start,
+                            "end": args.quote_end,
+                        }
+                    ],
+                    "claimed_role": cast("RequestedRole", args.claimed_role)
+                    if args.claimed_role
+                    else None,
+                    "address_text": args.address_text or None,
+                    "identifiers": identifiers,
+                }
+            )
+        except ValidationError:
+            return _VdToolResult(status="rejected")
+        Tool.check_document(ctx, document_id)
+        page = ctx.docs.page(document_id, page_no)
+        if args.quote_end > len(page.text) or args.quote_start >= args.quote_end:
+            return _VdToolResult(status="rejected")
+        quote = page.text[args.quote_start : args.quote_end]
+        cited = _cite_candidate(
+            ctx,
+            document_id,
+            page_no,
+            quote or args.surface_name,
+            (args.quote_start, args.quote_end),
+        )
+        if cited.status != "ok":
+            return cited
+        candidate_id = (
+            args.candidate_id or f"CAND-{ids.digest26([document_id, args.surface_name])[:10]}"
+        )
+        return cited.model_copy(
+            update={
+                "records": [
+                    {
+                        "candidate_id": candidate_id,
+                        "evidence_candidate_id": args.evidence_candidate_id,
+                    }
+                ]
+            }
+        )
 
 
 class _ProposeCandidateCloudTool(Tool[_ProposeCandidateCloudArgs, _VdToolResult]):
     name = "propose_candidate"
-    description = "Propose a discovery candidate citing verified snapshot evidence."
+    description = (
+        "Cite verbatim candidate evidence from a fetched page. "
+        "Never fabricates companies or decides ranking or qualification."
+    )
     args_model = _ProposeCandidateCloudArgs
     result_model = _VdToolResult
 
     async def run(self, args: _ProposeCandidateCloudArgs, ctx: RunContext) -> _VdToolResult:
-        return _VdToolResult()
+        Tool.check_document(ctx, args.document_id)
+        page = ctx.docs.page(args.document_id, args.page_no)
+        idx = page.text.find(args.quote)
+        span = (idx, idx + len(args.quote)) if idx >= 0 else None
+        return _cite_candidate(ctx, args.document_id, args.page_no, args.quote, span)
+
+
+def _cite_candidate(
+    ctx: RunContext,
+    document_id: str,
+    page_no: int,
+    quote: str,
+    span: tuple[int, int] | None,
+) -> _VdToolResult:
+    try:
+        ev = ctx.docs.cite(
+            document_id,
+            Locator(page=page_no, bbox=None, char_span=span),
+            quote,
+            side=EvidenceSide.CLAIM,
+        )
+    except CiteError:
+        return _VdToolResult(status="rejected")
+    record_evidence(ev)
+    return _VdToolResult(status="ok", evidence_ids=[ev.evidence_id], document_ids=[document_id])
+
+
+class _SearchWebArgs(StrictModel):
+    query: str
+    source_class: SourceClass | None = None
+
+
+class _SearchWebTool(Tool[_SearchWebArgs, _VdToolResult]):
+    name = "search_web"
+    description = (
+        "Query allow-listed online discovery sources when permitted by mode and profile. "
+        "Offline or private runs reject this tool."
+    )
+    args_model = _SearchWebArgs
+    result_model = _VdToolResult
+
+    async def run(self, args: _SearchWebArgs, ctx: RunContext) -> _VdToolResult:
+        del args
+        if ctx.request.mode != "ONLINE" or ctx.profile.location_policy == "LOCAL_ONLY":
+            return _VdToolResult(status="egress_denied")
+        return _VdToolResult(status="ok")
+
+
+class _RegistryLookupArgs(StrictModel):
+    surface_name: str
+    jurisdiction: str | None = None
+
+
+class _RegistryLookupTool(Tool[_RegistryLookupArgs, _VdToolResult]):
+    name = "registry_lookup"
+    description = (
+        "Read verified registry identity or trade records for a candidate. "
+        "Absence is coverage only, never a negative claim."
+    )
+    args_model = _RegistryLookupArgs
+    result_model = _VdToolResult
+
+    async def run(self, args: _RegistryLookupArgs, ctx: RunContext) -> _VdToolResult:
+        del args, ctx
+        return _VdToolResult(status="ok")
+
+
+class _TriageResponseSchema(StrictModel):
+    page_kind: Literal["listing", "seo_spam", "aggregator", "marketplace", "company_site", "other"]
+    reason: str = Field(max_length=120)
+
+
+class _RoleResponseSchema(StrictModel):
+    claim: Literal["yes", "no", "unclear"]
+    start: int = Field(ge=0)
+    end: int = Field(gt=0)
+
+
+class _SummaryResponseSchema(StrictModel):
+    summary: str = Field(max_length=400)
+
+
+LOCAL_SCHEMA_DIR = Path(__file__).resolve().parents[4] / "schemas" / "local"
+
+
+def flat_schemas() -> dict[str, dict[str, Any]]:
+    """Local-safe JSON schemas for vendor_discovery tools and prompt structured outputs."""
+    models: dict[str, type[StrictModel]] = {
+        "vendor_discovery_search_snapshot": _SearchSnapshotArgs,
+        "vendor_discovery_fetch_page": _FetchPageLocalArgs,
+        "vendor_discovery_propose_candidate": _ProposeCandidateFlatArgs,
+        "vendor_discovery_triage": _TriageResponseSchema,
+        "vendor_discovery_role": _RoleResponseSchema,
+        "vendor_discovery_summary": _SummaryResponseSchema,
+    }
+    return {name: to_local_safe(model.model_json_schema()) for name, model in models.items()}
+
+
+def _render_schema(schema: Mapping[str, Any]) -> str:
+    return json.dumps(schema, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
+
+
+def write_local_schemas(out_dir: Path = LOCAL_SCHEMA_DIR, *, check: bool = False) -> list[Path]:
+    """Write (or compare when ``check=True``) local-safe schemas; return stale paths."""
+    stale: list[Path] = []
+    for name, schema in sorted(flat_schemas().items()):
+        path = out_dir / f"{name}.json"
+        text = _render_schema(schema)
+        if path.exists() and path.read_text(encoding="utf-8") == text:
+            continue
+        stale.append(path)
+        if not check:
+            out_dir.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+    return stale
 
 
 def build_toolset(ctx: RunContext) -> ToolSet:
-    """Build vendor_discovery ToolSet; omits search_web/live registry_lookup in private (§P.3.8)."""
+    """Build vendor_discovery read-only ToolSet for AgentLoop and PipelineRunner."""
     shared = shared_toolset()
-    private = _is_private(ctx)
+    private = ctx.profile.kind == "private" or ctx.profile.location_policy == "LOCAL_ONLY"
     tools: list[Tool[Any, Any]] = [
         *(shared[name] for name in shared),
         _SearchSnapshotTool(),

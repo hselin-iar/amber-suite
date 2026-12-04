@@ -1,0 +1,31 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "claim": {
+      "enum": [
+        "yes",
+        "no",
+        "unclear"
+      ],
+      "title": "Claim",
+      "type": "string"
+    },
+    "end": {
+      "exclusiveMinimum": 0,
+      "title": "End",
+      "type": "integer"
+    },
+    "start": {
+      "minimum": 0,
+      "title": "Start",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "claim",
+    "start",
+    "end"
+  ],
+  "title": "_RoleResponseSchema",
+  "type": "object"
+}
