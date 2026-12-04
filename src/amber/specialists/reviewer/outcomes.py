@@ -8,6 +8,10 @@ submission, a format failure, no own quote that passed V1-V2, or `cannot_assess`
 none. Consistency and memo items that release no verdict keep the 10a fallback: a blocking
 REVIEW_CHALLENGE open item and no finding (their inconclusive payload has no field key or memo
 id to keep the subject unique).
+
+RC-18: an item whose model was unavailable (its unit, or its second trial) gives
+`review_inconclusive(model_unavailable)` with a REVIEW_CHALLENGE ("not reviewed by the model"),
+blocking when the finding is (a blocking target), instead of the RC-17 EVIDENCE_INSUFFICIENT.
 """
 
 from __future__ import annotations
@@ -29,7 +33,7 @@ from amber.specialists.reviewer.domain.severity import max_severity, severity_fo
 from amber.specialists.reviewer.findings import GATE_CALC, FindingFactory, code_evidence
 from amber.specialists.reviewer.models import ItemSession, ReviewItem, RunState, Submitted
 from amber.specialists.reviewer.open_items import open_item
-from amber.specialists.reviewer.rules import gates, second_signal
+from amber.specialists.reviewer.rules import abstain, gates, second_signal
 from amber.specialists.reviewer.rules.pairwise import apply_orders
 from amber.specialists.reviewer.rules.support import finding_type_for
 
@@ -95,6 +99,20 @@ def record_outcome(
     by a fresh model outcome and an RC-14 cache hit, so both give the same envelope."""
     state.findings.append(finding)
     type_ = finding.type.rpartition(".")[2]
+    if type_ == "review_inconclusive" and finding.payload.get("reason") == "model_unavailable":
+        state.fired.add(ids.RC_18)
+        state.open_items.append(
+            open_item(
+                "REVIEW_CHALLENGE",
+                key=item_id,
+                needed=f"A person to review {', '.join(target_ids)} ({check_kind}).",
+                question="Not reviewed by the model; check this finding against its evidence.",
+                finding_ids=[finding.finding_id, *target_ids],
+                blocking=finding.severity == "blocking",
+                owner_role=owner_role,
+            )
+        )
+        return "inconclusive"
     if type_ == "review_inconclusive":
         state.fired.add(ids.RC_17)
         state.open_items.append(
@@ -151,6 +169,17 @@ class _Builder:
 
     def _abstain(self, session: ItemSession) -> tuple[str | None, dict[str, Any]]:
         sub = session.submitted
+        if session.unavailable or session.second_unavailable:
+            rc18: dict[str, Any] = {
+                "rule_id": ids.RC_18,
+                "item": session.item.item_id,
+                "first_unavailable": session.unavailable,
+                "second_unavailable": session.second_unavailable,
+            }
+            return abstain.on_model_unavailable(
+                first_unavailable=session.unavailable,
+                second_unavailable=session.second_unavailable,
+            ), rc18
         params: dict[str, Any] = {
             "rule_id": ids.RC_17,
             "item": session.item.item_id,
@@ -194,7 +223,8 @@ class _Builder:
         if cited or params is None:
             return cited
         reason = gates.gate_reason(params)
-        ev = code_evidence(GATE_CALC, params, reason, quote=f"RC-17 {params['item']}: {reason}")
+        quote = f"{params['rule_id']} {params['item']}: {reason}"
+        ev = code_evidence(GATE_CALC, params, reason, quote=quote)
         self.state.evidence[ev.evidence_id] = ev
         return [ev.evidence_id]
 
@@ -410,7 +440,7 @@ class _Builder:
                 owner_role=ids.PROCUREMENT_MANAGER,
             )
         )
-        self.state.fired.add(ids.RC_17)
+        self.state.fired.add(ids.RC_18 if reason == "model_unavailable" else ids.RC_17)
         self.inconclusive += 1
 
     # --- pairwise -----------------------------------------------------------------------------
@@ -421,6 +451,8 @@ class _Builder:
         base = {k: v for k, v in lead.base_payload.items()}
         comparison = str(base["comparison_finding_id"])
         reasons = [(s, *self._abstain(s)) for s in group]
+        # RC-18 first: an order the model never answered outranks an RC-17 reason of another
+        reasons.sort(key=lambda r: r[1] != "model_unavailable")
         blocked = next(((s, r, p) for s, r, p in reasons if r is not None), None)
         ab: list[Verdict] = [
             s.submitted.verdict for s in group if s.submitted and s.item.order == "ab"
