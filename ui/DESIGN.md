@@ -1,58 +1,92 @@
 ---
 name: Amber Operator Console
-description: A surveyor's level book at a desk, for one supervisor watching Amber specialists run.
+description: Locate Marks. Each specialist runs as a painted locate line across one time scale, on a cool concrete page beside an asphalt rail.
 colors:
-  rail: "#47321f"
-  rail-2: "#5a4129"
-  rail-ink: "#f4ead6"
-  rail-ink-2: "#d9c6a3"
-  page: "#f3f6f1"
-  sheet: "#fbfcfa"
-  sheet-2: "#e8eee6"
-  ink: "#202624"
-  ink-2: "#4a5652"
-  ink-3: "#66726e"
-  rule: "#c5d6da"
-  rule-strong: "#93b0b8"
-  station: "#c2412a"
-  act: "#1c5870"
+  rail: "#1e2225"
+  rail-2: "#2e3438"
+  rail-ink: "#eef0ee"
+  rail-ink-2: "#aeb5b4"
+  page: "#dfe2e0"
+  sheet: "#f3f4f2"
+  sheet-2: "#e7e9e6"
+  ink: "#1b1f21"
+  ink-2: "#454c4f"
+  ink-3: "#565d60"
+  rule: "#c7cccb"
+  rule-strong: "#8f9799"
+  station: "#1b1f21"
+  paint-blue: "#0067b1"
+  paint-green: "#2e8540"
+  paint-purple: "#7b3fa0"
+  paint-orange: "#d95f14"
+  paint-pink: "#cf2f69"
+  paint-yellow: "#b88a00"
+  chalk: "#ffffff"
+  chalk-casing: "#a9b0b1"
+  act: "#1b1f21"
   act-ink: "#ffffff"
-  act-soft: "#dcebf0"
-  ok: "#2c6a3a"
-  ok-soft: "#dcefdf"
-  warn: "#7f5300"
-  warn-soft: "#f5e7c6"
-  bad: "#a4251c"
-  bad-soft: "#f6dcd8"
-  quiet: "#55615d"
-  quiet-soft: "#e4e9e3"
+  act-soft: "#d6dde3"
+  link: "#08508a"
+  ok: "#1f6230"
+  ok-soft: "#d5e9d8"
+  run: "#08508a"
+  run-soft: "#d6e4f0"
+  warn: "#6e4a00"
+  warn-soft: "#f2e2b8"
+  bad: "#9b1f17"
+  bad-soft: "#f3d5d0"
+  quiet: "#4d5558"
+  quiet-soft: "#e0e4e3"
+  attn: "#9b1f17"
 typography:
-  headline:
+  display:
     fontFamily: "system-ui, -apple-system, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif"
     fontSize: "1.5rem"
     fontWeight: 650
+    lineHeight: 1.45
+    letterSpacing: "-0.01em"
+  headline:
+    fontFamily: "system-ui, -apple-system, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif"
+    fontSize: "1.25rem"
+    fontWeight: 650
+    lineHeight: 1.45
     letterSpacing: "-0.01em"
   title:
     fontFamily: "system-ui, -apple-system, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif"
     fontSize: "1rem"
     fontWeight: 650
+    lineHeight: 1.45
     letterSpacing: "-0.01em"
+  reading:
+    fontFamily: "system-ui, -apple-system, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif"
+    fontSize: "1.625rem"
+    fontWeight: 700
+    lineHeight: 1.1
+    letterSpacing: "-0.02em"
   body:
     fontFamily: "system-ui, -apple-system, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif"
     fontSize: "0.875rem"
     fontWeight: 400
     lineHeight: 1.45
     fontFeature: "tnum"
+  body-sm:
+    fontFamily: "system-ui, -apple-system, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif"
+    fontSize: "0.8125rem"
+    fontWeight: 400
+    lineHeight: 1.45
   label:
     fontFamily: "system-ui, -apple-system, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif"
     fontSize: "0.75rem"
     fontWeight: 600
+    lineHeight: 1.45
     letterSpacing: "0.04em"
   mono:
     fontFamily: "ui-monospace, SF Mono, SFMono-Regular, Menlo, Consolas, monospace"
     fontSize: "0.8125rem"
+    fontWeight: 400
+    lineHeight: 1.45
 rounded:
-  sm: "3px"
+  sm: "2px"
   md: "4px"
   pill: "999px"
 spacing:
@@ -66,6 +100,7 @@ components:
   button:
     backgroundColor: "{colors.sheet}"
     textColor: "{colors.ink}"
+    typography: "{typography.body}"
     rounded: "{rounded.md}"
     padding: "6px 12px"
   button-hover:
@@ -73,19 +108,29 @@ components:
   button-primary:
     backgroundColor: "{colors.act}"
     textColor: "{colors.act-ink}"
+    typography: "{typography.body}"
     rounded: "{rounded.md}"
     padding: "6px 12px"
-  button-disabled:
-    backgroundColor: "{colors.sheet-2}"
-    textColor: "{colors.ink-3}"
+  button-danger:
+    backgroundColor: "{colors.sheet}"
+    textColor: "{colors.bad}"
+    rounded: "{rounded.md}"
+    padding: "6px 12px"
   input:
     backgroundColor: "{colors.sheet}"
     textColor: "{colors.ink}"
+    typography: "{typography.body}"
     rounded: "{rounded.md}"
     padding: "6px 10px"
   chip-ok:
     backgroundColor: "{colors.ok-soft}"
     textColor: "{colors.ok}"
+    typography: "{typography.body-sm}"
+    rounded: "{rounded.pill}"
+    padding: "1px 8px 1px 6px"
+  chip-run:
+    backgroundColor: "{colors.run-soft}"
+    textColor: "{colors.run}"
     rounded: "{rounded.pill}"
     padding: "1px 8px 1px 6px"
   chip-warn:
@@ -98,143 +143,187 @@ components:
     textColor: "{colors.bad}"
     rounded: "{rounded.pill}"
     padding: "1px 8px 1px 6px"
-  rail-link-active:
+  chip-quiet:
+    backgroundColor: "{colors.quiet-soft}"
+    textColor: "{colors.quiet}"
+    rounded: "{rounded.pill}"
+    padding: "1px 8px 1px 6px"
+  rail:
+    backgroundColor: "{colors.rail}"
+    textColor: "{colors.rail-ink}"
+    width: "228px"
+    padding: "16px 12px"
+  rail-link-current:
     backgroundColor: "{colors.sheet}"
     textColor: "{colors.ink}"
     rounded: "{rounded.md}"
     padding: "6px 8px"
+  sheet:
+    backgroundColor: "{colors.sheet}"
+    rounded: "{rounded.md}"
   ledger-header:
     backgroundColor: "{colors.sheet-2}"
     textColor: "{colors.ink-2}"
     typography: "{typography.label}"
     padding: "8px 10px"
+  timeline-lane:
+    height: "84px"
+  timeline-step:
+    height: "11px"
+    rounded: "6px"
 ---
 
 # Design System: Amber Operator Console
 
 ## Overview
 
-**Creative North Star: "The Level Book"**
+**Creative North Star: "Locate Marks"**
 
-The console is a surveyor's field book open on a desk: a tan-brown cover rail on the left, a pale ruled page to the right, graphite ink, survey-blue ruling hairlines and one vermilion station rule. Every reading is booked against its station (an id) and closes on its source (a link to evidence or provenance). The supervisor reads a lot for a long time, so the page is dense, calm and ruled, not boxed.
+The console reads like a utility locate on a street: every specialist in a run is a painted line in its own locate colour, laid across one shared time scale, and work that has not happened yet is chalk. The page is cool poured concrete; the navigation rail and all ink are asphalt. The call plan is drawn as a transit-style line diagram, with stations per step, interchanges at handoffs, and connectors that turn only at 45 degrees. Below it, the locate timeline lets the paint grow along a moving "now" line as steps, tool calls and model calls stream in.
 
-The world is held to palette, ruling, density and the station rule. It never drifts into costume: no handwriting faces, paper textures or skeuomorphic stitching. It refuses the dark neon "mission control" dashboard and grey card grids.
+The density is that of an operator console: 14px body, tabular figures everywhere, 1px rules instead of boxes, and a ruled side column of readings rather than cards. Colour carries two independent vocabularies that never trade places. Locate paints identify who (a specialist lane). Status tones say how it went, and always arrive with an icon and a word. The world is light only, uses system faces only (the console runs offline), and is flat: depth comes from the asphalt-against-concrete contrast and from rules, not shadows.
 
-Everything renders offline on a private box: system font stacks only, no remote fonts, no CDN.
+Only the run page was recomposed in this world. The other routes (runs list, inbox, findings, trace and the rest) inherit these tokens through the shared stylesheet, but their components still carry earlier layouts; treat them as on-palette, not as exemplars of the Locate Marks composition.
 
 **Key Characteristics:**
-- Fixed cover rail (228px) plus a ruled page; content in ledgers and one ruled side column.
-- Vermilion double rule behind every id column.
-- Status is always icon + word + tone, never colour alone.
-- Flat: hairlines carry structure; one shadow exists, for the floating command palette.
-- Tabular numerals everywhere; mono only for ids, payloads and quotes.
+- Asphalt rail (228px) against a cool concrete page; asphalt ink for text and primary actions.
+- Six locate paints, one per specialist lane, stable across runs.
+- Chalk-white dashes on a grey casing for planned work; solid paint for done work.
+- Status tones are a separate vocabulary: soft fill, dark text, icon plus word.
+- 1px rules, 4px corners, no shadows on resting surfaces.
+- Every mark on the timeline is a link to its recorded event in the trace.
 
 ## Colors
 
-Warm cover, cool ruled page, one hot rule.
+Asphalt and concrete neutrals carry the page; six saturated locate paints carry identity; status tones carry state.
 
 ### Primary
-- **Survey Blue Ink** (act): links, primary buttons, focus rings, selected rows (act-soft), budget bars. The only interactive colour.
+- **Asphalt Ink** (`ink`, `act`, `station`): body text, primary button fill, the run plan's connectors and station outlines, the timeline's top rule and now line, and the 1px id-column rule. One colour does all of this deliberately: the world's only "brand" is the asphalt.
+- **Asphalt Rail** (`rail`, with `rail-2` for hover and dividers): the left navigation rail, painted full height of the page. Rail text is `rail-ink`; secondary rail text is `rail-ink-2`.
 
 ### Secondary
-- **Vermilion Station** (station): the double station rule beside id columns, the Needs-you count on the rail, and the active evidence bbox. Nothing else.
+- **Locate Paints** (`paint-blue`, `paint-green`, `paint-purple`, `paint-orange`, `paint-pink`, `paint-yellow`): one per specialist lane. A lane sets `data-paint` and everything inside it (swatch, span, step segments, model swaths, tool flags, live station) reads that one paint. Each specialist has a preferred paint it keeps across runs (bid leveling blue, spec compliance green, schedule risk purple, lead time orange, product discovery yellow, vendor discovery pink); a clash inside one run takes the next free paint. Yellow is an ochre (#b88a00) so it holds on concrete.
 
-### Neutral
-- **Field-Book Cover** (rail, rail-2) with **Cover Cream** text (rail-ink, rail-ink-2): the left rail only.
-- **Ruled Page** (page): the app ground. **Sheet** (sheet) and **Sheet Shade** (sheet-2): ledger bodies and their headers, footers, payload wells.
-- **Graphite** (ink, ink-2, ink-3): text in three strengths; ink-3 is for notes, placeholders and disabled text.
-- **Survey Ruling** (rule, rule-strong): every hairline. rule between rows, rule-strong under headers, at section tops and on control borders.
+### Tertiary
+- **Chalk** (`chalk`, cased by `chalk-casing`): planned work only. A plan node with nothing recorded yet is a chalk dash line on a grey casing in the line plan, and a chalk dash track in the timeline lane. Chalk also fills station and interchange discs, which are planned-or-open stops until lit.
+- **Survey Link Blue** (`link`): text links and every focus ring (2px outline). It is the only blue outside the paint set and the `run` tone.
 
 ### Status tones
-ok, warn, bad, quiet, each with a soft background; run reuses act. Stale is warn plus a 135-degree hatch, never a new colour.
+- **Ok / Run / Warn / Bad / Quiet** (`ok`/`ok-soft`, `run`/`run-soft`, `warn`/`warn-soft`, `bad`/`bad-soft`, `quiet`/`quiet-soft`): status chips, notices, verifier check marks and gate markers. Always a soft fill with dark text of the same family, always beside an icon and a word.
+- **Stale**: the warn pair plus a 135-degree hatch (2px stripe every 6px). Stale is never signalled by colour alone.
+- **Attention** (`attn`): the rail's count badge only.
+
+### Neutral
+- **Poured Concrete** (`page`): the page ground. Cool, not beige.
+- **Sheet** (`sheet`, `sheet-2`): ledger and form surfaces; `sheet-2` for table headers, footers, disabled controls and hover.
+- **Ink 2 / Ink 3** (`ink-2`, `ink-3`): secondary text, labels, axis ticks, notes.
+- **Rules** (`rule`, `rule-strong`): 1px hairlines between rows (`rule`) and under headers or section tops (`rule-strong`).
 
 ### Named Rules
-**The One Vermilion Rule.** Vermilion marks stations and what needs the supervisor now. It is never a button, a heading, a border on a box, or decoration.
+**The Two Vocabularies Rule.** A lane paint is never a status colour, and a status tone is never a lane identity. A failing specialist keeps its paint; the failure shows as a status chip, a red diamond check, or a gate marker.
 
-**The Icon-And-Word Rule.** No status, tone or state is conveyed by colour alone. A chip carries a lucide icon (13px) and a word; stale adds a hatch.
+**The Chalk Rule.** Chalk means planned work only. Nothing recorded is ever drawn in chalk, and nothing planned is ever drawn in paint.
+
+**The Icon And Word Rule.** Every status renders as icon plus word plus tone. Colour alone never carries a state; stale adds a hatch, skipped checks are hollow, failed checks are rotated diamonds.
 
 ## Typography
 
-**Body Font:** system-ui (with -apple-system, Segoe UI, Roboto, Helvetica Neue, Arial)
-**Mono Font:** ui-monospace (with SF Mono, Menlo, Consolas)
+**Display Font:** system-ui (with -apple-system, Segoe UI, Roboto, Helvetica Neue, Arial)
+**Body Font:** the same system sans
+**Label/Mono Font:** ui-monospace (with SF Mono, Menlo, Consolas), for ids only
 
-**Character:** The operating system's own face, set dense and numeric. It reads as instrument, not brand.
+**Character:** One plain system sans at a firm 650 weight for headings, set tight and small; the console speaks through structure and paint, not type. Mono appears only where a value is an identifier.
 
 ### Hierarchy
-- **Headline** (650, 1.5rem): page h1 in the page head. h2 is 1.25rem; section h2 drops to 1rem.
-- **Title** (650, 1rem): section heads, run-graph node titles (0.875rem).
-- **Body** (400, 0.875rem, 1.45): ledgers, forms, prose; paragraphs cap at 72ch. Secondary text is 0.8125rem.
-- **Label** (600, 0.75rem, 0.04em, uppercase): ledger and trace column headers, side-column section heads (0.8125rem, 0.05em), palette group headings.
-- **Mono** (0.8125rem): station ids, payloads, quotes, kbd hints.
+- **Display** (650, 1.5rem, tracking -0.01em): page title (the run id header).
+- **Headline** (650, 1.25rem): page-level section headings.
+- **Title** (650, 1rem): section heads above the line plan, timeline, findings and open items.
+- **Reading** (700, 1.625rem, line-height 1.1, tracking -0.02em): the side column's recorded counters (events, steps, tool calls, model calls); the wide tokens reading drops to 1.25rem. Each reading is a link into the trace.
+- **Body** (400, 0.875rem, line-height 1.45, tabular figures): all running text and table cells; paragraphs cap at 72ch.
+- **Label** (600, 0.75rem, tracking 0.04 to 0.05em, uppercase): ledger column headers, the timeline axis label, side column section headings. These name the column or section they sit on; they are never a kicker above a heading.
+- **Mono** (0.8125rem): run, result, finding and evidence ids; tool names in the plan.
 
 ### Named Rules
-**The System Face Rule.** Only the system sans and system mono stacks. No webfonts, no next/font, no remote font requests.
-
-**The Tabular Rule.** `font-variant-numeric: tabular-nums` is set on body; numbers in ledgers right-align.
+**The Mono Is For Ids Rule.** Monospace marks identifiers only. Numbers in prose and tables stay in the sans with tabular figures.
 
 ## Layout
 
-A two-column shell: a sticky 228px rail and a page column padded 24px top, 32px sides. Work pages split into a fluid main column and a 320px side column (24px gap). Spacing runs on a 4px base (4, 8, 12, 16, 24, 32). Ledger cells pad 7-8px by 10px. Below 1100px the side column drops under the main; below 760px the rail becomes a wrapping top bar and its footer hides.
+A two-column shell: the 228px asphalt rail is sticky at full viewport height, and the page column takes the rest, padded 24px top and 32px sides and bottom, with 24px between blocks. Spacing steps are 4, 8, 12, 16, 24, 32px.
+
+The run page stacks top to bottom: a header (mono id, status chip, size/mode/profile, live state with sequence number, actions) closed by a `rule-strong` hairline; the full-width line plan; then a split of the locate timeline (fluid) beside a 320px ruled side column of readings, budget, handoffs and recorded controls; findings and open items below.
+
+The locate timeline is a grid of a 232px label column and a fluid track. Every lane shares one time scale and is 84px tall, divided by dashed `rule` hairlines. Positions are percentages of the run's elapsed time, so a segment's length equals its measured duration; a 4px minimum (10px for a lane span, 3px for a model swath) only keeps an instant visible.
+
+Responsive: at 1100px the split collapses to one column. At 760px the rail becomes a wrapping top bar without its footer, page padding drops to 16px, each timeline lane's label moves above its track so the track keeps full width (tool name hidden), and findings rows restack into blocks with the id first. The line plan scrolls horizontally inside its frame rather than shrinking.
 
 ## Elevation & Depth
 
-Flat. Depth comes from tone (page, sheet, sheet-2) and hairlines (rule, rule-strong), not shadow. One overlay shadow exists, for the command palette. Run-graph nodes carry a faint 1px lift so they read as movable on the canvas.
+Flat. Resting surfaces carry no shadow; depth is the asphalt rail against the concrete page, then sheets on concrete separated by 1px rules. The single shadow token (`shadow-pop`) is reserved for transient popovers. Within the drawings, layering is literal: chalk sits on a grey casing, a live paint line sits on a 22%-opacity halo of itself, and model swaths are 32% washes of the lane paint hung under the step segments.
 
 ### Shadow Vocabulary
-- **Pop** (`box-shadow: 0 6px 18px rgb(32 38 36 / 0.16), 0 1px 3px rgb(32 38 36 / 0.12)`): command palette only.
-- **Node** (`box-shadow: 0 1px 2px rgb(32 38 36 / 0.08)`): run-graph nodes only.
+- **Pop** (`box-shadow: 0 6px 18px rgb(32 38 36 / 0.16), 0 1px 3px rgb(32 38 36 / 0.12)`): transient overlays only.
+
+### Named Rules
+**The Ruled Not Boxed Rule.** Sections sit on hairlines, not in cards. The side column is one ruled column; the timeline and line plan open on a 2px ink rule and close on a 1px `rule-strong` rule.
 
 ## Shapes
 
-Nearly square. Controls, sheets and ledgers use a 4px radius; small wells and kbd use 3px; chips and the rail count are pills. Ruling is 1px; dashed rules mark inset forms, ghost (planned) graph nodes and unverified bboxes.
+Square-ish: 4px corners on buttons, inputs, sheets and notices; 2px on swatches and check marks; full pills only for status chips and the rail count badge. Rules are 1px everywhere except the 2px ink rule that opens each drawing and the 2px now line. In the drawings, painted lines have round caps, step segments are 11px capsules, tool calls are pin flags (a 2px ink staff with a paint pennant), findings pins are 10px ink diamonds, gates are warn-outlined diamonds, and plan connectors turn only at 45 degrees.
+
+The ledger's id column is booked behind a single 1px asphalt rule on its right edge (`station`), drawn as a background so it runs the full row height; on narrow screens it drops away as rows restack.
 
 ## Components
 
 ### Buttons
-- **Shape:** gently squared (4px), 1px rule-strong border, 600 weight, icon + label with 6px gap.
-- **Default:** sheet ground, ink text. **Hover:** sheet-2, border to ink-3. **Active:** 1px press down.
-- **Primary:** act ground and border, white text. **Danger:** bad text, pale red border, no fill.
-- **Disabled:** solid muted, never translucent: sheet-2 ground, ink-3 text, rule border, not-allowed cursor.
-- **Busy:** progress cursor, 0.75 opacity.
-
-### Unserved commands
-A command the backend does not serve yet is not a disabled button. It is a muted text line (0.75rem, ink-3) with the command's icon and the reason.
+- **Shape:** gently squared (4px).
+- **Default:** sheet fill, ink text, 1px `rule-strong` border, 600 weight, 6px 12px; hover moves to `sheet-2` with an `ink-3` border; active nudges down 1px.
+- **Primary:** asphalt fill and border with white text.
+- **Danger:** sheet fill with `bad` text and a pale red border.
+- **Disabled / busy:** `sheet-2` fill, `ink-3` text, not-allowed cursor; busy drops to 75% opacity with a progress cursor.
+- **Focus:** 2px `link` outline, 2px offset (global).
 
 ### Chips
-Pill, 0.8125rem 600, soft tone ground with tone text, icon first. Tones: ok, run, warn, bad, quiet, stale (hatched).
-
-### Ledgers
-Full-width collapsed tables on sheet. Uppercase label headers on sheet-2, sticky, ruled rule-strong below; rows ruled rule; hover tint; selected rows act-soft. The first column is the station column (see below). Totals in a sheet-2 footer.
-
-### Station Rule (signature)
-Every ledger (runs, trace, findings, open items, audit) books its id in a mono station column behind a double vermilion rule: two 1px lines, 3px apart, at the column's right edge. Readings sit to the right; each value carries a closure link to its evidence or provenance.
-
-### Side column
-One ruled column, no cards: each section sits on a rule-strong top hairline with an uppercase label head. Budget bars show what is left against the cap (6px track, act fill).
+- **Style:** pill, soft tone fill, dark tone text, 600 weight at 0.8125rem, a leading status icon, then the word.
+- **Variants:** ok, run, warn, bad, quiet, and stale (warn pair plus hatch).
 
 ### Inputs / Fields
-Sheet ground, 1px rule-strong, 4px radius, 6px by 10px. Focus: 2px act outline, border to act. Labels above in 0.8125rem ink-2.
+- **Style:** sheet fill, 1px `rule-strong` border, 4px corners, 6px 10px.
+- **Focus:** 2px `link` outline flush to the field with an asphalt border.
+- **Field label:** 0.8125rem `ink-2` above the control, 4px gap.
 
 ### Navigation
-Cover rail in rail brown with cream text. Links pad 6px by 8px; hover rail-2; the current page is a cut-out of the sheet (sheet ground, ink text). Counts sit right in a vermilion pill.
+- **Rail:** asphalt, brand at top over a `rail-2` divider, links 6px 8px with 4px corners; hover `rail-2`; the current page is a concrete-sheet tab with ink text. Counts are mono pills in `attn`. Footer carries connection state and a keyboard hint.
 
-### Notices
-Neutral notices are ruled top and bottom, no box. Only bad and warn notices get a soft tone box with a tinted border.
+### Ledger
+- **Style:** sheet table; uppercase label headers on `sheet-2`, sticky; 7px 10px cells over `rule` hairlines; tabular numbers right-aligned; selected rows take `act-soft`.
+
+### Line Plan (signature)
+The call plan as a transit diagram on the concrete page. Each plan node is a line in its lane paint (10px, round caps); planned nodes are chalk dashes on a 9px grey casing; the live node carries a paint halo and a lit station with a pulsing ring. Steps are chalk stations outlined in ink with their names beneath; the live step is bold. Handoffs are 3px ink connectors between termini and interchanges, turning at 45 degrees; a handoff outside the plan is dashed. Each line ends with its status drawn as an icon-and-word chip. Lanes are focusable and selectable.
+
+### Locate Timeline (signature)
+One lane per plan node on one time scale. The label column holds a paint swatch, the node name, its tool and a status chip. In the track: the chalk plan track, the node's span, step segments (11px capsules in paint, a running step pulsing at its leading edge), model-call swaths hung beneath whose depth scales with tokens, tool-call pin flags, verifier checks (filled pass, hollow skip, red diamond fail), findings pins and gate diamonds. A 2px ink now line with a dark tag moves across all lanes. Every mark is a link to its recorded event in the trace and shows a 2px ink outline on hover or focus. A legend under the timeline keys each mark.
+
+### Readings
+The side column's counters: large 700-weight numbers above small `ink-2` names, two per row, the tokens reading spanning both. Each number links to the matching trace filter.
+
+### Motion
+New paint sprays in left to right (`clip-path` reveal, 700ms on plan lines, 560ms on steps and swaths); flags, checks and pins settle down 5px from 35% opacity (420ms); live stations and the live dot ring outward and fade. The now line glides linearly over 240ms. All use `cubic-bezier(0.16, 1, 0.3, 1)`. Under reduced motion every mark simply appears and the now line jumps.
 
 ## Do's and Don'ts
 
 ### Do:
-- **Do** book every id in a station column behind the double vermilion rule.
-- **Do** pair every status colour with an icon and a word.
-- **Do** keep the side column as ruled sections on hairlines.
-- **Do** render disabled controls solid and muted (sheet-2, ink-3).
-- **Do** show unserved commands as a muted text line with the reason.
-- **Do** use only the system font stacks and local assets.
+- **Do** give each specialist lane exactly one locate paint via `data-paint`, and keep the specialist's preferred paint across runs.
+- **Do** draw planned, unrecorded work in chalk on its grey casing, and switch to solid paint only when an event records it.
+- **Do** size every timeline segment by its measured duration on the shared scale, and model swaths by recorded tokens; never by estimate.
+- **Do** make every timeline mark and every side-column reading a link to its event or filter in the trace.
+- **Do** pair every status with its icon and word; hatch stale; use shape (hollow, diamond) for check outcomes.
+- **Do** separate sections with 1px rules and keep resting surfaces flat.
+- **Do** keep the id column booked behind a 1px asphalt rule.
 
 ### Don't:
-- **Don't** load remote fonts or anything from a CDN; the console runs with the network off.
-- **Don't** use cards or boxed tiles as structure; no grey card grids.
-- **Don't** use vermilion beyond the station rule, the rail count and the active bbox.
-- **Don't** fade disabled controls with opacity.
-- **Don't** drift into field-book costume: no handwriting, paper texture or stitching.
-- **Don't** go dark-neon "mission control".
+- **Don't** use a lane paint to mean a status, or a status tone to mark a lane.
+- **Don't** use chalk for anything recorded, or for decoration.
+- **Don't** compress, pad or round a segment's length away from its measured duration beyond the minimum visible width.
+- **Don't** set ids, counts or prose in anything but the system faces; mono is for ids only.
+- **Don't** use a dark neon mission-control canvas or a grid of grey cards for run views.
+- **Don't** bring back a coloured double rule on the id column; it is a single 1px asphalt rule.

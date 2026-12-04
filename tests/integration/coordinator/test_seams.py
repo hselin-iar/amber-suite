@@ -7,6 +7,9 @@ DOC3 handoff id. A fixture passes when `handoffs.route` schedules it (a same-run
 follow-up child run): the target and tool are known and the completed task validates against the
 receiver's model. Receivers come from the registry, or the fakes over the published task models
 (`tests/fakes/receivers.py`) until the receiving specialist registers.
+
+Receiver-owned seam folders (`fixtures/<receiver>/seams/`, e.g. the reviewer's seven senders)
+hold bare tasks: the folder names the receiver, the file stem the sender and the tool.
 """
 
 from __future__ import annotations
@@ -28,10 +31,14 @@ from amber.core.coordinator.handoffs import (
     Source,
     route,
 )
+from amber.specialists.reviewer import ReviewerSpecialist
 from tests.fakes.receivers import receiver_registry
 from tests.integration.coordinator.harness import Completion
 
-SEAMS = Path(__file__).resolve().parents[3] / "fixtures" / "seams"
+FIXTURE_ROOT = Path(__file__).resolve().parents[3] / "fixtures"
+SEAMS = FIXTURE_ROOT / "seams"
+RECEIVER_FOLDERS: dict[str, SpecialistId] = {"reviewer": "reviewer_challenger"}
+"""`fixtures/<folder>/seams/` -> the receiver that owns the folder's bare task fixtures."""
 SENDER_BY_PREFIX = {
     "BL": "bid_leveling",
     "SC": "spec_submittal_compliance",
@@ -45,6 +52,9 @@ SENDER_BY_PREFIX = {
 
 def run_seam(path: Path) -> SameRun | FollowUp | AsOpenItem | Dropped:
     raw: dict[str, Any] = json.loads(path.read_text())
+    receiver = RECEIVER_FOLDERS.get(path.parent.parent.name)
+    if receiver is not None and "target_specialist" not in raw:
+        raw = {"handoff": _bare_handoff(path, receiver, raw)}
     body = raw.get("handoff", raw)
     sender = cast(
         SpecialistId,
@@ -61,7 +71,24 @@ def run_seam(path: Path) -> SameRun | FollowUp | AsOpenItem | Dropped:
     )
 
 
-FIXTURES = sorted(SEAMS.glob("*.json")) if SEAMS.exists() else []
+def _bare_handoff(path: Path, receiver: SpecialistId, task: dict[str, Any]) -> dict[str, Any]:
+    """A receiver folder's bare task as the sender's REVIEW_REQUESTED handoff."""
+    pairwise = path.stem.endswith("-pairwise")
+    ids = task.get("target_finding_ids") or [task.get("comparison_finding_id")]
+    return {
+        "target_specialist": receiver,
+        "tool": "reviewer.challenge_pairwise" if pairwise else "reviewer.review_findings",
+        "task": task,
+        "reason_code": "REVIEW_REQUESTED",
+        "finding_ids": ids,
+        "mode": "same_run",
+    }
+
+
+FIXTURES = (sorted(SEAMS.glob("*.json")) if SEAMS.exists() else []) + sorted(
+    p for folder in RECEIVER_FOLDERS for p in (FIXTURE_ROOT / folder / "seams").glob("*.json")
+)
+assert ReviewerSpecialist.id == "reviewer_challenger"  # imported to register the receiver
 
 
 @pytest.mark.parametrize("path", FIXTURES, ids=lambda p: p.stem)

@@ -1,0 +1,33 @@
+{
+  "access": {
+    "price_view": false,
+    "roles": [
+      "it_security_owner"
+    ]
+  },
+  "caller": "amber",
+  "correlation_id": "COR-SYN-DP-AUDIT_RUN-1",
+  "deployment_profile_id": "private",
+  "document_ids": [],
+  "item_ids": [],
+  "jurisdiction_profile_id": "private_us_conservative",
+  "mode": "OFFLINE_SNAPSHOT",
+  "options": {
+    "cursor": null,
+    "max_findings": null,
+    "response_format": "concise",
+    "size_hint": null
+  },
+  "package_id": "SYN-DC1-GEN",
+  "project_id": "P-SYN-DC1",
+  "request_id": "REQ-SYN-DP-AUDIT_RUN-1",
+  "schema_version": "1.0.0",
+  "snapshot_id": null,
+  "task": {
+    "canary_set_id": "SYN-CANARY-dc1",
+    "capture_ref": "capture:SYN-CAP-1",
+    "run_ref": {
+      "correlation_id": "COR-SYN-DC1-RUN-7"
+    }
+  }
+}

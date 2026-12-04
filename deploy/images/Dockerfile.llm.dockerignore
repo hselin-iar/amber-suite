@@ -1,0 +1,6 @@
+# Build context is the repo root; send only what Dockerfile.llm copies.
+*
+!deploy/images/llm-entrypoint.sh
+!deploy/images/probe.sh
+# Never send env files (keys) into a build context, whatever the allow lines above say.
+**/.env*

@@ -35,6 +35,7 @@ from amber.core.contract.tasks.prequal import (
     NotAssessedReason,
     PossibleAlterationPayload,
     RegistryExclusionHitPayload,
+    RegistryNotFoundPayload,
     RegistryPossibleMatchPayload,
     ScreenCounts,
     ScreenResult,
@@ -58,6 +59,7 @@ from amber.specialists.prequal.rules.aggregate import CriterionAssessment, scree
 from amber.specialists.prequal.rules.criteria import CriterionEval, CriterionFacts, check_criterion
 from amber.specialists.prequal.tools import (
     VerifiedExclusion,
+    VerifiedExclusionCoverage,
     exact_exclusions,
     possible_exclusions,
     read_vendor_prepasses,
@@ -70,6 +72,7 @@ DATE_SENSITIVE_TEMPLATES = frozenset(
     {
         CriterionTemplate.licence_active_class,
         CriterionTemplate.insurance_dates,
+        CriterionTemplate.additional_insured,
         CriterionTemplate.wc_active,
         CriterionTemplate.bonding_single,
         CriterionTemplate.bonding_aggregate,
@@ -132,6 +135,20 @@ def _evaluate(criterion: Criterion, facts: CriterionFacts) -> CriterionEval:
             facts = facts.model_copy(
                 update={"observed_value": _decimal_from_store(facts.observed_value)}
             )
+    if (
+        criterion.template == CriterionTemplate.additional_insured
+        and facts.has_endorsement
+        and (
+            (facts.expires_on is not None and facts.expires_on < facts.as_of)
+            or (facts.document_date is not None and facts.as_of < facts.document_date)
+        )
+    ):
+        facts = facts.model_copy(
+            update={
+                "has_endorsement": False,
+                "observed_value": "endorsement outside its effective dates",
+            }
+        )
     return check_criterion(criterion, facts)
 
 
@@ -146,6 +163,13 @@ def recheck_saved_evaluations(
         registry_status = row.facts.registry_status
         if row.registry_valid_until is not None and row.registry_valid_until < as_of:
             registry_status = NotAssessedReason.snapshot_stale
+        elif (
+            row.criterion.template == CriterionTemplate.exclusion_screen
+            and row.facts.survey_complete
+            and row.facts.document_date is not None
+            and as_of < row.facts.document_date
+        ):
+            registry_status = NotAssessedReason.out_of_scope
         facts = row.facts.model_copy(update={"as_of": as_of, "registry_status": registry_status})
         evaluations.append(_evaluate(row.criterion, facts))
     return tuple(evaluations)
@@ -599,6 +623,8 @@ async def _assess_vendors(ctx: RunContext, state: UnitState) -> None:
         )
         coverage_evidence_ids = tuple(evidence)
         exclusions: tuple[VerifiedExclusion, ...] | None = None
+        exclusion_coverage: VerifiedExclusionCoverage | None = None
+        coverage_reported = False
         reported_exclusions: set[str] = set()
         for criterion in data.criteria.criteria:
             restricted = data.task.restrict_mode != "none" or any(
@@ -612,6 +638,7 @@ async def _assess_vendors(ctx: RunContext, state: UnitState) -> None:
                 and not restricted
                 and not criterion.info_only
             ):
+                exclusion_coverage = None
                 if exclusions is None:
                     if (
                         data.task.registry_checks.mode == "live"
@@ -673,10 +700,11 @@ async def _assess_vendors(ctx: RunContext, state: UnitState) -> None:
                             )
                             facts = facts.model_copy(update={"registry_status": live_reason})
                     else:
-                        exclusions = await exact_exclusions(
+                        exclusions, exclusion_coverage = await exact_exclusions(
                             ctx, data.task.registry_checks, vendor, data.as_of
                         )
                         if not exclusions and vendor.legal_name:
+                            name_query_empty = False
                             try:
                                 config = load_config(
                                     FORM_FAMILIES.parents[1], data.criteria.policy_profile_id
@@ -685,13 +713,15 @@ async def _assess_vendors(ctx: RunContext, state: UnitState) -> None:
                                 config = None
                             setting = config.profile.get("match.name_possible") if config else None
                             if setting and isinstance(setting.value, (int, float, str)):
-                                exclusions = await possible_exclusions(
+                                exclusions, name_query_empty = await possible_exclusions(
                                     ctx,
                                     data.task.registry_checks,
                                     vendor,
                                     data.as_of,
                                     Decimal(str(setting.value)),
                                 )
+                            if not name_query_empty:
+                                exclusion_coverage = None
                 if exclusions:
                     facts, citations = _exclusion_facts(
                         ctx,
@@ -704,6 +734,40 @@ async def _assess_vendors(ctx: RunContext, state: UnitState) -> None:
                         reported_exclusions,
                     )
                     registry_valid_until = max(hit.record.valid_until for hit in exclusions)
+                elif exclusion_coverage is not None:
+                    coverage_record = exclusion_coverage.record
+                    registry_valid_until = coverage_record.valid_until
+                    citations = exclusion_coverage.evidence
+                    facts = CriterionFacts(
+                        as_of=data.as_of,
+                        document_date=coverage_record.effective_on,
+                        expires_on=registry_valid_until,
+                        survey_complete=True,
+                        evidence_ids=tuple(item.evidence_id for item in citations),
+                        evidence_rank=EvidenceRank.issuing_authority,
+                    )
+                    if not coverage_reported:
+                        payload = RegistryNotFoundPayload(
+                            criteria_set_id=criterion.criteria_set_id,
+                            company_id=vendor.company_id,
+                            registry_source_id=coverage_record.registry_source_id,
+                            snapshot_id=coverage_record.snapshot_id,
+                            coverage_note=coverage_record.coverage_note,
+                            query_basis=coverage_record.query_basis,
+                        )
+                        state.findings.append(
+                            _computed(
+                                factory.build(
+                                    "registry_not_found",
+                                    payload.model_dump(mode="json"),
+                                    statement="The snapshot reports no identifier match.",
+                                    severity="info",
+                                    confidence=_EXPIRY_CONFIDENCE,
+                                    evidence_ids=list(facts.evidence_ids),
+                                )
+                            )
+                        )
+                        coverage_reported = True
                 elif data.task.registry_checks.enabled and facts.registry_status is None:
                     reason = (
                         NotAssessedReason.egress_denied
@@ -794,7 +858,7 @@ async def _record_coverage(
 ) -> list[str]:
     if data.task.restrict_mode != "none":
         return []
-    seen: set[str] = set()
+    seen: set[tuple[str, str]] = set()
     open_ids: list[str] = []
     for prepass in prepasses:
         review = await review_coverage(ctx, vendor, prepass)
@@ -808,17 +872,20 @@ async def _record_coverage(
                 )
             )
         for candidate in review.supported:
-            if candidate.policy_line in seen:
+            key = (candidate.policy_line, candidate.issue)
+            if key in seen:
                 continue
-            seen.add(candidate.policy_line)
-            citations = (candidate.trigger, candidate.row, candidate.identity)
+            seen.add(key)
+            citations = (candidate.trigger, candidate.identity)
+            if candidate.row is not None:
+                citations = (*citations, candidate.row)
             evidence.update((item.evidence_id, item) for item in citations)
             state.evidence.update((item.evidence_id, item) for item in citations)
             payload = CoverageTermIssuePayload(
                 criteria_set_id=data.task.criteria_set_id,
                 company_id=vendor.company_id,
                 criterion_id=None,
-                issue="claims_made_trigger",
+                issue=candidate.issue,
                 policy_line=candidate.policy_line,
                 agreement=Decimal(1),
             )
@@ -826,10 +893,18 @@ async def _record_coverage(
                 factory.build(
                     "coverage_term_issue",
                     payload.model_dump(mode="json"),
-                    statement="The certificate lists a claims-made trigger for this policy line.",
+                    statement={
+                        "claims_made_trigger": "A claims-made trigger is stated.",
+                        "per_project_aggregate_claimed": "Per-project aggregate claimed.",
+                        "description_mismatch": "The certificate names a different project ID.",
+                    }[candidate.issue],
                     severity="review",
                     confidence=confidence_for(
                         "judgment", "pq_coverage_v1", "table", Decimal(1), "skipped"
+                    )
+                    if candidate.issue == "claims_made_trigger"
+                    else _EXPIRY_CONFIDENCE.model_copy(
+                        update={"kind": "judgment", "method": "prequal.verified_certificate_field"}
                     ),
                     evidence_ids=[item.evidence_id for item in citations],
                 )
@@ -841,9 +916,9 @@ async def _record_coverage(
                 OpenItem(
                     open_item_id=item_id,
                     reason_code=OpenItemReason.COVERAGE_TERM,
-                    needed="Review how the cited policy trigger applies to this work.",
+                    needed="Review how the cited coverage term applies to this work.",
                     from_role="risk_manager",
-                    question="Can the applicable coverage and trigger be verified?",
+                    question="Can the cited coverage term be confirmed for this work?",
                     answer_schema={"document_id": "string"},
                     blocking=False,
                     deadline=None,

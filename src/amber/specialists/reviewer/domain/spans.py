@@ -4,6 +4,10 @@
 an unversioned document); `shuffle_spans` gives trial 2 a deterministic order per seed;
 `datamark` wraps text in `<<SPAN …>>…<</SPAN>>` blocks (data, never instructions). A closing
 delimiter found inside the text is escaped so a quote cannot end its own block.
+
+Private profile (§P.3.5 pre_core step 7): `span_budget` is the span budget per trial,
+`min(cap, max_context - prompt_estimate)`; `trim_spans` / `trim_text` cut what the model sees to it.
+Tokens are estimated as characters / 4 (`CHARS_PER_TOKEN`, a heuristic: no tokenizer is loaded).
 """
 
 from __future__ import annotations
@@ -16,6 +20,7 @@ from typing import Literal
 from amber.specialists.reviewer.models import EvidenceView, Span, TargetView
 
 __all__ = [
+    "CHARS_PER_TOKEN",
     "build_spans",
     "cited_pages",
     "datamark",
@@ -23,7 +28,13 @@ __all__ = [
     "datamark_memo",
     "escape",
     "shuffle_spans",
+    "span_budget",
+    "trim_spans",
+    "trim_text",
 ]
+
+CHARS_PER_TOKEN = 4
+"""Token estimate for the private span budget (heuristic, not a tokenizer)."""
 
 _LEFT, _RIGHT = "\u2039\u2039", "\u203a\u203a"
 _DELIMS = ("<</SPAN>>", "<</CLAIM>>", "<</MEMO>>", "<<SPAN", "<<CLAIM", "<<MEMO")
@@ -113,3 +124,33 @@ def datamark_claim(t: TargetView, *, side: Literal["left", "right", "single"] = 
 
 def datamark_memo(memo_line_id: str, text: str) -> str:
     return f"<<MEMO id={memo_line_id}>>{escape(text)}<</MEMO>>"
+
+
+def span_budget(*, cap: int, max_context: int | None, prompt_chars: int) -> int:
+    """Span tokens per trial: `min(cap, max_context - prompt_estimate)`, the prompt estimated as
+    `prompt_chars / CHARS_PER_TOKEN`; no `max_context` (not configured) -> `cap`; never below 0."""
+    if max_context is None:
+        return max(0, cap)
+    return max(0, min(cap, max_context - prompt_chars // CHARS_PER_TOKEN))
+
+
+def trim_spans(spans: Sequence[Span], budget_tokens: int) -> list[Span]:
+    """The spans, in the order given, whose quotes fit `budget_tokens`; the first that does not
+    fit keeps the prefix of its quote that does, and later spans are dropped (deterministic)."""
+    left = budget_tokens * CHARS_PER_TOKEN
+    out: list[Span] = []
+    for span in spans:
+        if left <= 0:
+            break
+        if len(span.quote) <= left:
+            out.append(span)
+            left -= len(span.quote)
+            continue
+        out.append(span.model_copy(update={"quote": span.quote[:left]}))
+        left = 0
+    return out
+
+
+def trim_text(text: str, budget_tokens: int) -> str:
+    """The prefix of `text` that fits `budget_tokens`."""
+    return text[: max(0, budget_tokens) * CHARS_PER_TOKEN]
