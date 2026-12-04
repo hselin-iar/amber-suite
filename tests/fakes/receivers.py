@@ -13,12 +13,26 @@ from collections.abc import Mapping
 from typing import ClassVar
 
 from amber.core.contract.base import SpecialistId, StrictModel
-from amber.core.contract.tasks import lead_time, prequal, product_discovery, vendor_discovery
+from amber.core.contract.tasks import (
+    bid_leveling,
+    compliance,
+    lead_time,
+    prequal,
+    product_discovery,
+    reviewer,
+    vendor_discovery,
+)
 from amber.core.specialist import SPECIALISTS, BaseSpecialist, ToolEntry
 
 __all__ = ["RECEIVER_TASKS", "receiver_registry"]
 
 RECEIVER_TASKS: Mapping[SpecialistId, Mapping[str, type[StrictModel]]] = {
+    "bid_leveling": bid_leveling.TOOL_TASKS,
+    "spec_submittal_compliance": {
+        "compliance.build_requirement_set": compliance.BuildRequirementSetTask,
+        "compliance.check_submittal": compliance.CheckSubmittalTask,
+        "compliance.check_candidate": compliance.CheckCandidateTask,
+    },
     "product_discovery": product_discovery.TASK_MODELS,
     "vendor_discovery": vendor_discovery.TASK_MODELS,
     # DOC3-lead_time_prediction tool names
@@ -31,6 +45,10 @@ RECEIVER_TASKS: Mapping[SpecialistId, Mapping[str, type[StrictModel]]] = {
         "prequal.build_criteria_set": prequal.BuildCriteriaSetTask,
         "prequal.assess_vendors": prequal.AssessVendorsTask,
         "prequal.check_expiry": prequal.CheckExpiryTask,
+    },
+    "reviewer_challenger": {
+        "reviewer.review_findings": reviewer.ReviewFindingsTask,
+        "reviewer.challenge_pairwise": reviewer.ChallengePairwiseTask,
     },
 }
 

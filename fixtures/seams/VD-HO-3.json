@@ -1,0 +1,17 @@
+{
+  "target_specialist": "reviewer_challenger",
+  "tool": "reviewer.review_findings",
+  "task": {
+    "target_finding_ids": [
+      "F-CZSPJANPIM3NK23V32XL2AHUJA"
+    ],
+    "check_kinds": [
+      "source_support"
+    ]
+  },
+  "reason_code": "REVIEW_REQUESTED",
+  "finding_ids": [
+    "F-CZSPJANPIM3NK23V32XL2AHUJA"
+  ],
+  "mode": "same_run"
+}
