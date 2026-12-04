@@ -330,7 +330,7 @@ async def fetch_source_page(
         return PreparedSource(error_code="EGRESS_DENIED")
     if not key:
         return PreparedSource(error_code="POLICY_BLOCKED")
-    fetched = await ctx.fetch.fetch(target, purpose="verify_candidate")
+    fetched = await ctx.fetch.fetch(target, purpose="fetch.verify_candidate")
     if isinstance(fetched, FetchRefused):
         return PreparedSource(error_code=fetched.code)
     receipt = fetched.receipt

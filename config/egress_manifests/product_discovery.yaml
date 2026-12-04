@@ -1,14 +1,12 @@
 # Egress manifest of `product_discovery` (EgressManifest, DOC3-private_deployment §P.2.3, §P.3.1).
 # Owner track amends: Track C owns this file and lists its field paths and any further purposes;
-# Track A reviews. Source: DOC3-private_deployment §P.3.1 A-DP-2 plan line (core.llm purposes for every specialist); fetch.page / search.query are added by the owner with their allowlist entry ids (blocked in private).
-# fields_sent is empty until the owner lists the paths: a call that sends field paths is refused
-# (PD-2 NOT_IN_MANIFEST) until then. BYOK entries carry an `internal` ceiling until the owner
-# sets its own (placeholder; the AllowEntry ceiling also applies, PD-3).
+# Track A reviews. Source: DOC3-private_deployment §P.3.1 A-DP-2 plan line (core.llm purposes for every specialist);
+# external fetch.robots / fetch.verify_candidate / search.query entries are added once cloud AllowEntry ids are defined (blocked in private).
 specialist_id: product_discovery
 version: 0.1.0
 entries:
-  - {kind: model, purpose: llm.chat, destination_ref: "local:llm", max_class: confidential, fields_sent: []}
-  - {kind: model, purpose: llm.vision, destination_ref: "local:llm", max_class: confidential, fields_sent: []}
+  - {kind: model, purpose: llm.chat, destination_ref: "local:llm", max_class: confidential, fields_sent: ["messages.*", "response_schema", "tools.*"]}
+  - {kind: model, purpose: llm.vision, destination_ref: "local:llm", max_class: confidential, fields_sent: ["messages.*", "response_schema", "tools.*"]}
   - {kind: model, purpose: checker.check, destination_ref: "local:checker", max_class: confidential, fields_sent: []}
-  - {kind: model, purpose: llm.chat, destination_ref: "byok-primary", max_class: internal, fields_sent: []}
-  - {kind: model, purpose: llm.vision, destination_ref: "byok-primary", max_class: internal, fields_sent: []}
+  - {kind: model, purpose: llm.chat, destination_ref: "byok-primary", max_class: internal, fields_sent: ["messages.*", "response_schema", "tools.*"]}
+  - {kind: model, purpose: llm.vision, destination_ref: "byok-primary", max_class: internal, fields_sent: ["messages.*", "response_schema", "tools.*"]}
