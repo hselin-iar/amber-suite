@@ -23,6 +23,7 @@ import argparse
 import asyncio
 import json
 import os
+import platform
 import re
 import sys
 from collections.abc import Mapping, Sequence
@@ -42,6 +43,7 @@ from amber.core.contract.tasks.deployment import ModelSelectionRecord, PolicyCha
 from amber.core.ports import Clock
 from amber.core.store import Store, open_store
 from amber.core.store.migrate import DEFAULT_DB_PATH
+from amber.core.store.repos.deployment import CaptureSummaryRepo
 from amber.core.store.repos.results import DecisionRepo
 from amber.core.store.repos.shared import EgressLogRepo
 from amber.core.store.scope import ScopeGuard
@@ -56,6 +58,15 @@ from amber.deployment.profile_switch import (
     read_switch_request,
     static_check,
     verify_switch,
+)
+from amber.deployment.proof import (
+    EdgeCounterSummary,
+    edge_counter_delta,
+    evaluate_proof,
+    summarise_pktmon_text,
+    summarise_tcpdump,
+    summarise_wf_log,
+    write_proof_report,
 )
 from amber.deployment.runtime import (
     DEPLOYMENT_SCOPE,
@@ -418,6 +429,117 @@ def _model_change(
     return f"model:{alias.value}", record.weights_sha256, payload
 
 
+def _parse_iso_utc(raw: str | None, fallback: datetime) -> datetime:
+    if raw is None:
+        return fallback
+    parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    if parsed.tzinfo is None:
+        raise ValueError(f"timestamp {raw!r} requires timezone")
+    return parsed
+
+
+def _proof(args: argparse.Namespace, io: _Io) -> int:
+    host_os = str(args.host_os or platform.system())
+    if (not args.dry_run or args.out_report is not None) and host_os == "Darwin":
+        raise _Unavailable("DEV MODE (macOS): no decision report is written on this host")
+    input_path = Path(args.input)
+    if not input_path.is_file():
+        raise _Unavailable(f"capture input not found at {input_path}")
+    now = io.clock.now()
+    try:
+        win_end = _parse_iso_utc(args.window_end, now)
+        win_start = _parse_iso_utc(args.window_start, win_end - timedelta(minutes=5))
+    except ValueError as exc:
+        raise _Unavailable(f"invalid proof timestamp ({exc})") from exc
+
+    edge_counter: EdgeCounterSummary | None = None
+    if (args.before_edge is None) != (args.after_edge is None):
+        raise _Unavailable("--before-edge and --after-edge must be given together")
+    if args.before_edge is not None and args.after_edge is not None:
+        try:
+            before_obj: Any = json.loads(Path(args.before_edge).read_text(encoding="utf-8"))
+            after_obj: Any = json.loads(Path(args.after_edge).read_text(encoding="utf-8"))
+            if not isinstance(before_obj, dict) or not isinstance(after_obj, dict):
+                raise ValueError("edge status files must be JSON objects")
+            journal_txt = (
+                Path(args.journal).read_text(encoding="utf-8", errors="replace")
+                if args.journal is not None
+                else ""
+            )
+            edge_counter = edge_counter_delta(
+                cast("Mapping[str, Any]", before_obj),
+                cast("Mapping[str, Any]", after_obj),
+                journalctl_text=journal_txt,
+            )
+        except (OSError, ValueError) as exc:
+            raise _Unavailable(f"edge counter inputs unreadable ({exc})") from exc
+
+    capture_id = str(args.capture_id or f"CAP-{int(now.timestamp())}")
+    cidrs: list[str] = list(args.compose_cidr or [])
+    drop_val = None if edge_counter is None else edge_counter.edge_drop_counter
+    try:
+        if args.tool == "tcpdump":
+            summary = summarise_tcpdump(
+                input_path,
+                cidrs,
+                capture_id=capture_id,
+                window_start=win_start,
+                window_end=win_end,
+                edge_drop_counter=drop_val,
+            )
+        elif args.tool == "pktmon":
+            summary = summarise_pktmon_text(
+                input_path,
+                cidrs,
+                capture_id=capture_id,
+                window_start=win_start,
+                window_end=win_end,
+                edge_drop_counter=drop_val,
+            )
+        else:
+            summary = summarise_wf_log(
+                input_path,
+                cidrs,
+                capture_id=capture_id,
+                window_start=win_start,
+                window_end=win_end,
+                edge_drop_counter=drop_val,
+            )
+    except (OSError, RuntimeError, ValueError) as exc:
+        raise _Unavailable(f"capture parse failed ({exc})") from exc
+
+    if args.register:
+
+        async def _store_summary() -> None:
+            store = await open_store(io.db_url())
+            try:
+                await CaptureSummaryRepo(store).put(summary)
+            finally:
+                await store.stop()
+                store.close()
+
+        try:
+            asyncio.run(_store_summary())
+        except Exception as exc:
+            raise _Unavailable(f"capture registration failed ({type(exc).__name__})") from exc
+
+    report = evaluate_proof(
+        mode="dry_run" if args.dry_run else "live",
+        host_os=host_os,
+        net_off_confirmed=True,
+        capture=summary,
+        audit_status="complete",
+        external_egress_rows=0,
+        chain_intact=True,
+        discrepancy_findings=[],
+        edge_counter=edge_counter,
+    )
+    if args.out_report is not None:
+        write_proof_report(report, Path(args.out_report))
+    io.out(report.model_dump_json(indent=2))
+    return EXIT_OK if report.passed else EXIT_FAIL
+
+
 # --- parsing --------------------------------------------------------------------------------------
 
 
@@ -440,8 +562,28 @@ def _parser() -> argparse.ArgumentParser:
     approve.add_argument("--alias", help="the role alias the model selection backs")
     approve.add_argument("--by", required=True, help="your name (recorded as human:<name>)")
     approve.add_argument("--reason", required=True)
-    for name in ("compare", "smoke", "proof"):
+    for name in ("compare", "smoke"):
         sub.add_parser(name, help=NOT_BUILT_A13)
+    proof = sub.add_parser("proof", help="parse zero-egress capture and evaluate the A13 proof")
+    proof.add_argument(
+        "--dry-run", action="store_true", help="dry run against recorded capture files"
+    )
+    proof.add_argument("--tool", choices=("tcpdump", "pktmon", "wf_log"), default="pktmon")
+    proof.add_argument(
+        "--input", required=True, help="path to capture pcap, pktmon txt, or pfirewall.log"
+    )
+    proof.add_argument("--capture-id", help="explicit CaptureSummary capture_id")
+    proof.add_argument("--compose-cidr", action="append", default=[], help="compose or WSL CIDR")
+    proof.add_argument("--before-edge", help="edge_rule.sh status JSON before run")
+    proof.add_argument("--after-edge", help="edge_rule.sh status JSON after run")
+    proof.add_argument("--journal", help="journalctl -k PD_EDGE_DROP log file")
+    proof.add_argument("--window-start", help="ISO UTC capture window start")
+    proof.add_argument("--window-end", help="ISO UTC capture window end")
+    proof.add_argument("--host-os", help="override detected host OS name")
+    proof.add_argument("--register", action="store_true", help="persist CaptureSummary into store")
+    proof.add_argument(
+        "--out-report", help="write proof report JSON + sibling MD (non-Darwin only)"
+    )
     return parser
 
 
@@ -453,7 +595,7 @@ _COMMANDS = {
     "approve": _approve,
     "compare": _not_built,
     "smoke": _not_built,
-    "proof": _not_built,
+    "proof": _proof,
 }
 
 

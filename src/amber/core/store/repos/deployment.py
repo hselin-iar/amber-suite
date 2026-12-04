@@ -67,10 +67,28 @@ class SecurityEventRepo:
 
 
 class CaptureSummaryRepo:
-    """Read side of `CaptureSummary` (registered by `make private-proof`)."""
+    """Read/write repository for `CaptureSummary` (registered by `make private-proof`)."""
 
     def __init__(self, store: Store) -> None:
         self._store = store
+
+    async def put(self, summary: CaptureSummary) -> None:
+        """Persist one `CaptureSummary` idempotently by `capture_id`."""
+        values = summary.model_dump(mode="python")
+
+        def op(conn: Connection) -> None:
+            existing = conn.execute(
+                select(capture_summary).where(capture_summary.c.capture_id == summary.capture_id)
+            ).first()
+            if existing is None:
+                conn.execute(insert(capture_summary).values(**values))
+                return
+            if as_dict(existing) != values:
+                raise ValueError(
+                    f"capture_id {summary.capture_id!r} already registered with different data"
+                )
+
+        await self._store.write(op)
 
     def get(self, ref: str) -> CaptureSummary | None:
         """By `capture:<capture_id>` or the registered `sha256:<hex>` file hash; None when not
