@@ -77,13 +77,30 @@ def test_parent_path_takes_the_class_of_its_children() -> None:
     assert result.data_class == "price"
     sibling = classify(["projectx"], [], registry=registry, policy=POLICY)
     assert sibling.policy_class == "unclassified"
+    # a parent with no row of its own stays unclassified, but a price row under it keeps `price`
+    price_only = ClassRegistry.model_validate(
+        {
+            "version": "syn-1",
+            "basis": "synthetic",
+            "rows": {
+                "bid.total": {"policy_class": "confidential", "price": True, "basis": "synthetic"}
+            },
+        }
+    )
+    unrowed = classify(["bid"], [], registry=price_only, policy=POLICY)
+    assert unrowed.policy_class == "unclassified"
+    assert unrowed.unclassified_paths == ["bid"]
+    assert unrowed.data_class == "price"
 
 
 def test_unknown_field_is_unclassified() -> None:
     result = _classify(["project.name", "unknown.field", "project"])
     assert result.policy_class == "unclassified"
     assert result.unclassified_paths == ["project", "unknown.field"]
-    assert result.data_class == "vendor_confidential"
+    # `project` has no row of its own but carries project.bids.total (price) below it
+    assert result.data_class == "price"
+    only_unknown = _classify(["unknown.field"])
+    assert only_unknown.data_class == "vendor_confidential"
 
 
 def test_free_text_doc_types() -> None:

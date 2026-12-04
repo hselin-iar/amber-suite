@@ -53,17 +53,16 @@ def lookup(path: str, registry: ClassRegistry) -> ClassRow | None:
 def covered_rows(path: str, registry: ClassRegistry) -> list[ClassRow]:
     """Rows for data a path can carry: its own row (`lookup`) plus every row at or below it
     (a key that, without `.*`, equals the path or starts with `path.`). Sending a parent object
-    sends its children, so the parent is never classed below them. Empty when the path itself
-    has no row (unclassified)."""
+    sends its children, so the parent is never classed below them. A path with no row of its
+    own is still unclassified (the caller checks `lookup`), but its children's rows are returned
+    so a price row under it keeps the payload at `price`."""
     own = lookup(path, registry)
-    if own is None:
-        return []
     below = [
         row
         for key, row in registry.rows.items()
         if (stem := key.removesuffix(".*")) == path or stem.startswith(path + ".")
     ]
-    return [own, *below]
+    return [own, *below] if own is not None else below
 
 
 def trace_class(row: ClassRow) -> TraceDataClass:
@@ -85,11 +84,9 @@ def classify(
     policy_class: PolicyClass = "public"
     data_class: TraceDataClass = "public"
     for path in field_paths:
-        rows = covered_rows(path, registry)
-        if not rows:
+        if lookup(path, registry) is None:
             unclassified.append(path)
-            continue
-        for row in rows:
+        for row in covered_rows(path, registry):
             if POLICY_ORDER[row.policy_class] > POLICY_ORDER[policy_class]:
                 policy_class = row.policy_class
             if TRACE_ORDER[trace_class(row)] > TRACE_ORDER[data_class]:
