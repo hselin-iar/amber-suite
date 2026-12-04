@@ -13,6 +13,7 @@ from __future__ import annotations
 import hashlib
 import importlib
 import itertools
+import os
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -52,9 +53,13 @@ from amber.core.store.repos import EventContext, EvidenceRepo, FindingRepo, Pend
 from amber.core.store.scope import ScopeGuard
 
 if TYPE_CHECKING:
+    from amber.core.fetch.fetch_http import HostPacer, HttpFetch
     from amber.core.fetch.gateway import FetchGateway
     from amber.core.llm.gateway import LLMGateway
+    from amber.core.llm.models import ModelsFile
     from amber.core.store.engine import Store
+    from amber.deployment import DeploymentRuntime
+    from amber.deployment.runtime import RunBinding
 
 __all__ = [
     "CONFIG_ROOT",
@@ -64,6 +69,8 @@ __all__ = [
     "RunBlobs",
     "RunEvents",
     "StoreHandle",
+    "build_http_fetch",
+    "build_llm_gateway",
     "build_run_context",
     "load_jurisdiction",
     "load_rulepack",
@@ -71,7 +78,19 @@ __all__ = [
     "sink_writer",
 ]
 
-CONFIG_ROOT = Path(__file__).resolve().parents[3] / "config"
+PROFILE_PATH_ENV = "AMBER_PROFILE_PATH"
+
+
+def _config_root() -> Path:
+    """Two levels above `AMBER_PROFILE_PATH` (`<root>/profiles/<id>.yaml`, as `load_profile`
+    reads it), so an installed image finds its mounted config; else the repo's `config/`."""
+    profile_path = os.environ.get(PROFILE_PATH_ENV)
+    if profile_path:
+        return Path(profile_path).resolve().parent.parent
+    return Path(__file__).resolve().parents[3] / "config"
+
+
+CONFIG_ROOT = _config_root()
 
 SPECIALIST_MODULES: tuple[str, ...] = (
     "amber.specialists.bid_leveling",
@@ -105,6 +124,60 @@ def load_rulepack(folder: str, root: Path = CONFIG_ROOT) -> RulePackView:
     """`config/rulepacks/<folder>.yaml`, or an empty view for a specialist without one yet."""
     path = root / "rulepacks" / f"{folder}.yaml"
     return RulePackView.load(path) if path.exists() else RulePackView.empty(folder)
+
+
+# --- guarded HTTP (DOC3-private_deployment §P.12; A12 12d) ---------------------------------------
+
+GUARDED_PROFILES = frozenset({"private", "hybrid"})
+"""Profiles whose model calls never run on the A5 allow-all egress stub."""
+
+
+def build_llm_gateway(
+    models: ModelsFile,
+    profile_id: str,
+    *,
+    runtime: DeploymentRuntime | None = None,
+    environ: Mapping[str, str] | None = None,
+) -> LLMGateway:
+    """`ctx.llm`. With a deployment runtime every request goes through its egress guard (its
+    client factory and call context, injected together) and a LOCAL alias whose service is not
+    healthy is MODEL_UNAVAILABLE before any request. Without one the A5 allow-all egress stub
+    stays, which is refused for a `private` or `hybrid` profile (by id, or any profile with a
+    LOCAL entry) and once a guard is installed
+    (RuntimeError): those must never fall back to the stub."""
+    from amber.core.llm.gateway import LLMGateway
+
+    if runtime is None:
+        from amber.deployment import GuardNotInstalled, installed
+
+        entries = models.profiles.get(profile_id, {}).values()
+        if profile_id in GUARDED_PROFILES or any(e.location == "LOCAL" for e in entries):
+            raise RuntimeError(
+                f"profile {profile_id!r} needs the deployment runtime (egress guard)"
+            )
+        try:
+            installed()
+        except GuardNotInstalled:
+            return LLMGateway(models, profile_id, environ=environ)
+        raise RuntimeError("an egress guard is installed: pass its deployment runtime")
+    return LLMGateway(
+        models,
+        profile_id,
+        get_http_client=runtime.http_client,
+        call_context=runtime.llm_call_context,
+        health=runtime.local_model_healthy,
+        environ=environ,
+    )
+
+
+def build_http_fetch(
+    runtime: DeploymentRuntime, run: RunBinding, *, caller: str, pacer: HostPacer
+) -> HttpFetch:
+    """core/fetch's HTTP client for one run of `caller`, through the runtime's egress guard;
+    core/fetch's call context carries no run ids, so `run` binds them."""
+    from amber.core.fetch.fetch_http import HttpFetch
+
+    return HttpFetch(runtime.http_client, runtime.fetch_call_context(run), pacer, caller=caller)
 
 
 # --- ctx.events -----------------------------------------------------------------------------------

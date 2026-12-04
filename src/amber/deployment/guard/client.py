@@ -61,7 +61,19 @@ _KIND_BY_PURPOSE: dict[str, CallKind] = {
 _MOUNTING_KWARGS = frozenset({"mounts", "proxy", "proxies", "app", "trust_env"})
 """httpx kwargs that add a transport beside the guarded one (`trust_env` would mount env
 proxies)."""
+HEALTH_CALLER: CallerId = "deployment"
+HEALTH_PURPOSE = "health.poll"
+"""The PD-13 health poll (deployment/runtime.py). A manifest purpose is `<area>.<name>`."""
+HEALTH_PATH = "/health"
+"""llama-server and the checker answer `GET /health` (§P.3.11); the runtime builds its health
+URLs with this path, and the transport sends a `health.poll` request only as a GET to it."""
+HEALTH_RUN_ID = "SYS-deployment-health"
+"""The process-lifetime system run of the health poll."""
+SYSTEM_RUN_PREFIX = "SYS-"
+_SYSTEM_RUNS: dict[str, tuple[CallerId, str]] = {HEALTH_RUN_ID: (HEALTH_CALLER, HEALTH_PURPOSE)}
+"""A system run carries only its own (caller, purpose); any other use of its id is PD-1."""
 _NO_CONTEXT = RuleHit("PD-1", DecisionReason.NO_CALL_CONTEXT)
+_UNDECLARED = RuleHit("PD-2", DecisionReason.NOT_IN_MANIFEST)
 _REFUSED_INTENT = RuleHit("PD-2", DecisionReason.NOT_ON_ALLOWLIST)
 _NOT_REDACTABLE = RuleHit("PD-18", DecisionReason.CLASS_EXCEEDS_ENTRY)
 
@@ -80,6 +92,22 @@ def _outbound(request: httpx.Request, body: bytes) -> bytes:
 
 def _kind_for(purpose: str) -> CallKind:
     return _KIND_BY_PURPOSE.get(purpose.partition(".")[0], "fetch")
+
+
+def _binding_hit(ctx: CallContext, request: httpx.Request) -> RuleHit | None:
+    """System-run and health-poll bindings the manifest cannot express: a `SYS-` run id only
+    with its own caller and purpose (PD-1), and a `health.poll` request only as a GET to
+    `HEALTH_PATH` (ManifestEntry has no method or path; PD-2)."""
+    if ctx.run_id.startswith(SYSTEM_RUN_PREFIX) and _SYSTEM_RUNS.get(ctx.run_id) != (
+        ctx.caller,
+        ctx.purpose,
+    ):
+        return _NO_CONTEXT
+    if ctx.purpose == HEALTH_PURPOSE and (
+        request.method != "GET" or request.url.path != HEALTH_PATH or request.url.query
+    ):
+        return _UNDECLARED
+    return None
 
 
 class GuardedTransport(httpx.AsyncBaseTransport):
@@ -122,6 +150,9 @@ class GuardedTransport(httpx.AsyncBaseTransport):
         except ValidationError:
             intent = self._fallback(ctx, body, destination)
             raise EgressBlocked(guard.refuse(intent, _REFUSED_INTENT, destination=real)) from None
+        bound = _binding_hit(ctx, request)
+        if bound is not None:
+            raise EgressBlocked(guard.refuse(intent, bound))
         decision = await guard.check(intent)
         if not decision.allowed:
             raise EgressBlocked(decision)
