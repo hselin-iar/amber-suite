@@ -22,6 +22,11 @@ export interface PanelProps {
   state: RunState;
   /** Deep link to the evidence viewer for one of this envelope's evidence ids. */
   evidenceHref: (evidenceId: string, findingId?: string) => string | null;
+  /**
+   * Every stored result of this run the page has read, this envelope included, for a panel that
+   * shows findings of another result (the reviewer's targets and their `dispute_state`).
+   */
+  runEnvelopes?: Envelope[];
 }
 
 export interface PanelEntry {

@@ -114,7 +114,7 @@ function RunView() {
                 return (
                   <section key={env.result_id} aria-label={panel.title}>
                     <div className="section-head"><h2>{panel.title}</h2><span className="note mono">{env.result_id}</span></div>
-                    <Panel envelope={env} events={stream.events} state={state}
+                    <Panel envelope={env} events={stream.events} state={state} runEnvelopes={data.envelopes}
                       evidenceHref={(evId, fid) => {
                         const ev = env.evidence.find((e) => e.evidence_id === evId);
                         return ev ? evidenceHref(env.result_id, ev, fid) : null;

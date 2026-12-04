@@ -23,12 +23,13 @@ ANSWER_DISPUTE: dict[str, Any] = {
     "type": "object",
     "properties": {
         "resolution": {
+            "type": "string",
             "oneOf": [
                 {"const": "first_holds", "title": "The first finding holds"},
                 {"const": "second_holds", "title": "The second finding holds"},
                 {"const": "both_hold", "title": "Both hold (different basis)"},
                 {"const": "neither_holds", "title": "Neither holds"},
-            ]
+            ],
         },
         "note": {"type": "string", "maxLength": 500},
     },
@@ -38,11 +39,12 @@ ANSWER_EVIDENCE: dict[str, Any] = {
     "type": "object",
     "properties": {
         "outcome": {
+            "type": "string",
             "oneOf": [
                 {"const": "claim_holds", "title": "The claim holds against its evidence"},
                 {"const": "claim_fails", "title": "The claim does not hold"},
                 {"const": "rerun_producer", "title": "Re-run the producer"},
-            ]
+            ],
         },
         "note": {"type": "string", "maxLength": 500},
     },
