@@ -3,16 +3,18 @@
 import { ListTree } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
 import { BudgetBar } from "@/components/BudgetBar";
 import { ControlBar, type PendingGate } from "@/components/ControlBar";
+import { LinePlan } from "@/components/LinePlan";
+import { LocateTimeline } from "@/components/LocateTimeline";
 import { NeedsYouInbox } from "@/components/NeedsYouInbox";
 import { Empty, Loading } from "@/components/Notices";
 import { ReplayScrubber } from "@/components/ReplayScrubber";
-import { RunGraph } from "@/components/RunGraph";
 import { StatusChip } from "@/components/StatusChip";
 import { postControl } from "@/lib/api";
 import { evidenceHref, runHref, traceHref } from "@/lib/links";
+import { locatePlan } from "@/lib/plan-lines";
 import { evidenceLink, useRunData, type FindingRow, type UnreadFinding } from "@/lib/run-data";
 import { resumeRun } from "@/lib/sse";
 import { panelFor } from "@/panels";
@@ -41,7 +43,21 @@ function RunView() {
       .map((o) => ({ handoff_id: o.needed.split(" ").pop() ?? "", label: o.question }))
       .filter((g) => g.handoff_id.startsWith("H-")),
   );
-  const budgetMax = (state.budgets && state.size ? (state.budgets[state.size] as Record<string, unknown> | undefined) : undefined) ?? {};
+  // `budget_remaining` is the latest node's; its cap is that node's `budget_max`, not the size table
+  const budgetNode = Object.values(state.nodes).find((n) => n.budget_remaining === state.budget_remaining);
+  const nodeCap = budgetNode && Object.keys(budgetNode.budget_max).length > 0 ? budgetNode.budget_max : undefined;
+  const budgetMax =
+    nodeCap ??
+    (state.budgets && state.size ? (state.budgets[state.size] as Record<string, unknown> | undefined) : undefined) ??
+    {};
+  const visible = useMemo(
+    () => (atSeq === null ? stream.events : stream.events.filter((e) => e.seq <= atSeq)),
+    [stream.events, atSeq],
+  );
+  const plan = useMemo(() => locatePlan(visible, state), [visible, state]);
+  const finished = visible.some((e) => e.kind === "run.finished");
+  const isLive = atSeq === null && stream.connection === "open" && !finished;
+  const selectNode = (n: string) => router.replace(runHref(runId, n === selectedNode ? {} : { node: n }));
 
   return (
     <main className="page">
@@ -80,15 +96,21 @@ function RunView() {
             }}
           />
           <ReplayScrubber events={stream.events} value={atSeq} onChange={setAtSeq} />
+          <section aria-labelledby="graph-h" className="run-plan">
+            <div className="section-head">
+              <h2 id="graph-h">Call plan</h2>
+              <span className="note">one line per node · stations are steps · select a line to follow it</span>
+            </div>
+            <LinePlan plan={plan} selected={selectedNode} onSelect={selectNode} />
+          </section>
           <div className="split">
             <div className="stack">
-              <section aria-labelledby="graph-h">
+              <section aria-labelledby="timeline-h">
                 <div className="section-head">
-                  <h2 id="graph-h">Call plan</h2>
-                  <span className="note">select a node to filter its trace</span>
+                  <h2 id="timeline-h">Timeline</h2>
+                  <span className="note">every mark is a recorded event · open one to see it in the trace</span>
                 </div>
-                <RunGraph state={state} selected={selectedNode}
-                  onSelect={(n) => router.replace(runHref(runId, n === selectedNode ? {} : { node: n }))} />
+                <LocateTimeline runId={runId} plan={plan} live={isLive} selected={selectedNode} />
               </section>
               <FindingsSection rows={data.findings} unread={data.unread} stale={state.stale} loading={data.loadingResults} count={state.findings.length} />
               <section aria-labelledby="items-h" id="open-items">
@@ -124,20 +146,20 @@ function RunView() {
               })}
             </div>
             <aside className="stack">
+              <section className="side-card" aria-label="Recorded">
+                <h3>Recorded{isLive && <span className="live-dot" aria-label="streaming" />}</h3>
+                <dl className="readings">
+                  <div><dt>events</dt><dd><Link href={traceHref(runId)}>{state.last_seq}</Link></dd></div>
+                  <div><dt>steps</dt><dd><Link href={traceHref(runId, { kind: "step" })}>{state.counts.steps}</Link></dd></div>
+                  <div><dt>tool calls</dt><dd><Link href={traceHref(runId, { kind: "tool" })}>{state.counts.tool_calls}</Link></dd></div>
+                  <div><dt>model calls</dt><dd><Link href={traceHref(runId, { kind: "llm" })}>{state.counts.llm_calls}</Link></dd></div>
+                  <div className="wide"><dt>tokens in · out</dt><dd><Link href={traceHref(runId, { kind: "llm" })}>{state.counts.tokens_in.toLocaleString()} · {state.counts.tokens_out.toLocaleString()}</Link></dd></div>
+                </dl>
+              </section>
               <section className="side-card" aria-label="Budget">
-                <h3>Budget left</h3>
+                <h3>Budget left{budgetNode?.specialist ? <span className="note"> · {budgetNode.specialist}</span> : null}</h3>
                 <BudgetBar label="tools" remaining={state.budget_remaining?.tools} max={budgetMax.tools as number | undefined} />
                 <BudgetBar label="tokens" remaining={state.budget_remaining?.tokens} max={budgetMax.tokens as number | undefined} />
-              </section>
-              <section className="side-card" aria-label="Counts">
-                <h3>Recorded</h3>
-                <dl className="kv">
-                  <dt>events</dt><dd><Link href={traceHref(runId)}>{state.last_seq}</Link></dd>
-                  <dt>steps</dt><dd><Link href={traceHref(runId, { kind: "step" })}>{state.counts.steps}</Link></dd>
-                  <dt>model calls</dt><dd><Link href={traceHref(runId, { kind: "llm" })}>{state.counts.llm_calls}</Link></dd>
-                  <dt>tool calls</dt><dd><Link href={traceHref(runId, { kind: "tool" })}>{state.counts.tool_calls}</Link></dd>
-                  <dt>tokens</dt><dd><Link href={traceHref(runId, { kind: "llm" })}>{state.counts.tokens_in} in · {state.counts.tokens_out} out</Link></dd>
-                </dl>
               </section>
               <section className="side-card" aria-label="Handoffs">
                 <h3>Handoffs</h3>
@@ -186,7 +208,7 @@ function FindingsSection({ rows, unread, stale, loading, count }: {
         <Loading label="Loading results" />
       ) : (
         <div className="ledger-scroll">
-          <table className="ledger">
+          <table className="ledger findings">
             <thead>
               <tr><th className="station">Finding</th><th>Statement</th><th>Severity</th><th>Freshness</th><th>Evidence</th></tr>
             </thead>
