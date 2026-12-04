@@ -1,10 +1,11 @@
 """Egress guard, classification, EgressLog chain, posture, audit, compare (DOC3-overall §3.9).
 
-Public API (DOC3-private_deployment §P.1): the only names `core.*` may import. `outcome_digest`
-arrives with `compare_runs`.
+Public API (DOC3-private_deployment §P.1): the only names `core.*` may import; `outcome_digest`
+is the eval harness's digest of a finding (§P.2.7).
 """
 
 from amber.deployment.admission import admit_run, guard_envelope
+from amber.deployment.compare.align import outcome_digest
 from amber.deployment.egress import EgressGuard, check, install, installed
 from amber.deployment.egress_types import (
     AuditUnavailable,
@@ -48,6 +49,7 @@ __all__: list[str] = [
     "install_socket_guard",
     "installed",
     "load_profile",
+    "outcome_digest",
 ]
 
 from amber.deployment.specialist import (

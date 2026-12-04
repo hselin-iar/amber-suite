@@ -11,12 +11,13 @@ from typing import Any
 
 from sqlalchemy import Connection, insert, select
 
-from amber.core.contract.tasks.deployment import CaptureSummary, HardwareProfile
+from amber.core.contract.tasks.deployment import CaptureSummary, HardwareProfile, ParityReport
 from amber.core.store.engine import Store
 from amber.core.store.repos._rows import as_dict
 from amber.core.store.schema_deployment import (
     capture_summary,
     hardware_profile,
+    parity_report,
     security_event,
     smoke_test_result,
 )
@@ -24,6 +25,8 @@ from amber.core.store.schema_deployment import (
 __all__ = [
     "CaptureSummaryRepo",
     "HardwareProfileRepo",
+    "ParityReportRecord",
+    "ParityReportRepo",
     "SecurityEventRecord",
     "SecurityEventRepo",
     "SmokeTestResultRepo",
@@ -161,3 +164,85 @@ class SmokeTestResultRepo:
                 )
             )
             return [as_dict(r) for r in rows]
+
+
+@dataclass(frozen=True)
+class ParityReportRecord:
+    """The `parity_report` row (DOC2 §S.6). The table keeps the report's index columns; the full
+    `ParityReport` (prompt and rule-pack versions per side) is the JSON file whose hash is
+    `report_sha256`."""
+
+    report_id: str
+    comparison_kind: str
+    baseline_eval_run_id: str | None
+    candidate_eval_run_id: str | None
+    case_set_hash: str
+    baseline_profile_hash: str
+    candidate_profile_hash: str
+    baseline_models: list[dict[str, Any]]
+    candidate_models: list[dict[str, Any]]
+    hw_id: str | None
+    created_at: datetime
+    rows: list[dict[str, Any]]
+    pd20_fired: bool
+    pd20_specialists: list[str]
+    disclosure_text: str
+    report_sha256: str
+
+
+class ParityReportRepo:
+    """Append-only repository for `parity_report` (written by `compare_runs` / `amber-deploy
+    compare --register`); a second put of the same report is a no-op, a different one under the
+    same id is refused."""
+
+    def __init__(self, store: Store) -> None:
+        self._store = store
+
+    @staticmethod
+    def _values(report: ParityReport) -> dict[str, Any]:
+        data = report.model_dump(mode="json")
+        hw = report.candidate.hardware or report.baseline.hardware
+        return {
+            "report_id": report.report_id,
+            "comparison_kind": report.comparison_kind,
+            "baseline_eval_run_id": report.baseline.eval_run_id,
+            "candidate_eval_run_id": report.candidate.eval_run_id,
+            "case_set_hash": report.case_set_hash,
+            "baseline_profile_hash": report.baseline.profile_hash,
+            "candidate_profile_hash": report.candidate.profile_hash,
+            "baseline_models": data["baseline"]["models"],
+            "candidate_models": data["candidate"]["models"],
+            "hw_id": None if hw is None else hw.hw_id,
+            "created_at": report.created_at,
+            "rows": data["rows"],
+            "pd20_fired": report.pd20_fired,
+            "pd20_specialists": list(report.pd20_specialists),
+            "disclosure_text": report.disclosure_text,
+            "report_sha256": report.report_sha256,
+        }
+
+    async def put(self, report: ParityReport) -> None:
+        values = self._values(report)
+
+        def op(conn: Connection) -> None:
+            existing = conn.execute(
+                select(parity_report.c.report_sha256).where(
+                    parity_report.c.report_id == report.report_id
+                )
+            ).first()
+            if existing is None:
+                conn.execute(insert(parity_report).values(**values))
+                return
+            if existing[0] != report.report_sha256:
+                raise ValueError(
+                    f"report_id {report.report_id!r} already registered with another report"
+                )
+
+        await self._store.write(op)
+
+    def get(self, report_id: str) -> ParityReportRecord | None:
+        with self._store.read() as conn:
+            row = conn.execute(
+                select(parity_report).where(parity_report.c.report_id == report_id)
+            ).first()
+        return None if row is None else ParityReportRecord(**as_dict(row))
