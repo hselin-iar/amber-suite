@@ -1,0 +1,31 @@
+{
+  "properties": {
+    "count": {
+      "title": "Count",
+      "type": "integer"
+    },
+    "location_kind": {
+      "enum": [
+        "envelope",
+        "log",
+        "trace",
+        "run_event",
+        "cache",
+        "prompt"
+      ],
+      "title": "Location Kind",
+      "type": "string"
+    },
+    "location_ref": {
+      "title": "Location Ref",
+      "type": "string"
+    }
+  },
+  "required": [
+    "location_kind",
+    "location_ref",
+    "count"
+  ],
+  "title": "ScanLocation",
+  "type": "object"
+}

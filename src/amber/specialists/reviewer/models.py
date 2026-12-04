@@ -236,6 +236,14 @@ class RunState:
     reviewed: int = 0
     format_failed: set[str] = field(default_factory=lambda: set[str]())
     """Items whose answer failed the flat schema after the gateway's repair (FORMAT_FAILED)."""
+    # --- RC-14 review cache -------------------------------------------------------------------
+    cache_keys: dict[str, str] = field(default_factory=lambda: dict[str, str]())
+    """Model item id -> the key its link is saved under (single-target `review_findings` items
+    only): the RC-14 cache key after a clean miss, else a key the cache never serves."""
+    review_repo: Any = None
+    """The run's `ReviewerRepo`, when `ctx.store` offers one (None: the cache is off)."""
+    round_no: int = 1
+    parent_correlation_id: str | None = None
 
 
 class ReviewLinkRow(StrictModel):

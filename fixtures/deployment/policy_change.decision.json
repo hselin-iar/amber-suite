@@ -1,0 +1,18 @@
+{
+  "decided_at": "2026-12-04T12:00:00Z",
+  "decided_by": "human:it_security_owner:1",
+  "decision": {
+    "approve": false,
+    "change_kind": "approve_endpoint",
+    "reason": "Synthetic example: endpoint stays off the allowlist until the manifest change is reviewed.",
+    "subject_id": "registry-api.example.invalid",
+    "target_profile_id": "hybrid"
+  },
+  "decision_id": "HD-SYN-DP-1",
+  "kind": "policy_change",
+  "reasons": [
+    "PD-2"
+  ],
+  "subject_hash": "sha256:1d3b5fe9427307e0d8462ce8eaab6e8ce5f647331ac6b4a2716622b725208fa5",
+  "subject_ref": "registry-api.example.invalid"
+}

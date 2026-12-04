@@ -32,7 +32,7 @@ from typing import (
 )
 
 import yaml
-from pydantic import ConfigDict, Field, ValidationError, model_validator
+from pydantic import ConfigDict, ValidationError, model_validator
 
 from amber.core.agent.budget import BudgetHandle
 from amber.core.agent.pipeline import CoreOutcome, PipelineSpec, UnitScheduler
@@ -54,6 +54,7 @@ from amber.core.contract.evidence import Evidence, Locator
 from amber.core.contract.finding import Finding
 from amber.core.contract.ids import canonical_json, result_id
 from amber.core.contract.registries import DataClass, ErrorCode, TolerantDataClass
+from amber.core.contract.tasks.deployment import BudgetCaps, ProfileView
 from amber.core.errors import map_exception, register
 from amber.core.ports import Clock
 from amber.core.tools.base import ToolSet
@@ -95,34 +96,6 @@ __all__ = [
 
 
 # --- read-only views --------------------------------------------------------------------------
-
-
-class BudgetCaps(StrictModel):
-    """Per-size caps of a deployment profile (DOC3-private_deployment §P.2)."""
-
-    tools: int = Field(ge=1)
-    tokens: int = Field(ge=1)
-    cost_usd: Decimal | None = Field(default=None, ge=0)
-    wall_ms: int = Field(ge=1)
-
-
-# TODO(A12-row1): ProfileView and BudgetCaps move to core/contract/tasks/deployment.py
-# (CR-DOC3-private_deployment-02, ADR 0001); this copy carries exactly the accepted field list.
-class ProfileView(StrictModel):
-    """`ctx.profile`: read-only view of the deployment profile (CR-DOC3-private_deployment-02)."""
-
-    id: str
-    hash: str
-    kind: Literal["cloud", "hybrid", "private"]
-    version: int
-    location_policy: Literal["LOCAL_ONLY", "CLOUD_ALLOWED", "HYBRID"]
-    web_mode: Literal["ONLINE", "OFFLINE_SNAPSHOT", "OFFLINE_SNAPSHOT_ONLY"]
-    max_budgets: dict[Literal["small", "medium", "large"], BudgetCaps]
-    handoff_gate: Literal["auto", "operator"]
-    max_parallel_units: int = Field(ge=1, le=16)
-    max_context: int | None = None
-    flags: dict[str, bool | int | str] = Field(default_factory=dict)
-    specialists: dict[str, dict[str, bool | int | str]] = Field(default_factory=dict)
 
 
 def _sha256(data: Any) -> str:

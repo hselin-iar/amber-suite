@@ -8,9 +8,11 @@ from typing import Any, get_args
 
 import pytest
 
+from amber.core.contract.finding import Confidence, Finding
 from amber.core.contract.tasks.reviewer import CheckKind, PairQuestion, Verdict
 from amber.specialists.reviewer.config import ReviewerConfig
-from amber.specialists.reviewer.models import Extracted, PairResult
+from amber.specialists.reviewer.models import Extracted, PairResult, ReviewLinkRow
+from amber.specialists.reviewer.repo import CachedReview
 from amber.specialists.reviewer.rules import (
     RULE_ORDER,
     RULEPACK,
@@ -234,3 +236,93 @@ def test_rule_pack_version_and_order() -> None:
     assert RULEPACK.version == CFG.rulepack_version
     assert len(RULE_ORDER) == len(set(RULE_ORDER))
     assert not {"RC-6", "RC-15", "RC-21"} & set(RULE_ORDER)
+
+
+def _cached_finding(fid: str, type_: str) -> Finding:
+    return Finding(
+        finding_id=fid,
+        subject_key="SK-" + fid,
+        type=type_,
+        statement="synthetic",
+        severity="info",
+        confidence=Confidence(
+            kind="judgment", band="low", calibration="uncalibrated", method="rubric+1_trial"
+        ),
+        evidence_ids=["E-1"],
+        target_finding_ids=["F-T1"],
+    )
+
+
+def _cached(*finding_ids: str, heterogeneity: Any = "different_family") -> CachedReview:
+    links = [
+        ReviewLinkRow(
+            review_finding_id=f,
+            target_finding_id="F-T1",
+            result_id="RUN-1",
+            target_subject_key="SK-T1",
+            target_output_hash="h1",
+            check_kind="source_support",
+            verdict="supported",
+            rubric_version="rc-0.3",
+            heterogeneity=heterogeneity,
+            round_no=1,
+            correlation_id="C-1",
+            cache_key="ck",
+        )
+        for f in finding_ids
+    ]
+    return CachedReview(
+        cache_key="ck", review_finding_ids=list(finding_ids), links=links, trials=[], checks=[]
+    )
+
+
+NCR = _cached_finding("F-R1", "no_challenge_raised")
+
+
+@pytest.mark.parametrize(
+    ("cached", "readable", "reason"),
+    [
+        (None, {}, "no stored review"),
+        (_cached("F-R1"), {}, "stored finding not readable: F-R1"),
+        (
+            _cached("F-R1"),
+            {"F-R1": _cached_finding("F-R1", "review_inconclusive")},
+            "stored review is inconclusive",
+        ),
+        (
+            _cached("F-R1"),
+            {"F-R1": _cached_finding("F-R1", "reviewer_challenger.review_inconclusive")},
+            "stored review is inconclusive",
+        ),
+        (
+            _cached("F-R1", heterogeneity="same_model"),
+            {"F-R1": NCR},
+            "heterogeneity changed (now different_family)",
+        ),
+        (_cached("F-R1", heterogeneity=None), {"F-R1": NCR}, "heterogeneity changed"),
+    ],
+)
+def test_cache_lookup_misses(cached: Any, readable: Any, reason: str) -> None:
+    """RC-14 (D3): anything but a readable, decided review at the current heterogeneity misses."""
+    assert gates.cache_lookup(cached, readable, heterogeneity="different_family") is None
+    why = gates.cache_miss_reason(cached, readable, heterogeneity="different_family")
+    assert why is not None
+    assert why.startswith(reason)
+
+
+def test_cache_lookup_hit_serves_the_one_stored_outcome() -> None:
+    readable = {"F-R1": NCR, "F-OTHER": _cached_finding("F-OTHER", "x")}
+    cached = _cached("F-R1")
+    assert gates.cache_miss_reason(cached, readable, heterogeneity="different_family") is None
+    assert gates.cache_lookup(cached, readable, heterogeneity="different_family") == [NCR]
+
+
+def test_cache_lookup_misses_on_more_than_one_stored_outcome() -> None:
+    """S1: one key is one (target, check kind), which has exactly one outcome; two stored
+    outcomes under a key are not a review the cache can serve."""
+    flag = _cached_finding("F-R0", "source_mismatch")
+    readable = {"F-R1": NCR, "F-R0": flag}
+    cached = _cached("F-R0", "F-R1")
+    assert gates.cache_lookup(cached, readable, heterogeneity="different_family") is None
+    why = gates.cache_miss_reason(cached, readable, heterogeneity="different_family")
+    assert why == "2 stored outcomes for one key"

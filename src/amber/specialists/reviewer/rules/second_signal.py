@@ -1,7 +1,8 @@
 """RC-19 and RC-20: the optional checker as a second signal on `source_support` (§P.3.4) — pure.
 
-The checker never creates `source_mismatch` and never raises severity above `review`: a
-disagreement routes the target to a person as `reviewer_disagreement`, with both labels shown.
+The checker never creates `source_mismatch` nor changes another finding's severity: a
+disagreement routes the target to a person as `reviewer_disagreement`, with both labels shown,
+at the rule-pack severity `severity.reviewer_disagreement_rc19` (DOC3 D-6, default blocking).
 """
 
 from __future__ import annotations
@@ -10,9 +11,7 @@ from collections.abc import Sequence
 
 from amber.core.contract.tasks.reviewer import CheckerLabel
 
-__all__ = ["RC19_SEVERITY_CAP", "combine", "disagrees", "skip_reason"]
-
-RC19_SEVERITY_CAP = "review"
+__all__ = ["combine", "disagrees", "skip_reason"]
 
 
 def skip_reason(

@@ -1,0 +1,90 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "cold": {
+      "default": false,
+      "title": "Cold",
+      "type": "boolean"
+    },
+    "cost_usd": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Cost Usd"
+    },
+    "end_to_end_ms": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "End To End Ms"
+    },
+    "per_llm_call_ms": {
+      "items": {
+        "type": "integer"
+      },
+      "title": "Per Llm Call Ms",
+      "type": "array"
+    },
+    "repairs": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Repairs"
+    },
+    "specialist_run_ms": {
+      "title": "Specialist Run Ms",
+      "type": "integer"
+    },
+    "tokens_used": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Tokens Used"
+    },
+    "tool_calls": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Tool Calls"
+    }
+  },
+  "required": [
+    "per_llm_call_ms",
+    "specialist_run_ms"
+  ],
+  "title": "LatencySample",
+  "type": "object"
+}

@@ -1,0 +1,22 @@
+{
+  "additionalProperties": false,
+  "description": "ISO-8601 UTC; defaults to the run's own start/end.",
+  "properties": {
+    "end": {
+      "format": "date-time",
+      "title": "End",
+      "type": "string"
+    },
+    "start": {
+      "format": "date-time",
+      "title": "Start",
+      "type": "string"
+    }
+  },
+  "required": [
+    "start",
+    "end"
+  ],
+  "title": "TimeWindow",
+  "type": "object"
+}

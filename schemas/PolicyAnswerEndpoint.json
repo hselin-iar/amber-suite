@@ -1,0 +1,30 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "approve_endpoint": {
+      "title": "Approve Endpoint",
+      "type": "boolean"
+    },
+    "endpoint_id": {
+      "title": "Endpoint Id",
+      "type": "string"
+    },
+    "question_kind": {
+      "const": "approve_endpoint",
+      "title": "Question Kind",
+      "type": "string"
+    },
+    "reason": {
+      "title": "Reason",
+      "type": "string"
+    }
+  },
+  "required": [
+    "question_kind",
+    "approve_endpoint",
+    "endpoint_id",
+    "reason"
+  ],
+  "title": "PolicyAnswerEndpoint",
+  "type": "object"
+}
