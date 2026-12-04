@@ -350,14 +350,14 @@ main.page {
 }
 
 .ledger tbody tr:hover td {
-  background: #eef4f0;
+  background: var(--sheet-2);
 }
 
 .ledger tr[aria-selected="true"] td {
   background: var(--act-soft);
 }
 
-/* The id column: ids booked behind a 2px asphalt rule, readings to the right. */
+/* The id column: ids booked behind a 1px asphalt rule, readings to the right. */
 .ledger .station {
   font-family: var(--font-mono);
   font-size: var(--t-sm);
@@ -509,7 +509,7 @@ a.btn {
 }
 
 .btn[data-variant="primary"]:hover:not(:disabled) {
-  background: #154a5f;
+  background: var(--rail-2);
 }
 
 .btn[data-variant="danger"] {
@@ -630,7 +630,7 @@ select.input {
   overflow-wrap: anywhere;
 }
 
-/* The side column is one ruled column: sections sit on survey-blue hairlines, no boxes. */
+/* The side column is one ruled column: sections sit on hairline rules, no boxes. */
 .side-card {
   border-top: 1px solid var(--rule-strong);
   padding: var(--s-3) 0 var(--s-2);

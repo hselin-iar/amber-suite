@@ -18,8 +18,9 @@ test("1. watch a run live, pause, resume with no repeated steps", async ({ page,
   await page.goto(`/runs/${runId}`);
   const bar = page.getByRole("toolbar", { name: "Run controls" });
   await expect(bar.locator('[data-status="running"]')).toBeVisible();
-  // live: the first node is in flight on the graph
-  await expect(page.locator(".rg-node").first()).toBeVisible();
+  // live: the first node is in flight on the line plan, and the timeline draws
+  await expect(page.locator(".lp-lane").first()).toBeVisible();
+  await expect(page.getByRole("figure", { name: "Locate timeline" })).toBeVisible();
 
   await bar.getByRole("button", { name: "Pause" }).click();
   await expect(bar.locator('[data-status="paused"]')).toBeVisible();
