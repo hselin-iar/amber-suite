@@ -20,6 +20,7 @@ from amber.specialists.reviewer.asking import ask
 from amber.specialists.reviewer.domain.spans import shuffle_spans
 from amber.specialists.reviewer.models import ItemSession
 from amber.specialists.reviewer.rubric import Rubric
+from amber.specialists.reviewer.tools import start_trial
 
 if TYPE_CHECKING:
     from amber.core.specialist import RunContext
@@ -46,6 +47,7 @@ def trial_seed(correlation_id: str, item_id: str) -> str:
 async def second_trial(session: ItemSession, rubric: Rubric, ctx: RunContext) -> Trial:
     seed = trial_seed(ctx.request.correlation_id, session.item.item_id)
     order = shuffle_spans(session.item.spans, seed)
+    start_trial(session)  # private: the second trial has its own span budget
     answer = await ask(session, rubric, ctx, order=order, single=True, purpose="reviewer.trial2")
     if answer.format_failed:
         return Trial(None, None, {}, [], seed, answer.prompts)

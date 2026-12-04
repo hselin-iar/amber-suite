@@ -13,7 +13,7 @@ import httpx
 from pydantic import Field, ValidationError
 
 from amber.core.contract.base import OpenModel
-from amber.core.llm.egress_stub import EgressBlocked, GetHttpClient
+from amber.core.llm.egress_stub import GetHttpClient, egress_refusal
 from amber.core.llm.errors import EgressDenied, ModelUnavailable
 from amber.core.llm.models import ModelEntry
 
@@ -42,9 +42,14 @@ class CheckerClient:
                 response = await http.post(
                     url, json={"claim": claim, "evidence_text": evidence_text}
                 )
-            except EgressBlocked as exc:
+            except PermissionError as exc:
+                if egress_refusal(exc) is None:
+                    raise
                 raise EgressDenied(str(exc), role=entry.alias) from exc
             except httpx.TransportError as exc:
+                blocked = egress_refusal(exc)
+                if blocked is not None:  # the socket hook's refusal, wrapped by httpcore
+                    raise EgressDenied(str(blocked), role=entry.alias) from exc
                 raise ModelUnavailable(
                     "checker: service unreachable", role=entry.alias, retryable=True
                 ) from exc

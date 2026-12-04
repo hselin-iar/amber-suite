@@ -1,0 +1,9 @@
+# Build context is the repo root; send only what Dockerfile.api copies.
+*
+!pyproject.toml
+!uv.lock
+!AGENTS.md
+!src/
+**/__pycache__
+# Never send env files (keys) into a build context, whatever the allow lines above say.
+**/.env*

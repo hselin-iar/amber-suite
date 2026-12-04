@@ -1,5 +1,5 @@
-"""Code-lane gates before any model call: RC-1, RC-9, RC-14, RC-16, E2, E24 (§P.3.4, §P.6) —
-pure."""
+"""Code-lane gates before any model call: RC-1, RC-9, RC-14, RC-16, E2, E11, E24 (§P.3.4,
+§P.6), and the RC-17/RC-18 recompute for `rv.gate.v1` — pure."""
 
 from __future__ import annotations
 
@@ -33,6 +33,7 @@ __all__ = [
     "model_abstain_reason",
     "needs_two_specialists",
     "reject_action",
+    "snapshot_page_reason",
     "specialists_seen",
 ]
 
@@ -79,6 +80,16 @@ def model_abstain_reason(
     )
 
 
+def snapshot_page_reason(
+    *, offline: bool, web_cited: int, web_readable: int
+) -> InconclusiveReason | None:
+    """E11: in an OFFLINE_SNAPSHOT profile, a cited web page whose snapshot copy cannot be read
+    (nothing is fetched: `ctx.fetch` is None)."""
+    if offline and web_readable < web_cited:
+        return "snapshot_page_missing"
+    return None
+
+
 def check_evidence(t: TargetView) -> MissingEvidenceReason | None:
     """RC-1: no evidence ids, or a cited document evidence without a version hash."""
     unversioned = sum(
@@ -123,6 +134,21 @@ def gate_reason(params: Mapping[str, Any]) -> str:
                 second_wanted=bool(params.get("second_wanted", False)),
                 second_verdict=params.get("second_verdict"),
                 second_cut=bool(params.get("second_cut", False)),
+            )
+        )
+    if rule == "RC-18":
+        return str(
+            abstain.on_model_unavailable(
+                first_unavailable=bool(params["first_unavailable"]),
+                second_unavailable=bool(params.get("second_unavailable", False)),
+            )
+        )
+    if rule == "E11":
+        return str(
+            snapshot_page_reason(
+                offline=bool(params["offline"]),
+                web_cited=int(params["web_cited"]),
+                web_readable=int(params["web_readable"]),
             )
         )
     if rule == "RC-4":
