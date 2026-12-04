@@ -28,7 +28,7 @@ import re
 import sys
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone, tzinfo
 from pathlib import Path
 from typing import Any, Final, TextIO, cast
 
@@ -49,7 +49,7 @@ from amber.core.ports import Clock
 from amber.core.store import Store, open_store
 from amber.core.store.migrate import DEFAULT_DB_PATH
 from amber.core.store.repos.deployment import CaptureSummaryRepo, ParityReportRepo
-from amber.core.store.repos.results import DecisionRepo
+from amber.core.store.repos.results import DecisionRepo, ResultRepo
 from amber.core.store.repos.shared import EgressLogRepo
 from amber.core.store.scope import ScopeGuard
 from amber.deployment.compare import (
@@ -519,23 +519,21 @@ def _summarise_capture(
     path: Path,
     cidrs: list[str],
     capture_id: str,
-    window: tuple[datetime, datetime],
+    window: _Window,
     drop: int | None,
 ) -> CaptureSummary:
-    summarise = {
-        "tcpdump": summarise_tcpdump,
-        "pktmon": summarise_pktmon_text,
-        "wf_log": summarise_wf_log,
-    }[args.tool]
+    common: dict[str, Any] = {
+        "capture_id": capture_id,
+        "window_start": window.start,
+        "window_end": window.end,
+        "edge_drop_counter": drop,
+    }
     try:
-        return summarise(
-            path,
-            cidrs,
-            capture_id=capture_id,
-            window_start=window[0],
-            window_end=window[1],
-            edge_drop_counter=drop,
-        )
+        if args.tool == "tcpdump":
+            return summarise_tcpdump(path, cidrs, **common)
+        if args.tool == "pktmon":
+            return summarise_pktmon_text(path, cidrs, **common)
+        return summarise_wf_log(path, cidrs, local_tz=window.wf_tz, **common)
     except (OSError, RuntimeError, ValueError) as exc:
         raise _Unavailable(f"capture parse failed ({exc})") from exc
 
@@ -557,7 +555,105 @@ def _register_capture(summary: CaptureSummary, io: _Io) -> None:
         raise _Unavailable(f"capture registration failed ({type(exc).__name__})") from exc
 
 
-def _read_audit(path: str, summary: CaptureSummary) -> AuditEvidence:
+@dataclass(frozen=True)
+class _Window:
+    start: datetime
+    end: datetime
+    wf_tz: tzinfo | None
+
+
+_WINDOW_KEYS: Final = ("WINDOW_START", "WINDOW_END")
+_UTC_OFFSET = re.compile(r"^(?:Z|([+-])(\d{2}):(\d{2}))$")
+
+
+def _read_window_file(path: str) -> _Window:
+    """`capture_window.env` as the capture script writes it: `WINDOW_START` and `WINDOW_END` (ISO
+    with a zone), and for the Windows Firewall log `WF_UTC_OFFSET` (`+HH:MM`, `-HH:MM` or `Z`).
+    A missing, repeated or malformed value is refused."""
+    try:
+        text = Path(path).read_text(encoding="utf-8")
+    except OSError as exc:
+        raise _Unavailable(f"capture window file not readable ({exc.strerror})") from exc
+    values: dict[str, str] = {}
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        key, sep, value = line.strip().partition("=")
+        if not sep or key in values:
+            raise _Unavailable(
+                f"capture window file line {line.strip()[:60]!r} is not KEY=VALUE once"
+            )
+        values[key] = value.strip()
+    missing = [k for k in _WINDOW_KEYS if not values.get(k)]
+    if missing:
+        raise _Unavailable(f"capture window file lacks {', '.join(missing)}")
+    try:
+        start = _parse_iso_utc(values["WINDOW_START"], datetime.min)
+        end = _parse_iso_utc(values["WINDOW_END"], datetime.min)
+    except ValueError as exc:
+        raise _Unavailable(f"capture window file has an invalid timestamp ({exc})") from exc
+    if end < start:
+        raise _Unavailable("capture window file: WINDOW_END is before WINDOW_START")
+    wf_tz: tzinfo | None = None
+    if "WF_UTC_OFFSET" in values:
+        m = _UTC_OFFSET.fullmatch(values["WF_UTC_OFFSET"])
+        if m is None:
+            raise _Unavailable("capture window file: WF_UTC_OFFSET is not +HH:MM, -HH:MM or Z")
+        if m.group(1) is None:
+            wf_tz = UTC
+        else:
+            delta = timedelta(hours=int(m.group(2)), minutes=int(m.group(3)))
+            wf_tz = timezone(delta if m.group(1) == "+" else -delta)
+    return _Window(start, end, wf_tz)
+
+
+def _proof_window(args: argparse.Namespace, now: datetime) -> _Window:
+    """Live: only from `--window-file`; a typed window is refused. Dry run: the file if given,
+    else the typed bounds (defaults: the last five minutes), firewall times read as UTC."""
+    typed = args.window_start is not None or args.window_end is not None
+    if not args.dry_run and typed:
+        raise _Refused(
+            "a live proof takes its window from --window-file (capture_window.env); "
+            "--window-start/--window-end are for --dry-run only"
+        )
+    if args.window_file is not None:
+        if typed:
+            raise _Refused("give --window-file or --window-start/--window-end, not both")
+        return _read_window_file(args.window_file)
+    try:
+        end = _parse_iso_utc(args.window_end, now)
+        start = _parse_iso_utc(args.window_start, end - timedelta(minutes=5))
+    except ValueError as exc:
+        raise _Unavailable(f"invalid proof timestamp ({exc})") from exc
+    return _Window(start, end, UTC)
+
+
+def _stored_envelope(io: _Io, envelope: Envelope) -> dict[str, Any]:
+    """The envelope the result store holds under this result_id (unredacted)."""
+
+    async def _lookup() -> dict[str, Any] | None:
+        try:
+            store = await open_store(io.db_url(), migrate_to_head=False)
+        except SQLAlchemyError as exc:
+            raise _Unavailable(f"result store not readable ({type(exc).__name__})") from exc
+        try:
+            rows = ResultRepo(store).stored_by_ref(
+                ScopeGuard.system_scan(), request_id=envelope.request_id
+            )
+        except SQLAlchemyError as exc:
+            raise _Unavailable(f"result store not readable ({type(exc).__name__})") from exc
+        finally:
+            await store.stop()
+            store.close()
+        return next((raw for rid, _, raw in rows if rid == envelope.result_id), None)
+
+    found = asyncio.run(_lookup())
+    if found is None:
+        raise _Unavailable(f"audit result {envelope.result_id} is not in the result store")
+    return found
+
+
+def _read_audit(path: str, summary: CaptureSummary, io: _Io, *, live: bool) -> AuditEvidence:
     try:
         raw: Any = json.loads(Path(path).read_text(encoding="utf-8"))
         envelope = Envelope.model_validate(raw)
@@ -565,6 +661,16 @@ def _read_audit(path: str, summary: CaptureSummary) -> AuditEvidence:
         raise _Unavailable(f"audit envelope not readable ({exc.strerror})") from exc
     except (ValueError, ValidationError) as exc:
         raise _Unavailable("audit envelope is not a deployment.audit_run result envelope") from exc
+    if live:
+        try:
+            stored = Envelope.model_validate(_stored_envelope(io, envelope))
+        except ValidationError as exc:
+            raise _Unavailable(f"stored audit {envelope.result_id} does not validate") from exc
+        if stored.model_dump(mode="json") != envelope.model_dump(mode="json"):
+            raise _Refused(
+                f"audit envelope {path} differs from result {envelope.result_id} in the result "
+                "store; only the stored audit counts"
+            )
     try:
         return audit_evidence(envelope, summary)
     except ValueError as exc:
@@ -575,7 +681,9 @@ def _proof(args: argparse.Namespace, io: _Io) -> int:
     """§P.3.12. Live: passes only on A (`--net-off-confirmed`) + B (the capture) + C (an
     `audit_run` envelope that cross-checked this capture). `--register` without
     `--audit-envelope` only registers the capture (the audit needs it first) and evaluates
-    nothing. A dry run is never a proof and writes or registers nothing."""
+    nothing. Live, the window comes only from `--window-file` and the audit envelope file must
+    equal the envelope the result store holds under its result_id. A dry run is never a proof
+    and writes or registers nothing."""
     if args.dry_run and args.out_report is not None:
         raise _Refused("--out-report writes a decision report; a --dry-run writes none")
     if args.dry_run and args.register:
@@ -585,7 +693,7 @@ def _proof(args: argparse.Namespace, io: _Io) -> int:
         raise _Unavailable("DEV MODE (macOS): no decision report is written on this host")
     register_only = args.register and args.audit_envelope is None and args.out_report is None
     if not args.dry_run:
-        needed = ["--capture-id", "--window-start", "--window-end"]
+        needed = ["--capture-id", "--window-file"]
         if not register_only:
             needed += ["--audit-envelope", "--net-off-confirmed"]
         missing = [flag for flag in needed if not getattr(args, flag[2:].replace("-", "_"))]
@@ -596,11 +704,7 @@ def _proof(args: argparse.Namespace, io: _Io) -> int:
         raise _Unavailable(f"capture input not found at {input_path}")
     cidrs = _compose_cidrs(args)
     now = io.clock.now()
-    try:
-        win_end = _parse_iso_utc(args.window_end, now)
-        win_start = _parse_iso_utc(args.window_start, win_end - timedelta(minutes=5))
-    except ValueError as exc:
-        raise _Unavailable(f"invalid proof timestamp ({exc})") from exc
+    window = _proof_window(args, now)
     edge_counter = _edge_counter(args)
     capture_id = str(args.capture_id or f"CAP-{int(now.timestamp())}")
     summary = _summarise_capture(
@@ -608,8 +712,13 @@ def _proof(args: argparse.Namespace, io: _Io) -> int:
         input_path,
         cidrs,
         capture_id,
-        (win_start, win_end),
+        window,
         None if edge_counter is None else edge_counter.edge_drop_counter,
+    )
+    audit = (
+        None
+        if args.audit_envelope is None
+        else _read_audit(args.audit_envelope, summary, io, live=not args.dry_run)
     )
     if args.register:
         _register_capture(summary, io)
@@ -617,7 +726,6 @@ def _proof(args: argparse.Namespace, io: _Io) -> int:
         io.out(summary.model_dump_json(indent=2))
         io.err(f"registered capture:{capture_id}; proof not evaluated (needs --audit-envelope)")
         return EXIT_OK
-    audit = None if args.audit_envelope is None else _read_audit(args.audit_envelope, summary)
     report = evaluate_proof(
         mode="dry_run" if args.dry_run else "live",
         host_os=host_os,
@@ -648,6 +756,8 @@ def _compare(args: argparse.Namespace, io: _Io) -> int:
     """`deployment.compare_runs` over two eval runs on this host (no serving process needed:
     the comparison reads files only and calls no model). Exit 0: report built, PD-20 did not
     fire; 1: refused or PD-20 fired; 2: could not run. Darwin writes no report (DEV MODE)."""
+    if args.dry_run and args.register:
+        raise _Refused("--register persists a parity report; a --dry-run persists nothing")
     host_os = _host_os(args)
     if not args.dry_run and host_os == "Darwin":
         raise _Unavailable("DEV MODE (macOS): no decision report is written on this host")
@@ -769,8 +879,12 @@ def _parser() -> argparse.ArgumentParser:
     proof.add_argument("--before-edge", help="edge_rule.sh status JSON before run")
     proof.add_argument("--after-edge", help="edge_rule.sh status JSON after run")
     proof.add_argument("--journal", help="journalctl -k PD_EDGE_DROP log file")
-    proof.add_argument("--window-start", help="ISO UTC capture window start (required live)")
-    proof.add_argument("--window-end", help="ISO UTC capture window end (required live)")
+    proof.add_argument(
+        "--window-file",
+        help="capture_window.env written by the capture script (required live: the window)",
+    )
+    proof.add_argument("--window-start", help="ISO UTC capture window start (--dry-run only)")
+    proof.add_argument("--window-end", help="ISO UTC capture window end (--dry-run only)")
     proof.add_argument("--host-os", help="override the detected host OS (dry run only)")
     proof.add_argument("--register", action="store_true", help="persist CaptureSummary into store")
     proof.add_argument(

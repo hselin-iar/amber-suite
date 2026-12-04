@@ -6,7 +6,7 @@ import hashlib
 import json
 import subprocess
 from collections.abc import Callable
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -73,12 +73,12 @@ def test_summarise_tcpdump_counts_compose_non_local_packets(tmp_path: Path) -> N
     pcap.write_bytes(b"synthetic")
 
     def fake_runner(_path: Path, bpf_filter: str | None) -> str:
-        leak = "12:00:01.000001 IP 172.28.0.10.50000 > 93.184.216.34.443: tcp 0\n"
+        leak = "1796472001.000001 IP 172.28.0.10.50000 > 93.184.216.34.443: tcp 0\n"
         if bpf_filter is None:
             return (
                 leak
-                + "12:00:01.000002 IP 192.168.1.50.51820 > 1.1.1.1.53: 0\n"
-                + "12:00:01.000003 IP 192.168.1.50.54100 > 140.82.121.4.443: tcp 0\n"
+                + "1796472001.000002 IP 192.168.1.50.51820 > 1.1.1.1.53: 0\n"
+                + "1796472001.000003 IP 192.168.1.50.54100 > 140.82.121.4.443: tcp 0\n"
             )
         return leak
 
@@ -140,6 +140,7 @@ def test_summarise_wf_log_clean_and_leak() -> None:
         capture_id="CAP-SYN-WF-CLEAN",
         window_start=START,
         window_end=END,
+        local_tz=UTC,
     )
     assert clean.tool == "wf_log"
     assert clean.host_os == "Windows"
@@ -153,6 +154,7 @@ def test_summarise_wf_log_clean_and_leak() -> None:
         capture_id="CAP-SYN-WF-LEAK",
         window_start=START,
         window_end=END,
+        local_tz=UTC,
     )
     assert leak.non_local_packets == 1
     assert leak.host_background_packets == 1
@@ -321,6 +323,17 @@ def linux_host(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("amber.deployment.cli.platform.system", lambda: "Linux")
 
 
+def _window_file(tmp_path: Path, body: str | None = None) -> Path:
+    path = tmp_path / "capture_window.env"
+    path.write_text(
+        body
+        if body is not None
+        else "WINDOW_START=2026-12-05T12:00:00Z\nWINDOW_END=2026-12-05T12:05:00Z\n",
+        encoding="utf-8",
+    )
+    return path
+
+
 def _live_args(tmp_path: Path, *extra: str) -> list[str]:
     return [
         "proof",
@@ -332,10 +345,8 @@ def _live_args(tmp_path: Path, *extra: str) -> list[str]:
         "172.28.0.0/16",
         "--capture-id",
         DRYRUN_ID,
-        "--window-start",
-        "2026-12-05T12:00:00Z",
-        "--window-end",
-        "2026-12-05T12:05:00Z",
+        "--window-file",
+        str(_window_file(tmp_path)),
         *extra,
     ]
 
@@ -346,6 +357,31 @@ def _audit_file(tmp_path: Path, edit: Callable[[dict[str, Any]], None]) -> Path:
     path = tmp_path / "audit.json"
     path.write_text(json.dumps(data), encoding="utf-8")
     return path
+
+
+def _store_env(tmp_path: Path, *envelopes: Path) -> dict[str, str]:
+    """A result store holding these audit envelopes, as `audit_run` stored them (B1a)."""
+    import asyncio
+
+    from amber.core.contract.envelope import Envelope
+    from amber.core.store.repos.results import ResultRepo
+    from amber.core.store.scope import ScopeGuard
+
+    db = tmp_path / "amber.db"
+
+    async def _init() -> None:
+        store = await open_store(sqlite_url(db))
+        try:
+            guard = ScopeGuard(scope_ids=frozenset({"SYS-deployment"}), price_view=True)
+            for path in envelopes:
+                env = Envelope.model_validate_json(path.read_text(encoding="utf-8"))
+                await ResultRepo(store).save(guard, "SYS-deployment", env)
+        finally:
+            await store.stop()
+            store.close()
+
+    asyncio.run(_init())
+    return {"AMBER_DB_URL": sqlite_url(db)}
 
 
 # B1
@@ -363,7 +399,8 @@ def test_live_proof_passes_only_with_net_off_and_cross_checked_audit(
             "--net-off-confirmed",
             "--out-report",
             str(out),
-        )
+        ),
+        env=_store_env(tmp_path, AUDIT_CLEAN),
     )
     assert code == 0, se
     report = json.loads(out.read_text(encoding="utf-8"))
@@ -376,7 +413,7 @@ def test_live_proof_passes_only_with_net_off_and_cross_checked_audit(
 
 @pytest.mark.parametrize(
     "drop",
-    ["--audit-envelope", "--net-off-confirmed", "--window-start", "--window-end", "--capture-id"],
+    ["--audit-envelope", "--net-off-confirmed", "--window-file", "--capture-id"],
 )
 def test_live_proof_without_a_or_c_writes_nothing(
     tmp_path: Path, linux_host: None, drop: str
@@ -391,7 +428,7 @@ def test_live_proof_without_a_or_c_writes_nothing(
     )
     i = args.index(drop)
     del args[i : i + (1 if drop == "--net-off-confirmed" else 2)]
-    code, so, se = _cli(args)
+    code, so, se = _cli(args, env=_store_env(tmp_path, AUDIT_CLEAN))
     assert code == 2
     assert so == ""
     assert drop in se
@@ -468,7 +505,10 @@ def test_live_proof_fails_when_audit_does_not_clear_this_capture(
     tmp_path: Path, linux_host: None, edit: Callable[[dict[str, Any]], None]
 ) -> None:
     audit = _audit_file(tmp_path, edit)
-    code, so, _ = _cli(_live_args(tmp_path, "--audit-envelope", str(audit), "--net-off-confirmed"))
+    code, so, _ = _cli(
+        _live_args(tmp_path, "--audit-envelope", str(audit), "--net-off-confirmed"),
+        env=_store_env(tmp_path, audit),
+    )
     assert code == 1
     assert json.loads(so)["passed"] is False
 
@@ -477,7 +517,10 @@ def test_live_proof_refuses_an_envelope_that_is_not_an_audit(
     tmp_path: Path, linux_host: None
 ) -> None:
     audit = _audit_file(tmp_path, _wrong_specialist)
-    code, so, se = _cli(_live_args(tmp_path, "--audit-envelope", str(audit), "--net-off-confirmed"))
+    code, so, se = _cli(
+        _live_args(tmp_path, "--audit-envelope", str(audit), "--net-off-confirmed"),
+        env=_store_env(tmp_path, audit),
+    )
     assert code == 2
     assert so == ""
     assert "audit_run" in se
@@ -645,10 +688,17 @@ def test_wf_log_refuses_empty_truncated_or_unrecognised_capture(content: str) ->
         _wf(content)
 
 
-def test_wf_log_header_only_is_a_valid_empty_capture() -> None:
-    clean = _wf((FIXTURES / "pfirewall_clean.log").read_text(encoding="utf-8").split("\n\n")[0])
-    assert clean.non_local_packets == 0
-    assert clean.host_background_packets == 0
+def test_wf_log_header_only_cannot_show_it_covers_the_window() -> None:
+    # B3b: with no entry the log cannot show it was running at the window start
+    with pytest.raises(ValueError, match="wf_log: no entry"):
+        summarise_wf_log(
+            (FIXTURES / "pfirewall_clean.log").read_text(encoding="utf-8").split("\n\n")[0],
+            COMPOSE_CIDRS,
+            capture_id="CAP-SYN-T",
+            window_start=START,
+            window_end=END,
+            local_tz=UTC,
+        )
 
 
 def test_tcpdump_refuses_unrecognised_lines(tmp_path: Path) -> None:
@@ -657,8 +707,8 @@ def test_tcpdump_refuses_unrecognised_lines(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="tcpdump"):
         _tcpdump(
             tmp_path,
-            "12:00:01.000001 IP 192.168.1.50.51820 > 1.1.1.1.53: 0\n",
-            "12:00:01.000001 IP 172.28.0.10.1 > 1.1.1.1.53: 0\n" * 2,
+            "1796472001.000001 IP 192.168.1.50.51820 > 1.1.1.1.53: 0\n",
+            "1796472001.000001 IP 172.28.0.10.1 > 1.1.1.1.53: 0\n" * 2,
             COMPOSE_CIDRS,
         )
 
@@ -758,3 +808,238 @@ def test_dry_run_refuses_register_and_out_report(tmp_path: Path, flag: str) -> N
     assert so == ""
     assert flag in se
     assert not (tmp_path / "proof.json").exists()
+
+
+# B3: packet lines without a time prefix; firewall log entry times
+
+
+def test_pktmon_counts_a_packet_line_whatever_its_prefix() -> None:
+    text = (
+        "Packet Monitor ETL to TXT\n"
+        "12:00:01.100000 IP 192.168.1.50.52000 > 8.8.8.8.53: UDP, length 32\n"
+        "[00]0000.0000::2026-12-05 12:00:01.400 IP 172.28.0.10.50002 > 104.16.132.229.443: tcp 0\n"
+        "IP 172.28.0.10.50003 > 104.16.132.229.443: tcp 0\n"
+    )
+    summary = _pktmon(text)
+    assert summary.non_local_packets == 2
+    assert summary.host_background_packets == 1
+
+
+_WF_HEAD = (
+    "#Version: 1.5\n#Software: Microsoft Windows Firewall\n#Time Format: Local\n"
+    "#Fields: date time action protocol src-ip dst-ip src-port dst-port path\n"
+)
+_WF_LEAK = "ALLOW TCP 172.28.0.10 93.184.216.34 50005 443 SEND\n"
+_WF_BG = "ALLOW UDP 192.168.1.50 1.1.1.1 51234 53 SEND\n"
+
+
+def _wf_utc(text: str) -> CaptureSummary:
+    return summarise_wf_log(
+        text,
+        COMPOSE_CIDRS,
+        capture_id="CAP-SYN-T",
+        window_start=START,
+        window_end=END,
+        local_tz=UTC,
+    )
+
+
+def test_wf_log_starting_after_the_window_start_is_refused() -> None:
+    with pytest.raises(ValueError, match="wf_log"):
+        _wf_utc(_WF_HEAD + "2026-12-05 12:00:30 " + _WF_BG)
+
+
+def test_wf_log_that_ended_before_the_window_is_refused() -> None:
+    with pytest.raises(ValueError, match="wf_log"):
+        _wf_utc(_WF_HEAD + "2026-12-04 09:00:00 " + _WF_BG + "2026-12-04 09:10:00 " + _WF_LEAK)
+
+
+def test_wf_log_counts_only_entries_inside_the_window() -> None:
+    summary = _wf_utc(
+        _WF_HEAD
+        + "2026-12-05 11:59:00 "
+        + _WF_LEAK
+        + "2026-12-05 12:01:00 "
+        + _WF_BG
+        + "2026-12-05 12:06:00 "
+        + _WF_LEAK
+    )
+    assert summary.non_local_packets == 0
+    assert summary.host_background_packets == 1
+
+
+def test_wf_log_local_time_is_read_in_the_given_zone() -> None:
+    plus_one = timezone(timedelta(hours=1))
+    text = _WF_HEAD + "2026-12-05 12:59:00 " + _WF_BG + "2026-12-05 13:02:00 " + _WF_LEAK
+    summary = summarise_wf_log(
+        text,
+        COMPOSE_CIDRS,
+        capture_id="CAP-SYN-T",
+        window_start=START,
+        window_end=END,
+        local_tz=plus_one,
+    )
+    assert summary.non_local_packets == 1
+    assert summary.host_background_packets == 0  # 12:59 at +01:00 is before the window
+
+
+@pytest.mark.parametrize(
+    "head",
+    [
+        _WF_HEAD.replace("#Time Format: Local\n", ""),
+        _WF_HEAD.replace("Local", "Sidereal"),
+        _WF_HEAD.replace("date time ", ""),
+    ],
+)
+def test_wf_log_without_a_known_time_format_or_time_fields_is_refused(head: str) -> None:
+    with pytest.raises(ValueError, match="wf_log"):
+        _wf_utc(head + "2026-12-05 11:59:00 " + _WF_BG)
+
+
+def test_wf_log_local_time_without_a_zone_is_refused() -> None:
+    with pytest.raises(ValueError, match="wf_log"):
+        _wf(_WF_HEAD + "2026-12-05 11:59:00 " + _WF_BG)
+
+
+# B1: the audit envelope must be the stored one; the window comes from capture_window.env
+
+
+def test_live_proof_refuses_an_audit_file_that_differs_from_the_store(
+    tmp_path: Path, linux_host: None
+) -> None:
+    env = _store_env(tmp_path, _audit_file(tmp_path, _status_partial))
+    edited = tmp_path / "edited.json"
+    edited.write_text(AUDIT_CLEAN.read_text(encoding="utf-8"), encoding="utf-8")
+    out = tmp_path / "proof.json"
+    args = _live_args(
+        tmp_path, "--audit-envelope", str(edited), "--net-off-confirmed", "--out-report", str(out)
+    )
+    code, so, se = _cli(args, env=env)
+    assert code == 1
+    assert so == ""
+    assert "result store" in se
+    assert not out.exists()
+
+
+def test_live_proof_refuses_an_audit_the_store_does_not_hold(
+    tmp_path: Path, linux_host: None
+) -> None:
+    out = tmp_path / "proof.json"
+    args = _live_args(
+        tmp_path,
+        "--audit-envelope",
+        str(AUDIT_CLEAN),
+        "--net-off-confirmed",
+        "--out-report",
+        str(out),
+    )
+    for env in ({}, _store_env(tmp_path)):
+        code, so, se = _cli(args, env=env)
+        assert code == 2, se
+        assert so == ""
+        assert not out.exists()
+
+
+@pytest.mark.parametrize("flag", ["--window-start", "--window-end"])
+def test_live_proof_refuses_a_hand_typed_window(
+    tmp_path: Path, linux_host: None, flag: str
+) -> None:
+    args = _live_args(
+        tmp_path,
+        "--audit-envelope",
+        str(AUDIT_CLEAN),
+        "--net-off-confirmed",
+        flag,
+        "2026-12-05T12:00:00Z",
+    )
+    code, so, se = _cli(args, env=_store_env(tmp_path, AUDIT_CLEAN))
+    assert code == 1
+    assert so == ""
+    assert "--window-file" in se
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "",
+        "WINDOW_START=2026-12-05T12:00:00Z\n",
+        "WINDOW_START=2026-12-05T12:00:00\nWINDOW_END=2026-12-05T12:05:00\n",
+        "WINDOW_START=2026-12-05T12:05:00Z\nWINDOW_END=2026-12-05T12:00:00Z\n",
+        "WINDOW_START=yesterday\nWINDOW_END=2026-12-05T12:05:00Z\n",
+        "WINDOW_START=2026-12-05T12:00:00Z\nWINDOW_START=2026-12-05T11:00:00Z\n"
+        "WINDOW_END=2026-12-05T12:05:00Z\n",
+    ],
+)
+def test_live_proof_refuses_an_unusable_window_file(
+    tmp_path: Path, linux_host: None, body: str
+) -> None:
+    args = _live_args(tmp_path, "--audit-envelope", str(AUDIT_CLEAN), "--net-off-confirmed")
+    args[args.index("--window-file") + 1] = str(_window_file(tmp_path, body))
+    code, so, _ = _cli(args, env=_store_env(tmp_path, AUDIT_CLEAN))
+    assert code == 2
+    assert so == ""
+
+
+def test_window_file_sets_the_capture_window_and_firewall_offset(
+    tmp_path: Path, linux_host: None
+) -> None:
+    window = _window_file(
+        tmp_path,
+        "WINDOW_START=2026-12-05T11:00:00Z\nWINDOW_END=2026-12-05T11:05:00Z\nWF_UTC_OFFSET=+01:00\n",
+    )
+    code, so, se = _cli(
+        [
+            "proof",
+            "--dry-run",
+            "--tool",
+            "wf_log",
+            "--input",
+            str(FIXTURES / "pfirewall_leak.log"),
+            "--compose-cidr",
+            "172.28.0.0/16",
+            "--window-file",
+            str(window),
+        ]
+    )
+    assert code == 1, se
+    capture = json.loads(so)["capture"]
+    assert capture["window_start"].startswith("2026-12-05T11:00:00")
+    assert capture["non_local_packets"] == 1
+
+
+# B1b: tcpdump packets must fall inside the recorded window (`tcpdump -tt` epoch stamps)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "1796471990.000001 IP 192.168.1.50.51820 > 1.1.1.1.53: 0\n",  # before the window
+        "1796472302.000001 IP 192.168.1.50.51820 > 1.1.1.1.53: 0\n",  # after the window
+        "12:00:01.000001 IP 192.168.1.50.51820 > 1.1.1.1.53: 0\n",  # no checkable stamp
+    ],
+)
+def test_tcpdump_refuses_packets_outside_the_window(tmp_path: Path, line: str) -> None:
+    with pytest.raises(ValueError, match="tcpdump"):
+        _tcpdump(tmp_path, line, "", COMPOSE_CIDRS)
+
+
+def test_tcpdump_window_end_allows_the_truncated_last_second(tmp_path: Path) -> None:
+    line = "1796472300.900000 IP 192.168.1.50.51820 > 1.1.1.1.53: 0\n"
+    assert _tcpdump(tmp_path, line, "", COMPOSE_CIDRS).host_background_packets == 1
+
+
+def test_tcpdump_reader_asks_for_epoch_stamps(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake = tmp_path / "bin" / "tcpdump"
+    fake.parent.mkdir()
+    log = tmp_path / "argv.txt"
+    fake.write_text(f'#!/bin/sh\necho "$@" >> {log}\nexit 0\n', encoding="utf-8")
+    fake.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{fake.parent}:/usr/bin:/bin")
+    pcap = tmp_path / "run.pcap"
+    pcap.write_bytes(b"synthetic")
+    summarise_tcpdump(
+        pcap, COMPOSE_CIDRS, capture_id="CAP-SYN-T", window_start=START, window_end=END
+    )
+    assert all(" -tt " in f" {argv} " for argv in log.read_text().splitlines())
