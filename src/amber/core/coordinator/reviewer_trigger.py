@@ -344,6 +344,8 @@ class LinkRow:
     state: LinkState
     correlation_id: str
     target_output_hash: str
+    check_kind: str = ""
+    target_subject_key: str = ""
 
 
 class ReviewEffectsStore(Protocol):
@@ -441,12 +443,21 @@ async def apply_review_effects(
     flagged = {t for f in env.findings if f.type not in NOT_FLAGS for t in f.target_finding_ids}
     current = {f.finding_id for f in env.findings}
     for t in sorted(flagged):
-        for review_id, _round in store.open_links(t):
-            if review_id in current:
+        rows = store.links(t)
+        kinds = {r.check_kind for r in rows if r.review_finding_id in current}
+        for r in rows:
+            # only an earlier round's open link of the same check kind is superseded (rounds
+            # are keyed by target and check kind, DOC3 §P.5); a TR-1 and a TR-5 review of the
+            # same target in one round leave each other's links alone
+            if (
+                r.state != "open"
+                or r.review_finding_id in current
+                or r.round_no >= round_info.round_no
+                or (kinds and r.check_kind not in kinds)
+            ):
                 continue
-            # an earlier round's link on a target this round flagged again
-            if await store.set_link_state(review_id, t, "superseded"):
-                fx.superseded_links.append((review_id, t))
+            if await store.set_link_state(r.review_finding_id, t, "superseded"):
+                fx.superseded_links.append((r.review_finding_id, t))
     return fx
 
 
@@ -470,15 +481,29 @@ async def resolve_by_human(
 
 
 def round_for(
-    store: ReviewEffectsStore, target_finding_id: str, *, correlation_id: str, rounds_max: int
+    store: ReviewEffectsStore,
+    target_finding_id: str,
+    *,
+    correlation_id: str,
+    rounds_max: int,
+    output_hash: str | None,
+    check_kind: str | None = None,
 ) -> RoundInfo | None:
-    """RC-6: the round this request's review of the target is. Links written under this
-    correlation id (a re-call of the same request) do not count. None: the target already had
-    `rounds_max` rounds, so no further round is scheduled."""
-    earlier = [r for r in store.links(target_finding_id) if r.correlation_id != correlation_id]
+    """RC-6: the round this request's review of the target is, keyed by target and check kind.
+    Links of this correlation id (a re-call of the same request) do not count. The next round
+    starts only after a producer re-run that changed the target (`output_hash` differs from
+    the last round's); an unchanged re-run is the same round. None: no further review (round
+    `rounds_max` already reached, or the target is unchanged since a round past 1)."""
+    earlier = [
+        r
+        for r in store.links(target_finding_id)
+        if r.correlation_id != correlation_id and (check_kind is None or r.check_kind == check_kind)
+    ]
     if not earlier:
         return RoundInfo()
     last = max(earlier, key=lambda r: (r.round_no, r.review_finding_id))
+    if output_hash is not None and output_hash == last.target_output_hash:
+        return RoundInfo() if last.round_no == 1 else None
     if last.round_no >= rounds_max:
         return None
     return RoundInfo(last.round_no + 1, last.correlation_id)

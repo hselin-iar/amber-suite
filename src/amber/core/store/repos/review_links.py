@@ -65,6 +65,8 @@ class ReviewLinkRepo:
             link.c.state,
             link.c.correlation_id,
             link.c.target_output_hash,
+            link.c.check_kind,
+            link.c.target_subject_key,
             link.c.scope_id,
         ).where(link.c.target_finding_id == target_finding_id)
         with self._store.read() as conn:
@@ -79,6 +81,8 @@ class ReviewLinkRepo:
                     cast(LinkState, r.state),
                     str(r.correlation_id),
                     str(r.target_output_hash),
+                    str(r.check_kind),
+                    str(r.target_subject_key),
                 )
             )
         return out

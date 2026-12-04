@@ -88,6 +88,7 @@ from amber.core.errors import map_exception
 from amber.core.events.emit import Emitter
 from amber.core.events.reducer import NODE_STEP_PREFIX
 from amber.core.specialist import BaseSpecialist, EventHandle, ProfileView, RunContext
+from amber.core.store import output_hash
 from amber.core.store.ledger import StepKey
 from amber.core.wiring import RulePackView, RunEvents
 
@@ -352,6 +353,7 @@ class Scheduler:
                     h.finding_id,
                     correlation_id=live.request.correlation_id,
                     rounds_max=rounds_max,
+                    output_hash=_output_hash(live, h.finding_id),
                 )
             )
             if info is None:
@@ -360,7 +362,8 @@ class Scheduler:
                         check_id="RC-6",
                         result="skipped",
                         location=h.finding_id,
-                        message=f"already reviewed in {rounds_max} rounds: no further round",
+                        message="no further review round: the target already had "
+                        f"{rounds_max} round(s), or is unchanged since its last round",
                     )
                 )
                 continue
@@ -514,7 +517,7 @@ class Scheduler:
                         {
                             "finding_id": t,
                             "output_hash_before": before[rid].target_output_hash,
-                            "output_hash_after": _output_hash(live, t),
+                            "output_hash_after": _output_hash(live, t) or "unknown",
                             "early_cutoff": False,
                         },
                     )
@@ -937,7 +940,8 @@ def _escalation(finding_id: str) -> OpenItem:
     return OpenItem(
         open_item_id="OI-" + digest26(["review_escalated", finding_id]),
         reason_code=OpenItemReason.REVIEW_CHALLENGE,
-        needed=f"A decision on {finding_id}: the reviewer flagged it in round 1 and round 2.",
+        needed=f"A decision on {finding_id}: the reviewer flagged it again in review round 2, "
+        "after the producer re-ran it.",
         from_role="coordinator",
         question="Flagged again after the re-run (no third review round): does it hold?",
         answer_schema={
@@ -960,13 +964,14 @@ def _escalation(finding_id: str) -> OpenItem:
     )
 
 
-def _output_hash(live: LiveRun, finding_id: str) -> str:
-    """The target finding's current content hash (canonical JSON of the stored finding)."""
+def _output_hash(live: LiveRun, finding_id: str) -> str | None:
+    """The target finding's current `output_hash` (core's, as the reviewer stores it on its
+    links), or None when the finding is not in this run's package."""
     for env in live.envelopes.values():
         for f in env.findings:
             if f.finding_id == finding_id:
-                return digest26(canonical_json(f.model_dump(mode="json")))
-    return "unknown"
+                return output_hash(f)
+    return None
 
 
 def _spot_check_rate(value: Any) -> Decimal | None:

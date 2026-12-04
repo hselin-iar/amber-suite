@@ -172,6 +172,7 @@ class FakeStore:
         self.rounds = links or {}
         self.dispute: dict[str, str] = {}
         self.link_states: dict[tuple[str, str], str] = {}
+        self.kinds: dict[str, str] = {}
 
     async def set_dispute_state(self, finding_id: str, state: Any) -> None:
         self.dispute[finding_id] = state
@@ -206,7 +207,14 @@ class FakeStore:
 
     def links(self, target_finding_id: str) -> list[LinkRow]:
         return [
-            LinkRow(r, n, self.link_state(r, target_finding_id), f"COR-{n}", f"h-{r}")
+            LinkRow(
+                r,
+                n,
+                self.link_state(r, target_finding_id),
+                f"COR-{n}",
+                f"h-{r}",
+                self.kinds.get(r, "source_support"),
+            )
             for r, n in self.rounds.get(target_finding_id, [])
         ]
 
@@ -245,13 +253,11 @@ async def test_effects_dispute_pause_strike_and_supersede() -> None:
             _f("RF-4", type_="reviewer_disagreement", targets=["F-E"], severity="review"),
         ]
     )
-    fx = await apply_review_effects(env, store)
+    fx = await apply_review_effects(env, store, round_info=RoundInfo(2, "COR-1"))
     assert store.dispute == {"F-A": "disputed", "F-B": "disputed", "F-E": "disputed"}  # RC-21
     assert fx.paused_items == ["F-A", "F-B"]  # RC-5: blocking flags only
     assert fx.struck_equivalence == ["F-C"]  # RC-4
-    assert store.link_states == {("RF-OLD", "F-A"): "superseded"}
-    assert fx.escalated == []
-    assert fx.follow_up_allowed
+    assert store.link_states == {("RF-OLD", "F-A"): "superseded"}  # an earlier round's link
 
 
 @pytest.mark.asyncio
@@ -311,13 +317,53 @@ def test_spot_check_pool_includes_earlier_no_challenge_targets() -> None:
 
 
 def test_round_for_counts_earlier_requests_only_and_stops_at_rounds_max() -> None:
-    """RC-6: round 2 after an earlier request's round 1; none past `rounds.max`."""
+    """RC-6: round 2 after an earlier request's round 1 on a changed target; none past
+    `rounds.max`."""
     store = FakeStore({"F-A": [("RF-1", 1)], "F-B": [("RF-1", 1), ("RF-2", 2)]})
-    assert round_for(store, "F-NEW", correlation_id="COR-9", rounds_max=2) == RoundInfo()
-    assert round_for(store, "F-A", correlation_id="COR-9", rounds_max=2) == RoundInfo(2, "COR-1")
+    kw: dict[str, Any] = {"rounds_max": 2, "output_hash": "h-new"}
+    assert round_for(store, "F-NEW", correlation_id="COR-9", **kw) == RoundInfo()
+    assert round_for(store, "F-A", correlation_id="COR-9", **kw) == RoundInfo(2, "COR-1")
     # a re-call of the request that wrote round 1 is still round 1
-    assert round_for(store, "F-A", correlation_id="COR-1", rounds_max=2) == RoundInfo()
-    assert round_for(store, "F-B", correlation_id="COR-9", rounds_max=2) is None
+    assert round_for(store, "F-A", correlation_id="COR-1", **kw) == RoundInfo()
+    assert round_for(store, "F-B", correlation_id="COR-9", **kw) is None  # third run
+
+
+def test_round_for_unchanged_rerun_is_the_same_round() -> None:
+    """S3: a re-run that left the target's output_hash unchanged is the same round (no
+    escalation); after round 2 an unchanged target is not reviewed again."""
+    store = FakeStore({"F-A": [("RF-1", 1)], "F-B": [("RF-1", 1), ("RF-2", 2)]})
+    assert (
+        round_for(store, "F-A", correlation_id="COR-9", rounds_max=2, output_hash="h-RF-1")
+        == RoundInfo()
+    )
+    assert (
+        round_for(store, "F-B", correlation_id="COR-9", rounds_max=2, output_hash="h-RF-2") is None
+    )
+
+
+def test_round_for_keys_on_check_kind() -> None:
+    store = FakeStore({"F-A": [("RF-1", 1)]})
+    store.kinds["RF-1"] = "consistency"
+    kw: dict[str, Any] = {"correlation_id": "COR-9", "rounds_max": 2, "output_hash": "h-new"}
+    assert round_for(store, "F-A", check_kind="source_support", **kw) == RoundInfo()
+    assert round_for(store, "F-A", check_kind="consistency", **kw) == RoundInfo(2, "COR-1")
+
+
+@pytest.mark.asyncio
+async def test_supersede_only_earlier_rounds_of_the_same_check_kind() -> None:
+    """S2: a TR-5 (consistency) link and a TR-1 (source_support) link on one target in the same
+    round leave each other open; only an earlier round's same-kind link is superseded."""
+    store = FakeStore({"F-A": [("RF-SS", 1), ("RF-CC", 1), ("RF-OLD", 1)]})
+    store.kinds.update({"RF-SS": "source_support", "RF-CC": "consistency"})
+    store.kinds["RF-OLD"] = "consistency"
+    env = _env([_f("RF-SS", type_="source_mismatch", targets=["F-A"], severity="review")])
+    await apply_review_effects(env, store)  # round 1
+    assert store.link_states == {}
+    store.rounds["F-A"].append(("RF-SS2", 2))
+    store.kinds["RF-SS2"] = "source_support"
+    env2 = _env([_f("RF-SS2", type_="source_mismatch", targets=["F-A"], severity="review")])
+    await apply_review_effects(env2, store, round_info=RoundInfo(2, "COR-1"))
+    assert store.link_states == {("RF-SS", "F-A"): "superseded"}
 
 
 def test_readiness_caps_reads_open_links_from_the_store() -> None:

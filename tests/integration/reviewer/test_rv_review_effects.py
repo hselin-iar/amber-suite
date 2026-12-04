@@ -18,6 +18,7 @@ from amber.core.contract.ids import finding_id, subject_key
 from amber.core.coordinator import Coordinator
 from amber.core.coordinator.reviewer_trigger import LinkRow
 from amber.core.specialist import RunContext
+from amber.core.store import output_hash
 from amber.core.wiring import RulePackView
 from tests.integration.coordinator import harness
 from tests.integration.coordinator.harness import ToyWiring, coordinator, profile, toy
@@ -324,3 +325,19 @@ def test_rc15_rows_are_one_per_target() -> None:
     coord, _ = _coord(_scripted(("spot_check_selected", "info", {})), LinkStore(rows))
     env = run_sc(coord, size="large")
     assert [c.location for c in env.checks_run if c.check_id == "RC-15"] == [target]
+
+
+def test_an_unchanged_rerun_is_the_same_round_and_does_not_escalate() -> None:
+    """S3: the earlier round-1 link has the target's current output_hash (the producer re-ran
+    with no change): the review is round 1 again and a flag does not escalate."""
+    reviewer = _scripted()
+    coord, _ = _coord(reviewer, LinkStore())
+    first = run_sc(coord, size="large")
+    (f,) = [f for f in first.findings if f.type == "toy_value"]
+    rows = {f.finding_id: [LinkRow("RF-OLD", 1, "open", "COR-EARLIER", output_hash(f))]}
+    reviewer = _scripted(("source_mismatch", "review", {}))
+    coord, _ = _coord(reviewer, LinkStore(rows))
+    env = run_sc(coord, size="large")
+    (task,) = reviewer.tasks
+    assert task["round_no"] == 1
+    assert not [o for o in env.open_items if o.from_role == "coordinator" and o.blocking]
