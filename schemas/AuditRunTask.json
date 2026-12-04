@@ -1,0 +1,119 @@
+{
+  "$defs": {
+    "RunRef": {
+      "additionalProperties": false,
+      "description": "Exactly one of request_id, correlation_id, eval_run_id.",
+      "properties": {
+        "correlation_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Correlation Id"
+        },
+        "eval_run_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Eval Run Id"
+        },
+        "request_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Request Id"
+        }
+      },
+      "title": "RunRef",
+      "type": "object"
+    },
+    "TimeWindow": {
+      "additionalProperties": false,
+      "description": "ISO-8601 UTC; defaults to the run's own start/end.",
+      "properties": {
+        "end": {
+          "format": "date-time",
+          "title": "End",
+          "type": "string"
+        },
+        "start": {
+          "format": "date-time",
+          "title": "Start",
+          "type": "string"
+        }
+      },
+      "required": [
+        "start",
+        "end"
+      ],
+      "title": "TimeWindow",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "deployment.audit_run",
+  "properties": {
+    "canary_set_id": {
+      "anyOf": [
+        {
+          "pattern": "^SYN-CANARY-[0-9A-Za-z_-]{1,32}$|^CANARY-[0-9A-Za-z_-]{1,32}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Canary Set Id"
+    },
+    "capture_ref": {
+      "anyOf": [
+        {
+          "pattern": "^(capture:[A-Za-z0-9_-]{1,64}|sha256:[0-9a-f]{64})$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Capture Ref"
+    },
+    "run_ref": {
+      "$ref": "#/$defs/RunRef"
+    },
+    "time_window": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TimeWindow"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    }
+  },
+  "required": [
+    "run_ref"
+  ],
+  "title": "AuditRunTask",
+  "type": "object"
+}

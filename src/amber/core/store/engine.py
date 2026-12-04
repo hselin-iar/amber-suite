@@ -203,6 +203,34 @@ class Store:
             loop.call_soon_threadsafe(queue.put_nowait, job)
         return cast(concurrent.futures.Future[T], job.future)
 
+    def accepting(self) -> bool:
+        """The writer is running and takes new writes (not stopping)."""
+        return self._loop is not None and self.running and not self._closing
+
+    def enqueue_in_order[T](self, op: WriteOp[T]) -> concurrent.futures.Future[T]:
+        """Queue a write without blocking, in call order across threads.
+
+        `enqueue_nowait` queues at once on the loop thread but through `call_soon_threadsafe`
+        from other threads, so a loop-thread write can overtake an earlier write from a worker.
+        This always goes through `call_soon_threadsafe`: writes are queued in the order of the
+        calls, whatever the calling thread (the EgressLog chain needs it). Raises RuntimeError
+        when the writer is not running; a write that reaches the loop after `stop()` began fails
+        through its future.
+        """
+        loop = self._loop
+        if loop is None or not self.accepting():
+            raise RuntimeError("store writer is not running; call `await store.start()`")
+        job = _Job(op, concurrent.futures.Future())
+        loop.call_soon_threadsafe(self._put_in_order, job)
+        return cast(concurrent.futures.Future[T], job.future)
+
+    def _put_in_order(self, job: _Job) -> None:
+        if self._queue is None or self._closing:
+            if job.future.set_running_or_notify_cancel():
+                job.future.set_exception(RuntimeError("store writer stopped before this write"))
+            return
+        self._queue.put_nowait(job)
+
     async def write[T](self, op: WriteOp[T]) -> T:
         return await asyncio.wrap_future(self.enqueue_nowait(op))
 

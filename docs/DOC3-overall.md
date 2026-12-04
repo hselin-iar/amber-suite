@@ -325,7 +325,7 @@ class RunContext:
     run_id: str; request: Request; specialist_id: SpecialistId; tool: str
     size: TaskSize; mode: Literal["agentic","pipeline"]; access: Access          # access set by coordinator
     scope_ids: frozenset[str]                     # every scope this run may read
-    profile: ProfileView                          # read-only: id, hash, location policy, max budgets, handoff_gate
+    profile: ProfileView                          # read-only (tasks/deployment.py): id, hash, kind, version, location_policy, web_mode, max_budgets, handoff_gate, max_parallel_units, max_context, flags, specialists
     jurisdiction: JurisdictionView                # read-only jurisdiction profile (document_precedence, prequal.*, CG gates)
     rulepack: RulePackView                        # read-only thresholds for this specialist (+ version)
     clock: Clock                                  # injectable time (tests); never datetime.now() in specialists

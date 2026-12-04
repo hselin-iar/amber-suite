@@ -50,3 +50,19 @@ export async function streamEvents(page: Page, runId: string) {
     .filter((l) => l.startsWith("data: "))
     .map((l) => JSON.parse(l.slice(6)) as { seq: number; kind: string; node_id: string | null; payload: Record<string, unknown> });
 }
+
+/** The reviewer-challenged run (fixtures/reviewer/console, written by the Python side). */
+export function reviewerFixture(): { runId: string; openItemId: string; findingId: string; targetId: string } {
+  const root = fileURLToPath(new URL("../../fixtures/reviewer/console/", import.meta.url));
+  const reviewer = JSON.parse(readFileSync(join(root, "review_run.reviewer.envelope.json"), "utf8")) as {
+    run: { run_id: string };
+    open_items: { open_item_id: string; reason_code: string }[];
+    findings: { finding_id: string; target_finding_ids: string[] }[];
+  };
+  return {
+    runId: reviewer.run.run_id,
+    openItemId: reviewer.open_items.find((o) => o.reason_code === "REVIEW_CHALLENGE")!.open_item_id,
+    findingId: reviewer.findings[0]!.finding_id,
+    targetId: reviewer.findings[0]!.target_finding_ids[0]!,
+  };
+}

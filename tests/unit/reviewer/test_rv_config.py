@@ -113,3 +113,10 @@ def test_rubric_edit_changes_its_hash(tmp_path: Path) -> None:
     rel = root / "reviewer" / "rubric" / "rc-rubric-0.3.yaml"
     rel.write_text(rel.read_text().replace("claimed value", "claimed number"))
     assert ReviewerConfig.load(root).rubric.sha256 != ReviewerConfig.load().rubric.sha256
+
+
+def test_parallel_units_falls_back_to_the_core_default_when_the_key_is_missing() -> None:
+    from amber.specialists.reviewer.specialist import parallel_units
+
+    assert parallel_units({"parallel.units": 4}) == 4
+    assert parallel_units({}) is None  # BaseSpecialist default: the profile's limit alone

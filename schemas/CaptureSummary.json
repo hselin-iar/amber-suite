@@ -1,0 +1,93 @@
+{
+  "description": "Host packet-capture summary (DOC2 §S.6, plus host_background_packets and compose_cidrs).",
+  "properties": {
+    "capture_id": {
+      "title": "Capture Id",
+      "type": "string"
+    },
+    "compose_cidrs": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Compose Cidrs",
+      "type": "array"
+    },
+    "edge_drop_counter": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Edge Drop Counter"
+    },
+    "file_sha256": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "File Sha256",
+      "type": "string"
+    },
+    "filter": {
+      "title": "Filter",
+      "type": "string"
+    },
+    "host_background_packets": {
+      "minimum": 0,
+      "title": "Host Background Packets",
+      "type": "integer"
+    },
+    "host_os": {
+      "title": "Host Os",
+      "type": "string"
+    },
+    "interfaces": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Interfaces",
+      "type": "array"
+    },
+    "non_local_packets": {
+      "minimum": 0,
+      "title": "Non Local Packets",
+      "type": "integer"
+    },
+    "tool": {
+      "enum": [
+        "tcpdump",
+        "nft_log",
+        "pktmon",
+        "wf_log"
+      ],
+      "title": "Tool",
+      "type": "string"
+    },
+    "window_end": {
+      "format": "date-time",
+      "title": "Window End",
+      "type": "string"
+    },
+    "window_start": {
+      "format": "date-time",
+      "title": "Window Start",
+      "type": "string"
+    }
+  },
+  "required": [
+    "capture_id",
+    "host_os",
+    "tool",
+    "window_start",
+    "window_end",
+    "interfaces",
+    "filter",
+    "compose_cidrs",
+    "non_local_packets",
+    "host_background_packets",
+    "file_sha256"
+  ],
+  "title": "CaptureSummary",
+  "type": "object"
+}

@@ -1,0 +1,92 @@
+{
+  "properties": {
+    "first_bad_seq": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "First Bad Seq"
+    },
+    "gap_kind": {
+      "enum": [
+        "missing_seq",
+        "chain_break",
+        "mirror_mismatch",
+        "step_without_row",
+        "row_without_event"
+      ],
+      "title": "Gap Kind",
+      "type": "string"
+    },
+    "log_hash_chain_ok": {
+      "title": "Log Hash Chain Ok",
+      "type": "boolean"
+    },
+    "profile_hash": {
+      "anyOf": [
+        {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Profile Hash"
+    },
+    "profile_id": {
+      "anyOf": [
+        {
+          "pattern": "^[a-z][a-z0-9_]{1,31}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Profile Id"
+    },
+    "rows_checked": {
+      "title": "Rows Checked",
+      "type": "integer"
+    },
+    "run_key": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Run Key"
+    },
+    "step_ref": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Step Ref"
+    }
+  },
+  "required": [
+    "gap_kind",
+    "rows_checked",
+    "log_hash_chain_ok"
+  ],
+  "title": "AuditLogGapPayload",
+  "type": "object"
+}

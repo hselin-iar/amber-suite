@@ -9,7 +9,7 @@ registered globally: each test builds its own registry.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, ClassVar, Literal
 
@@ -19,6 +19,7 @@ from amber.core.contract.base import SCHEMA_VERSION, SpecialistId, TaskSize
 from amber.core.contract.envelope import Access, HandoffRequest, Options, Request
 from amber.core.coordinator import Coordinator
 from amber.core.coordinator.handoffs import CompletionSources
+from amber.core.coordinator.reviewer_trigger import ReviewEffectsStore
 from amber.core.events import MemoryEventLog
 from amber.core.llm import LLMGateway, load_models
 from amber.core.specialist import (
@@ -60,6 +61,8 @@ PREFIX: dict[str, str] = {
     "product_discovery": "product_discovery",
     "lead_time_prediction": "lead_time",
     "reviewer_challenger": "reviewer",
+    "vendor_prequalification": "prequal",
+    "vendor_discovery": "vendor_discovery",
 }
 
 
@@ -260,6 +263,7 @@ def coordinator(
     wiring: ToyWiring | None = None,
     completion: CompletionSources | None = None,
     active_profile: str = "cloud",
+    review_store: Callable[[frozenset[str]], ReviewEffectsStore] | None = None,
 ) -> tuple[Coordinator, MemoryEventLog]:
     log = MemoryEventLog()
     coord = Coordinator(
@@ -268,6 +272,7 @@ def coordinator(
         active_profile=active_profile,
         registry={s.id: s for s in specialists},
         completion=completion,
+        review_store=review_store,
     )
     return coord, log
 

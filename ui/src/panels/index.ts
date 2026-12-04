@@ -6,10 +6,12 @@
  *
  *   definePanel({ specialist: "lead_time_prediction", title: "Lead time", component: lazy(() => import("./lead_time/Panel")), domainEvents: [] }),
  */
+import { lazy } from "react";
 import { definePanel, type PanelEntry, type SpecialistId } from "./types";
 
 export const PANELS: readonly PanelEntry[] = [
   // one line per panel, e.g. definePanel({ ... }),
+  definePanel({ specialist: "reviewer_challenger", title: "Reviewer challenges", component: lazy(() => import("./reviewer/ReviewerPanel")), domainEvents: [] }),
 ];
 
 export function panelFor(specialist: string): PanelEntry | undefined {

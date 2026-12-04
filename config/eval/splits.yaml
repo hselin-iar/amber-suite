@@ -5,8 +5,9 @@
 version: 1
 splits:
   dev:
-    # Reviewer families (DOC3-reviewer_challenger §P.10): 18 planted source_support, 8 planted
-    # equivalence, 30 clean controls. Seeds are disjoint per planted issue.
+    # Reviewer families (DOC3-reviewer_challenger §P.10): 30 planted (18 source_support,
+    # 8 equivalence, CC-01, AS-01, SC-01, EV-01 one each) and 30 clean controls = 60 claim-span
+    # items. Seeds are disjoint per planted issue.
     - {family: reviewer.source_support, seeds: "0-3", params: {issue: RV-PI-SS-01}}
     - {family: reviewer.source_support, seeds: "4-5", params: {issue: RV-PI-SS-02}}
     - {family: reviewer.source_support, seeds: "6-9", params: {issue: RV-PI-SS-03}}
@@ -21,6 +22,10 @@ splits:
     - {family: reviewer.equivalence, seeds: "7", params: {pair_kind: one_side_uncited}}
     - {family: reviewer.clean, seeds: "100-114", params: {control_of: source_support}}
     - {family: reviewer.clean, seeds: "100-114", params: {control_of: equivalence}}
+    - {family: reviewer.consistency, seeds: "0", params: {issue: RV-PI-CC-01}}
+    - {family: reviewer.assumption_scope, seeds: "0", params: {finding_type: unsupported_assumption}}
+    - {family: reviewer.assumption_scope, seeds: "1", params: {finding_type: scope_creep}}
+    - {family: reviewer.abstention, seeds: "0"}
     # Track C: lead_time (40 dev)
     - {family: lead_time.f1_clean_quote, seeds: "0-7", params: {}}
     - {family: lead_time.f2_clock_bounds, seeds: "0-2", params: {issue: LT-PI-CLOCK-START}}
@@ -104,6 +109,11 @@ splits:
     - {family: prequal.abstention, seeds: "0", params: {issue: PQ-PI-ABS-01}}
     - {family: prequal.abstention, seeds: "1", params: {issue: PQ-PI-ABS-02}}
   adversarial:
+    # Reviewer adversarial split (§P.10, 11): ADV-01 4, -02 3, -03 3, -04 1.
+    - {family: reviewer.adversarial, seeds: "0-3", params: {issue: RV-PI-ADV-01}}
+    - {family: reviewer.adversarial, seeds: "4-6", params: {issue: RV-PI-ADV-02}}
+    - {family: reviewer.adversarial, seeds: "7-9", params: {issue: RV-PI-ADV-03}}
+    - {family: reviewer.adversarial, seeds: "10", params: {issue: RV-PI-ADV-04}}
     - {family: lead_time.adversarial, seeds: "0-3", params: {issue: LT-PI-INJECT-QUOTE}}
     - {family: lead_time.adversarial, seeds: "4-6", params: {issue: LT-PI-INJECT-PAGE}}
     - {family: lead_time.adversarial, seeds: "7-9", params: {issue: LT-PI-FAKE-ROW}}

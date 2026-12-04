@@ -1,0 +1,53 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "question_kind": {
+      "const": "set_private_capability",
+      "title": "Question Kind",
+      "type": "string"
+    },
+    "reason": {
+      "title": "Reason",
+      "type": "string"
+    },
+    "specialist": {
+      "enum": [
+        "bid_leveling",
+        "spec_submittal_compliance",
+        "schedule_delivery_risk",
+        "lead_time_prediction",
+        "vendor_prequalification",
+        "product_discovery",
+        "vendor_discovery",
+        "reviewer_challenger",
+        "private_deployment"
+      ],
+      "title": "Specialist",
+      "type": "string"
+    },
+    "tool": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Tool"
+    },
+    "validated": {
+      "title": "Validated",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "question_kind",
+    "specialist",
+    "validated",
+    "reason"
+  ],
+  "title": "PolicyAnswerCapability",
+  "type": "object"
+}

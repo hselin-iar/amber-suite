@@ -23,11 +23,11 @@ from amber.core.contract import (
     ids,
 )
 from amber.core.contract.tasks.vendor_discovery import (
-    EntityRecord,
     EntityRedirectPayload,
     EntityStatus,
     FindVendorsTask,
     GeoPoint,
+    Hostname,
     IdentityConfirmationDecision,
     ResolveIdentifier,
     SourceClass,
@@ -444,6 +444,7 @@ class RegistryIdentityRow(SnapshotRecordFields):
     jurisdiction: str | None = None
     number: str = Field(min_length=1)
     postal_code: str | None = None
+    domain: Hostname | None = None
 
 
 @dataclass(frozen=True)
@@ -466,6 +467,7 @@ def _registry_evidence(
         "jurisdiction": row.jurisdiction,
         "status": row.status,
         "postal_code": row.postal_code,
+        "domain": row.domain,
         **(extra_fields or {}),
     }
     return _snapshot_record_evidence(ctx, source_id, row, fields)
@@ -705,19 +707,47 @@ async def lookup_identifier(
     return tuple(found)
 
 
+_MAKER_REGISTRIES = frozenset({"sec_tickers", "gleif_golden", "sam_entity"})
+
+
 async def lookup_registry_name(
-    ctx: RunContext, config: DiscoveryConfig, record: EntityRecord, jurisdiction: str | None
+    ctx: RunContext,
+    config: DiscoveryConfig,
+    name: str | None,
+    jurisdiction: str | None,
+    *,
+    domain: str | None = None,
+    maker_only: bool = False,
 ) -> tuple[VerifiedIdentity, ...]:
     snapshot = ctx.request.snapshot_id
-    if ctx.request.mode != "OFFLINE_SNAPSHOT" or not snapshot or not jurisdiction:
+    if (
+        ctx.request.mode != "OFFLINE_SNAPSHOT"
+        or not snapshot
+        or (not jurisdiction and not maker_only)
+        or (not name and not domain)
+    ):
         return ()
-
-    query = {"snapshot_id": snapshot, "jurisdiction": jurisdiction, "name": record.surface_name}
+    query: dict[str, str] = {"snapshot_id": snapshot}
+    if name:
+        query["name"] = name
+    elif domain:
+        query["domain"] = domain
+    if jurisdiction:
+        query["jurisdiction"] = jurisdiction
     found: dict[tuple[str, str, str], VerifiedIdentity] = {}
     for source_id in sorted(ctx.registries.sources()):
         source = config.sources.get(source_id)
         if source is None or not source.offline_snapshot or "identity" not in source.confers:
             continue
+        if maker_only and (
+            source_id not in _MAKER_REGISTRIES
+            or source.rank != 1
+            or source.source_class
+            not in {SourceClass.REGISTRY_IDENTITY, SourceClass.REGISTRY_FEDERAL}
+        ):
+            continue
+        if maker_only:
+            ctx.budget.charge(tools=1)
         for value in await ctx.registries.query(source_id, query):
             try:
                 row = RegistryIdentityRow.model_validate(value)
@@ -726,10 +756,20 @@ async def lookup_registry_name(
                 )
             except ValidationError:
                 continue
-            if row.snapshot_id != snapshot or row.jurisdiction != jurisdiction:
+            if row.snapshot_id != snapshot or (jurisdiction and row.jurisdiction != jurisdiction):
                 continue
-            evidence = _registry_evidence(ctx, source_id, row)
-            if {"legal_name", "number", "scheme", "jurisdiction"} <= evidence.keys():
+            if not name and domain and row.domain != domain:
+                continue
+            fields: dict[str, str] = (
+                {"snapshot_id": snapshot, "record_ref": row.record_ref} if maker_only else {}
+            )
+            if not name and domain and row.domain:
+                fields["domain"] = row.domain
+            evidence = _registry_evidence(ctx, source_id, row, fields)
+            required = {"legal_name", "number", "scheme", *fields}
+            if row.jurisdiction:
+                required.add("jurisdiction")
+            if required <= evidence.keys():
                 found[(source_id, row.record_ref, row.content_hash)] = VerifiedIdentity(
                     source_id, row, evidence
                 )
