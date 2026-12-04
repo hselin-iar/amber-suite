@@ -1,0 +1,86 @@
+{
+  "description": "Hybrid only.",
+  "properties": {
+    "call_kind": {
+      "enum": [
+        "model",
+        "fetch",
+        "search",
+        "registry",
+        "ocr",
+        "socket"
+      ],
+      "title": "Call Kind",
+      "type": "string"
+    },
+    "caller": {
+      "title": "Caller",
+      "type": "string"
+    },
+    "destination": {
+      "title": "Destination",
+      "type": "string"
+    },
+    "fields_masked": {
+      "title": "Fields Masked",
+      "type": "integer"
+    },
+    "profile_hash": {
+      "anyOf": [
+        {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Profile Hash"
+    },
+    "profile_id": {
+      "anyOf": [
+        {
+          "pattern": "^[a-z][a-z0-9_]{1,31}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Profile Id"
+    },
+    "redaction_map_hash": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Redaction Map Hash",
+      "type": "string"
+    },
+    "rows": {
+      "title": "Rows",
+      "type": "integer"
+    },
+    "run_key": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Run Key"
+    }
+  },
+  "required": [
+    "caller",
+    "call_kind",
+    "destination",
+    "rows",
+    "redaction_map_hash",
+    "fields_masked"
+  ],
+  "title": "RedactionAppliedPayload",
+  "type": "object"
+}

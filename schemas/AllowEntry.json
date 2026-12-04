@@ -1,0 +1,81 @@
+{
+  "additionalProperties": false,
+  "description": "One allowlisted outbound destination (DOC2 §S.6).",
+  "properties": {
+    "decision_ref": {
+      "title": "Decision Ref",
+      "type": "string"
+    },
+    "entry_id": {
+      "pattern": "^[a-z0-9][a-z0-9._-]{1,63}$",
+      "title": "Entry Id",
+      "type": "string"
+    },
+    "expires_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Expires At"
+    },
+    "host": {
+      "title": "Host",
+      "type": "string"
+    },
+    "kind": {
+      "enum": [
+        "model",
+        "fetch",
+        "search",
+        "registry_api",
+        "ocr",
+        "other"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "max_class": {
+      "enum": [
+        "public",
+        "internal",
+        "confidential"
+      ],
+      "title": "Max Class",
+      "type": "string"
+    },
+    "path_prefix": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Path Prefix"
+    },
+    "port": {
+      "maximum": 65535,
+      "minimum": 1,
+      "title": "Port",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "entry_id",
+    "kind",
+    "host",
+    "port",
+    "max_class",
+    "decision_ref"
+  ],
+  "title": "AllowEntry",
+  "type": "object"
+}

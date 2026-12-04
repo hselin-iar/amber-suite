@@ -1,138 +1,630 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-02T00:00:00Z",
+  "generatedAt": "2026-12-04T02:26:18+00:00",
   "title": "Design System: Amber Operator Console",
   "extensions": {
     "colorMeta": {
       "rail": {
-        "role": "neutral",
-        "displayName": "Field-Book Cover",
-        "canonical": "#47321f",
+        "role": "primary",
+        "displayName": "Asphalt Rail",
+        "canonical": "#1e2225",
         "tonalRamp": [
-          "#2a1d11",
-          "#3a2918",
-          "#47321f",
-          "#5a4129",
-          "#7a5c3e",
-          "#a88a68",
-          "#d9c6a3",
-          "#f4ead6"
+          "oklch(15% 0.001 240)",
+          "oklch(26% 0.003 240)",
+          "oklch(38% 0.005 240)",
+          "oklch(49% 0.007 240)",
+          "oklch(61% 0.007 240)",
+          "oklch(72% 0.005 240)",
+          "oklch(84% 0.003 240)",
+          "oklch(95% 0.001 240)"
+        ]
+      },
+      "rail-2": {
+        "role": "primary",
+        "displayName": "Asphalt Rail Raised",
+        "canonical": "#2e3438",
+        "tonalRamp": [
+          "oklch(15% 0.002 237)",
+          "oklch(26% 0.004 237)",
+          "oklch(38% 0.007 237)",
+          "oklch(49% 0.010 237)",
+          "oklch(61% 0.010 237)",
+          "oklch(72% 0.007 237)",
+          "oklch(84% 0.004 237)",
+          "oklch(95% 0.002 237)"
+        ]
+      },
+      "rail-ink": {
+        "role": "primary",
+        "displayName": "Rail Chalk Ink",
+        "canonical": "#eef0ee",
+        "tonalRamp": [
+          "oklch(15% 0.001 146)",
+          "oklch(26% 0.001 146)",
+          "oklch(38% 0.002 146)",
+          "oklch(49% 0.003 146)",
+          "oklch(61% 0.003 146)",
+          "oklch(72% 0.002 146)",
+          "oklch(84% 0.001 146)",
+          "oklch(95% 0.001 146)"
+        ]
+      },
+      "rail-ink-2": {
+        "role": "primary",
+        "displayName": "Rail Faded Ink",
+        "canonical": "#aeb5b4",
+        "tonalRamp": [
+          "oklch(15% 0.001 187)",
+          "oklch(26% 0.003 187)",
+          "oklch(38% 0.005 187)",
+          "oklch(49% 0.007 187)",
+          "oklch(61% 0.007 187)",
+          "oklch(72% 0.005 187)",
+          "oklch(84% 0.003 187)",
+          "oklch(95% 0.001 187)"
         ]
       },
       "page": {
         "role": "neutral",
-        "displayName": "Ruled Page",
-        "canonical": "#f3f6f1",
+        "displayName": "Poured Concrete",
+        "canonical": "#dfe2e0",
         "tonalRamp": [
-          "#202624",
-          "#4a5652",
-          "#66726e",
-          "#93a19b",
-          "#c3cec7",
-          "#e8eee6",
-          "#f3f6f1",
-          "#fbfcfa"
+          "oklch(15% 0.001 157)",
+          "oklch(26% 0.002 157)",
+          "oklch(38% 0.003 157)",
+          "oklch(49% 0.004 157)",
+          "oklch(61% 0.004 157)",
+          "oklch(72% 0.003 157)",
+          "oklch(84% 0.002 157)",
+          "oklch(95% 0.001 157)"
+        ]
+      },
+      "sheet": {
+        "role": "neutral",
+        "displayName": "Sheet",
+        "canonical": "#f3f4f2",
+        "tonalRamp": [
+          "oklch(15% 0.000 128)",
+          "oklch(26% 0.001 128)",
+          "oklch(38% 0.002 128)",
+          "oklch(49% 0.002 128)",
+          "oklch(61% 0.002 128)",
+          "oklch(72% 0.002 128)",
+          "oklch(84% 0.001 128)",
+          "oklch(95% 0.000 128)"
+        ]
+      },
+      "sheet-2": {
+        "role": "neutral",
+        "displayName": "Sheet Shade",
+        "canonical": "#e7e9e6",
+        "tonalRamp": [
+          "oklch(15% 0.001 135)",
+          "oklch(26% 0.002 135)",
+          "oklch(38% 0.003 135)",
+          "oklch(49% 0.004 135)",
+          "oklch(61% 0.004 135)",
+          "oklch(72% 0.003 135)",
+          "oklch(84% 0.002 135)",
+          "oklch(95% 0.001 135)"
         ]
       },
       "ink": {
+        "role": "primary",
+        "displayName": "Asphalt Ink",
+        "canonical": "#1b1f21",
+        "tonalRamp": [
+          "oklch(15% 0.001 229)",
+          "oklch(26% 0.003 229)",
+          "oklch(38% 0.004 229)",
+          "oklch(49% 0.006 229)",
+          "oklch(61% 0.006 229)",
+          "oklch(72% 0.004 229)",
+          "oklch(84% 0.003 229)",
+          "oklch(95% 0.001 229)"
+        ]
+      },
+      "ink-2": {
         "role": "neutral",
-        "displayName": "Graphite",
-        "canonical": "#202624"
+        "displayName": "Ink Two",
+        "canonical": "#454c4f",
+        "tonalRamp": [
+          "oklch(15% 0.002 225)",
+          "oklch(26% 0.004 225)",
+          "oklch(38% 0.006 225)",
+          "oklch(49% 0.009 225)",
+          "oklch(61% 0.009 225)",
+          "oklch(72% 0.006 225)",
+          "oklch(84% 0.004 225)",
+          "oklch(95% 0.002 225)"
+        ]
+      },
+      "ink-3": {
+        "role": "neutral",
+        "displayName": "Ink Three",
+        "canonical": "#565d60",
+        "tonalRamp": [
+          "oklch(15% 0.002 225)",
+          "oklch(26% 0.004 225)",
+          "oklch(38% 0.006 225)",
+          "oklch(49% 0.009 225)",
+          "oklch(61% 0.009 225)",
+          "oklch(72% 0.006 225)",
+          "oklch(84% 0.004 225)",
+          "oklch(95% 0.002 225)"
+        ]
       },
       "rule": {
         "role": "neutral",
-        "displayName": "Survey Ruling",
-        "canonical": "#c5d6da",
+        "displayName": "Hairline Rule",
+        "canonical": "#c7cccb",
         "tonalRamp": [
-          "#2f4a52",
-          "#47666f",
-          "#6a8b94",
-          "#93b0b8",
-          "#c5d6da",
-          "#dce7ea",
-          "#ebf2f4",
-          "#f6fafb"
+          "oklch(15% 0.001 183)",
+          "oklch(26% 0.002 183)",
+          "oklch(38% 0.004 183)",
+          "oklch(49% 0.005 183)",
+          "oklch(61% 0.005 183)",
+          "oklch(72% 0.004 183)",
+          "oklch(84% 0.002 183)",
+          "oklch(95% 0.001 183)"
+        ]
+      },
+      "rule-strong": {
+        "role": "neutral",
+        "displayName": "Strong Rule",
+        "canonical": "#8f9799",
+        "tonalRamp": [
+          "oklch(15% 0.001 214)",
+          "oklch(26% 0.004 214)",
+          "oklch(38% 0.006 214)",
+          "oklch(49% 0.008 214)",
+          "oklch(61% 0.008 214)",
+          "oklch(72% 0.006 214)",
+          "oklch(84% 0.004 214)",
+          "oklch(95% 0.001 214)"
         ]
       },
       "station": {
-        "role": "secondary",
-        "displayName": "Vermilion Station",
-        "canonical": "#c2412a",
+        "role": "primary",
+        "displayName": "Id Column Rule",
+        "canonical": "#1b1f21",
         "tonalRamp": [
-          "#4a170e",
-          "#7a2618",
-          "#a4351f",
-          "#c2412a",
-          "#d9715e",
-          "#e8a395",
-          "#f1c9bf",
-          "#faece8"
+          "oklch(15% 0.001 229)",
+          "oklch(26% 0.003 229)",
+          "oklch(38% 0.004 229)",
+          "oklch(49% 0.006 229)",
+          "oklch(61% 0.006 229)",
+          "oklch(72% 0.004 229)",
+          "oklch(84% 0.003 229)",
+          "oklch(95% 0.001 229)"
+        ]
+      },
+      "paint-blue": {
+        "role": "secondary",
+        "displayName": "Locate Blue",
+        "canonical": "#0067b1",
+        "tonalRamp": [
+          "oklch(15% 0.021 250)",
+          "oklch(26% 0.052 250)",
+          "oklch(38% 0.088 250)",
+          "oklch(49% 0.123 250)",
+          "oklch(61% 0.123 250)",
+          "oklch(72% 0.088 250)",
+          "oklch(84% 0.052 250)",
+          "oklch(95% 0.021 250)"
+        ]
+      },
+      "paint-green": {
+        "role": "secondary",
+        "displayName": "Locate Green",
+        "canonical": "#2e8540",
+        "tonalRamp": [
+          "oklch(15% 0.020 147)",
+          "oklch(26% 0.048 147)",
+          "oklch(38% 0.082 147)",
+          "oklch(49% 0.116 147)",
+          "oklch(61% 0.116 147)",
+          "oklch(72% 0.082 147)",
+          "oklch(84% 0.048 147)",
+          "oklch(95% 0.020 147)"
+        ]
+      },
+      "paint-purple": {
+        "role": "secondary",
+        "displayName": "Locate Purple",
+        "canonical": "#7b3fa0",
+        "tonalRamp": [
+          "oklch(15% 0.024 310)",
+          "oklch(26% 0.057 310)",
+          "oklch(38% 0.097 310)",
+          "oklch(49% 0.137 310)",
+          "oklch(61% 0.137 310)",
+          "oklch(72% 0.097 310)",
+          "oklch(84% 0.057 310)",
+          "oklch(95% 0.024 310)"
+        ]
+      },
+      "paint-orange": {
+        "role": "secondary",
+        "displayName": "Locate Orange",
+        "canonical": "#d95f14",
+        "tonalRamp": [
+          "oklch(15% 0.026 45)",
+          "oklch(26% 0.063 45)",
+          "oklch(38% 0.106 45)",
+          "oklch(49% 0.149 45)",
+          "oklch(61% 0.149 45)",
+          "oklch(72% 0.106 45)",
+          "oklch(84% 0.063 45)",
+          "oklch(95% 0.026 45)"
+        ]
+      },
+      "paint-pink": {
+        "role": "secondary",
+        "displayName": "Locate Pink",
+        "canonical": "#cf2f69",
+        "tonalRamp": [
+          "oklch(15% 0.030 5)",
+          "oklch(26% 0.072 5)",
+          "oklch(38% 0.123 5)",
+          "oklch(49% 0.173 5)",
+          "oklch(61% 0.173 5)",
+          "oklch(72% 0.123 5)",
+          "oklch(84% 0.072 5)",
+          "oklch(95% 0.030 5)"
+        ]
+      },
+      "paint-yellow": {
+        "role": "secondary",
+        "displayName": "Locate Ochre",
+        "canonical": "#b88a00",
+        "tonalRamp": [
+          "oklch(15% 0.020 85)",
+          "oklch(26% 0.049 85)",
+          "oklch(38% 0.084 85)",
+          "oklch(49% 0.118 85)",
+          "oklch(61% 0.118 85)",
+          "oklch(72% 0.084 85)",
+          "oklch(84% 0.049 85)",
+          "oklch(95% 0.020 85)"
+        ]
+      },
+      "chalk": {
+        "role": "tertiary",
+        "displayName": "Chalk",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "oklch(15% 0.000 90)",
+          "oklch(26% 0.000 90)",
+          "oklch(38% 0.000 90)",
+          "oklch(49% 0.000 90)",
+          "oklch(61% 0.000 90)",
+          "oklch(72% 0.000 90)",
+          "oklch(84% 0.000 90)",
+          "oklch(95% 0.000 90)"
+        ]
+      },
+      "chalk-casing": {
+        "role": "tertiary",
+        "displayName": "Chalk Casing",
+        "canonical": "#a9b0b1",
+        "tonalRamp": [
+          "oklch(15% 0.001 207)",
+          "oklch(26% 0.003 207)",
+          "oklch(38% 0.005 207)",
+          "oklch(49% 0.007 207)",
+          "oklch(61% 0.007 207)",
+          "oklch(72% 0.005 207)",
+          "oklch(84% 0.003 207)",
+          "oklch(95% 0.001 207)"
         ]
       },
       "act": {
         "role": "primary",
-        "displayName": "Survey Blue Ink",
-        "canonical": "#1c5870",
+        "displayName": "Asphalt Action",
+        "canonical": "#1b1f21",
         "tonalRamp": [
-          "#0c2833",
-          "#154a5f",
-          "#1c5870",
-          "#3f7a91",
-          "#6e9eb1",
-          "#a6c6d2",
-          "#dcebf0",
-          "#f1f7f9"
+          "oklch(15% 0.001 229)",
+          "oklch(26% 0.003 229)",
+          "oklch(38% 0.004 229)",
+          "oklch(49% 0.006 229)",
+          "oklch(61% 0.006 229)",
+          "oklch(72% 0.004 229)",
+          "oklch(84% 0.003 229)",
+          "oklch(95% 0.001 229)"
+        ]
+      },
+      "act-ink": {
+        "role": "primary",
+        "displayName": "Action Ink",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "oklch(15% 0.000 90)",
+          "oklch(26% 0.000 90)",
+          "oklch(38% 0.000 90)",
+          "oklch(49% 0.000 90)",
+          "oklch(61% 0.000 90)",
+          "oklch(72% 0.000 90)",
+          "oklch(84% 0.000 90)",
+          "oklch(95% 0.000 90)"
+        ]
+      },
+      "act-soft": {
+        "role": "primary",
+        "displayName": "Selected Wash",
+        "canonical": "#d6dde3",
+        "tonalRamp": [
+          "oklch(15% 0.002 244)",
+          "oklch(26% 0.004 244)",
+          "oklch(38% 0.007 244)",
+          "oklch(49% 0.010 244)",
+          "oklch(61% 0.010 244)",
+          "oklch(72% 0.007 244)",
+          "oklch(84% 0.004 244)",
+          "oklch(95% 0.002 244)"
+        ]
+      },
+      "link": {
+        "role": "tertiary",
+        "displayName": "Survey Link Blue",
+        "canonical": "#08508a",
+        "tonalRamp": [
+          "oklch(15% 0.017 250)",
+          "oklch(26% 0.042 250)",
+          "oklch(38% 0.071 250)",
+          "oklch(49% 0.101 250)",
+          "oklch(61% 0.101 250)",
+          "oklch(72% 0.071 250)",
+          "oklch(84% 0.042 250)",
+          "oklch(95% 0.017 250)"
+        ]
+      },
+      "ok": {
+        "role": "status",
+        "displayName": "Ok",
+        "canonical": "#1f6230",
+        "tonalRamp": [
+          "oklch(15% 0.016 149)",
+          "oklch(26% 0.038 149)",
+          "oklch(38% 0.065 149)",
+          "oklch(49% 0.091 149)",
+          "oklch(61% 0.091 149)",
+          "oklch(72% 0.065 149)",
+          "oklch(84% 0.038 149)",
+          "oklch(95% 0.016 149)"
+        ]
+      },
+      "ok-soft": {
+        "role": "status",
+        "displayName": "Ok Soft",
+        "canonical": "#d5e9d8",
+        "tonalRamp": [
+          "oklch(15% 0.005 150)",
+          "oklch(26% 0.011 150)",
+          "oklch(38% 0.019 150)",
+          "oklch(49% 0.027 150)",
+          "oklch(61% 0.027 150)",
+          "oklch(72% 0.019 150)",
+          "oklch(84% 0.011 150)",
+          "oklch(95% 0.005 150)"
+        ]
+      },
+      "run": {
+        "role": "status",
+        "displayName": "Running",
+        "canonical": "#08508a",
+        "tonalRamp": [
+          "oklch(15% 0.017 250)",
+          "oklch(26% 0.042 250)",
+          "oklch(38% 0.071 250)",
+          "oklch(49% 0.101 250)",
+          "oklch(61% 0.101 250)",
+          "oklch(72% 0.071 250)",
+          "oklch(84% 0.042 250)",
+          "oklch(95% 0.017 250)"
+        ]
+      },
+      "run-soft": {
+        "role": "status",
+        "displayName": "Running Soft",
+        "canonical": "#d6e4f0",
+        "tonalRamp": [
+          "oklch(15% 0.003 244)",
+          "oklch(26% 0.008 244)",
+          "oklch(38% 0.014 244)",
+          "oklch(49% 0.019 244)",
+          "oklch(61% 0.019 244)",
+          "oklch(72% 0.014 244)",
+          "oklch(84% 0.008 244)",
+          "oklch(95% 0.003 244)"
+        ]
+      },
+      "warn": {
+        "role": "status",
+        "displayName": "Warn",
+        "canonical": "#6e4a00",
+        "tonalRamp": [
+          "oklch(15% 0.014 77)",
+          "oklch(26% 0.033 77)",
+          "oklch(38% 0.057 77)",
+          "oklch(49% 0.080 77)",
+          "oklch(61% 0.080 77)",
+          "oklch(72% 0.057 77)",
+          "oklch(84% 0.033 77)",
+          "oklch(95% 0.014 77)"
+        ]
+      },
+      "warn-soft": {
+        "role": "status",
+        "displayName": "Warn Soft",
+        "canonical": "#f2e2b8",
+        "tonalRamp": [
+          "oklch(15% 0.009 90)",
+          "oklch(26% 0.021 90)",
+          "oklch(38% 0.036 90)",
+          "oklch(49% 0.050 90)",
+          "oklch(61% 0.050 90)",
+          "oklch(72% 0.036 90)",
+          "oklch(84% 0.021 90)",
+          "oklch(95% 0.009 90)"
+        ]
+      },
+      "bad": {
+        "role": "status",
+        "displayName": "Bad",
+        "canonical": "#9b1f17",
+        "tonalRamp": [
+          "oklch(15% 0.024 29)",
+          "oklch(26% 0.059 29)",
+          "oklch(38% 0.100 29)",
+          "oklch(49% 0.140 29)",
+          "oklch(61% 0.140 29)",
+          "oklch(72% 0.100 29)",
+          "oklch(84% 0.059 29)",
+          "oklch(95% 0.024 29)"
+        ]
+      },
+      "bad-soft": {
+        "role": "status",
+        "displayName": "Bad Soft",
+        "canonical": "#f3d5d0",
+        "tonalRamp": [
+          "oklch(15% 0.005 29)",
+          "oklch(26% 0.013 29)",
+          "oklch(38% 0.021 29)",
+          "oklch(49% 0.030 29)",
+          "oklch(61% 0.030 29)",
+          "oklch(72% 0.021 29)",
+          "oklch(84% 0.013 29)",
+          "oklch(95% 0.005 29)"
+        ]
+      },
+      "quiet": {
+        "role": "status",
+        "displayName": "Quiet",
+        "canonical": "#4d5558",
+        "tonalRamp": [
+          "oklch(15% 0.002 222)",
+          "oklch(26% 0.004 222)",
+          "oklch(38% 0.007 222)",
+          "oklch(49% 0.010 222)",
+          "oklch(61% 0.010 222)",
+          "oklch(72% 0.007 222)",
+          "oklch(84% 0.004 222)",
+          "oklch(95% 0.002 222)"
+        ]
+      },
+      "quiet-soft": {
+        "role": "status",
+        "displayName": "Quiet Soft",
+        "canonical": "#e0e4e3",
+        "tonalRamp": [
+          "oklch(15% 0.001 180)",
+          "oklch(26% 0.002 180)",
+          "oklch(38% 0.003 180)",
+          "oklch(49% 0.004 180)",
+          "oklch(61% 0.004 180)",
+          "oklch(72% 0.003 180)",
+          "oklch(84% 0.002 180)",
+          "oklch(95% 0.001 180)"
+        ]
+      },
+      "attn": {
+        "role": "status",
+        "displayName": "Attention",
+        "canonical": "#9b1f17",
+        "tonalRamp": [
+          "oklch(15% 0.024 29)",
+          "oklch(26% 0.059 29)",
+          "oklch(38% 0.100 29)",
+          "oklch(49% 0.140 29)",
+          "oklch(61% 0.140 29)",
+          "oklch(72% 0.100 29)",
+          "oklch(84% 0.059 29)",
+          "oklch(95% 0.024 29)"
         ]
       }
     },
     "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Page title, the run id header."
+      },
       "headline": {
         "displayName": "Headline",
-        "purpose": "Page h1 in the page head."
+        "purpose": "Page-level section headings."
       },
       "title": {
         "displayName": "Title",
-        "purpose": "Section heads and graph node titles."
+        "purpose": "Section heads above the line plan, timeline, findings and open items."
+      },
+      "reading": {
+        "displayName": "Reading",
+        "purpose": "Side column recorded counters, each a link into the trace."
       },
       "body": {
         "displayName": "Body",
-        "purpose": "Ledgers, forms and prose; tabular numerals."
+        "purpose": "Running text and table cells, tabular figures, 72ch cap."
+      },
+      "body-sm": {
+        "displayName": "Body Small",
+        "purpose": "Notes, chips, field labels, side column text."
       },
       "label": {
         "displayName": "Label",
-        "purpose": "Uppercase ledger, trace and side-column headers."
+        "purpose": "Uppercase ledger headers, timeline axis label, side column section headings."
       },
       "mono": {
         "displayName": "Mono",
-        "purpose": "Station ids, payloads, quotes only."
+        "purpose": "Identifiers only: run, result, finding, evidence ids and tool names."
       }
     },
     "shadows": [
       {
-        "name": "pop",
+        "name": "shadow-pop",
         "value": "0 6px 18px rgb(32 38 36 / 0.16), 0 1px 3px rgb(32 38 36 / 0.12)",
-        "purpose": "Command palette only."
-      },
-      {
-        "name": "node",
-        "value": "0 1px 2px rgb(32 38 36 / 0.08)",
-        "purpose": "Run-graph nodes only."
+        "purpose": "Transient overlays only; resting surfaces are flat."
       }
     ],
     "motion": [
       {
         "name": "ease",
         "value": "cubic-bezier(0.16, 1, 0.3, 1)",
-        "purpose": "All state transitions (150ms; 250ms for budget bars). Off under prefers-reduced-motion."
+        "purpose": "All transitions and mark entrances."
+      },
+      {
+        "name": "spray",
+        "value": "clip-path inset(0 100% 0 0) -> inset(0); 700ms plan lines, 560ms steps and swaths",
+        "purpose": "New paint reveals left to right along its line."
+      },
+      {
+        "name": "settle",
+        "value": "translateY(-5px), opacity 0.35 -> none, 1; 420ms",
+        "purpose": "Flags, verifier checks, pins and gates drop into place."
+      },
+      {
+        "name": "ring",
+        "value": "scale 1 -> 2.3, opacity 0.85 -> 0; 1.2-1.6s infinite",
+        "purpose": "Live station, running step edge and live dot."
+      },
+      {
+        "name": "now-glide",
+        "value": "left 240ms linear",
+        "purpose": "The now line moves across all lanes."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "animation none; transition none",
+        "purpose": "Marks simply appear; the now line jumps."
       }
     ],
     "breakpoints": [
       {
-        "name": "stack-side",
+        "name": "split-collapse",
         "value": "1100px"
       },
       {
-        "name": "rail-to-topbar",
+        "name": "narrow",
         "value": "760px"
       }
     ]
@@ -142,114 +634,120 @@
       "name": "Button",
       "kind": "button",
       "refersTo": "button",
-      "description": "Default command button, icon + label.",
-      "html": "<button class=\"ds-btn\"><svg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><rect x=\"14\" y=\"4\" width=\"4\" height=\"16\"/><rect x=\"6\" y=\"4\" width=\"4\" height=\"16\"/></svg> Pause</button>",
-      "css": ".ds-btn{font:inherit;font-size:var(--t-md);font-weight:600;display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:var(--radius);border:1px solid var(--rule-strong);background:var(--sheet);color:var(--ink);cursor:pointer;transition:background 150ms var(--ease),border-color 150ms var(--ease)}.ds-btn:hover{background:var(--sheet-2);border-color:var(--ink-3)}.ds-btn:active{transform:translateY(1px)}.ds-btn:focus-visible{outline:2px solid var(--act);outline-offset:2px}"
+      "description": "Default action on sheet with a strong rule border.",
+      "html": "<button class=\"ds-btn\">Pause</button>",
+      "css": ".ds-btn{font:600 0.875rem var(--font-sans);display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:var(--radius);border:1px solid var(--rule-strong);background:var(--sheet);color:var(--ink);cursor:pointer;transition:background 150ms cubic-bezier(0.16, 1, 0.3, 1),border-color 150ms cubic-bezier(0.16, 1, 0.3, 1)}.ds-btn:hover{background:var(--sheet-2);border-color:var(--ink-3)}.ds-btn:active{transform:translateY(1px)}.ds-btn:focus-visible{outline:2px solid var(--link);outline-offset:2px}"
     },
     {
       "name": "Primary Button",
       "kind": "button",
       "refersTo": "button-primary",
-      "description": "The one primary action in a row.",
-      "html": "<button class=\"ds-btn-primary\">Set budget</button>",
-      "css": ".ds-btn-primary{font:inherit;font-size:var(--t-md);font-weight:600;padding:6px 12px;border-radius:var(--radius);border:1px solid var(--act);background:var(--act);color:var(--act-ink);cursor:pointer}.ds-btn-primary:hover{background:#154a5f}.ds-btn-primary:focus-visible{outline:2px solid var(--act);outline-offset:2px}"
-    },
-    {
-      "name": "Disabled Button and Unserved Line",
-      "kind": "button",
-      "refersTo": "button-disabled",
-      "description": "Disabled is solid muted; an unserved command is a muted text line, not a button.",
-      "html": "<div><button class=\"ds-btn-disabled\" disabled>Resume</button><p class=\"ds-unserved\">Cancel and rerun: not served yet.</p></div>",
-      "css": ".ds-btn-disabled{font:inherit;font-weight:600;padding:6px 12px;border-radius:var(--radius);border:1px solid var(--rule);background:var(--sheet-2);color:var(--ink-3);cursor:not-allowed}.ds-unserved{font-size:var(--t-xs);color:var(--ink-3);margin:6px 0 0}"
-    },
-    {
-      "name": "Status Chip",
-      "kind": "chip",
-      "refersTo": "chip-warn",
-      "description": "Icon + word + tone; never colour alone.",
-      "html": "<span class=\"ds-chip\" data-tone=\"warn\"><svg width=\"13\" height=\"13\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.25\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M10 15V9M14 15V9\"/></svg>paused</span> <span class=\"ds-chip\" data-tone=\"ok\"><svg width=\"13\" height=\"13\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.25\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"m9 12 2 2 4-4\"/></svg>complete</span>",
-      "css": ".ds-chip{display:inline-flex;align-items:center;gap:4px;padding:1px 8px 1px 6px;border-radius:999px;font-size:var(--t-sm);font-weight:600;line-height:1.5;white-space:nowrap}.ds-chip[data-tone=ok]{background:var(--ok-soft);color:var(--ok)}.ds-chip[data-tone=warn]{background:var(--warn-soft);color:var(--warn)}.ds-chip[data-tone=bad]{background:var(--bad-soft);color:var(--bad)}"
+      "description": "Asphalt fill for the one primary action.",
+      "html": "<button class=\"ds-btn-primary\">Start run</button>",
+      "css": ".ds-btn-primary{font:600 0.875rem var(--font-sans);padding:6px 12px;border-radius:var(--radius);border:1px solid var(--act);background:var(--act);color:var(--act-ink);cursor:pointer}.ds-btn-primary:active{transform:translateY(1px)}.ds-btn-primary:focus-visible{outline:2px solid var(--link);outline-offset:2px}"
     },
     {
       "name": "Input",
       "kind": "input",
       "refersTo": "input",
-      "description": "Labelled field above a squared input.",
-      "html": "<label class=\"ds-field\">Tools left<input class=\"ds-input\" placeholder=\"40\"></label>",
-      "css": ".ds-field{display:grid;gap:4px;font-size:var(--t-sm);color:var(--ink-2)}.ds-input{font:inherit;font-size:var(--t-md);padding:6px 10px;border:1px solid var(--rule-strong);border-radius:var(--radius);background:var(--sheet);color:var(--ink)}.ds-input:focus-visible{outline:2px solid var(--act);outline-offset:0;border-color:var(--act)}"
+      "description": "Sheet field with a strong rule border and link-blue focus.",
+      "html": "<input class=\"ds-input\" placeholder=\"Run id\">",
+      "css": ".ds-input{font:0.875rem var(--font-sans);padding:6px 10px;border:1px solid var(--rule-strong);border-radius:var(--radius);background:var(--sheet);color:var(--ink)}.ds-input::placeholder{color:var(--ink-3)}.ds-input:focus-visible{outline:2px solid var(--link);outline-offset:0;border-color:var(--act)}"
     },
     {
-      "name": "Station Ledger",
-      "kind": "custom",
-      "refersTo": "ledger-header",
-      "description": "Signature: ids booked behind the double vermilion rule, readings to the right.",
-      "html": "<table class=\"ds-ledger\"><thead><tr><th class=\"ds-station\">Run</th><th>Status</th><th>Steps</th></tr></thead><tbody><tr><td class=\"ds-station\">RUN-7f2a</td><td>running</td><td>12</td></tr><tr><td class=\"ds-station\">RUN-31c9</td><td>needs you</td><td>40</td></tr></tbody></table>",
-      "css": ".ds-ledger{width:100%;border-collapse:collapse;font-size:var(--t-md);background:var(--sheet);font-variant-numeric:tabular-nums}.ds-ledger th{text-align:left;font-size:var(--t-xs);font-weight:600;color:var(--ink-2);text-transform:uppercase;letter-spacing:.04em;padding:8px 10px;border-bottom:1px solid var(--rule-strong);background-color:var(--sheet-2)}.ds-ledger td{padding:7px 10px;border-bottom:1px solid var(--rule)}.ds-ledger tbody tr:hover td{background:#eef4f0}.ds-station{font-family:var(--font-mono);font-size:var(--t-sm);padding-right:14px!important;background-image:linear-gradient(var(--station),var(--station)),linear-gradient(var(--station),var(--station));background-size:1px 100%,1px 100%;background-position:right 3px top,right 0 top;background-repeat:no-repeat}"
+      "name": "Status Chip",
+      "kind": "chip",
+      "refersTo": "chip-ok",
+      "description": "Status as icon plus word plus soft tone; never a lane paint.",
+      "html": "<span class=\"ds-chip ds-ok\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"m9 12 2 2 4-4\"/></svg>complete</span> <span class=\"ds-chip ds-stale\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M3 12a9 9 0 0 1 15-6.7L21 8\"/><path d=\"M21 3v5h-5\"/><path d=\"M21 12a9 9 0 0 1-15 6.7L3 16\"/><path d=\"M3 21v-5h5\"/></svg>stale</span>",
+      "css": ".ds-chip{display:inline-flex;align-items:center;gap:4px;padding:1px 8px 1px 6px;border-radius:999px;font:600 0.8125rem/1.5 var(--font-sans);white-space:nowrap}.ds-ok{background:var(--ok-soft);color:var(--ok)}.ds-stale{color:var(--warn);background-color:var(--warn-soft);background-image:repeating-linear-gradient(135deg,rgb(127 83 0 / 0.18) 0 2px,transparent 2px 6px)}"
     },
     {
-      "name": "Cover Rail",
+      "name": "Rail Navigation",
       "kind": "nav",
-      "refersTo": "rail-link-active",
-      "description": "Field-book cover nav; current page cut out of the sheet; counts in vermilion.",
-      "html": "<nav class=\"ds-rail\"><a href=\"#\">Mission control</a><a href=\"#\" aria-current=\"page\">Needs you <span class=\"ds-count\">3</span></a><a href=\"#\">Audit</a></nav>",
-      "css": ".ds-rail{display:flex;flex-direction:column;gap:2px;background:var(--rail);padding:12px;width:228px}.ds-rail a{color:var(--rail-ink);text-decoration:none;display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:var(--radius);font-size:var(--t-md);transition:background 150ms var(--ease)}.ds-rail a:hover{background:var(--rail-2)}.ds-rail a[aria-current=page]{background:var(--sheet);color:var(--ink)}.ds-rail a:focus-visible{outline:2px solid var(--act);outline-offset:2px}.ds-count{margin-left:auto;font-family:var(--font-mono);font-size:var(--t-xs);padding:0 6px;border-radius:999px;background:var(--station);color:#fff}"
+      "refersTo": "rail",
+      "description": "Asphalt rail; current page is a concrete-sheet tab.",
+      "html": "<nav class=\"ds-rail\"><a href=\"#\" aria-current=\"page\">Runs</a><a href=\"#\">Inbox<span class=\"ds-count\">3</span></a><a href=\"#\">Findings</a></nav>",
+      "css": ".ds-rail{background:var(--rail);padding:16px 12px;width:228px;display:flex;flex-direction:column;gap:2px}.ds-rail a{color:var(--rail-ink);text-decoration:none;display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:var(--radius);font:0.875rem var(--font-sans);transition:background 150ms cubic-bezier(0.16, 1, 0.3, 1)}.ds-rail a:hover{background:var(--rail-2)}.ds-rail a:focus-visible{outline:2px solid var(--link);outline-offset:2px}.ds-rail a[aria-current=page]{background:var(--sheet);color:var(--ink)}.ds-count{margin-left:auto;font:0.75rem var(--font-mono);padding:0 6px;border-radius:999px;background:var(--attn);color:#fff}"
     },
     {
-      "name": "Side Column Section",
+      "name": "Ledger",
+      "kind": "card",
+      "refersTo": "ledger-header",
+      "description": "Ruled table; ids booked behind a 1px asphalt rule.",
+      "html": "<table class=\"ds-ledger\"><thead><tr><th class=\"ds-st\">Finding</th><th>Type</th></tr></thead><tbody><tr><td class=\"ds-st\">F-0012</td><td>value_conflict</td></tr><tr><td class=\"ds-st\">F-0013</td><td>coverage_gap</td></tr></tbody></table>",
+      "css": ".ds-ledger{border-collapse:collapse;background:var(--sheet);font:0.875rem var(--font-sans);border:1px solid var(--rule)}.ds-ledger th{text-align:left;font-size:0.75rem;font-weight:600;color:var(--ink-2);text-transform:uppercase;letter-spacing:0.04em;padding:8px 10px;border-bottom:1px solid var(--rule-strong);background:var(--sheet-2)}.ds-ledger td{padding:7px 10px;border-bottom:1px solid var(--rule)}.ds-ledger tbody tr:hover td{background:var(--sheet-2)}.ds-st{font-family:var(--font-mono);padding-right:14px;background-image:linear-gradient(var(--station),var(--station));background-size:1px 100%;background-position:right 0 top;background-repeat:no-repeat}"
+    },
+    {
+      "name": "Locate Lane",
       "kind": "custom",
-      "refersTo": "",
-      "description": "Ruled side section on a hairline, no card; budget bar shows what is left.",
-      "html": "<section class=\"ds-side\"><h3>Budget</h3><div class=\"ds-track\"><div class=\"ds-left\" style=\"width:62%\"></div></div><div class=\"ds-blabel\"><span>tools 25 left</span><span>cap 40</span></div></section>",
-      "css": ".ds-side{border-top:1px solid var(--rule-strong);padding:12px 0 8px;display:grid;gap:8px;width:320px}.ds-side h3{margin:0;font-size:var(--t-sm);text-transform:uppercase;letter-spacing:.05em;color:var(--ink-2)}.ds-track{height:6px;background:var(--sheet-2);border:1px solid var(--rule);border-radius:3px;overflow:hidden}.ds-left{height:100%;background:var(--act)}.ds-blabel{font-size:var(--t-xs);color:var(--ink-3);display:flex;justify-content:space-between}"
+      "refersTo": "timeline-lane",
+      "description": "One specialist lane: chalk plan track, paint steps sized by duration, tool flag, now line.",
+      "html": "<div class=\"ds-lane\" style=\"--c:var(--paint-blue)\"><div class=\"ds-chalk\"></div><a href=\"#\" class=\"ds-step\" style=\"left:4%;width:30%\"></a><a href=\"#\" class=\"ds-step\" style=\"left:38%;width:18%\"></a><a href=\"#\" class=\"ds-flag\" style=\"left:20%\"></a><div class=\"ds-now\" style=\"left:60%\"></div></div>",
+      "css": ".ds-lane{position:relative;height:84px;width:420px;border-top:2px solid var(--ink);border-bottom:1px solid var(--rule-strong);background:var(--page)}.ds-chalk{position:absolute;left:0;right:0;top:40px;height:5px;border-radius:3px;background:repeating-linear-gradient(90deg,var(--chalk) 0 9px,transparent 9px 15px) center/100% 3px no-repeat,var(--chalk-casing);opacity:.85}.ds-step{position:absolute;top:37px;height:11px;border-radius:6px;background:var(--c);animation:ds-spray 560ms cubic-bezier(0.16, 1, 0.3, 1) both}.ds-step:hover,.ds-step:focus-visible{outline:2px solid var(--ink);outline-offset:1px}.ds-flag{position:absolute;top:12px;width:2px;height:27px;background:var(--ink)}.ds-flag::after{content:'';position:absolute;left:2px;top:0;border-left:11px solid var(--c);border-top:5px solid transparent;border-bottom:5px solid transparent}.ds-flag:hover::after{border-left-color:var(--ink)}.ds-now{position:absolute;top:0;bottom:0;border-left:2px solid var(--ink)}@keyframes ds-spray{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}@media (prefers-reduced-motion:reduce){.ds-step{animation:none}}"
+    },
+    {
+      "name": "Readings",
+      "kind": "custom",
+      "description": "Side column counters, each linked to its trace filter.",
+      "html": "<dl class=\"ds-readings\"><div><dt>events</dt><dd><a href=\"#\">214</a></dd></div><div><dt>tool calls</dt><dd><a href=\"#\">38</a></dd></div></dl>",
+      "css": ".ds-readings{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px;margin:0;border-top:1px solid var(--rule-strong);padding-top:12px;font-family:var(--font-sans)}.ds-readings div{display:flex;flex-direction:column-reverse;gap:2px}.ds-readings dt{font-size:0.75rem;color:var(--ink-2)}.ds-readings dd{margin:0;font-size:1.625rem;font-weight:700;letter-spacing:-0.02em;line-height:1.1}.ds-readings a{color:var(--ink);text-decoration:none}.ds-readings a:hover{text-decoration:underline}.ds-readings a:focus-visible{outline:2px solid var(--link);outline-offset:2px}"
     }
   ],
   "narrative": {
-    "northStar": "The Level Book",
-    "overview": "The console is a surveyor's field book open on a desk: a tan-brown cover rail on the left, a pale ruled page to the right, graphite ink, survey-blue ruling hairlines and one vermilion station rule. Every reading is booked against its station (an id) and closes on its source (a link to evidence or provenance). The supervisor reads a lot for a long time, so the page is dense, calm and ruled, not boxed.\n\nThe world is held to palette, ruling, density and the station rule. It never drifts into costume: no handwriting faces, paper textures or skeuomorphic stitching. It refuses the dark neon \"mission control\" dashboard and grey card grids.\n\nEverything renders offline on a private box: system font stacks only, no remote fonts, no CDN.",
+    "northStar": "Locate Marks",
+    "overview": "The console reads like a utility locate on a street: every specialist in a run is a painted line in its own locate colour, laid across one shared time scale, and work that has not happened yet is chalk. The page is cool poured concrete; the navigation rail and all ink are asphalt. The call plan is drawn as a transit-style line diagram, with stations per step, interchanges at handoffs, and connectors that turn only at 45 degrees. Below it, the locate timeline lets the paint grow along a moving \"now\" line as steps, tool calls and model calls stream in.\n\nThe density is that of an operator console: 14px body, tabular figures everywhere, 1px rules instead of boxes, and a ruled side column of readings rather than cards. Colour carries two independent vocabularies that never trade places. Locate paints identify who (a specialist lane). Status tones say how it went, and always arrive with an icon and a word. The world is light only, uses system faces only (the console runs offline), and is flat: depth comes from the asphalt-against-concrete contrast and from rules, not shadows.\n\nOnly the run page was recomposed in this world. The other routes (runs list, inbox, findings, trace and the rest) inherit these tokens through the shared stylesheet, but their components still carry earlier layouts; treat them as on-palette, not as exemplars of the Locate Marks composition.",
     "keyCharacteristics": [
-      "Fixed cover rail (228px) plus a ruled page; content in ledgers and one ruled side column.",
-      "Vermilion double rule behind every id column.",
-      "Status is always icon + word + tone, never colour alone.",
-      "Flat: hairlines carry structure; one shadow exists, for the floating command palette.",
-      "Tabular numerals everywhere; mono only for ids, payloads and quotes."
+      "Asphalt rail (228px) against a cool concrete page; asphalt ink for text and primary actions.",
+      "Six locate paints, one per specialist lane, stable across runs.",
+      "Chalk-white dashes on a grey casing for planned work; solid paint for done work.",
+      "Status tones are a separate vocabulary: soft fill, dark text, icon plus word.",
+      "1px rules, 4px corners, no shadows on resting surfaces.",
+      "Every mark on the timeline is a link to its recorded event in the trace."
     ],
     "rules": [
       {
-        "name": "The One Vermilion Rule",
-        "body": "Vermilion marks stations and what needs the supervisor now. It is never a button, a heading, a border on a box, or decoration.",
+        "name": "The Two Vocabularies Rule",
+        "body": "A lane paint is never a status colour, and a status tone is never a lane identity. A failing specialist keeps its paint; the failure shows as a status chip, a red diamond check, or a gate marker.",
         "section": "colors"
       },
       {
-        "name": "The Icon-And-Word Rule",
-        "body": "No status, tone or state is conveyed by colour alone. A chip carries a lucide icon (13px) and a word; stale adds a hatch.",
+        "name": "The Chalk Rule",
+        "body": "Chalk means planned work only. Nothing recorded is ever drawn in chalk, and nothing planned is ever drawn in paint.",
         "section": "colors"
       },
       {
-        "name": "The System Face Rule",
-        "body": "Only the system sans and system mono stacks. No webfonts, no next/font, no remote font requests.",
+        "name": "The Icon And Word Rule",
+        "body": "Every status renders as icon plus word plus tone. Colour alone never carries a state; stale adds a hatch, skipped checks are hollow, failed checks are rotated diamonds.",
+        "section": "colors"
+      },
+      {
+        "name": "The Mono Is For Ids Rule",
+        "body": "Monospace marks identifiers only. Numbers in prose and tables stay in the sans with tabular figures.",
         "section": "typography"
       },
       {
-        "name": "The Tabular Rule",
-        "body": "`font-variant-numeric: tabular-nums` is set on body; numbers in ledgers right-align.",
-        "section": "typography"
+        "name": "The Ruled Not Boxed Rule",
+        "body": "Sections sit on hairlines, not in cards. The side column is one ruled column; the timeline and line plan open on a 2px ink rule and close on a 1px `rule-strong` rule.",
+        "section": "elevation"
       }
     ],
     "dos": [
-      "Do book every id in a station column behind the double vermilion rule.",
-      "Do pair every status colour with an icon and a word.",
-      "Do keep the side column as ruled sections on hairlines.",
-      "Do render disabled controls solid and muted (sheet-2, ink-3).",
-      "Do show unserved commands as a muted text line with the reason.",
-      "Do use only the system font stacks and local assets."
+      "**Do** give each specialist lane exactly one locate paint via `data-paint`, and keep the specialist's preferred paint across runs.",
+      "**Do** draw planned, unrecorded work in chalk on its grey casing, and switch to solid paint only when an event records it.",
+      "**Do** size every timeline segment by its measured duration on the shared scale, and model swaths by recorded tokens; never by estimate.",
+      "**Do** make every timeline mark and every side-column reading a link to its event or filter in the trace.",
+      "**Do** pair every status with its icon and word; hatch stale; use shape (hollow, diamond) for check outcomes.",
+      "**Do** separate sections with 1px rules and keep resting surfaces flat.",
+      "**Do** keep the id column booked behind a 1px asphalt rule."
     ],
     "donts": [
-      "Don't load remote fonts or anything from a CDN; the console runs with the network off.",
-      "Don't use cards or boxed tiles as structure; no grey card grids.",
-      "Don't use vermilion beyond the station rule, the rail count and the active bbox.",
-      "Don't fade disabled controls with opacity.",
-      "Don't drift into field-book costume: no handwriting, paper texture or stitching.",
-      "Don't go dark-neon \"mission control\"."
+      "**Don't** use a lane paint to mean a status, or a status tone to mark a lane.",
+      "**Don't** use chalk for anything recorded, or for decoration.",
+      "**Don't** compress, pad or round a segment's length away from its measured duration beyond the minimum visible width.",
+      "**Don't** set ids, counts or prose in anything but the system faces; mono is for ids only.",
+      "**Don't** use a dark neon mission-control canvas or a grid of grey cards for run views.",
+      "**Don't** bring back a coloured double rule on the id column; it is a single 1px asphalt rule."
     ]
   }
 }

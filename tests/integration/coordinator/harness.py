@@ -61,6 +61,8 @@ PREFIX: dict[str, str] = {
     "product_discovery": "product_discovery",
     "lead_time_prediction": "lead_time",
     "reviewer_challenger": "reviewer",
+    "vendor_prequalification": "prequal",
+    "vendor_discovery": "vendor_discovery",
 }
 
 

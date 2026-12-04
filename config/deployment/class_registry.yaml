@@ -1,0 +1,6 @@
+# Class registry: field_path -> {policy_class, price, basis} (DOC3-private_deployment §P.3.1, §P.2.6).
+# Sohan fills the rows (DOC4 A12 YOUR JOB). Until then every field is `unclassified` (PD-4), which
+# the guard treats as confidential. A key ending in `.*` covers a subtree.
+version: cr-0.0
+basis: "no_public_default: rows pending Sohan (DOC4.md 4.5)"
+rows: {}

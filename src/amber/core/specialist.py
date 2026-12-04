@@ -32,7 +32,7 @@ from typing import (
 )
 
 import yaml
-from pydantic import ConfigDict, Field, ValidationError, model_validator
+from pydantic import ConfigDict, ValidationError, model_validator
 
 from amber.core.agent.budget import BudgetHandle
 from amber.core.agent.pipeline import CoreOutcome, PipelineSpec, UnitScheduler
@@ -54,7 +54,8 @@ from amber.core.contract.evidence import Evidence, Locator
 from amber.core.contract.finding import Finding
 from amber.core.contract.ids import canonical_json, result_id
 from amber.core.contract.registries import DataClass, ErrorCode, TolerantDataClass
-from amber.core.errors import map_exception, register
+from amber.core.contract.tasks.deployment import BudgetCaps, ProfileView
+from amber.core.errors import chosen_leaf, map_exception, register
 from amber.core.ports import Clock
 from amber.core.tools.base import ToolSet
 
@@ -95,34 +96,6 @@ __all__ = [
 
 
 # --- read-only views --------------------------------------------------------------------------
-
-
-class BudgetCaps(StrictModel):
-    """Per-size caps of a deployment profile (DOC3-private_deployment §P.2)."""
-
-    tools: int = Field(ge=1)
-    tokens: int = Field(ge=1)
-    cost_usd: Decimal | None = Field(default=None, ge=0)
-    wall_ms: int = Field(ge=1)
-
-
-# TODO(A12-row1): ProfileView and BudgetCaps move to core/contract/tasks/deployment.py
-# (CR-DOC3-private_deployment-02, ADR 0001); this copy carries exactly the accepted field list.
-class ProfileView(StrictModel):
-    """`ctx.profile`: read-only view of the deployment profile (CR-DOC3-private_deployment-02)."""
-
-    id: str
-    hash: str
-    kind: Literal["cloud", "hybrid", "private"]
-    version: int
-    location_policy: Literal["LOCAL_ONLY", "CLOUD_ALLOWED", "HYBRID"]
-    web_mode: Literal["ONLINE", "OFFLINE_SNAPSHOT", "OFFLINE_SNAPSHOT_ONLY"]
-    max_budgets: dict[Literal["small", "medium", "large"], BudgetCaps]
-    handoff_gate: Literal["auto", "operator"]
-    max_parallel_units: int = Field(ge=1, le=16)
-    max_context: int | None = None
-    flags: dict[str, bool | int | str] = Field(default_factory=dict)
-    specialists: dict[str, dict[str, bool | int | str]] = Field(default_factory=dict)
 
 
 def _sha256(data: Any) -> str:
@@ -522,6 +495,10 @@ class BaseSpecialist:
     tools: ClassVar[Mapping[str, ToolEntry]]
     max_parallel_units: ClassVar[int | None] = None
     """Lower `profile.max_parallel_units` for this specialist (it can never raise it)."""
+    isolate_model_unavailable: ClassVar[bool] = False
+    """True: a per-unit ModelUnavailable ends only that unit (`UnitResult` status `unavailable`,
+    its error kept) and the siblings run on; the specialist's post_core handles it. False: it
+    fails the run (`map_exception` maps the TaskGroup's group to MODEL_UNAVAILABLE)."""
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
@@ -606,6 +583,7 @@ class BaseSpecialist:
                 spec=self.pipeline(tool),
                 package=type(self).__module__.rpartition(".")[0],
                 max_parallel_units=self.max_parallel_units,
+                isolate_model_unavailable=self.isolate_model_unavailable,
             )
             outcome = await scheduler.run(plan, ctx, state)
             outcome = await self.post_core(tool, outcome, ctx)
@@ -723,7 +701,8 @@ class BaseSpecialist:
         candidates: list[str] = ["complete", *(gate.effect for gate in outcome.gates)]
         if any(item.blocking for item in outcome.open_items):
             candidates.append("needs_human")
-        if outcome.budget_exhausted or outcome.verifier_dropped:
+        unavailable = any(u.status == "unavailable" for u in outcome.units)
+        if outcome.budget_exhausted or outcome.verifier_dropped or unavailable:
             candidates.append("partial")
         worst = max(candidates, key=_STATUS_RANK.__getitem__)
         if worst == "partial" and not outcome.findings:
@@ -839,9 +818,11 @@ class BaseSpecialist:
         self, ctx: RunContext, exc: BaseException, started: datetime, *, field: str | None = None
     ) -> Envelope:
         mapping = map_exception(exc)
+        leaf, others = chosen_leaf(exc)
+        more = f" (+{others} more)" if others else ""
         error = ErrorItem(
             code=mapping.code,
-            message=f"{type(exc).__name__}: {exc}"[:500],
+            message=f"{type(leaf).__name__}: {leaf}{more}"[:500],
             field=mapping.field or field,
             retryable=mapping.retryable,
         )

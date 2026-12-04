@@ -29,7 +29,7 @@ from amber.specialists.reviewer.tools import item_brief, statement_lines
 if TYPE_CHECKING:
     from amber.core.specialist import RunContext
 
-__all__ = ["Answer", "ask", "prompt_id_for", "user_text"]
+__all__ = ["Answer", "ask", "fixed_prompt_chars", "prompt_id_for", "user_text"]
 
 _KIND_PROMPT: dict[str, str] = {
     "pairwise": prompts.PAIRWISE,
@@ -41,6 +41,13 @@ _KIND_PROMPT: dict[str, str] = {
 def prompt_id_for(kind: CheckKind, *, local: bool) -> str:
     """The item prompt of a check kind (`rv_core` / `rv_core_local` for the target kinds)."""
     return _KIND_PROMPT.get(kind, prompts.CORE_LOCAL if local else prompts.CORE)
+
+
+def fixed_prompt_chars(session: ItemSession, rubric: Rubric, *, local: bool) -> int:
+    """Characters of an item's prompt other than its spans: the item prompt's system text, the
+    claim/memo blocks and the statements (the private span budget's `prompt_estimate`)."""
+    system = _system(_item_prompt(session.item, local=local))
+    return len(system) + len(item_brief(session, rubric, order=[]))
 
 
 def _compared(item: ReviewItem) -> str:

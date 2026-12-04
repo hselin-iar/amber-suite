@@ -8,7 +8,9 @@ export function BudgetBar({
   remaining: number | null | undefined;
   max: number | null | undefined;
 }) {
-  const known = typeof remaining === "number" && typeof max === "number" && max > 0;
+  // a remaining value above the cap belongs to another cap: show the value, not a false bar
+  const known = typeof remaining === "number" && typeof max === "number" && max > 0 && remaining <= max;
+  const fmt = (v: number) => v.toLocaleString("en-US");
   const width = known ? `${Math.max(0, Math.min(100, (remaining / max) * 100))}%` : "0%";
   return (
     <div className="budget">
@@ -24,7 +26,11 @@ export function BudgetBar({
       </div>
       <div className="budget-label">
         <span>{label}</span>
-        <span className="mono">{known ? `${remaining} / ${max} left` : "not reported"}</span>
+        <span className="mono">{known
+            ? `${fmt(remaining)} / ${fmt(max)} left`
+            : typeof remaining === "number"
+              ? `${fmt(remaining)} left · cap not recorded`
+              : "not reported"}</span>
       </div>
     </div>
   );

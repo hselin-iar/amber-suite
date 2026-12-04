@@ -1,0 +1,53 @@
+# Deployment profile `private` (ProfileFile, DOC3-private_deployment §P.3.1; DOC2-overall §2 profiles).
+# A reviewed change citing decision_refs edits this file; nothing in amber.deployment writes it.
+# Unsigned values (DOC4.md §4.5, config/AGENTS.md) are placeholders. ProfileFile has no basis slot,
+# so each one is marked "# no_public_default" on its line:
+#   approved_by / approved_at / decision_ref: no approval recorded yet; RT-01 reports them unresolved.
+#   limits.*.tokens and limits.*.wall_ms: 1 = fail closed until signed (tools: DOC2-overall S.3
+#   "Small <=10, Medium <=30, Large <=80; tunable").
+#   max_parallel_units: 1 until signed.
+#   log.local_fsync_interval_ms: 0 = fsync every row until tuned (Q-DP-1).
+# Private: no external destination (INV-1), every alias LOCAL (INV-4), no exporter (INV-7).
+# Callers reach `api` over loopback only (Q-DP-3 default). Runtime: Docker on Linux or WSL2;
+# native Windows is a known gap (Q-DP-2, no private_native.yaml).
+profile_id: private
+kind: private
+version: 1
+runtime: any
+web_mode: OFFLINE_SNAPSHOT_ONLY
+model_registry:
+  # LOCAL placeholders until the SP10 smoke decision (A13): the zero weights hash never matches a
+  # real file, so PD-14 / RT-05 refuse to serve it. ctx_tokens 16384 = DOC3 §P.3.13 eligibility
+  # floor (max_stable_ctx >= 16384).
+  - &tbd_local
+    alias: small
+    location: LOCAL
+    provider: llamacpp
+    base_url: http://llm:8080/v1
+    model_id: TBD-local-small
+    family: null
+    weights_sha256: "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    ctx_tokens: 16384
+    licence: TBD
+    decision_ref: pending-sp10
+    basis: "no_public_default: local model pending the SP10 smoke decision (DOC4 A13)"
+  - {<<: *tbd_local, alias: mid, model_id: TBD-local-mid}
+  - {<<: *tbd_local, alias: strong, model_id: TBD-local-strong}
+  - {<<: *tbd_local, alias: reviewer, model_id: TBD-local-reviewer}
+  - {<<: *tbd_local, alias: checker, provider: minicheck, base_url: "http://checker:8081", model_id: TBD-checker}
+allowlist: []                                  # INV-1
+telemetry: {otel_endpoint: null, sinks: []}    # INV-7
+limits:
+  small: {tools: 10, tokens: 1, wall_ms: 1}    # tokens, wall_ms: no_public_default
+  medium: {tools: 30, tokens: 1, wall_ms: 1}   # tokens, wall_ms: no_public_default
+  large: {tools: 80, tokens: 1, wall_ms: 1}    # tokens, wall_ms: no_public_default
+handoff_gate: operator                         # DOC3-overall §3.9: default operator
+max_parallel_units: 1                          # no_public_default
+log:
+  local_fsync_interval_ms: 0                   # no_public_default (Q-DP-1)
+class_policy:
+  registry_version: cr-0.0                     # = config/deployment/class_registry.yaml version
+  free_text_doc_types: []                      # no_public_default: Sohan lists them with the registry
+approved_by: "no_public_default: pending"      # no_public_default
+approved_at: 1970-01-01T00:00:00Z              # no_public_default
+decision_ref: pending-profile-approval         # no_public_default

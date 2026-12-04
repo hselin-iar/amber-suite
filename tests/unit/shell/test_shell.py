@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import dataclasses
 import re
 from decimal import Decimal
@@ -155,6 +156,43 @@ def test_error_mapping() -> None:
     assert map_exception(ScopeViolation("x")).status == "blocked"
     m = map_exception(RuntimeError("boom"))
     assert (m.code, m.status) == ("other", "error")
+
+
+def test_error_mapping_unwraps_an_exception_group() -> None:
+    """A TaskGroup failure (an ExceptionGroup) maps by its leaves, never `other` for the group."""
+    one = ExceptionGroup("tg", [ModelUnavailable("reviewer: down", retryable=True)])
+    m = map_exception(one)
+    assert (m.code, m.status, m.retryable) == (ErrorCode.MODEL_UNAVAILABLE, "error", True)
+    nested = ExceptionGroup(
+        "tg", [ExceptionGroup("inner", [ModelUnavailable("a"), ModelUnavailable("b")])]
+    )
+    assert map_exception(nested).code == ErrorCode.MODEL_UNAVAILABLE
+    # mixed leaves: a policy stop wins over a system failure, wherever it sits
+    mixed = ExceptionGroup("tg", [ModelUnavailable("down"), EgressDenied("no")])
+    m = map_exception(mixed)
+    assert (m.code, m.status) == (ErrorCode.EGRESS_DENIED, "blocked")
+    # mixed with no policy code: the first leaf
+    m = map_exception(ExceptionGroup("tg", [RuntimeError("boom"), ModelUnavailable("down")]))
+    assert (m.code, m.status) == ("other", "error")
+    m = map_exception(ExceptionGroup("tg", [ModelUnavailable("down"), RuntimeError("boom")]))
+    assert m.code == ErrorCode.MODEL_UNAVAILABLE
+
+
+def test_error_mapping_same_code_different_retryable_is_mixed() -> None:
+    group = ExceptionGroup("tg", [ModelUnavailable("a"), ModelUnavailable("b", retryable=True)])
+    m = map_exception(group)
+    assert (m.code, m.retryable) == (ErrorCode.MODEL_UNAVAILABLE, False)  # the first leaf
+
+
+def test_error_mapping_with_a_non_exception_leaf_pins_current_behaviour() -> None:
+    """A BaseExceptionGroup leaf that is not an Exception (CancelledError) carries no code:
+    alone it maps to `other`; mixed with no policy code the first leaf decides (D1)."""
+    m = map_exception(BaseExceptionGroup("tg", [asyncio.CancelledError()]))
+    assert (m.code, m.status, m.retryable) == ("other", "error", False)
+    first = BaseExceptionGroup("tg", [asyncio.CancelledError(), ModelUnavailable("down")])
+    assert map_exception(first).code == "other"
+    later = BaseExceptionGroup("tg", [ModelUnavailable("down"), asyncio.CancelledError()])
+    assert map_exception(later).code == ErrorCode.MODEL_UNAVAILABLE
 
 
 def test_register_hook_maps_subclasses_and_refuses_a_conflict() -> None:

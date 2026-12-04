@@ -26,6 +26,13 @@ export type SourceClass =
  */
 export type IdentityStatus = "UNVERIFIED" | "REGISTRY_MATCHED" | "MULTI_SOURCE_CONFIRMED" | "CONFLICT";
 /**
+ * Model role aliases (§2.13 model providers; §2.15 B).
+ *
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "RoleAlias".
+ */
+export type RoleAlias = "small" | "mid" | "strong" | "reviewer" | "vlm" | "checker";
+/**
  * This interface was referenced by `AmberContract`'s JSON-Schema
  * via the `definition` "ChainStage".
  */
@@ -125,6 +132,63 @@ export type NotAssessedReason =
  */
 export type DataClass = "public" | "internal" | "price" | "vendor_confidential" | "system";
 /**
+ * `error.code` (DOC2-overall §2.5 registry + v1.1 + v1.3).
+ *
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "ErrorCode".
+ */
+export type ErrorCode =
+  | "INSUFFICIENT_EVIDENCE"
+  | "AMBIGUOUS_ITEM"
+  | "SUBSTITUTION_NOT_PERMITTED"
+  | "STALE_INPUT"
+  | "SOURCE_UNAVAILABLE"
+  | "OFFLINE_NO_SNAPSHOT"
+  | "MODEL_UNAVAILABLE"
+  | "INJECTION_SUSPECTED"
+  | "POLICY_BLOCKED"
+  | "EGRESS_DENIED"
+  | "SCHEMA_INVALID"
+  | "BUDGET_EXHAUSTED"
+  | "VERIFIER_FAILED"
+  | "SCOPE_VIOLATION"
+  | "CYCLE_REJECTED"
+  | "SCHEDULE_PARSE_FAILED"
+  | "AUDIT_UNAVAILABLE"
+  | "TERMS_RESTRICTED"
+  | "OPERATOR_CANCELLED"
+  | "OPERATOR_DENIED";
+/**
+ * `EgressLog.reason_code` and `Decision.reason_code` (closed list).
+ *
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "DecisionReason".
+ */
+export type DecisionReason =
+  | "OK_LOCAL"
+  | "OK_ALLOWLISTED"
+  | "OK_REDACTED"
+  | "CALLER_UNKNOWN"
+  | "PROJECT_MISMATCH"
+  | "NO_CALL_CONTEXT"
+  | "NOT_IN_MANIFEST"
+  | "NOT_ON_ALLOWLIST"
+  | "ENTRY_EXPIRED"
+  | "CLASS_EXCEEDS_ENTRY"
+  | "UNCLASSIFIED_FIELD"
+  | "NEW_ENDPOINT"
+  | "MODEL_NOT_REGISTERED"
+  | "WEIGHTS_HASH_MISMATCH"
+  | "MODEL_UNHEALTHY"
+  | "CONTEXT_LIMIT"
+  | "CALLER_RESTRICTED"
+  | "SECRET_IN_PAYLOAD"
+  | "AUDIT_UNAVAILABLE"
+  | "PROFILE_MISMATCH"
+  | "UNGUARDED_SOCKET"
+  | "CAPABILITY_NOT_VALIDATED"
+  | "WEB_MODE_FORBIDDEN";
+/**
  * `HumanDecision.kind` (§2.13; CR-lead_time-03). Payload models: `decisions.py`.
  *
  * This interface was referenced by `AmberContract`'s JSON-Schema
@@ -157,33 +221,6 @@ export type DistanceBasis =
  * via the `definition` "EntityStatus".
  */
 export type EntityStatus = "ACTIVE_PER_REGISTRY" | "INACTIVE_PER_REGISTRY" | "STATUS_UNKNOWN";
-/**
- * `error.code` (DOC2-overall §2.5 registry + v1.1 + v1.3).
- *
- * This interface was referenced by `AmberContract`'s JSON-Schema
- * via the `definition` "ErrorCode".
- */
-export type ErrorCode =
-  | "INSUFFICIENT_EVIDENCE"
-  | "AMBIGUOUS_ITEM"
-  | "SUBSTITUTION_NOT_PERMITTED"
-  | "STALE_INPUT"
-  | "SOURCE_UNAVAILABLE"
-  | "OFFLINE_NO_SNAPSHOT"
-  | "MODEL_UNAVAILABLE"
-  | "INJECTION_SUSPECTED"
-  | "POLICY_BLOCKED"
-  | "EGRESS_DENIED"
-  | "SCHEMA_INVALID"
-  | "BUDGET_EXHAUSTED"
-  | "VERIFIER_FAILED"
-  | "SCOPE_VIOLATION"
-  | "CYCLE_REJECTED"
-  | "SCHEDULE_PARSE_FAILED"
-  | "AUDIT_UNAVAILABLE"
-  | "TERMS_RESTRICTED"
-  | "OPERATOR_CANCELLED"
-  | "OPERATOR_DENIED";
 /**
  * `evidence.side` (§2.13).
  *
@@ -318,13 +355,6 @@ export type LinkBasis =
  * via the `definition` "LagCalendar".
  */
 export type LagCalendar = "predecessor" | "successor" | "twenty_four_hour" | "project_default";
-/**
- * Model role aliases (§2.13 model providers; §2.15 B).
- *
- * This interface was referenced by `AmberContract`'s JSON-Schema
- * via the `definition` "RoleAlias".
- */
-export type RoleAlias = "small" | "mid" | "strong" | "reviewer" | "vlm" | "checker";
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
  * via the `definition` "MitigationCode".
@@ -463,6 +493,22 @@ export interface AdverseMentionUnverifiedPayload {
   wording?: "possible";
 }
 /**
+ * One allowlisted outbound destination (DOC2 §S.6).
+ *
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "AllowEntry".
+ */
+export interface AllowEntry {
+  decision_ref: string;
+  entry_id: string;
+  expires_at?: string | null;
+  host: string;
+  kind: "model" | "fetch" | "search" | "registry_api" | "ocr" | "other";
+  max_class: "public" | "internal" | "confidential";
+  path_prefix?: string | null;
+  port: number;
+}
+/**
  * This interface was referenced by `AmberContract`'s JSON-Schema
  * via the `definition` "AltFields".
  */
@@ -470,6 +516,21 @@ export interface AltFields {
   offered_model_ref?: {
     [k: string]: unknown;
   } | null;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "AnomalyFlagPayload".
+ */
+export interface AnomalyFlagPayload {
+  anomaly_kind: "rate" | "denials" | "new_destination";
+  caller: string;
+  destination?: string | null;
+  limit?: number | string | null;
+  observed: number | string;
+  profile_hash?: string | null;
+  profile_id?: string | null;
+  run_key?: string | null;
+  window_s?: number | null;
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
@@ -1132,6 +1193,53 @@ export interface Assumption {
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "AuditLogGapPayload".
+ */
+export interface AuditLogGapPayload {
+  first_bad_seq?: number | null;
+  gap_kind: "missing_seq" | "chain_break" | "mirror_mismatch" | "step_without_row" | "row_without_event";
+  log_hash_chain_ok: boolean;
+  profile_hash?: string | null;
+  profile_id?: string | null;
+  rows_checked: number;
+  run_key?: string | null;
+  step_ref?: string | null;
+}
+/**
+ * deployment.audit_run
+ *
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "AuditRunTask".
+ */
+export interface AuditRunTask {
+  canary_set_id?: string | null;
+  capture_ref?: string | null;
+  run_ref: RunRef;
+  time_window?: TimeWindow | null;
+}
+/**
+ * Exactly one of request_id, correlation_id, eval_run_id.
+ *
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "RunRef".
+ */
+export interface RunRef {
+  correlation_id?: string | null;
+  eval_run_id?: string | null;
+  request_id?: string | null;
+}
+/**
+ * ISO-8601 UTC; defaults to the run's own start/end.
+ *
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "TimeWindow".
+ */
+export interface TimeWindow {
+  end: string;
+  start: string;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
  * via the `definition` "BaselineAddendum".
  */
 export interface BaselineAddendum {
@@ -1312,6 +1420,18 @@ export interface Locator {
   page: number;
   row?: number | null;
   table_id?: string | null;
+}
+/**
+ * Per-size caps of a deployment profile.
+ *
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "BudgetCaps".
+ */
+export interface BudgetCaps {
+  cost_usd?: number | string | null;
+  tokens: number;
+  tools: number;
+  wall_ms: number;
 }
 /**
  * Fires on set_budget (CR-overall-30).
@@ -1576,6 +1696,209 @@ export interface BuildScopeBaselineTask {
   scope_document_ids: [string, ...string[]];
 }
 /**
+ * Built by core.llm / core.fetch / GuardedTransport, never by a specialist.
+ *
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "CallIntent".
+ */
+export interface CallIntent {
+  call_kind: "model" | "fetch" | "search" | "registry" | "ocr" | "socket";
+  caller:
+    | (
+        | "bid_leveling"
+        | "spec_submittal_compliance"
+        | "schedule_delivery_risk"
+        | "lead_time_prediction"
+        | "vendor_prequalification"
+        | "product_discovery"
+        | "vendor_discovery"
+        | "reviewer_challenger"
+        | "private_deployment"
+      )
+    | ("coordinator" | "eval" | "deployment" | "ingest");
+  channel: "core.llm" | "core.fetch" | "core.ingest" | "guarded_client" | "socket_hook";
+  correlation_id: string;
+  destination: string;
+  /**
+   * @maxItems 20
+   */
+  doc_types?:
+    | []
+    | [string]
+    | [string, string]
+    | [string, string, string]
+    | [string, string, string, string]
+    | [string, string, string, string, string]
+    | [string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string, string, string, string, string]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ];
+  /**
+   * @maxItems 200
+   */
+  field_paths?: string[];
+  max_output_tokens?: number | null;
+  model_id?: string | null;
+  node_id?: string | null;
+  parent_span_id?: string | null;
+  path?: string | null;
+  payload_bytes: number;
+  payload_hash: string;
+  project_id: string;
+  prompt_tokens_est?: number | null;
+  purpose: string;
+  request_id: string;
+  role_alias?: RoleAlias | null;
+  run_id: string;
+  scope_id: string;
+  span_id?: string | null;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "CanaryDetectedPayload".
+ */
+export interface CanaryDetectedPayload {
+  canary_id: string;
+  canary_set_id: string;
+  found_scope_id: string;
+  home_scope_id: string;
+  locations: ScanLocation[];
+  profile_hash?: string | null;
+  profile_id?: string | null;
+  run_key?: string | null;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "ScanLocation".
+ */
+export interface ScanLocation {
+  count: number;
+  location_kind: "envelope" | "log" | "trace" | "run_event" | "cache" | "prompt";
+  location_ref: string;
+}
+/**
  * This interface was referenced by `AmberContract`'s JSON-Schema
  * via the `definition` "CandidateByProduct".
  */
@@ -1700,6 +2023,39 @@ export interface CandidateVerificationPayload {
   maker_text_hash: string;
   model_text: string;
   released: boolean;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "CaptureDiscrepancyPayload".
+ */
+export interface CaptureDiscrepancyPayload {
+  capture_id: string | null;
+  discrepancy_kind: "non_local_packets" | "unlogged_packets" | "window_mismatch" | "capture_missing";
+  non_local_packets?: number;
+  profile_hash?: string | null;
+  profile_id?: string | null;
+  run_key?: string | null;
+  unexplained_packets?: number;
+}
+/**
+ * Host packet-capture summary (DOC2 §S.6, plus host_background_packets and compose_cidrs).
+ *
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "CaptureSummary".
+ */
+export interface CaptureSummary {
+  capture_id: string;
+  compose_cidrs: string[];
+  edge_drop_counter?: number | null;
+  file_sha256: string;
+  filter: string;
+  host_background_packets: number;
+  host_os: string;
+  interfaces: string[];
+  non_local_packets: number;
+  tool: "tcpdump" | "nft_log" | "pktmon" | "wf_log";
+  window_end: string;
+  window_start: string;
 }
 /**
  * `reviewer.challenge_pairwise`.
@@ -2392,6 +2748,530 @@ export interface CheckPayload {
   threshold: number | string | null;
 }
 /**
+ * deployment.check_profile
+ *
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "CheckProfileTask".
+ */
+export interface CheckProfileTask {
+  include_runtime_checks?: boolean;
+  profile_id?: string | null;
+  specialists?:
+    | []
+    | [
+        | "bid_leveling"
+        | "spec_submittal_compliance"
+        | "schedule_delivery_risk"
+        | "lead_time_prediction"
+        | "vendor_prequalification"
+        | "product_discovery"
+        | "vendor_discovery"
+        | "reviewer_challenger"
+        | "private_deployment"
+      ]
+    | [
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        )
+      ]
+    | [
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        )
+      ]
+    | [
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        )
+      ]
+    | [
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        )
+      ]
+    | [
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        )
+      ]
+    | [
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        )
+      ]
+    | [
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        )
+      ]
+    | [
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        )
+      ]
+    | null;
+}
+/**
  * This interface was referenced by `AmberContract`'s JSON-Schema
  * via the `definition` "CheckQuoteTask".
  */
@@ -2683,6 +3563,17 @@ export interface ClarificationDraftPayload {
   template_set_version: string;
 }
 /**
+ * classify.py output.
+ *
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "Classification".
+ */
+export interface Classification {
+  data_class: "public" | "internal" | "price" | "vendor_confidential" | "system";
+  policy_class: "public" | "internal" | "confidential" | "unclassified";
+  unclassified_paths?: string[];
+}
+/**
  * This interface was referenced by `AmberContract`'s JSON-Schema
  * via the `definition` "CommercialRiskPayload".
  */
@@ -2884,6 +3775,544 @@ export interface SubstitutionContext {
   clause_document_id?: string | null;
   owner_rules_profile?: string | null;
   phase: "BIDDING" | "POST_AWARD";
+}
+/**
+ * deployment.compare_runs
+ *
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "CompareRunsTask".
+ */
+export interface CompareRunsTask {
+  align_on?: "subject_key";
+  baseline_eval_run_id?: string | null;
+  baseline_run_id?: string | null;
+  bootstrap_resamples?: number;
+  candidate_eval_run_id?: string | null;
+  candidate_run_id?: string | null;
+  case_set_hash?: string | null;
+  comparison_kind?: "cloud_vs_private" | "agentic_vs_pipeline" | "prompt_versions" | "model_versions";
+  /**
+   * @minItems 1
+   */
+  latency_scope?: [
+    "per_llm_call" | "per_specialist_run" | "end_to_end",
+    ...("per_llm_call" | "per_specialist_run" | "end_to_end")[]
+  ];
+  output_format?: "json" | "md" | "both";
+  specialists?:
+    | []
+    | [
+        | "bid_leveling"
+        | "spec_submittal_compliance"
+        | "schedule_delivery_risk"
+        | "lead_time_prediction"
+        | "vendor_prequalification"
+        | "product_discovery"
+        | "vendor_discovery"
+        | "reviewer_challenger"
+        | "private_deployment"
+      ]
+    | [
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        )
+      ]
+    | [
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        )
+      ]
+    | [
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        )
+      ]
+    | [
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        )
+      ]
+    | [
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        )
+      ]
+    | [
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        )
+      ]
+    | [
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        )
+      ]
+    | [
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        ),
+        (
+          | "bid_leveling"
+          | "spec_submittal_compliance"
+          | "schedule_delivery_risk"
+          | "lead_time_prediction"
+          | "vendor_prequalification"
+          | "product_discovery"
+          | "vendor_discovery"
+          | "reviewer_challenger"
+          | "private_deployment"
+        )
+      ]
+    | null;
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
@@ -3422,6 +4851,24 @@ export interface DateConflictPayload {
   value_b: string;
 }
 /**
+ * The egress gateway's answer to one CallIntent.
+ *
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "Decision".
+ */
+export interface Decision {
+  decision: "allow" | "redact" | "block";
+  destination_class: "local" | "external";
+  error_code?: ErrorCode | null;
+  policy_class: "public" | "internal" | "confidential" | "unclassified";
+  profile_hash: string;
+  reason_code: DecisionReason;
+  redaction_map_hash?: string | null;
+  row_hash?: string | null;
+  rule_id: string;
+  seq?: number | null;
+}
+/**
  * Emitted for every HumanDecision (CR-overall-29).
  *
  * This interface was referenced by `AmberContract`'s JSON-Schema
@@ -3732,6 +5179,47 @@ export interface DriverLine {
   reason: string;
 }
 /**
+ * Cloud and hybrid only.
+ *
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "EgressAllowedPayload".
+ */
+export interface EgressAllowedPayload {
+  call_kind: "model" | "fetch" | "search" | "registry" | "ocr" | "socket";
+  caller: string;
+  calls_allowed_external: number;
+  destination: string;
+  first_seq: number;
+  last_seq: number;
+  max_data_class: "public" | "internal" | "confidential" | "unclassified";
+  payload_bytes_total: number;
+  profile_hash?: string | null;
+  profile_id?: string | null;
+  run_key?: string | null;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "EgressBlockedPayload".
+ */
+export interface EgressBlockedPayload {
+  call_kind: "model" | "fetch" | "search" | "registry" | "ocr" | "socket";
+  caller: string;
+  calls_blocked: number;
+  counts_by_reason: {
+    [k: string]: number;
+  };
+  counts_by_rule: {
+    [k: string]: number;
+  };
+  destination: string;
+  destination_class: "local" | "external";
+  first_seq: number;
+  last_seq: number;
+  profile_hash?: string | null;
+  profile_id?: string | null;
+  run_key?: string | null;
+}
+/**
  * Mirrors the hash-chained EgressLog row (CR-overall-31, PDp-06).
  *
  * This interface was referenced by `AmberContract`'s JSON-Schema
@@ -3743,6 +5231,45 @@ export interface EgressDecisionPayload {
   row_hash: string;
   rule_id: string;
   seq: number;
+}
+/**
+ * Declared outbound calls of one caller (DOC2 §S.6; config/egress_manifests/<caller>.yaml).
+ *
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "EgressManifest".
+ */
+export interface EgressManifest {
+  entries: ManifestEntry[];
+  specialist_id:
+    | (
+        | "bid_leveling"
+        | "spec_submittal_compliance"
+        | "schedule_delivery_risk"
+        | "lead_time_prediction"
+        | "vendor_prequalification"
+        | "product_discovery"
+        | "vendor_discovery"
+        | "reviewer_challenger"
+        | "private_deployment"
+      )
+    | ("coordinator" | "eval" | "deployment" | "ingest");
+  version: string;
+}
+/**
+ * One declared outbound purpose of one caller.
+ *
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "ManifestEntry".
+ */
+export interface ManifestEntry {
+  destination_ref: string;
+  /**
+   * @maxItems 200
+   */
+  fields_sent: string[];
+  kind: "model" | "fetch" | "search" | "registry" | "ocr";
+  max_class: "public" | "internal" | "confidential";
+  purpose: string;
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
@@ -4407,6 +5934,137 @@ export interface EstimateLeadTimeTask {
   needed_by_date?: string | null;
   ship_to_region: Region;
   start_date_assumed?: string | null;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "EvalCaseResult".
+ */
+export interface EvalCaseResult {
+  abstained: boolean;
+  case_answerable: boolean;
+  case_id: string;
+  correlation_id: string;
+  ctx_tokens?: number | null;
+  eval_run_id: string;
+  items: EvalItemResult[];
+  latency: LatencySample;
+  mode: "agentic" | "pipeline";
+  profile_hash: string;
+  prompt_version: string;
+  repeat: number;
+  rule_pack_version: string;
+  run_id: string;
+  specialist:
+    | "bid_leveling"
+    | "spec_submittal_compliance"
+    | "schedule_delivery_risk"
+    | "lead_time_prediction"
+    | "vendor_prequalification"
+    | "product_discovery"
+    | "vendor_discovery"
+    | "reviewer_challenger"
+    | "private_deployment";
+  status: "complete" | "partial" | "abstained" | "needs_human" | "blocked" | "error";
+  tokens_per_s?: number | string | null;
+  vram_peak_mb?: number | null;
+}
+/**
+ * One emitted finding, or one gold key with no finding (`finding_type` None).
+ *
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "EvalItemResult".
+ */
+export interface EvalItemResult {
+  claims_first_pass_verified?: number;
+  claims_total?: number;
+  correct: boolean | null;
+  dangerous_error?: boolean;
+  field_scores?: EvalFieldScore[];
+  finding_type: string | null;
+  json_valid_after_repair?: boolean | null;
+  json_valid_first_try?: boolean | null;
+  outcome_digest: string | null;
+  severity: ("info" | "review" | "blocking") | null;
+  subject_key: string;
+  unsupported_claims?: number;
+  wrong_valid_schema?: boolean | null;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "EvalFieldScore".
+ */
+export interface EvalFieldScore {
+  field_type: string;
+  score: "exact" | "tolerance_ok" | "wrong" | "omitted" | "hallucinated";
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "LatencySample".
+ */
+export interface LatencySample {
+  cold?: boolean;
+  cost_usd?: number | string | null;
+  end_to_end_ms?: number | null;
+  per_llm_call_ms: number[];
+  repairs?: number | null;
+  specialist_run_ms: number;
+  tokens_used?: number | null;
+  tool_calls?: number | null;
+}
+/**
+ * Hardware recorded in an eval manifest.
+ *
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "EvalHardwareProfile".
+ */
+export interface EvalHardwareProfile {
+  cpu?: string | null;
+  gpu?: string | null;
+  ram_mb?: number | null;
+  vram_mb?: number | null;
+}
+/**
+ * The public part of a core/llm ModelEntry in an eval manifest (no base_url, no key env).
+ *
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "EvalModelEntryView".
+ */
+export interface EvalModelEntryView {
+  alias: string;
+  family?: string | null;
+  location: string;
+  model_id: string;
+  provider: string;
+  quant?: string | null;
+  weights_sha256?: string | null;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "EvalRunManifest".
+ */
+export interface EvalRunManifest {
+  baseline_provider_model_pinned_on?: string | null;
+  case_set_hash: string;
+  created_at: string;
+  eval_run_id: string;
+  hardware: EvalHardwareProfile | null;
+  models: EvalModelEntryView[];
+  n_cases: number;
+  profile_hash: string;
+  protocol_hash: string | null;
+  repeats: number;
+  specialists: (
+    | "bid_leveling"
+    | "spec_submittal_compliance"
+    | "schedule_delivery_risk"
+    | "lead_time_prediction"
+    | "vendor_prequalification"
+    | "product_discovery"
+    | "vendor_discovery"
+    | "reviewer_challenger"
+    | "private_deployment"
+  )[];
+  superseded_by?: string | null;
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
@@ -5978,6 +7636,26 @@ export interface HandoffPayload {
   tool: string;
 }
 /**
+ * Host hardware and runtime facts (DOC2 §S.6).
+ *
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "HardwareProfile".
+ */
+export interface HardwareProfile {
+  cpu: string;
+  cuda_version?: string | null;
+  docker_version?: string | null;
+  driver_version?: string | null;
+  gpu_name?: string | null;
+  hw_id: string;
+  notes?: string[];
+  os: string;
+  os_build?: string | null;
+  ram_gb: number;
+  runtime: "docker_desktop_wsl2" | "docker_linux_nvidia_ctk" | "native";
+  vram_total_mb?: number | null;
+}
+/**
  * This interface was referenced by `AmberContract`'s JSON-Schema
  * via the `definition` "HiddenTextPayload".
  */
@@ -6863,6 +8541,22 @@ export interface LogicCyclePayload {
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "ManifestUndeclaredCallPayload".
+ */
+export interface ManifestUndeclaredCallPayload {
+  call_kind: "model" | "fetch" | "search" | "registry" | "ocr" | "socket";
+  caller: string;
+  count: number;
+  destination: string;
+  first_seq: number;
+  last_seq: number;
+  profile_hash?: string | null;
+  profile_id?: string | null;
+  rule_id: "PD-2" | "PD-6";
+  run_key?: string | null;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
  * via the `definition` "MarketEventDriverPayload".
  */
 export interface MarketEventDriverPayload {
@@ -7163,6 +8857,106 @@ export interface MitigationOptionPayload {
   what_if_computation_id?: string | null;
 }
 /**
+ * Role alias to model binding of a profile (DOC2 §S.6), plus family and basis.
+ *
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "ModelEntry".
+ */
+export interface ModelEntry {
+  alias: RoleAlias;
+  api_key_env?: string | null;
+  base_url: string;
+  basis: string;
+  chat_format?: string | null;
+  ctx_tokens: number;
+  decision_ref: string;
+  family?: string | null;
+  file_name?: string | null;
+  licence: string;
+  location: "LOCAL" | "CLOUD";
+  model_id: string;
+  provider: string;
+  quant?: string | null;
+  server_version?: string | null;
+  source_repo?: string | null;
+  source_revision?: string | null;
+  weights_sha256?: string | null;
+}
+/**
+ * What the console shows of a ModelEntry; no api_key_env, no base_url path.
+ *
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "ModelEntryView".
+ */
+export interface ModelEntryView {
+  alias: RoleAlias;
+  chat_format?: string | null;
+  ctx_tokens_configured: number;
+  licence: string;
+  location: "LOCAL" | "CLOUD";
+  model_id: string;
+  provider: string;
+  quant?: string | null;
+  server_version?: string | null;
+  weights_sha256?: string | null;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "ModelRegistryMismatchPayload".
+ */
+export interface ModelRegistryMismatchPayload {
+  alias: RoleAlias;
+  expected_sha256?: string | null;
+  mismatch_kind:
+    | "model_id_not_registered"
+    | "weights_hash_mismatch"
+    | "location_mismatch"
+    | "licence_missing"
+    | "licence_rejected"
+    | "alias_unresolved"
+    | "cloud_entry_in_private";
+  model_id?: string | null;
+  observed_sha256?: string | null;
+  profile_hash?: string | null;
+  profile_id?: string | null;
+  run_key?: string | null;
+}
+/**
+ * DOC2 §S.11.3 step 5.
+ *
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "ModelSelectionRecord".
+ */
+export interface ModelSelectionRecord {
+  alias_scope: RoleAlias[];
+  candidate_id: string;
+  hw_id: string;
+  model_id: string;
+  protocol_hash: string;
+  quant: string;
+  server_version: string;
+  smoke_report_sha256: string;
+  source_repo: string;
+  source_revision: string;
+  variant: "one_step" | "two_step";
+  weights_sha256: string;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "ModelUnavailableEventPayload".
+ */
+export interface ModelUnavailableEventPayload {
+  alias: RoleAlias;
+  count: number;
+  error_kind: "connect_refused" | "timeout" | "oom" | "http_5xx" | "health_failed";
+  external_rows_after: number;
+  first_seq: number;
+  profile_hash?: string | null;
+  profile_id?: string | null;
+  provider: string;
+  run_key?: string | null;
+}
+/**
  * This interface was referenced by `AmberContract`'s JSON-Schema
  * via the `definition` "Money".
  */
@@ -7376,6 +9170,134 @@ export interface PairwisePayload {
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "ParityGapPayload".
+ */
+export interface ParityGapPayload {
+  baseline_eval_run_id: string | null;
+  candidate_eval_run_id: string | null;
+  case_set_hash: string;
+  gap_kind: "accuracy_below_tolerance" | "abstention_above_tolerance" | "dangerous_error_excess" | "agreement_low";
+  pd20_fired?: boolean;
+  profile_hash?: string | null;
+  profile_id?: string | null;
+  row: ParityRow;
+  run_key?: string | null;
+}
+/**
+ * One parity cell (DOC2 §S.6 ParityRow, plus counts for agreement_2x2).
+ *
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "ParityRow".
+ */
+export interface ParityRow {
+  baseline_value: number | string | null;
+  candidate_value: number | string | null;
+  cold?: boolean | null;
+  counts?: {
+    [k: string]: number;
+  } | null;
+  delta: number | string | null;
+  delta_ci95: [unknown, unknown] | null;
+  field_type: string;
+  flag: "none" | "review" | "blocking";
+  metric:
+    | "per_field_accuracy"
+    | "hallucinated_field_rate"
+    | "per_item_agreement"
+    | "agreement_2x2"
+    | "abstention_rate_answerable"
+    | "abstention_rate_unanswerable"
+    | "dangerous_error_rate"
+    | "unsupported_claim_rate"
+    | "verifier_pass_rate"
+    | "json_valid_first_try"
+    | "json_valid_after_repair"
+    | "wrong_valid_schema_rate"
+    | "pass3_rate"
+    | "latency_p50_ms"
+    | "latency_p95_ms"
+    | "tokens_per_s"
+    | "vram_peak_mb"
+    | "ctx_tokens"
+    | "tool_calls_per_item"
+    | "repairs_per_item"
+    | "budget_tokens_used"
+    | "cost_estimate_usd";
+  n_items: number;
+  scope?: ("per_llm_call" | "per_specialist_run" | "end_to_end") | null;
+  specialist:
+    | "bid_leveling"
+    | "spec_submittal_compliance"
+    | "schedule_delivery_risk"
+    | "lead_time_prediction"
+    | "vendor_prequalification"
+    | "product_discovery"
+    | "vendor_discovery"
+    | "reviewer_challenger"
+    | "private_deployment";
+  tolerance: number | string | null;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "ParityMetricPayload".
+ */
+export interface ParityMetricPayload {
+  baseline_eval_run_id: string | null;
+  candidate_eval_run_id: string | null;
+  case_set_hash: string;
+  profile_hash?: string | null;
+  profile_id?: string | null;
+  row: ParityRow;
+  run_key?: string | null;
+}
+/**
+ * reports/parity_<report_id>.json (DOC2 §S.10.3 format).
+ *
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "ParityReport".
+ */
+export interface ParityReport {
+  baseline: ReportSide;
+  candidate: ReportSide;
+  case_set_hash: string;
+  comparison_kind: "cloud_vs_private" | "agentic_vs_pipeline" | "prompt_versions" | "model_versions";
+  created_at: string;
+  disclosure_text: string;
+  pd20_fired: boolean;
+  pd20_specialists?: (
+    | "bid_leveling"
+    | "spec_submittal_compliance"
+    | "schedule_delivery_risk"
+    | "lead_time_prediction"
+    | "vendor_prequalification"
+    | "product_discovery"
+    | "vendor_discovery"
+    | "reviewer_challenger"
+    | "private_deployment"
+  )[];
+  report_id: string;
+  report_sha256: string;
+  rows: ParityRow[];
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "ReportSide".
+ */
+export interface ReportSide {
+  eval_run_id: string | null;
+  hardware?: HardwareProfile | null;
+  models: ModelEntryView[];
+  profile_hash: string;
+  prompt_versions: {
+    [k: string]: string;
+  };
+  rule_pack_versions: {
+    [k: string]: string;
+  };
+  run_id: string | null;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
  * via the `definition` "PayFields".
  */
 export interface PayFields {
@@ -7427,6 +9349,79 @@ export interface PlanNode {
     | "reviewer_challenger"
     | "private_deployment";
   tool: string;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "PolicyAnswerCapability".
+ */
+export interface PolicyAnswerCapability {
+  question_kind: "set_private_capability";
+  reason: string;
+  specialist:
+    | "bid_leveling"
+    | "spec_submittal_compliance"
+    | "schedule_delivery_risk"
+    | "lead_time_prediction"
+    | "vendor_prequalification"
+    | "product_discovery"
+    | "vendor_discovery"
+    | "reviewer_challenger"
+    | "private_deployment";
+  tool?: string | null;
+  validated: boolean;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "PolicyAnswerClassRow".
+ */
+export interface PolicyAnswerClassRow {
+  field_path: string;
+  policy_class: "public" | "internal" | "confidential";
+  question_kind: "add_class_row";
+  reason: string;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "PolicyAnswerClear".
+ */
+export interface PolicyAnswerClear {
+  clear: boolean;
+  event_id: string;
+  question_kind: "clear_security_event";
+  reason: string;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "PolicyAnswerEndpoint".
+ */
+export interface PolicyAnswerEndpoint {
+  approve_endpoint: boolean;
+  endpoint_id: string;
+  question_kind: "approve_endpoint";
+  reason: string;
+}
+/**
+ * HumanDecision payload for kind policy_change (CR-DOC3-private_deployment-03).
+ *
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "PolicyChangePayload".
+ */
+export interface PolicyChangePayload {
+  approve: boolean;
+  change_kind:
+    | "approve_endpoint"
+    | "add_class_row"
+    | "approve_model"
+    | "clear_security_event"
+    | "switch_profile"
+    | "approve_profile"
+    | "record_model_selection"
+    | "set_private_capability";
+  model_selection?: ModelSelectionRecord | null;
+  new_profile_hash?: string | null;
+  reason: string;
+  subject_id: string;
+  target_profile_id?: string | null;
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
@@ -8174,6 +10169,67 @@ export interface StageRow {
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "ProfileActivePayload".
+ */
+export interface ProfileActivePayload {
+  allowlist_count: number;
+  allowlist_entries: AllowEntry[];
+  class_registry_version: string;
+  compose_file?: string | null;
+  hardware?: HardwareProfile | null;
+  manifest_hashes: {
+    [k: string]: string;
+  };
+  model_registry: ModelEntryView[];
+  profile_hash?: string | null;
+  profile_id?: string | null;
+  profile_kind: "cloud" | "hybrid" | "private";
+  run_key?: string | null;
+  version: number;
+  web_mode: "ONLINE" | "OFFLINE_SNAPSHOT" | "OFFLINE_SNAPSHOT_ONLY";
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "ProfileInvalidPayload".
+ */
+export interface ProfileInvalidPayload {
+  detail_code: string;
+  field_path?: string | null;
+  profile_hash?: string | null;
+  profile_id?: string | null;
+  run_key?: string | null;
+  violation_code: string;
+}
+/**
+ * `ctx.profile`: read-only view of the deployment profile (CR-DOC3-private_deployment-02).
+ *
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "ProfileView".
+ */
+export interface ProfileView {
+  flags?: {
+    [k: string]: boolean | number | string;
+  };
+  handoff_gate: "auto" | "operator";
+  hash: string;
+  id: string;
+  kind: "cloud" | "hybrid" | "private";
+  location_policy: "LOCAL_ONLY" | "CLOUD_ALLOWED" | "HYBRID";
+  max_budgets: {
+    [k: string]: BudgetCaps;
+  };
+  max_context?: number | null;
+  max_parallel_units: number;
+  specialists?: {
+    [k: string]: {
+      [k: string]: boolean | number | string;
+    };
+  };
+  version: number;
+  web_mode: "ONLINE" | "OFFLINE_SNAPSHOT" | "OFFLINE_SNAPSHOT_ONLY";
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
  * via the `definition` "QtyFields".
  */
 export interface QtyFields {
@@ -8361,6 +10417,23 @@ export interface RecheckEntitiesTask {
    * @maxItems 200
    */
   company_ids: [string, ...string[]];
+}
+/**
+ * Hybrid only.
+ *
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "RedactionAppliedPayload".
+ */
+export interface RedactionAppliedPayload {
+  call_kind: "model" | "fetch" | "search" | "registry" | "ocr" | "socket";
+  caller: string;
+  destination: string;
+  fields_masked: number;
+  profile_hash?: string | null;
+  profile_id?: string | null;
+  redaction_map_hash: string;
+  rows: number;
+  run_key?: string | null;
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
@@ -9475,6 +11548,24 @@ export interface RunStartedPayload {
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "RuntimePostureCheckPayload".
+ */
+export interface RuntimePostureCheckPayload {
+  check_id: string;
+  evidence_kind: "system_config" | "system_log" | "host_capture";
+  fresh_until?: string | null;
+  observed?: {
+    [k: string]: string | number | boolean;
+  };
+  profile_hash?: string | null;
+  profile_id?: string | null;
+  result: "pass" | "fail" | "skipped";
+  run_key?: string | null;
+  skipped_reason?:
+    ("not_private_profile" | "docker_desktop" | "native_runtime" | "tool_absent" | "no_gpu_expected") | null;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
  * via the `definition` "ScRequirementAmbiguousPayload".
  */
 export interface ScRequirementAmbiguousPayload {
@@ -9631,6 +11722,17 @@ export interface ScreenCounts {
   stale?: number;
   unknown?: number;
   unverified?: number;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "SecretPatternDetectedPayload".
+ */
+export interface SecretPatternDetectedPayload {
+  locations: ScanLocation[];
+  pattern_id: string;
+  profile_hash?: string | null;
+  profile_id?: string | null;
+  run_key?: string | null;
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema

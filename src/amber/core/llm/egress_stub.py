@@ -26,6 +26,7 @@ __all__ = [
     "StubDecision",
     "StubEgressGuard",
     "call_context",
+    "egress_refusal",
     "stub_http_client_factory",
 ]
 
@@ -73,6 +74,36 @@ class EgressBlocked(PermissionError):
         super().__init__(f"egress blocked: {decision.rule_id} {decision.reason_code}")
         self.decision = decision
         self.reason_code = decision.reason_code
+
+
+def egress_refusal(exc: BaseException) -> PermissionError | None:
+    """The egress refusal in `exc` or its `__cause__` chain: a `PermissionError` carrying a
+    `.decision` (this stub's `EgressBlocked`, `amber.deployment.EgressBlocked`) or a
+    `.reason_code` (the socket hook's `EgressViolation`, which httpcore wraps in ConnectError).
+    Core may not import deployment internals, so the refusal is recognised by shape and mapped
+    to EGRESS_DENIED. `__context__` is not followed (an error raised while handling a refusal
+    is not caused by it), except out of an httpcore/httpx exception: httpcore re-raises a socket
+    error as its own ConnectError with the cause suppressed, so it sits in `__context__`."""
+    seen: set[int] = set()
+    current: BaseException | None = exc
+    while current is not None and id(current) not in seen:
+        if isinstance(current, PermissionError) and (
+            hasattr(current, "decision") or hasattr(current, "reason_code")
+        ):
+            return current
+        seen.add(id(current))
+        nxt = current.__cause__
+        if nxt is None and _wraps_bare(current):
+            nxt = current.__context__
+        current = nxt
+    return None
+
+
+def _wraps_bare(exc: BaseException) -> bool:
+    return type(exc).__module__.partition(".")[0] in _BARE_WRAPPERS
+
+
+_BARE_WRAPPERS = frozenset({"httpcore", "httpx"})
 
 
 _CONTEXT: ContextVar[dict[str, Any] | None] = ContextVar("amber_llm_call_context", default=None)

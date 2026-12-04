@@ -48,7 +48,13 @@ INJECTION_PATTERNS_PATH: Final = "reviewer/injection_patterns.yaml"
 RC_1, RC_2, RC_3, RC_4, RC_5, RC_6, RC_7 = (f"RC-{n}" for n in range(1, 8))
 RC_8, RC_9, RC_10, RC_11, RC_12, RC_13, RC_14 = (f"RC-{n}" for n in range(8, 15))
 RC_15, RC_16, RC_17, RC_18, RC_19, RC_20, RC_21 = (f"RC-{n}" for n in range(15, 22))
+A2_DISABLED = "A2"
+"""Check id when `reviewer.enabled` is false (A2 ablation): model items are not run."""
 RC_ACCESS: Final = "RC-ACCESS"
+E11_SNAPSHOT: Final = "E11"
+"""Check id of a cited web page missing from the offline snapshot (§P.6 E11)."""
+PRIVATE_BUDGET: Final = "PRIVATE-BUDGET"
+"""Check id of the private-profile budgets (§P.3.5 pre_core step 7)."""
 
 RATIONALE_MAX_WORDS: Final = 60
 """`submit_verdict.rationale` cap (§P.3.7 tool contract, not a tunable threshold)."""
