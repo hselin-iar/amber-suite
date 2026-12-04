@@ -4,9 +4,15 @@ from collections.abc import Mapping
 from decimal import Decimal
 from typing import ClassVar
 
-from amber.core.agent import CoreOutcome, GateEffect, PipelineSpec
+from amber.core.agent import (
+    AgentSpec,
+    CoreOutcome,
+    GateEffect,
+    PipelineSpec,
+    register_agent_spec,
+)
 from amber.core.contract import Envelope, ErrorItem, SpecialistId, StrictModel
-from amber.core.contract.registries import ErrorCode
+from amber.core.contract.registries import ErrorCode, RoleAlias
 from amber.core.contract.tasks.vendor_discovery import (
     FindVendorsTask,
     RecheckEntitiesTask,
@@ -22,6 +28,7 @@ from amber.core.specialist import (
     register_specialist,
 )
 from amber.core.store import Staleness
+from amber.core.tools import ToolSet
 from amber.specialists.vendor_discovery.config import load_config
 from amber.specialists.vendor_discovery.handoffs import (
     build_prequal_handoff,
@@ -36,6 +43,8 @@ from amber.specialists.vendor_discovery.pipeline import (
     FindState,
     ResolveState,
 )
+from amber.specialists.vendor_discovery.prompts import VD_PROMPTS
+from amber.specialists.vendor_discovery.tools import build_toolset
 
 _VENDOR_FINDING_TYPES = frozenset(
     {
@@ -83,6 +92,11 @@ class VendorDiscoverySpecialist(BaseSpecialist):
         ),
     }
 
+    def toolset(self, ctx: RunContext) -> ToolSet:
+        if ctx.tool in {"vendor_discovery.recheck_entities", "vendor_discovery.resolve_entity"}:
+            return ToolSet.empty()
+        return build_toolset(ctx)
+
     def pipeline(self, tool: str) -> PipelineSpec:
         if tool == "vendor_discovery.find_vendors":
             return FIND_PIPELINE
@@ -93,9 +107,23 @@ class VendorDiscoverySpecialist(BaseSpecialist):
     def plan_core(self, ctx: RunContext) -> CorePlan:
         if ctx.tool != "vendor_discovery.find_vendors":
             return super().plan_core(ctx)
+        prompt_ids = (
+            [
+                "vd_lead_local"
+                if ctx.profile.kind == "private" or ctx.profile.location_policy == "LOCAL_ONLY"
+                else "vd_lead"
+            ]
+            if ctx.mode == "agentic"
+            else []
+        )
         return CorePlan(
             phases=[
-                Phase(name="find", toolset_phase="find", prompt_ids=[], budget_share=Decimal(1))
+                Phase(
+                    name="find",
+                    toolset_phase="find",
+                    prompt_ids=prompt_ids,
+                    budget_share=Decimal(1),
+                )
             ]
         )
 
@@ -119,6 +147,8 @@ class VendorDiscoverySpecialist(BaseSpecialist):
             await record_vd_edges(staleness, ctx, outcome.findings, outcome.evidence)
 
     async def post_core(self, tool: str, outcome: CoreOutcome, ctx: RunContext) -> CoreOutcome:
+        if outcome.budget_exhausted:
+            return outcome
         if tool == "vendor_discovery.find_vendors":
             if any(item.type in _VENDOR_FINDING_TYPES for item in outcome.findings):
                 outcome.gates.append(GateEffect("A3-H10", "partial"))
@@ -201,3 +231,14 @@ class VendorDiscoverySpecialist(BaseSpecialist):
                 )
             outcome.handoff_requests.extend(build_review_handoff(outcome.findings))
         return super().assemble(tool, outcome, ctx)
+
+
+register_agent_spec(
+    "vendor_discovery",
+    AgentSpec(
+        role=RoleAlias.MID,
+        claim_role=RoleAlias.MID,
+        prompts=VD_PROMPTS,
+    ),
+    phase="find",
+)
