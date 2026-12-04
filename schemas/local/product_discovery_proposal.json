@@ -1,0 +1,35 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "document_id": {
+      "title": "Document Id",
+      "type": "string"
+    },
+    "maker_entity_text": {
+      "title": "Maker Entity Text",
+      "type": "string"
+    },
+    "model": {
+      "title": "Model",
+      "type": "string"
+    },
+    "page_no": {
+      "default": 1,
+      "minimum": 1,
+      "title": "Page No",
+      "type": "integer"
+    },
+    "quote": {
+      "title": "Quote",
+      "type": "string"
+    }
+  },
+  "required": [
+    "maker_entity_text",
+    "model",
+    "document_id",
+    "quote"
+  ],
+  "title": "_PdProposeCandidateArgs",
+  "type": "object"
+}

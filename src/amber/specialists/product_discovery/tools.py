@@ -1,9 +1,10 @@
 """Read and cite scoped product evidence."""
 
 import re
-from collections.abc import AsyncIterator, Callable, Iterator, Sequence
+from collections.abc import AsyncIterator, Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from decimal import Decimal
+from pathlib import Path
 from typing import Any, Literal
 
 from pydantic import Field, TypeAdapter, ValidationError
@@ -23,6 +24,7 @@ from amber.core.contract.tasks.product_discovery import (
     RATING_UNIT_ALIASES,
     CandidateProductPayload,
     ClauseOutcome,
+    CompareCandidatesTask,
     FindAlternativesTask,
     Mention,
     SpecRef,
@@ -30,9 +32,10 @@ from amber.core.contract.tasks.product_discovery import (
 from amber.core.evidence import CiteError
 from amber.core.fetch import FetchedPage, FetchTarget
 from amber.core.ingest import load_ingest_config, scan_issues
+from amber.core.llm import to_local_safe
 from amber.core.specialist import FindingEvidenceReader, RunContext
 from amber.core.store import ScopeViolation, SnapshotRepo
-from amber.core.tools import Tool, ToolSet, shared_toolset
+from amber.core.tools import Tool, ToolSet, record_evidence, shared_toolset
 
 from .config import PdConfig
 from .domain.cells import Offer, Requirement
@@ -163,10 +166,6 @@ def located_clauses(
                 yield span, evidence
 
 
-def _is_private(ctx: RunContext) -> bool:
-    return ctx.profile.location_policy == "LOCAL_ONLY" or ctx.profile.kind == "private"
-
-
 class ClauseSample(StrictModel):
     outcome: ClauseOutcome
 
@@ -174,7 +173,6 @@ class ClauseSample(StrictModel):
 async def classify_clause(ctx: RunContext, span: ClauseSpan, evidence: Evidence) -> ClauseOutcome:
     if ctx.budget.exhausted:
         return span.keyword_outcome
-    prompt_ver = "pd_clause_local_v1" if _is_private(ctx) else "pd_clause_v1"
     response = await ctx.llm.chat(
         "mid",
         [
@@ -193,7 +191,7 @@ async def classify_clause(ctx: RunContext, span: ClauseSpan, evidence: Evidence)
         response_schema=ClauseSample,
         ctx=ctx,
         purpose="product_discovery.record_clause",
-        prompt_version=prompt_ver,
+        prompt_version="pd_clause_v1",
         temperature=0,
     )
     ctx.budget.charge(tokens=response.tokens_in + response.tokens_out)
@@ -538,7 +536,7 @@ def discovery_query(
 
 
 def forwarded_requirements(
-    ctx: RunContext, task: FindAlternativesTask, config: PdConfig
+    ctx: RunContext, task: FindAlternativesTask | CompareCandidatesTask, config: PdConfig
 ) -> tuple[SourcedRequirement, ...]:
     reader = ctx.findings
     if task.requirement_set_id is None or not isinstance(reader, FindingEvidenceReader):
@@ -612,7 +610,6 @@ async def _sample_value(ctx: RunContext, sourced: SourcedOffer, literal: str) ->
         return False
     evidence = sourced.evidence
     locator = evidence.locator
-    prompt_ver = "pd_value_sample_local_v1" if _is_private(ctx) else "pd_value_sample_v1"
     response = await ctx.llm.chat(
         "small",
         [
@@ -633,7 +630,7 @@ async def _sample_value(ctx: RunContext, sourced: SourcedOffer, literal: str) ->
         response_schema=ValueSample,
         ctx=ctx,
         purpose="product_discovery.record_value",
-        prompt_version=prompt_ver,
+        prompt_version="pd_value_sample_v1",
         temperature=0,
     )
     ctx.budget.charge(tokens=response.tokens_in + response.tokens_out)
@@ -853,7 +850,6 @@ async def _sample_requirement(
     if ctx.budget.exhausted:
         return False
     locator = evidence.locator
-    prompt_ver = "pd_requirements_local_v1" if _is_private(ctx) else "pd_requirements_v1"
     response = await ctx.llm.chat(
         "mid",
         [
@@ -876,7 +872,7 @@ async def _sample_requirement(
         response_schema=RequirementSample,
         ctx=ctx,
         purpose="product_discovery.record_requirement",
-        prompt_version=prompt_ver,
+        prompt_version="pd_requirements_v1",
         temperature=0,
     )
     ctx.budget.charge(tokens=response.tokens_in + response.tokens_out)
@@ -975,135 +971,246 @@ async def inline_requirements(
     return InlineRequirements(tuple(found), tuple(unresolved))
 
 
+# --- C8 AgentLoop ToolSet & local-safe flat schemas (§P.3.4, §P.4) ------------------------------
+
+
+def _empty_str_list() -> list[str]:
+    return []
+
+
 class _PdToolResult(OpenModel):
     status: str = "ok"
+    document_ids: list[str] = Field(default_factory=_empty_str_list)
+    evidence_ids: list[str] = Field(default_factory=_empty_str_list)
+    text: str = ""
+    quarantined: bool = False
 
 
-class _SearchQueryLocalArgs(StrictModel):
-    class_term: str
-    feature_requirement_ids: list[str] = Field(default_factory=list)
-    makers: list[str] = Field(default_factory=list)
-    models: list[str] = Field(default_factory=list)
-    max_results: int = Field(default=5, ge=1, le=10)
+class _PdSearchSnapshotArgs(StrictModel):
+    equipment_class: str
+    feature_terms: str
 
 
-class _SearchWebTool(Tool[_SearchQueryLocalArgs, _PdToolResult]):
-    name = "search_web"
-    description = "Search the web using an explicit vocabulary-checked query (ONLINE only)."
-    args_model = _SearchQueryLocalArgs
-    result_model = _PdToolResult
-
-    async def run(self, args: _SearchQueryLocalArgs, ctx: RunContext) -> _PdToolResult:
-        return _PdToolResult(status="ok")
-
-
-class _SearchSnapshotTool(Tool[_SearchQueryLocalArgs, _PdToolResult]):
+class _PdSearchSnapshotTool(Tool[_PdSearchSnapshotArgs, _PdToolResult]):
     name = "search_snapshot"
-    description = "Search offline snapshot pages by equipment class and feature terms."
-    args_model = _SearchQueryLocalArgs
+    description = (
+        "Search offline captured datasheets and product snapshots by class and technical terms. "
+        "Never uses brand-only queries, price, project, or bidder names."
+    )
+    args_model = _PdSearchSnapshotArgs
     result_model = _PdToolResult
 
-    async def run(self, args: _SearchQueryLocalArgs, ctx: RunContext) -> _PdToolResult:
-        return _PdToolResult(status="ok")
+    async def run(self, args: _PdSearchSnapshotArgs, ctx: RunContext) -> _PdToolResult:
+        del args
+        doc_ids = sorted(ctx.request.document_ids)
+        return _PdToolResult(status="ok", document_ids=doc_ids)
 
 
-class _FetchPageLocalArgs(StrictModel):
-    snapshot_page_id: str = ""
-    hit_id: str = ""
-    link_id: str = ""
-    maker_text: str = ""
-    model_text: str = ""
+class _PdFetchPageArgs(StrictModel):
+    document_id: str
+    page_no: int = Field(default=1, ge=1)
 
 
-class _FetchPageTool(Tool[_FetchPageLocalArgs, _PdToolResult]):
+class _PdFetchPageTool(Tool[_PdFetchPageArgs, _PdToolResult]):
     name = "fetch_page"
-    description = "Fetch one candidate page by snapshot_page_id (or hit_id online)."
-    args_model = _FetchPageLocalArgs
+    description = (
+        "Read one captured datasheet or specification page within the unit's permitted scope. "
+        "Never takes raw URLs from page text; enforces injection quarantine and scope limits."
+    )
+    args_model = _PdFetchPageArgs
     result_model = _PdToolResult
 
-    async def run(self, args: _FetchPageLocalArgs, ctx: RunContext) -> _PdToolResult:
-        return _PdToolResult(status="ok")
+    async def run(self, args: _PdFetchPageArgs, ctx: RunContext) -> _PdToolResult:
+        Tool.check_document(ctx, args.document_id)
+        page = ctx.docs.page(args.document_id, args.page_no)
+        signal = quarantine_reason(ctx, args.document_id)
+        if signal is not None:
+            return _PdToolResult(
+                status="quarantined", document_ids=[args.document_id], quarantined=True
+            )
+        return _PdToolResult(status="ok", document_ids=[args.document_id], text=page.text[:4000])
 
 
-class _RegistryLookupArgs(StrictModel):
-    source_id: Literal["energystar_ups"] = "energystar_ups"
-    brand: str = ""
-    model_number: str = ""
-
-
-class _RegistryLookupTool(Tool[_RegistryLookupArgs, _PdToolResult]):
-    name = "registry_lookup"
-    description = "Query certified ENERGY STAR UPS registry (ONLINE only)."
-    args_model = _RegistryLookupArgs
-    result_model = _PdToolResult
-
-    async def run(self, args: _RegistryLookupArgs, ctx: RunContext) -> _PdToolResult:
-        return _PdToolResult(status="ok")
-
-
-class _ProposeCandidateLocalArgs(StrictModel):
-    maker_text: str
-    model_text: str
-    variant_text: str = ""
-    receipt_id: str = ""
-    document_id: str = ""
-    registry_record_id: str = ""
-    evidence_ids: list[str] = Field(default_factory=list)
-
-
-class _ProposeCandidateTool(Tool[_ProposeCandidateLocalArgs, _PdToolResult]):
-    name = "propose_candidate"
-    description = "Propose a candidate product backed by verified evidence IDs."
-    args_model = _ProposeCandidateLocalArgs
-    result_model = _PdToolResult
-
-    async def run(self, args: _ProposeCandidateLocalArgs, ctx: RunContext) -> _PdToolResult:
-        return _PdToolResult(status="ok")
-
-
-class _ListRequirementsArgs(StrictModel):
-    requirement_set_id: str = ""
-
-
-class _ListRequirementsTool(Tool[_ListRequirementsArgs, _PdToolResult]):
-    name = "list_requirements"
-    description = "List active requirements for the discovery scope."
-    args_model = _ListRequirementsArgs
-    result_model = _PdToolResult
-
-    async def run(self, args: _ListRequirementsArgs, ctx: RunContext) -> _PdToolResult:
-        return _PdToolResult(status="ok")
-
-
-class _RecordValueArgs(StrictModel):
-    candidate_ref: str
-    requirement_id: str
-    evidence_id: str
+class _PdRecordValueArgs(StrictModel):
+    parameter: str
+    document_id: str
+    page_no: int = Field(default=1, ge=1)
     value_string: str
     condition_string: str = ""
+    quote: str
 
 
-class _RecordValueTool(Tool[_RecordValueArgs, _PdToolResult]):
+class _PdRecordValueTool(Tool[_PdRecordValueArgs, _PdToolResult]):
     name = "record_value"
-    description = "Record one extracted datasheet value citing verified evidence."
-    args_model = _RecordValueArgs
+    description = (
+        "Cite verbatim offered value and test condition strings from a single candidate's page. "
+        "Never reads outside the candidate's scope or declares equivalence."
+    )
+    args_model = _PdRecordValueArgs
     result_model = _PdToolResult
 
-    async def run(self, args: _RecordValueArgs, ctx: RunContext) -> _PdToolResult:
+    async def run(self, args: _PdRecordValueArgs, ctx: RunContext) -> _PdToolResult:
+        Tool.check_document(ctx, args.document_id)
+        page = ctx.docs.page(args.document_id, args.page_no)
+        idx = page.text.find(args.quote)
+        span = (idx, idx + len(args.quote)) if idx >= 0 else None
+        try:
+            ev = ctx.docs.cite(
+                args.document_id,
+                Locator(page=args.page_no, bbox=None, char_span=span),
+                args.quote,
+                side=EvidenceSide.CLAIM,
+            )
+        except CiteError:
+            return _PdToolResult(status="rejected")
+        record_evidence(ev)
+        return _PdToolResult(
+            status="ok", evidence_ids=[ev.evidence_id], document_ids=[args.document_id]
+        )
+
+
+class _PdProposeCandidateArgs(StrictModel):
+    maker_entity_text: str
+    model: str
+    document_id: str
+    page_no: int = Field(default=1, ge=1)
+    quote: str
+
+
+_PROPOSED_CANDIDATES: dict[tuple[str, str], tuple[str, str]] = {}
+
+
+def proposed_candidate_for(run_id: str, evidence_id: str) -> tuple[str, str] | None:
+    """Return validated ``(maker_entity_text, model)`` recorded by ``propose_candidate``."""
+    return _PROPOSED_CANDIDATES.get((run_id, evidence_id))
+
+
+class _PdProposeCandidateTool(Tool[_PdProposeCandidateArgs, _PdToolResult]):
+    name = "propose_candidate"
+    description = (
+        "Propose a candidate product strictly from verified document evidence in this run. "
+        "Never fabricates models or makers from memory."
+    )
+    args_model = _PdProposeCandidateArgs
+    result_model = _PdToolResult
+
+    async def run(self, args: _PdProposeCandidateArgs, ctx: RunContext) -> _PdToolResult:
+        Tool.check_document(ctx, args.document_id)
+        maker = args.maker_entity_text.strip()
+        model = args.model.strip()
+        if not maker or not model:
+            return _PdToolResult(status="rejected")
+        page = ctx.docs.page(args.document_id, args.page_no)
+        folded_page = page.text.casefold()
+        if maker.casefold() not in folded_page or model.casefold() not in folded_page:
+            return _PdToolResult(status="rejected")
+        idx = page.text.find(args.quote)
+        span = (idx, idx + len(args.quote)) if idx >= 0 else None
+        try:
+            ev = ctx.docs.cite(
+                args.document_id,
+                Locator(page=args.page_no, bbox=None, char_span=span),
+                args.quote,
+                side=EvidenceSide.CLAIM,
+            )
+        except CiteError:
+            return _PdToolResult(status="rejected")
+        _PROPOSED_CANDIDATES[(ctx.run_id, ev.evidence_id)] = (maker, model)
+        record_evidence(ev)
+        return _PdToolResult(
+            status="ok", evidence_ids=[ev.evidence_id], document_ids=[args.document_id]
+        )
+
+
+class _PdSearchWebArgs(StrictModel):
+    equipment_class: str
+    feature_terms: str
+
+
+class _PdSearchWebTool(Tool[_PdSearchWebArgs, _PdToolResult]):
+    name = "search_web"
+    description = (
+        "Query allow-listed web sources when online mode is active and permitted. "
+        "Offline and private runs reject this tool."
+    )
+    args_model = _PdSearchWebArgs
+    result_model = _PdToolResult
+
+    async def run(self, args: _PdSearchWebArgs, ctx: RunContext) -> _PdToolResult:
+        del args
+        if ctx.request.mode != "ONLINE" or ctx.profile.location_policy == "LOCAL_ONLY":
+            return _PdToolResult(status="egress_denied")
         return _PdToolResult(status="ok")
+
+
+class _PdRecordRequirementFlat(StrictModel):
+    parameter: str
+    operator: Literal["=", ">=", "<=", ">", "<", "between", "in"]
+    value_string: str
+    unit_ucum: str
+    document_id: str
+    page_no: int = Field(default=1, ge=1)
+    modal_quote: str
+
+
+class _PdRecordClauseFlat(StrictModel):
+    outcome: Literal[
+        "OPEN", "RESTRICTED", "PRIOR_APPROVAL", "NOT_PERMITTED", "SOLE_SOURCE", "SILENT"
+    ]
+    phase: str
+    document_id: str
+    page_no: int = Field(default=1, ge=1)
+    quote: str
+
+
+LOCAL_SCHEMA_DIR = Path(__file__).resolve().parents[4] / "schemas" / "local"
+
+
+def flat_schemas() -> dict[str, dict[str, Any]]:
+    """Local-safe flat JSON schemas for product_discovery format steps and tools."""
+    models: dict[str, type[StrictModel]] = {
+        "product_discovery_requirement": _PdRecordRequirementFlat,
+        "product_discovery_clause": _PdRecordClauseFlat,
+        "product_discovery_value": _PdRecordValueArgs,
+        "product_discovery_proposal": _PdProposeCandidateArgs,
+        "product_discovery_search_snapshot": _PdSearchSnapshotArgs,
+        "product_discovery_fetch_page": _PdFetchPageArgs,
+    }
+    return {name: to_local_safe(model.model_json_schema()) for name, model in models.items()}
+
+
+def _render_schema(schema: Mapping[str, Any]) -> str:
+    import json
+
+    return json.dumps(schema, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
+
+
+def write_local_schemas(out_dir: Path = LOCAL_SCHEMA_DIR, *, check: bool = False) -> list[Path]:
+    """Write (or compare when ``check=True``) local-safe schemas; return stale paths."""
+    stale: list[Path] = []
+    for name, schema in sorted(flat_schemas().items()):
+        path = out_dir / f"{name}.json"
+        text = _render_schema(schema)
+        if path.exists() and path.read_text(encoding="utf-8") == text:
+            continue
+        stale.append(path)
+        if not check:
+            out_dir.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+    return stale
 
 
 def build_toolset(ctx: RunContext) -> ToolSet:
-    """Select local-safe snapshot-only tools when running in private LOCAL_ONLY mode."""
+    """Build product_discovery read-only ToolSet; omits search_web in private mode (§P.3.4)."""
     shared = shared_toolset()
+    private = ctx.profile.kind == "private" or ctx.profile.location_policy == "LOCAL_ONLY"
     tools: list[Tool[Any, Any]] = [
         *(shared[name] for name in shared),
-        _ListRequirementsTool(),
-        _SearchSnapshotTool(),
-        _FetchPageTool(),
-        _ProposeCandidateTool(),
-        _RecordValueTool(),
+        _PdSearchSnapshotTool(),
+        _PdFetchPageTool(),
+        _PdRecordValueTool(),
+        _PdProposeCandidateTool(),
     ]
-    if not _is_private(ctx):
-        tools.extend((_SearchWebTool(), _RegistryLookupTool()))
+    if not private:
+        tools.append(_PdSearchWebTool())
     return ToolSet.of(*tools)

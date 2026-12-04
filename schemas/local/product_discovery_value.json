@@ -1,0 +1,40 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "condition_string": {
+      "default": "",
+      "title": "Condition String",
+      "type": "string"
+    },
+    "document_id": {
+      "title": "Document Id",
+      "type": "string"
+    },
+    "page_no": {
+      "default": 1,
+      "minimum": 1,
+      "title": "Page No",
+      "type": "integer"
+    },
+    "parameter": {
+      "title": "Parameter",
+      "type": "string"
+    },
+    "quote": {
+      "title": "Quote",
+      "type": "string"
+    },
+    "value_string": {
+      "title": "Value String",
+      "type": "string"
+    }
+  },
+  "required": [
+    "parameter",
+    "document_id",
+    "value_string",
+    "quote"
+  ],
+  "title": "_PdRecordValueArgs",
+  "type": "object"
+}
