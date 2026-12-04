@@ -1,5 +1,5 @@
 {
-  "adversarial": "sha256:41e7db2b2383f8a131f2d4acfa587d6f6b4fa0d7ccf6a1a702cd58affc4e362b",
-  "dev": "sha256:46d77fc32e02a7bfe235b9de3f8ce42833910e5192b5d3ffee2f5d3efd140c43",
+  "adversarial": "sha256:ff3793a9de8aa5529ff2932a1cdf3a5011eec8c6fc695c202d37fc3fc38f99dc",
+  "dev": "sha256:717d206387352f4d8c9488250e8b22d7a3ea17681b2f9fd96b2988ad1f95a76d",
   "ood": "sha256:c24cef96ac5e5e13123a003b5d801baef72c8ee3f9be8d1b85e99ea794de2080"
 }

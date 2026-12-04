@@ -8,6 +8,10 @@ submission, a format failure, no own quote that passed V1-V2, or `cannot_assess`
 none. Consistency and memo items that release no verdict keep the 10a fallback: a blocking
 REVIEW_CHALLENGE open item and no finding (their inconclusive payload has no field key or memo
 id to keep the subject unique).
+
+RC-18: an item whose model was unavailable (its unit, or its second trial) gives
+`review_inconclusive(model_unavailable)` with a REVIEW_CHALLENGE ("not reviewed by the model"),
+blocking when the finding is (a blocking target), instead of the RC-17 EVIDENCE_INSUFFICIENT.
 """
 
 from __future__ import annotations
@@ -16,7 +20,7 @@ import hashlib
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import Any
+from typing import Any, Literal
 
 from amber.core.contract.base import Severity
 from amber.core.contract.envelope import CheckRun
@@ -29,11 +33,11 @@ from amber.specialists.reviewer.domain.severity import max_severity, severity_fo
 from amber.specialists.reviewer.findings import GATE_CALC, FindingFactory, code_evidence
 from amber.specialists.reviewer.models import ItemSession, ReviewItem, RunState, Submitted
 from amber.specialists.reviewer.open_items import open_item
-from amber.specialists.reviewer.rules import gates, second_signal
+from amber.specialists.reviewer.rules import abstain, gates, second_signal
 from amber.specialists.reviewer.rules.pairwise import apply_orders
 from amber.specialists.reviewer.rules.support import finding_type_for
 
-__all__ = ["ModelOutcomes", "build_model_outcomes"]
+__all__ = ["ModelOutcomes", "build_model_outcomes", "owner_role", "record_outcome"]
 
 _CAUSE: dict[str, EquivalenceCause] = {
     "R-EQ-1": "one_side_uncited",
@@ -49,6 +53,8 @@ class ModelOutcomes:
     reviewed: int
     flagged: int
     inconclusive: int
+    by_item: Mapping[str, Finding]
+    """The finding each item released, by item id (a pairwise group: its lead item)."""
 
 
 def build_model_outcomes(
@@ -70,7 +76,81 @@ def build_model_outcomes(
             b.single(session)
     for group in pairs.values():
         b.pairwise(group)
-    return ModelOutcomes(b.reviewed, b.flagged, b.inconclusive)
+    return ModelOutcomes(b.reviewed, b.flagged, b.inconclusive, b.by_item)
+
+
+def owner_role(item: ReviewItem) -> str:
+    """Who looks at an item's outcome: the first target's reviewer role, else procurement."""
+    return next((t.reviewer_role for t in item.targets if t.reviewer_role), None) or (
+        ids.PROCUREMENT_MANAGER
+    )
+
+
+def record_outcome(
+    state: RunState,
+    finding: Finding,
+    *,
+    item_id: str,
+    check_kind: str,
+    target_ids: Sequence[str],
+    owner_role: str,
+) -> Literal["inconclusive", "flagged", "quiet"]:
+    """Release one model-lane outcome: the finding, its open item and the rule that fired. Shared
+    by a fresh model outcome and an RC-14 cache hit, so both give the same envelope."""
+    state.findings.append(finding)
+    type_ = finding.type.rpartition(".")[2]
+    if type_ == "review_inconclusive" and finding.payload.get("reason") == "model_unavailable":
+        state.fired.add(ids.RC_18)
+        state.open_items.append(
+            open_item(
+                "REVIEW_CHALLENGE",
+                key=item_id,
+                needed=f"A person to review {', '.join(target_ids)} ({check_kind}).",
+                question="Not reviewed by the model; check this finding against its evidence.",
+                finding_ids=[finding.finding_id, *target_ids],
+                blocking=finding.severity == "blocking",
+                owner_role=owner_role,
+            )
+        )
+        return "inconclusive"
+    if type_ == "review_inconclusive":
+        state.fired.add(ids.RC_17)
+        state.open_items.append(
+            open_item(
+                "EVIDENCE_INSUFFICIENT",
+                key=item_id,
+                needed=f"A decision on {', '.join(target_ids)} ({check_kind}).",
+                question=("Not decided by the model: check this finding against its evidence."),
+                finding_ids=[finding.finding_id, *target_ids],
+                blocking=False,
+                owner_role=owner_role,
+            )
+        )
+        return "inconclusive"
+    if type_ in _NOT_FLAGS:
+        return "quiet"
+    state.fired.add(
+        ids.RC_11
+        if check_kind == "pairwise"
+        else ids.RC_19
+        if type_ == "reviewer_disagreement"
+        else ids.RC_2
+    )
+    state.open_items.append(
+        open_item(
+            "REVIEW_CHALLENGE",
+            key=item_id,
+            needed=f"A person to look at {', '.join(target_ids)} ({check_kind}).",
+            question=(
+                f"The reviewer raised {type_.replace('_', ' ')} on this finding. "
+                "Does it hold against its evidence?"
+            ),
+            finding_ids=[finding.finding_id, *target_ids],
+            blocking=finding.severity == "blocking",
+            owner_role=owner_role,
+        )
+    )
+    return "flagged"
 
 
 class _Builder:
@@ -83,11 +163,23 @@ class _Builder:
     ) -> None:
         self.state, self.cfg, self.factory, self.partial = state, cfg, factory, partial_units
         self.reviewed = self.flagged = self.inconclusive = 0
+        self.by_item: dict[str, Finding] = {}
 
     # --- shared -------------------------------------------------------------------------------
 
     def _abstain(self, session: ItemSession) -> tuple[str | None, dict[str, Any]]:
         sub = session.submitted
+        if session.unavailable or session.second_unavailable:
+            rc18: dict[str, Any] = {
+                "rule_id": ids.RC_18,
+                "item": session.item.item_id,
+                "first_unavailable": session.unavailable,
+                "second_unavailable": session.second_unavailable,
+            }
+            return abstain.on_model_unavailable(
+                first_unavailable=session.unavailable,
+                second_unavailable=session.second_unavailable,
+            ), rc18
         params: dict[str, Any] = {
             "rule_id": ids.RC_17,
             "item": session.item.item_id,
@@ -131,7 +223,8 @@ class _Builder:
         if cited or params is None:
             return cited
         reason = gates.gate_reason(params)
-        ev = code_evidence(GATE_CALC, params, reason, quote=f"RC-17 {params['item']}: {reason}")
+        quote = f"{params['rule_id']} {params['item']}: {reason}"
+        ev = code_evidence(GATE_CALC, params, reason, quote=quote)
         self.state.evidence[ev.evidence_id] = ev
         return [ev.evidence_id]
 
@@ -140,9 +233,7 @@ class _Builder:
         return severity_for(type_, target, self.cfg.severity_map)
 
     def _role(self, item: ReviewItem) -> str:
-        return next((t.reviewer_role for t in item.targets if t.reviewer_role), None) or (
-            ids.PROCUREMENT_MANAGER
-        )
+        return owner_role(item)
 
     def _emit(
         self,
@@ -180,45 +271,20 @@ class _Builder:
             target_finding_ids=target_ids,
             reviewer_role=self._role(item),
         )
-        self.state.findings.append(finding)
+        outcome = record_outcome(
+            self.state,
+            finding,
+            item_id=item.item_id,
+            check_kind=item.check_kind,
+            target_ids=target_ids,
+            owner_role=self._role(item),
+        )
+        self.by_item[item.item_id] = finding
         self.reviewed += 1
-        if type_ == "review_inconclusive":
+        if outcome == "inconclusive":
             self.inconclusive += 1
-            self.state.fired.add(ids.RC_17)
-            self.state.open_items.append(
-                open_item(
-                    "EVIDENCE_INSUFFICIENT",
-                    key=item.item_id,
-                    needed=f"A decision on {', '.join(target_ids)} ({item.check_kind}).",
-                    question=("Not decided by the model: check this finding against its evidence."),
-                    finding_ids=[finding.finding_id, *target_ids],
-                    blocking=False,
-                    owner_role=self._role(item),
-                )
-            )
-        elif type_ not in _NOT_FLAGS:
+        elif outcome == "flagged":
             self.flagged += 1
-            self.state.fired.add(
-                ids.RC_11
-                if item.check_kind == "pairwise"
-                else ids.RC_19
-                if type_ == "reviewer_disagreement"
-                else ids.RC_2
-            )
-            self.state.open_items.append(
-                open_item(
-                    "REVIEW_CHALLENGE",
-                    key=item.item_id,
-                    needed=f"A person to look at {', '.join(target_ids)} ({item.check_kind}).",
-                    question=(
-                        f"The reviewer raised {type_.replace('_', ' ')} on this finding. "
-                        "Does it hold against its evidence?"
-                    ),
-                    finding_ids=[finding.finding_id, *target_ids],
-                    blocking=severity == "blocking",
-                    owner_role=self._role(item),
-                )
-            )
         return finding
 
     # --- single items (target kinds, memo line, consistency) ---------------------------------
@@ -297,7 +363,8 @@ class _Builder:
         trials: int,
     ) -> None:
         """RC-19: the checker's label differs from the verdict. The verdict is shown, never
-        changed; the checker never raises severity above `review` (no `source_mismatch`)."""
+        changed; the finding's severity is capped at `severity.reviewer_disagreement_rc19` (D-6)
+        and the checker creates no other flag (no `source_mismatch`)."""
         item = session.item
         payload = {
             **base,
@@ -323,7 +390,7 @@ class _Builder:
             trials=trials,
             agree=trials >= 2,
             checker_label=signal["label"],
-            severity_cap=second_signal.RC19_SEVERITY_CAP,
+            severity_cap=self.cfg.settings["severity.reviewer_disagreement_rc19"],
         )
 
     def _judged(
@@ -373,7 +440,7 @@ class _Builder:
                 owner_role=ids.PROCUREMENT_MANAGER,
             )
         )
-        self.state.fired.add(ids.RC_17)
+        self.state.fired.add(ids.RC_18 if reason == "model_unavailable" else ids.RC_17)
         self.inconclusive += 1
 
     # --- pairwise -----------------------------------------------------------------------------
@@ -384,6 +451,8 @@ class _Builder:
         base = {k: v for k, v in lead.base_payload.items()}
         comparison = str(base["comparison_finding_id"])
         reasons = [(s, *self._abstain(s)) for s in group]
+        # RC-18 first: an order the model never answered outranks an RC-17 reason of another
+        reasons.sort(key=lambda r: r[1] != "model_unavailable")
         blocked = next(((s, r, p) for s, r, p in reasons if r is not None), None)
         ab: list[Verdict] = [
             s.submitted.verdict for s in group if s.submitted and s.item.order == "ab"

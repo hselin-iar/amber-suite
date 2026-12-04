@@ -1,0 +1,118 @@
+{
+  "description": "Host hardware and runtime facts (DOC2 §S.6).",
+  "properties": {
+    "cpu": {
+      "title": "Cpu",
+      "type": "string"
+    },
+    "cuda_version": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Cuda Version"
+    },
+    "docker_version": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Docker Version"
+    },
+    "driver_version": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Driver Version"
+    },
+    "gpu_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Gpu Name"
+    },
+    "hw_id": {
+      "title": "Hw Id",
+      "type": "string"
+    },
+    "notes": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Notes",
+      "type": "array"
+    },
+    "os": {
+      "title": "Os",
+      "type": "string"
+    },
+    "os_build": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Os Build"
+    },
+    "ram_gb": {
+      "title": "Ram Gb",
+      "type": "integer"
+    },
+    "runtime": {
+      "enum": [
+        "docker_desktop_wsl2",
+        "docker_linux_nvidia_ctk",
+        "native"
+      ],
+      "title": "Runtime",
+      "type": "string"
+    },
+    "vram_total_mb": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Vram Total Mb"
+    }
+  },
+  "required": [
+    "hw_id",
+    "os",
+    "cpu",
+    "ram_gb",
+    "runtime"
+  ],
+  "title": "HardwareProfile",
+  "type": "object"
+}

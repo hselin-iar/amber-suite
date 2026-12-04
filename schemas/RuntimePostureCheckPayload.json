@@ -1,0 +1,121 @@
+{
+  "properties": {
+    "check_id": {
+      "pattern": "^RT-(0[1-9]|1[0-2])$",
+      "title": "Check Id",
+      "type": "string"
+    },
+    "evidence_kind": {
+      "enum": [
+        "system_config",
+        "system_log",
+        "host_capture"
+      ],
+      "title": "Evidence Kind",
+      "type": "string"
+    },
+    "fresh_until": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Fresh Until"
+    },
+    "observed": {
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "integer"
+          },
+          {
+            "type": "boolean"
+          }
+        ]
+      },
+      "title": "Observed",
+      "type": "object"
+    },
+    "profile_hash": {
+      "anyOf": [
+        {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Profile Hash"
+    },
+    "profile_id": {
+      "anyOf": [
+        {
+          "pattern": "^[a-z][a-z0-9_]{1,31}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Profile Id"
+    },
+    "result": {
+      "enum": [
+        "pass",
+        "fail",
+        "skipped"
+      ],
+      "title": "Result",
+      "type": "string"
+    },
+    "run_key": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Run Key"
+    },
+    "skipped_reason": {
+      "anyOf": [
+        {
+          "enum": [
+            "not_private_profile",
+            "docker_desktop",
+            "native_runtime",
+            "tool_absent",
+            "no_gpu_expected"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Skipped Reason"
+    }
+  },
+  "required": [
+    "check_id",
+    "result",
+    "evidence_kind"
+  ],
+  "title": "RuntimePostureCheckPayload",
+  "type": "object"
+}

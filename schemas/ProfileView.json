@@ -1,0 +1,181 @@
+{
+  "$defs": {
+    "BudgetCaps": {
+      "additionalProperties": false,
+      "description": "Per-size caps of a deployment profile.",
+      "properties": {
+        "cost_usd": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cost Usd"
+        },
+        "tokens": {
+          "minimum": 1,
+          "title": "Tokens",
+          "type": "integer"
+        },
+        "tools": {
+          "minimum": 1,
+          "title": "Tools",
+          "type": "integer"
+        },
+        "wall_ms": {
+          "minimum": 1,
+          "title": "Wall Ms",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "tools",
+        "tokens",
+        "wall_ms"
+      ],
+      "title": "BudgetCaps",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "`ctx.profile`: read-only view of the deployment profile (CR-DOC3-private_deployment-02).",
+  "properties": {
+    "flags": {
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "integer"
+          },
+          {
+            "type": "string"
+          }
+        ]
+      },
+      "title": "Flags",
+      "type": "object"
+    },
+    "handoff_gate": {
+      "enum": [
+        "auto",
+        "operator"
+      ],
+      "title": "Handoff Gate",
+      "type": "string"
+    },
+    "hash": {
+      "title": "Hash",
+      "type": "string"
+    },
+    "id": {
+      "title": "Id",
+      "type": "string"
+    },
+    "kind": {
+      "enum": [
+        "cloud",
+        "hybrid",
+        "private"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "location_policy": {
+      "enum": [
+        "LOCAL_ONLY",
+        "CLOUD_ALLOWED",
+        "HYBRID"
+      ],
+      "title": "Location Policy",
+      "type": "string"
+    },
+    "max_budgets": {
+      "additionalProperties": {
+        "$ref": "#/$defs/BudgetCaps"
+      },
+      "propertyNames": {
+        "enum": [
+          "small",
+          "medium",
+          "large"
+        ]
+      },
+      "title": "Max Budgets",
+      "type": "object"
+    },
+    "max_context": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Max Context"
+    },
+    "max_parallel_units": {
+      "maximum": 16,
+      "minimum": 1,
+      "title": "Max Parallel Units",
+      "type": "integer"
+    },
+    "specialists": {
+      "additionalProperties": {
+        "additionalProperties": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "type": "object"
+      },
+      "title": "Specialists",
+      "type": "object"
+    },
+    "version": {
+      "title": "Version",
+      "type": "integer"
+    },
+    "web_mode": {
+      "enum": [
+        "ONLINE",
+        "OFFLINE_SNAPSHOT",
+        "OFFLINE_SNAPSHOT_ONLY"
+      ],
+      "title": "Web Mode",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "hash",
+    "kind",
+    "version",
+    "location_policy",
+    "web_mode",
+    "max_budgets",
+    "handoff_gate",
+    "max_parallel_units"
+  ],
+  "title": "ProfileView",
+  "type": "object"
+}

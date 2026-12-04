@@ -33,6 +33,7 @@ from amber.core.contract.envelope import (
 from amber.core.contract.evidence import Evidence
 from amber.core.contract.finding import Finding
 from amber.core.contract.ids import digest26
+from amber.core.llm.errors import ModelUnavailable
 from amber.core.tools.base import BudgetExhausted, ToolSet, evidence_ledger
 
 if TYPE_CHECKING:
@@ -122,8 +123,13 @@ class PipelineSpec:
 class UnitResult:
     unit_id: str
     phase: str
-    status: Literal["complete", "partial"]
+    status: Literal["complete", "partial", "unavailable"]
+    """`unavailable`: the unit's model raised ModelUnavailable and the specialist opted in to
+    `isolate_model_unavailable`; `error` holds it and is copied into `CoreOutcome.errors` (once per
+    distinct error), and the shell counts the unit as a `partial` candidate unless a status is
+    preset (the specialist's own handling, e.g. the reviewer's RC-18 `needs_human`)."""
     unfinished_steps: tuple[str, ...] = ()
+    error: ErrorItem | None = None
 
 
 @dataclass(frozen=True)
@@ -334,11 +340,13 @@ class UnitScheduler:
         spec: PipelineSpec,
         package: str,
         max_parallel_units: int | None = None,
+        isolate_model_unavailable: bool = False,
     ) -> None:
         self._toolset_for = toolset_for
         self._spec = spec
         self._package = package
         self._max_parallel = max_parallel_units
+        self._isolate = isolate_model_unavailable
         self._modes: set[str] = set()
 
     def _limit(self, ctx: RunContext) -> int:
@@ -369,6 +377,8 @@ class UnitScheduler:
             for state, result in zip(states, results, strict=True):
                 outcome.merge(state)
                 outcome.units.append(result)
+                if result.error is not None and result.error not in outcome.errors:
+                    outcome.errors.append(result.error)  # once per distinct error
         outcome.mode = "agentic" if "agentic" in self._modes else "pipeline"
         return outcome
 
@@ -395,7 +405,22 @@ class UnitScheduler:
         async def one(i: int, unit: CoreUnit) -> None:
             unit_ctx = dataclasses.replace(ctx, scope_ids=unit.scope_ids, budget=unit.sub_budget)
             async with gate:
-                results[i] = await self._run_in_task(phase, unit_ctx, states[i])
+                try:
+                    results[i] = await self._run_in_task(phase, unit_ctx, states[i])
+                except ModelUnavailable as exc:
+                    if not self._isolate:
+                        raise
+                    # this unit ends; the TaskGroup does not cancel its siblings
+                    results[i] = UnitResult(
+                        unit.unit_id,
+                        phase.name,
+                        "unavailable",
+                        error=ErrorItem(
+                            code=exc.code,
+                            message=f"{type(exc).__name__}: {exc}"[:500],
+                            retryable=exc.retryable,
+                        ),
+                    )
 
         async with asyncio.TaskGroup() as group:
             for i, unit in enumerate(units):

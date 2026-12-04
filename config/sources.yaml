@@ -66,3 +66,43 @@ bid_leveling:
     storage_allowed: snapshot
     benchmark_allowed: true
     attribution: U.S. Bureau of Labor Statistics
+
+reviewer:
+  # Track A, A10 10d (DOC3-reviewer_challenger §P.12, DOC2-reviewer §S.12). Checker weights and the
+  # public eval sets; nothing here is fetched at run time except LLM-AggreFact (eval only).
+  minicheck_flan_t5_large:
+    publisher: Bespoke Labs / MiniCheck authors
+    url: https://huggingface.co/lytang/MiniCheck-Flan-T5-Large
+    licence: MIT
+    automation_allowed: false
+    storage_allowed: image_only
+    benchmark_allowed: true
+    weights_sha256: no_public_default
+  contractnli:
+    publisher: Stanford NLP
+    url: https://stanfordnlp.github.io/contract-nli/
+    licence: CC-BY-4.0
+    automation_allowed: false
+    storage_allowed: true
+    benchmark_allowed: true
+  vitaminc:
+    publisher: Schuster et al.
+    url: https://github.com/TalSchuster/VitaminC
+    licence: CC-BY-SA-3.0
+    automation_allowed: false
+    storage_allowed: eval_dir_only
+    benchmark_allowed: true
+  tabfact:
+    publisher: Chen et al.
+    url: https://github.com/wenhuchen/Table-Fact-Checking
+    licence: MIT
+    automation_allowed: false
+    storage_allowed: true
+    benchmark_allowed: true
+  llm_aggrefact:
+    publisher: LLM-AggreFact authors
+    url: https://llm-aggrefact.github.io/
+    licence: CC-BY-ND-4.0
+    automation_allowed: false
+    storage_allowed: false
+    benchmark_allowed: true

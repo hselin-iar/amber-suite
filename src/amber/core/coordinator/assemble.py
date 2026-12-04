@@ -65,6 +65,8 @@ class CoordinatorNotes:
     checks: list[CheckRun] = field(default_factory=lambda: [])
     errors: list[ErrorItem] = field(default_factory=lambda: [])
     pending_gates: int = 0
+    summary_notes: list[str] = field(default_factory=lambda: [])
+    """Lines the coordinator adds to the package summary (RC-4 strikes)."""
 
 
 def _unique[T](items: Iterable[T], key: Callable[[T], Hashable]) -> list[T]:
@@ -135,6 +137,8 @@ def assemble_package(
         f"{len(envelopes)} specialist run(s): {len(findings)} finding(s), "
         f"{len(open_items)} open item(s); status {status}."
     )
+    if notes.summary_notes:
+        summary += " " + "; ".join(dict.fromkeys(notes.summary_notes)) + "."
     runtime = next((e.model_runtime for e in envelopes if e.model_runtime is not None), None)
     return Envelope(
         schema_version=SCHEMA_VERSION,

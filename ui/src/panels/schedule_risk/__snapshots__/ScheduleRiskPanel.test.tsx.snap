@@ -611,7 +611,7 @@ exports[`DeliveryRiskPanel > matches structural snapshot over schedule risk fixt
                 class="visx-line"
                 fill="transparent"
                 shape-rendering="crispEdges"
-                stroke="#93b0b8"
+                stroke="#8f9799"
                 stroke-linecap="square"
                 stroke-width="1"
                 x1="0"
@@ -626,7 +626,7 @@ exports[`DeliveryRiskPanel > matches structural snapshot over schedule risk fixt
                 y="-0.75em"
               >
                 <text
-                  fill="#4a5652"
+                  fill="#454c4f"
                   font-family="Arial"
                   font-size="11"
                   text-anchor="middle"
@@ -651,7 +651,7 @@ exports[`DeliveryRiskPanel > matches structural snapshot over schedule risk fixt
                 class="visx-line"
                 fill="transparent"
                 shape-rendering="crispEdges"
-                stroke="#93b0b8"
+                stroke="#8f9799"
                 stroke-linecap="square"
                 stroke-width="1"
                 x1="67"
@@ -666,7 +666,7 @@ exports[`DeliveryRiskPanel > matches structural snapshot over schedule risk fixt
                 y="-0.75em"
               >
                 <text
-                  fill="#4a5652"
+                  fill="#454c4f"
                   font-family="Arial"
                   font-size="11"
                   text-anchor="middle"
@@ -691,7 +691,7 @@ exports[`DeliveryRiskPanel > matches structural snapshot over schedule risk fixt
                 class="visx-line"
                 fill="transparent"
                 shape-rendering="crispEdges"
-                stroke="#93b0b8"
+                stroke="#8f9799"
                 stroke-linecap="square"
                 stroke-width="1"
                 x1="134"
@@ -706,7 +706,7 @@ exports[`DeliveryRiskPanel > matches structural snapshot over schedule risk fixt
                 y="-0.75em"
               >
                 <text
-                  fill="#4a5652"
+                  fill="#454c4f"
                   font-family="Arial"
                   font-size="11"
                   text-anchor="middle"
@@ -731,7 +731,7 @@ exports[`DeliveryRiskPanel > matches structural snapshot over schedule risk fixt
                 class="visx-line"
                 fill="transparent"
                 shape-rendering="crispEdges"
-                stroke="#93b0b8"
+                stroke="#8f9799"
                 stroke-linecap="square"
                 stroke-width="1"
                 x1="201"
@@ -746,7 +746,7 @@ exports[`DeliveryRiskPanel > matches structural snapshot over schedule risk fixt
                 y="-0.75em"
               >
                 <text
-                  fill="#4a5652"
+                  fill="#454c4f"
                   font-family="Arial"
                   font-size="11"
                   text-anchor="middle"
@@ -771,7 +771,7 @@ exports[`DeliveryRiskPanel > matches structural snapshot over schedule risk fixt
                 class="visx-line"
                 fill="transparent"
                 shape-rendering="crispEdges"
-                stroke="#93b0b8"
+                stroke="#8f9799"
                 stroke-linecap="square"
                 stroke-width="1"
                 x1="268"
@@ -786,7 +786,7 @@ exports[`DeliveryRiskPanel > matches structural snapshot over schedule risk fixt
                 y="-0.75em"
               >
                 <text
-                  fill="#4a5652"
+                  fill="#454c4f"
                   font-family="Arial"
                   font-size="11"
                   text-anchor="middle"
@@ -811,7 +811,7 @@ exports[`DeliveryRiskPanel > matches structural snapshot over schedule risk fixt
                 class="visx-line"
                 fill="transparent"
                 shape-rendering="crispEdges"
-                stroke="#93b0b8"
+                stroke="#8f9799"
                 stroke-linecap="square"
                 stroke-width="1"
                 x1="335"
@@ -826,7 +826,7 @@ exports[`DeliveryRiskPanel > matches structural snapshot over schedule risk fixt
                 y="-0.75em"
               >
                 <text
-                  fill="#4a5652"
+                  fill="#454c4f"
                   font-family="Arial"
                   font-size="11"
                   text-anchor="middle"
@@ -851,7 +851,7 @@ exports[`DeliveryRiskPanel > matches structural snapshot over schedule risk fixt
                 class="visx-line"
                 fill="transparent"
                 shape-rendering="crispEdges"
-                stroke="#93b0b8"
+                stroke="#8f9799"
                 stroke-linecap="square"
                 stroke-width="1"
                 x1="402"
@@ -866,7 +866,7 @@ exports[`DeliveryRiskPanel > matches structural snapshot over schedule risk fixt
                 y="-0.75em"
               >
                 <text
-                  fill="#4a5652"
+                  fill="#454c4f"
                   font-family="Arial"
                   font-size="11"
                   text-anchor="middle"
@@ -891,7 +891,7 @@ exports[`DeliveryRiskPanel > matches structural snapshot over schedule risk fixt
                 class="visx-line"
                 fill="transparent"
                 shape-rendering="crispEdges"
-                stroke="#93b0b8"
+                stroke="#8f9799"
                 stroke-linecap="square"
                 stroke-width="1"
                 x1="469"
@@ -906,7 +906,7 @@ exports[`DeliveryRiskPanel > matches structural snapshot over schedule risk fixt
                 y="-0.75em"
               >
                 <text
-                  fill="#4a5652"
+                  fill="#454c4f"
                   font-family="Arial"
                   font-size="11"
                   text-anchor="middle"
@@ -931,7 +931,7 @@ exports[`DeliveryRiskPanel > matches structural snapshot over schedule risk fixt
                 class="visx-line"
                 fill="transparent"
                 shape-rendering="crispEdges"
-                stroke="#93b0b8"
+                stroke="#8f9799"
                 stroke-linecap="square"
                 stroke-width="1"
                 x1="536"
@@ -946,7 +946,7 @@ exports[`DeliveryRiskPanel > matches structural snapshot over schedule risk fixt
                 y="-0.75em"
               >
                 <text
-                  fill="#4a5652"
+                  fill="#454c4f"
                   font-family="Arial"
                   font-size="11"
                   text-anchor="middle"
@@ -967,7 +967,7 @@ exports[`DeliveryRiskPanel > matches structural snapshot over schedule risk fixt
               class="visx-line visx-axis-line"
               fill="transparent"
               shape-rendering="crispEdges"
-              stroke="#93b0b8"
+              stroke="#8f9799"
               stroke-width="1"
               x1="0.5"
               x2="536.5"
@@ -1018,7 +1018,7 @@ exports[`DeliveryRiskPanel > matches structural snapshot over schedule risk fixt
                 class="visx-line"
                 fill="transparent"
                 shape-rendering="crispEdges"
-                stroke="#c2412a"
+                stroke="#1b1f21"
                 stroke-dasharray="3 2"
                 stroke-width="2"
                 x1="308.4791666666667"
@@ -1052,7 +1052,7 @@ exports[`DeliveryRiskPanel > matches structural snapshot over schedule risk fixt
       <figcaption
         class="note"
       >
-        Band: P50 to P80 as recorded · dashed vermilion tick: need-by
+        Band: P50 to P80 as recorded · dashed tick: need-by
       </figcaption>
     </figure>
     <div
