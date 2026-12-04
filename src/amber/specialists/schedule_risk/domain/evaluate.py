@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from datetime import date, timedelta
 from decimal import Decimal
-from typing import Any
+from typing import Any, Literal
 
 from amber.core.contract import MilestoneEvent
 from amber.core.contract.tasks.schedule_risk import ChainStage, ForecastBasis
@@ -85,6 +85,9 @@ def evaluate_item(
     avail_p10: date | None = None
     avail_p50: date | None = None
     avail_p80: date | None = None
+    anchor_p50_date: date | None = None
+    avail_p50_days: int | None = None
+    avail_cal_kind: Literal["CALENDAR_DAYS", "WORKING_DAYS"] = "CALENDAR_DAYS"
     deterministic = False
     basis: ForecastBasis = "schedule_only"
 
@@ -94,6 +97,9 @@ def evaluate_item(
         if claim.delivery_date is not None:
             avail_p50 = claim.delivery_date
             avail_p80 = claim.delivery_date
+            anchor_p50_date = claim.delivery_date
+            avail_p50_days = 0
+            avail_cal_kind = "CALENDAR_DAYS"
             deterministic = True
         else:
             low_w = (
@@ -137,7 +143,11 @@ def evaluate_item(
                     else 0,
                 )
                 if anc_p50 is not None:
-                    avail_p50 = anc_p50.date + timedelta(days=round(float(low_w) * 7))
+                    days_low = round(float(low_w) * 7)
+                    anchor_p50_date = anc_p50.date
+                    avail_p50_days = days_low
+                    avail_cal_kind = "CALENDAR_DAYS"
+                    avail_p50 = anc_p50.date + timedelta(days=days_low)
                 if anc_p80 is not None:
                     avail_p80 = anc_p80.date + timedelta(days=round(float(high_w) * 7))
 
@@ -171,6 +181,9 @@ def evaluate_item(
                 rr_extra_cd=(rr.extra_cycle_calendar_days or 0) if "p80" in rr.applied_at else 0,
             )
             if anc_p50 is not None:
+                anchor_p50_date = anc_p50.date
+                avail_p50_days = lt.p50_days
+                avail_cal_kind = cal_kind
                 avail_p50 = _add_lead_duration(anc_p50.date, lt.p50_days, cal_kind, deliver_cal)
                 p10_days = (
                     lt.p10_days
@@ -204,6 +217,8 @@ def evaluate_item(
     delay_p80_wd: int | None = None
     shift_p50_wd: int | None = None
     shift_p80_wd: int | None = None
+    whatif_p50_finish: date | None = None
+    whatif_p80_finish: date | None = None
 
     if del_ref and del_ref in base.ef:
         del_ef = base.ef[del_ref]
@@ -212,11 +227,13 @@ def evaluate_item(
             res_p50 = run_cpm(model, overrides=[delay_override(del_ref, avail_p50, "what_if:p50")])
             comp_ids.append(res_p50.computation_id)
             shift_p50_wd = finish_effect(proj_cal, base, res_p50)
+            whatif_p50_finish = res_p50.finish_date
         if avail_p80 is not None:
             delay_p80_wd = max(0, workdays_between(deliver_cal, del_ef, avail_p80))
             res_p80 = run_cpm(model, overrides=[delay_override(del_ref, avail_p80, "what_if:p80")])
             comp_ids.append(res_p80.computation_id)
             shift_p80_wd = finish_effect(proj_cal, base, res_p80)
+            whatif_p80_finish = res_p80.finish_date
 
     out_hash = computation_id(
         "EVAL",
@@ -253,4 +270,14 @@ def evaluate_item(
         basis=basis,
         computation_ids=tuple(dict.fromkeys(comp_ids)),
         output_hash=out_hash,
+        anchor_p50_date=anchor_p50_date,
+        avail_p50_days=avail_p50_days,
+        avail_calendar=avail_cal_kind,
+        whatif_p50_finish=whatif_p50_finish,
+        whatif_p80_finish=whatif_p80_finish,
+        clock_start_used=(
+            str(clock_start_override)
+            if clock_start_override is not None
+            else (facts.claim.delivery_clock_start if facts.claim is not None else None)
+        ),
     )

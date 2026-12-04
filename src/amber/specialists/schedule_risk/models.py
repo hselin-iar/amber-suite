@@ -392,6 +392,13 @@ class ItemEvaluation:
     basis: ForecastBasis
     computation_ids: tuple[str, ...]
     output_hash: str
+    anchor_p50_date: date | None = None
+    avail_p50_days: int | None = None
+    avail_calendar: Literal["CALENDAR_DAYS", "WORKING_DAYS"] = "CALENDAR_DAYS"
+    whatif_p50_finish: date | None = None
+    whatif_p80_finish: date | None = None
+    clock_start_used: str | None = None
+    clock_variant: Literal["stated", "assumed_alternative"] = "stated"
 
 
 @dataclass(frozen=True)
@@ -434,6 +441,7 @@ class MetricResult:
     denominator: int | None
     refs: tuple[str, ...] = ()
     skip_reason: str | None = None
+    operands: tuple[Any, ...] = ()
 
 
 @dataclass(frozen=True)

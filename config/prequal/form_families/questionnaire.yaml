@@ -1,0 +1,10 @@
+form_family: questionnaire
+doc_class: questionnaire
+title_markers: ["contractor prequalification questionnaire", "vendor pre-qualification questionnaire"]
+editions:
+  labelled:
+    markers: ["legal company name"]
+    anchors:
+      contractor_name: ["Legal company name"]
+      signed_date: ["Signed date"]
+    widgets: {}

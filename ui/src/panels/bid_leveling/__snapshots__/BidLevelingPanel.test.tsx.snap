@@ -161,11 +161,11 @@ exports[`BidLevelingPanel > matches structural snapshot over bid leveling fixtur
             <span
               class="chip"
               data-status="warn"
-              data-tone="quiet"
+              data-tone="warn"
             >
               <svg
                 aria-hidden="true"
-                class="lucide lucide-circle-dot"
+                class="lucide lucide-circle-exclamation-point lucide-alert-circle lucide-circle-alert"
                 fill="none"
                 height="13"
                 stroke="currentColor"
@@ -179,12 +179,19 @@ exports[`BidLevelingPanel > matches structural snapshot over bid leveling fixtur
                 <circle
                   cx="12"
                   cy="12"
-                  r="1"
-                />
-                <circle
-                  cx="12"
-                  cy="12"
                   r="10"
+                />
+                <line
+                  x1="12"
+                  x2="12"
+                  y1="8"
+                  y2="12"
+                />
+                <line
+                  x1="12"
+                  x2="12.01"
+                  y1="16"
+                  y2="16"
                 />
               </svg>
               unpriced: 1
@@ -565,11 +572,11 @@ exports[`BidLevelingPanel > matches structural snapshot over bid leveling fixtur
           <span
             class="chip"
             data-status="warn"
-            data-tone="quiet"
+            data-tone="warn"
           >
             <svg
               aria-hidden="true"
-              class="lucide lucide-circle-dot"
+              class="lucide lucide-circle-exclamation-point lucide-alert-circle lucide-circle-alert"
               fill="none"
               height="13"
               stroke="currentColor"
@@ -583,12 +590,19 @@ exports[`BidLevelingPanel > matches structural snapshot over bid leveling fixtur
               <circle
                 cx="12"
                 cy="12"
-                r="1"
-              />
-              <circle
-                cx="12"
-                cy="12"
                 r="10"
+              />
+              <line
+                x1="12"
+                x2="12"
+                y1="8"
+                y2="12"
+              />
+              <line
+                x1="12"
+                x2="12.01"
+                y1="16"
+                y2="16"
               />
             </svg>
             preliminary
@@ -596,11 +610,11 @@ exports[`BidLevelingPanel > matches structural snapshot over bid leveling fixtur
           <span
             class="chip"
             data-status="warn"
-            data-tone="quiet"
+            data-tone="warn"
           >
             <svg
               aria-hidden="true"
-              class="lucide lucide-circle-dot"
+              class="lucide lucide-circle-exclamation-point lucide-alert-circle lucide-circle-alert"
               fill="none"
               height="13"
               stroke="currentColor"
@@ -614,12 +628,19 @@ exports[`BidLevelingPanel > matches structural snapshot over bid leveling fixtur
               <circle
                 cx="12"
                 cy="12"
-                r="1"
-              />
-              <circle
-                cx="12"
-                cy="12"
                 r="10"
+              />
+              <line
+                x1="12"
+                x2="12"
+                y1="8"
+                y2="12"
+              />
+              <line
+                x1="12"
+                x2="12.01"
+                y1="16"
+                y2="16"
               />
             </svg>
             proxy

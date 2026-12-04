@@ -18,11 +18,11 @@ exports[`CompliancePanel > matches structural snapshot over compliance fixture 1
     <span
       class="chip"
       data-status="warn"
-      data-tone="quiet"
+      data-tone="warn"
     >
       <svg
         aria-hidden="true"
-        class="lucide lucide-circle-dot"
+        class="lucide lucide-circle-exclamation-point lucide-alert-circle lucide-circle-alert"
         fill="none"
         height="13"
         stroke="currentColor"
@@ -36,12 +36,19 @@ exports[`CompliancePanel > matches structural snapshot over compliance fixture 1
         <circle
           cx="12"
           cy="12"
-          r="1"
-        />
-        <circle
-          cx="12"
-          cy="12"
           r="10"
+        />
+        <line
+          x1="12"
+          x2="12"
+          y1="8"
+          y2="12"
+        />
+        <line
+          x1="12"
+          x2="12.01"
+          y1="16"
+          y2="16"
         />
       </svg>
       long lead
@@ -173,7 +180,7 @@ exports[`CompliancePanel > matches structural snapshot over compliance fixture 1
           SC-3
         </span>
         <span>
-          blocking
+          blocked
         </span>
         <span
           class="mono"
@@ -198,11 +205,11 @@ exports[`CompliancePanel > matches structural snapshot over compliance fixture 1
       <span
         class="chip"
         data-status="pass"
-        data-tone="quiet"
+        data-tone="ok"
       >
         <svg
           aria-hidden="true"
-          class="lucide lucide-circle-dot"
+          class="lucide lucide-circle-check lucide-check-circle-2"
           fill="none"
           height="13"
           stroke="currentColor"
@@ -216,12 +223,10 @@ exports[`CompliancePanel > matches structural snapshot over compliance fixture 1
           <circle
             cx="12"
             cy="12"
-            r="1"
-          />
-          <circle
-            cx="12"
-            cy="12"
             r="10"
+          />
+          <path
+            d="m16 9-5.5 5.5L8 12"
           />
         </svg>
         SC-J1: pass
@@ -429,11 +434,11 @@ exports[`CompliancePanel > matches structural snapshot over compliance fixture 1
         <span
           class="chip"
           data-status="warn"
-          data-tone="quiet"
+          data-tone="warn"
         >
           <svg
             aria-hidden="true"
-            class="lucide lucide-circle-dot"
+            class="lucide lucide-circle-exclamation-point lucide-alert-circle lucide-circle-alert"
             fill="none"
             height="13"
             stroke="currentColor"
@@ -447,12 +452,19 @@ exports[`CompliancePanel > matches structural snapshot over compliance fixture 1
             <circle
               cx="12"
               cy="12"
-              r="1"
-            />
-            <circle
-              cx="12"
-              cy="12"
               r="10"
+            />
+            <line
+              x1="12"
+              x2="12"
+              y1="8"
+              y2="12"
+            />
+            <line
+              x1="12"
+              x2="12.01"
+              y1="16"
+              y2="16"
             />
           </svg>
           modify

@@ -9,11 +9,15 @@ from typing import Any
 import pytest
 
 from amber.core.contract import Confidence, Region
+from amber.core.contract.evidence import Evidence, Locator
 from amber.core.contract.finding import Finding
+from amber.core.contract.registries import DataClass, EvidenceSide, EvidenceTier
 from amber.core.contract.tasks.bid_leveling import (
     BidEntry,
     ItemSpec,
+    NeedBy,
     RatingSpec,
+    ScenarioLabel,
     UpstreamResultRef,
 )
 from amber.core.contract.tasks.compliance import CheckCandidateTask
@@ -305,3 +309,363 @@ def test_links_back_and_apply_entity_resolved() -> None:
     assert bound == {"BID-B": ("CMP-BETA", "F-ER-1")}
     assert session.bids_by_id["BID-B"].company_id == "CMP-BETA"
     assert session.delivery_claims["BID-B"].company_id == "CMP-BETA"
+
+
+def test_bl_ho3_gated_by_bl22_and_missing_cand_no_false_bl22() -> None:
+    from amber.core.contract.tasks.bid_leveling import LevelBidsTask
+    from amber.specialists.bid_leveling.config import default_config_root, load_bl_config
+    from amber.specialists.bid_leveling.models import (
+        BidderBundle,
+        BidTermRec,
+        HeldFlags,
+        TermFields,
+    )
+    from amber.specialists.bid_leveling.models import PairVerdict as BlPairVerdict
+
+    cfg = load_bl_config(default_config_root())
+    task = LevelBidsTask(
+        package_id="PKG-GATE",
+        bids=[
+            BidEntry(
+                bidder_id="BID-PRICED",
+                scope_id="SCOPE-P",
+                company_id="CMP-P",
+                document_ids=["DOC-P"],
+                bid_date=date(2026, 11, 10),
+                currency="USD",
+            ),
+            BidEntry(
+                bidder_id="BID-CLEAN",
+                scope_id="SCOPE-C",
+                company_id="CMP-C",
+                document_ids=["DOC-C"],
+                bid_date=date(2026, 11, 10),
+                currency="USD",
+            ),
+        ],
+        item=ItemSpec(
+            item_id="ITEM-1",
+            equipment_class="generator_diesel",
+            rating=RatingSpec(value=Decimal("2000"), unit="kW"),
+            quantity=1,
+            spec_section="26 32 13",
+        ),
+        ship_to_region=Region(country="US", iso_3166_2="US-VA"),
+        currency_basis="USD",
+        need_by_date=NeedBy(date=date(2027, 6, 1), evidence_id="EV-NB-1"),
+        schedule_document_id="DOC-SCHED-1",
+        scenario_labels=[
+            ScenarioLabel(bidder_id="BID-PRICED", scenario_label="SCEN_PRICED"),
+            ScenarioLabel(bidder_id="BID-CLEAN", scenario_label="SCEN_CLEAN"),
+        ],
+    )
+    session = BidLevelingSession(
+        run_id="RUN-GATE",
+        request_id="REQ-GATE",
+        tool="bid_leveling.level_bids",
+        package_id="PKG-GATE",
+        task=task,
+        cfg=cfg,
+        procurement_mode="private",
+        as_of=date(2026, 11, 18),
+        currency_basis="USD",
+        has_price_view=True,
+        package_scope_ids=frozenset({"SCOPE-PKG"}),
+        all_scope_ids=frozenset({"SCOPE-PKG", "SCOPE-P", "SCOPE-C"}),
+        item=task.item,
+        need_by_date=date(2027, 6, 1),
+        scenario_labels={"BID-PRICED": "SCEN_PRICED", "BID-CLEAN": "SCEN_CLEAN"},
+        bids_by_id={b.bidder_id: b for b in task.bids},
+        price_evidence_ids={"EV-PRICED-DEL"},
+        bundles={
+            "BID-PRICED": BidderBundle(
+                bidder_id="BID-PRICED",
+                scope_id="SCOPE-P",
+                company_id="CMP-P",
+                bid_date=date(2026, 11, 10),
+                currency="USD",
+                terms=(
+                    BidTermRec(
+                        term_id="T-QSUB",
+                        bidder_id="BID-PRICED",
+                        taxonomy_code="Q-SUB",
+                        taxonomy_status="classified",
+                        clause_ids=("CLS-1",),
+                        polarity="conditional",
+                        fields=TermFields(),
+                        agreement=Decimal("1"),
+                        evidence_ids=("EV-1",),
+                    ),
+                ),
+                delivery_claim=DeliveryClaimRec(
+                    claim_id="DC-P",
+                    bidder_id="BID-PRICED",
+                    item_id="ITEM-1",
+                    quantity=1,
+                    weeks_low=Decimal("10"),
+                    weeks_high=Decimal("12"),
+                    clock_phrase="ARO",
+                    clock_start="PO_PLACED",
+                    clock_end="DELIVERED_TO_SITE",
+                    firmness="firm",
+                    quote_date=date(2026, 11, 10),
+                    valid_until=date(2026, 12, 10),
+                    delivery_evidence_id="EV-PRICED-DEL",
+                    clock_phrase_evidence_id="EV-CLK-P",
+                ),
+                holds=HeldFlags(),
+            ),
+            "BID-CLEAN": BidderBundle(
+                bidder_id="BID-CLEAN",
+                scope_id="SCOPE-C",
+                company_id="CMP-C",
+                bid_date=date(2026, 11, 10),
+                currency="USD",
+                delivery_claim=DeliveryClaimRec(
+                    claim_id="DC-C",
+                    bidder_id="BID-CLEAN",
+                    item_id="ITEM-1",
+                    quantity=1,
+                    weeks_low=Decimal("14"),
+                    weeks_high=Decimal("16"),
+                    clock_phrase="ARO",
+                    clock_start="PO_PLACED",
+                    clock_end="DELIVERED_TO_SITE",
+                    firmness="firm",
+                    quote_date=date(2026, 11, 10),
+                    valid_until=date(2026, 12, 10),
+                    delivery_evidence_id="EV-CLEAN-DEL",
+                    clock_phrase_evidence_id="EV-CLK-C",
+                ),
+                holds=HeldFlags(),
+            ),
+        },
+    )
+    ev_map = {
+        "EV-PRICED-DEL": Evidence(
+            evidence_id="EV-PRICED-DEL",
+            tier=EvidenceTier.DOCUMENT_TEXT,
+            side=EvidenceSide.CLAIM,
+            document_id="DOC-P",
+            document_version_hash="sha-p",
+            locator=Locator(page=1, bbox=None),
+            content_hash="sha-ev-p",
+            quote="USD 500,000.00 delivered in 12 weeks",
+            data_class=DataClass.PRICE,
+            verified=True,
+        ),
+        "EV-CLEAN-DEL": Evidence(
+            evidence_id="EV-CLEAN-DEL",
+            tier=EvidenceTier.DOCUMENT_TEXT,
+            side=EvidenceSide.CLAIM,
+            document_id="DOC-C",
+            document_version_hash="sha-c",
+            locator=Locator(page=1, bbox=None),
+            content_hash="sha-ev-c",
+            quote="Delivered in 14 to 16 weeks ARO",
+            data_class=DataClass.INTERNAL,
+            verified=True,
+        ),
+    }
+    res = bl_handoffs.plan(
+        session,
+        [],
+        pair_verdicts=[
+            BlPairVerdict(
+                lower="BID-PRICED",
+                higher="BID-CLEAN",
+                relation="rank_conditional",
+                margin_amount=Decimal("1000"),
+                reasons=(),
+            )
+        ],
+        evidence_by_id=ev_map,
+    )
+    # Missing cand_docs on BID-PRICED BL-HO-1 -> DOCUMENT_MISSING open item without BL-22 fail
+    bl22_fails = [c for c in res.checks_run if c.check_id == "BL-22" and c.result == "fail"]
+    assert len(bl22_fails) == 1  # only from priced BL-HO-2 delivery claim, NOT BL-HO-1
+    assert any(o["reason_code"] == "DOCUMENT_MISSING" for o in res.open_items)
+
+    ho2_list = [h for h in res.handoffs if h.reason_code == "BL-HO-2"]
+    assert len(ho2_list) == 1
+    assert ho2_list[0].task["item"]["bid_delivery_claim"]["evidence_id"] == "EV-CLEAN-DEL"
+
+    ho3_list = [h for h in res.handoffs if h.reason_code == "BL-HO-3"]
+    assert len(ho3_list) == 1
+    labels = [s["scenario_label"] for s in ho3_list[0].task["scenarios"]]
+    assert labels == ["SCEN_CLEAN"]
+
+
+def test_review_requested_criteria_chunking_and_line_mapping_pairwise() -> None:
+    from amber.core.contract.tasks.bid_leveling import LevelBidsTask
+    from amber.specialists.bid_leveling.config import default_config_root, load_bl_config
+    from amber.specialists.bid_leveling.models import BidderBundle, LeveledRangeRec
+    from amber.specialists.bid_leveling.models import PairVerdict as BlPairVerdict
+
+    cfg = load_bl_config(default_config_root())
+    task = LevelBidsTask(
+        package_id="PKG-REV",
+        bids=[
+            BidEntry(
+                bidder_id="BID-A",
+                scope_id="SCOPE-A",
+                company_id="CMP-A",
+                document_ids=["DOC-A"],
+                bid_date=date(2026, 11, 10),
+                currency="USD",
+            ),
+            BidEntry(
+                bidder_id="BID-B",
+                scope_id="SCOPE-B",
+                company_id="CMP-B",
+                document_ids=["DOC-B"],
+                bid_date=date(2026, 11, 10),
+                currency="USD",
+            ),
+        ],
+        item=ItemSpec(
+            item_id="ITEM-1",
+            equipment_class="generator_diesel",
+            rating=RatingSpec(value=Decimal("2000"), unit="kW"),
+            quantity=1,
+            spec_section="26 32 13",
+        ),
+        ship_to_region=Region(country="US", iso_3166_2="US-VA"),
+        currency_basis="USD",
+    )
+    session = BidLevelingSession(
+        run_id="RUN-REV",
+        request_id="REQ-REV",
+        tool="bid_leveling.level_bids",
+        package_id="PKG-REV",
+        task=task,
+        cfg=cfg,
+        procurement_mode="private",
+        as_of=date(2026, 11, 18),
+        currency_basis="USD",
+        has_price_view=True,
+        package_scope_ids=frozenset({"SCOPE-PKG"}),
+        all_scope_ids=frozenset({"SCOPE-PKG", "SCOPE-A", "SCOPE-B"}),
+        bids_by_id={b.bidder_id: b for b in task.bids},
+        bundles={
+            "BID-A": BidderBundle(
+                bidder_id="BID-A",
+                scope_id="SCOPE-A",
+                company_id="CMP-A",
+                bid_date=date(2026, 11, 10),
+                currency="USD",
+                leveled_range=LeveledRangeRec(
+                    bidder_id="BID-A",
+                    base=Decimal("100"),
+                    stated_sum=Decimal("0"),
+                    est_low=Decimal("0"),
+                    est_high=Decimal("0"),
+                    low=Decimal("100"),
+                    high=Decimal("100"),
+                    open=False,
+                    unpriced_count=0,
+                    computation_id="CMP-A",
+                ),
+            ),
+            "BID-B": BidderBundle(
+                bidder_id="BID-B",
+                scope_id="SCOPE-B",
+                company_id="CMP-B",
+                bid_date=date(2026, 11, 10),
+                currency="USD",
+                leveled_range=LeveledRangeRec(
+                    bidder_id="BID-B",
+                    base=Decimal("120"),
+                    stated_sum=Decimal("0"),
+                    est_low=Decimal("0"),
+                    est_high=Decimal("0"),
+                    low=Decimal("120"),
+                    high=Decimal("120"),
+                    open=False,
+                    unpriced_count=0,
+                    computation_id="CMP-B",
+                ),
+            ),
+        },
+    )
+
+    lm_a1 = _dummy_finding(
+        "F-LM-A1",
+        "line_mapping",
+        {"bidder_id": "BID-A", "baseline_line_id": "BL-1", "mapping_status": "alternate"},
+    )
+    lm_b1 = _dummy_finding(
+        "F-LM-B1",
+        "line_mapping",
+        {"bidder_id": "BID-B", "baseline_line_id": "BL-1", "mapping_status": "included"},
+    )
+    code_rng = _dummy_finding("F-CODE-RNG", "leveled_range", {"bidder_id": "BID-A"})
+    code_scr = _dummy_finding("F-CODE-SCR", "price_screen", {"bidder_id": "BID-A"})
+    code_ord = _dummy_finding(
+        "F-ORD",
+        "ordering_statement",
+        {
+            "ordering": "rank_conditional",
+            "rank_robust_to_commercial": False,
+            "driving_finding_ids": ["F-LM-A1", "F-LM-B1"],
+        },
+    )
+    adj_p2 = Finding(
+        finding_id="F-ADJ-P2",
+        subject_key="SK-ADJ-P2",
+        type="adjustment",
+        statement="P2 plug",
+        severity="info",
+        values=[],
+        confidence=Confidence(
+            band="low", value=None, kind="extraction", calibration="uncalibrated", method="code"
+        ),
+        evidence_ids=["EV-1"],
+        payload={"bidder_id": "BID-A", "plug_basis": "P2_owner_estimate"},
+    )
+    # 45 judgment findings -> must chunk into 2 review_findings handoffs (40 + 6 including adj_p2)
+    judgments = [
+        Finding(
+            finding_id=f"F-J-{idx:02d}",
+            subject_key=f"SK-J-{idx:02d}",
+            type="qualification",
+            statement="judgment",
+            severity="review",
+            values=[],
+            confidence=Confidence(
+                band="low", value=None, kind="judgment", calibration="uncalibrated", method="llm"
+            ),
+            evidence_ids=["EV-1"],
+            payload={"bidder_id": "BID-A"},
+        )
+        for idx in range(45)
+    ]
+    res = bl_handoffs.plan(
+        session,
+        [code_rng, code_scr, code_ord, lm_a1, lm_b1, adj_p2, *judgments],
+        pair_verdicts=[
+            BlPairVerdict(
+                lower="BID-A",
+                higher="BID-B",
+                relation="rank_conditional",
+                margin_amount=Decimal("20"),
+                reasons=(),
+            )
+        ],
+    )
+    rev_ho = [h for h in res.handoffs if h.tool == "reviewer.review_findings"]
+    assert len(rev_ho) == 2
+    assert len(rev_ho[0].task["target_finding_ids"]) == 40
+    assert len(rev_ho[1].task["target_finding_ids"]) == 6
+    all_targets = [fid for h in rev_ho for fid in h.task["target_finding_ids"]]
+    assert "F-ADJ-P2" in all_targets
+    assert "F-CODE-RNG" not in all_targets
+    assert "F-CODE-SCR" not in all_targets
+    assert "F-ORD" not in all_targets
+    assert "assumption" in rev_ho[0].task["check_kinds"]
+
+    pair_ho = [h for h in res.handoffs if h.tool == "reviewer.challenge_pairwise"]
+    assert len(pair_ho) == 1
+    assert pair_ho[0].task["comparison_finding_id"] == "F-ORD"
+    assert pair_ho[0].task["left_ref"]["finding_id"] == "F-LM-A1"
+    assert pair_ho[0].task["right_ref"]["finding_id"] == "F-LM-B1"

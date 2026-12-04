@@ -150,14 +150,17 @@ function numOrNull(v: unknown): number | null {
   return null;
 }
 
+function hasPriceRedactedToken(v: unknown): boolean {
+  return typeof v === "string" && v.includes("[REDACTED:price]");
+}
+
 function isRedactedFinding(f: Finding): boolean {
   if ((f.values ?? []).some((v) => v.status === "missing")) return true;
-  if (typeof f.statement === "string" && f.statement.toLowerCase().includes("redact")) return true;
-  return false;
+  return Object.values(asObj(f.payload)).some(hasPriceRedactedToken);
 }
 
 function amountOrHidden(v: unknown): { num: number | null; hidden: boolean } {
-  if (typeof v === "string" && (v.toLowerCase().includes("redact") || v.toLowerCase().includes("hidden"))) {
+  if (hasPriceRedactedToken(v)) {
     return { num: null, hidden: true };
   }
   return { num: numOrNull(v), hidden: false };

@@ -194,7 +194,7 @@ def test_computed_evidence_verifies_with_real_verifier_and_confidence_caps() -> 
         computation_id="CPM-TEST1",
         subject="ITM-1",
         value=-4,
-        params={"value": -4},
+        params={"avail_date": "2026-12-16", "need_by_date": "2026-12-10"},
     )
     finding = build_finding(
         "slack_range",
@@ -427,3 +427,95 @@ def test_status_precedence_and_output_linters() -> None:
         )
         == "needs_human"
     )
+
+
+def test_computed_evidence_links_real_inputs_and_fails_without_value_echo() -> None:
+    nb_ev = make_computed_evidence(
+        expr_id="sr.need_by.v1",
+        computation_id="CPM-1",
+        subject="nb:ITM-1",
+        value="2026-12-10",
+        params={"base_date": "2026-12-01", "offset_wd": 7},
+    )
+    av_ev = make_computed_evidence(
+        expr_id="sr.avail.v1",
+        computation_id="CPM-1",
+        subject="av:ITM-1",
+        value="2026-12-16",
+        params={"anchor_date": "2026-12-02", "days": 14, "calendar": "CALENDAR_DAYS"},
+    )
+    store = {
+        nb_ev.evidence_id: nb_ev.model_copy(update={"verified": True}),
+        av_ev.evidence_id: av_ev.model_copy(update={"verified": True}),
+    }
+    slack_ev = make_computed_evidence(
+        expr_id="sr.slack.v1",
+        computation_id="CPM-1",
+        subject="slack:ITM-1",
+        value=-4,
+        input_evidence_ids=[av_ev.evidence_id, nb_ev.evidence_id],
+        params={},
+    )
+    verifier = Verifier(None, evidence_lookup=store.get)
+    assert verifier.verify(slack_ev).verified is True
+
+    # Mutating upstream availability evidence shifts recomputed slack and fails V2.
+    bad_av = av_ev.model_copy(
+        update={
+            "normalized": av_ev.normalized.model_copy(update={"value": "2026-12-23"})
+            if av_ev.normalized
+            else None,
+            "verified": True,
+        }
+    )
+    bad_verifier = Verifier(None, evidence_lookup={**store, av_ev.evidence_id: bad_av}.get)
+    res = bad_verifier.verify(slack_ev)
+    assert res.verified is False
+    assert res.checks["V2"].status == "fail"
+
+
+def test_sr_seed_bigint_and_import_time_decision_registration(tmp_path: Path) -> None:
+    from amber.core.contract.decisions import DECISION_PAYLOADS
+    from amber.core.contract.registries import DecisionKind
+    from amber.core.contract.tasks.schedule_risk import LinkConfirmationDecision
+
+    assert DECISION_PAYLOADS.get(DecisionKind.LINK_CONFIRMATION) is LinkConfirmationDecision
+
+    db_path = tmp_path / "sr_bigint.db"
+    url = sqlite_url(db_path)
+    migrate(url)
+
+    async def _run() -> None:
+        store = Store(url)
+        await store.start()
+        try:
+            guard = ScopeGuard(scope_ids=frozenset({"SCOPE-1"}), price_view=False)
+            repo = ScheduleRiskRepo(store, guard)
+            model = parse_xer_to_model(
+                MINIMAL_XER,
+                document_id="DOC-SCHED-1",
+                document_version_hash="HASH-BIGSEED",
+            )
+            big_seed = (1 << 32) - 1
+            await repo.save_schedule(model, scope_id="SCOPE-1")
+            await repo.save_risk_run(
+                "RUN-BIG",
+                model.schedule_version_id,
+                None,
+                RiskSummary(
+                    finish_p50_date=date(2026, 12, 20),
+                    finish_p80_date=date(2026, 12, 24),
+                    iterations=50,
+                    seed=big_seed,
+                    criticality_index={},
+                    sensitivity_delta_p80_wd=0,
+                    shape_sensitive=False,
+                    computation_id="SRA-BIGSEED",
+                ),
+                scope_id="SCOPE-1",
+            )
+        finally:
+            await store.stop()
+            store.close()
+
+    asyncio.run(_run())

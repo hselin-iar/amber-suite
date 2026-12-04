@@ -43,14 +43,13 @@ export function DeliveryRiskPanel({ envelope, events, state, evidenceHref }: Pan
       : model.scenarios.filter((s) => s.itemId === selectedTab);
 
   const handleConfirmLink = async (openItemId: string, decision: LinkConfirmationDecision) => {
-    try {
-      await postControl({
-        command: "answer_open_item",
-        run_id: envelope.run.run_id,
-        args: { open_item_id: openItemId, answer: decision as unknown as Record<string, unknown> },
-      });
-    } catch {
-      // Coordinator answer route may be offline in unit tests; optimistic local badge already rendered.
+    const res = await postControl({
+      command: "answer_open_item",
+      run_id: envelope.run.run_id,
+      args: { open_item_id: openItemId, answer: decision as unknown as Record<string, unknown> },
+    });
+    if (res.state !== "applied") {
+      throw new Error(res.reason || "Link confirmation rejected by coordinator");
     }
   };
 
@@ -90,7 +89,13 @@ export function DeliveryRiskPanel({ envelope, events, state, evidenceHref }: Pan
           {model.gates.map((g) => (
             <StatusChip
               key={`${g.seq}-${g.ruleId}`}
-              status={g.effect === "blocking" ? "blocking" : "review"}
+              status={
+                g.effect === "blocked"
+                  ? "blocking"
+                  : g.effect === "needs_human" || g.effect === "partial"
+                    ? "review"
+                    : "abstained"
+              }
               label={`${g.ruleId}: ${g.effect}`}
             />
           ))}

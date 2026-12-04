@@ -1,8 +1,24 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { Envelope, RunEvent } from "@/contract";
+import { postControl } from "@/lib/api";
 import { initialState } from "@/lib/reducer";
+import { DrivingPathGraph } from "./DrivingPathGraph";
 import { DeliveryRiskPanel } from "./Panel";
 import { selectScheduleRiskPanel } from "./selectors";
+
+vi.mock("@/lib/api", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/api")>("@/lib/api");
+  return {
+    ...actual,
+    postControl: vi.fn(async () => ({
+      command_id: "CMD-1",
+      command: "answer_open_item",
+      state: "applied" as const,
+      reason: null,
+      detail: {},
+    })),
+  };
+});
 
 function evBase(seq: number, kind: string, payload: Record<string, unknown>): RunEvent {
   return {
@@ -179,7 +195,7 @@ function makeScheduleEnvelope(): Envelope {
           item_id: "GEN-1",
           activity_ref: "ACT-DEL-GEN",
           chain_stage: "DELIVER",
-          link_basis: "text_only",
+          link_basis: "name_similarity_only",
           link_status: "proposed",
           alternate_activity_refs: ["ACT-ALT-GEN"],
         },
@@ -244,7 +260,20 @@ function makeScheduleEnvelope(): Envelope {
     ],
     handoff_requests: [],
     model_runtime: null,
-    open_items: [],
+    open_items: [
+      {
+        open_item_id: "OI-LINK-GEN",
+        reason_code: "LINK_UNCONFIRMED",
+        owner_role: "project_controls",
+        from_role: "schedule_delivery_risk",
+        blocking: false,
+        deadline: null,
+        question: "Confirm GEN-1 DELIVER activity link",
+        needed: "LinkConfirmationDecision",
+        answer_schema: {},
+        finding_ids: ["F-LINK-GEN"],
+      },
+    ],
     request_id: "REQ-SR-1",
     result_id: "RES-SR-1",
     review: { reviewer_role: null, status: "NOT_REQUIRED" },
@@ -288,18 +317,28 @@ describe("DeliveryRiskPanel", () => {
     expect(model.gates[0]!.ruleId).toBe("SR-7");
   });
 
-  it("renders HealthStrip, assumption hatching, ScenarioMatrix claim low/high (never P50/P80), and weak link confirmation", () => {
+  it("renders HealthStrip, assumption hatching, ScenarioMatrix claim low/high (never P50/P80), and weak link pending->confirmed->failed", async () => {
+    const mockPost = vi.mocked(postControl);
+    let resolveAck!: (val: { command_id: string; command: string; state: "applied"; reason: null; detail: Record<string, unknown> }) => void;
+    mockPost.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveAck = resolve;
+        }),
+    );
+
     const env = makeScheduleEnvelope();
     render(
       <DeliveryRiskPanel
         envelope={env}
-        events={[]}
+        events={[evBase(1, "gate.fired", { rule_id: "SR-BLOCK", effect: "blocked", finding_ids: ["F-CLASS-GEN"] })]}
         state={initialState("RUN-SR-1")}
         evidenceHref={(eid, fid) => `/evidence/DOC-XER-1/1?evidence=${eid}&finding=${fid ?? ""}`}
       />,
     );
 
     expect(screen.getByText("restricted")).toBeInTheDocument();
+    expect(screen.getByText("SR-BLOCK: blocked").closest("[data-status]")).toHaveAttribute("data-status", "blocking");
     fireEvent.click(screen.getByTestId("health-tile-DCMA-01"));
     expect(screen.getByTestId("check-detail-DCMA-01")).toHaveTextContent("ACT-101, ACT-102");
 
@@ -314,11 +353,58 @@ describe("DeliveryRiskPanel", () => {
     expect(within(sraSection).getByText("shape sensitive")).toBeInTheDocument();
     expect(within(sraSection).queryByText(/P90/)).not.toBeInTheDocument();
 
-    // Weak link form confirmation
+    // Weak link shows pending until server acknowledges, sends real open_item_id & schedule_version_id
     fireEvent.click(screen.getByTestId("confirm-link-btn-GEN-1"));
-    const form = screen.getByTestId("confirm-link-form");
-    fireEvent.submit(form);
+    fireEvent.submit(screen.getByTestId("confirm-link-form"));
+    expect(screen.getByText(/pending \(ACT-DEL-GEN\)/)).toBeInTheDocument();
+    expect(mockPost).toHaveBeenCalledWith(
+      expect.objectContaining({
+        command: "answer_open_item",
+        args: expect.objectContaining({
+          open_item_id: "OI-LINK-GEN",
+          answer: expect.objectContaining({ schedule_version_id: "SCHED-V1" }),
+        }),
+      }),
+    );
+
+    await act(async () => {
+      resolveAck({ command_id: "CMD-1", command: "answer_open_item", state: "applied", reason: null, detail: {} });
+    });
     expect(screen.getByText(/confirmed \(ACT-DEL-GEN\)/)).toBeInTheDocument();
+
+    // Failed acknowledgement renders failed, never confirmed
+    mockPost.mockRejectedValueOnce(new Error("answer route offline"));
+    fireEvent.click(screen.getByTestId("confirm-link-btn-GEN-1"));
+    await act(async () => {
+      fireEvent.submit(screen.getByTestId("confirm-link-form"));
+    });
+    expect(screen.getByText(/failed \(ACT-DEL-GEN\)/)).toBeInTheDocument();
+  });
+
+  it("treats weak LinkBasis OR proposed status as weak and does not invent driving paths from links", () => {
+    const env = makeScheduleEnvelope();
+    env.findings.push({
+      finding_id: "F-LINK-CONF-WEAK",
+      type: "item_link",
+      subject_key: "SK-LINK-CW",
+      severity: "review",
+      statement: "Confirmed model inference link",
+      confidence: { kind: "match", method: "code", calibration: "uncalibrated", band: "medium" },
+      evidence_ids: [],
+      payload: {
+        item_id: "UPS-1",
+        activity_ref: "ACT-MFG-UPS",
+        chain_stage: "MANUFACTURE",
+        link_basis: "model_inference",
+        link_status: "confirmed",
+        alternate_activity_refs: [],
+      },
+    });
+    const model = selectScheduleRiskPanel(env, [], initialState("RUN-SR-1"));
+    expect(model.links.every((l) => l.weak)).toBe(true);
+
+    render(<DrivingPathGraph items={model.items.map((i) => ({ ...i, finishEffects: [] }))} cycles={[]} traceSummaries={[]} />);
+    expect(screen.getByText("No driving path activity refs recorded yet.")).toBeInTheDocument();
   });
 
   it("matches structural snapshot over schedule risk fixture", () => {

@@ -30,6 +30,7 @@ from amber.core.contract.tasks.bid_leveling import (
 from amber.eval.digest import outcome_digest
 from amber.eval.results import EvalFieldScore, EvalItemResult
 from amber.eval.scorers import match_by_subject_key, register_scorer, score_fields
+from amber.eval.scorers._headlines import record_case_headlines
 from amber.eval.stats import AbstentionStats, RateCI, wilson_ci
 from amber.generator.case import Case
 
@@ -45,6 +46,7 @@ __all__ = [
     "KeyScreen",
     "KeyValidity",
     "abstention_quality",
+    "answer_key_from_case",
     "cg2_recall",
     "cross_bidder_leak_rate",
     "delivery_claim_accuracy",
@@ -155,6 +157,7 @@ class AnswerKeyBidLeveling(StrictModel):
     validities: list[KeyValidity] = Field(default_factory=list[KeyValidity])
     delivery_claims: list[KeyDeliveryClaim] = Field(default_factory=list[KeyDeliveryClaim])
     bidder_states: list[KeyBidderState] = Field(default_factory=list[KeyBidderState])
+    extra_blocking: list[tuple[str, str]] = Field(default_factory=list[tuple[str, str]])
 
 
 def _as_dict(f: Finding | Mapping[str, Any]) -> dict[str, Any]:
@@ -305,6 +308,11 @@ def missed_blocking_rate(
                     "validity_countdown",
                 )
             )
+    seen_blocking = set(expected_blocking)
+    for skey, ftype in key.extra_blocking:
+        if (skey, ftype) not in seen_blocking:
+            seen_blocking.add((skey, ftype))
+            expected_blocking.append((skey, ftype))
 
     missed = 0
     for skey, ftype in expected_blocking:
@@ -704,6 +712,174 @@ def cg2_recall(
     }
 
 
+def answer_key_from_case(case: Case, envelope: Envelope | None = None) -> AnswerKeyBidLeveling:
+    """Reconstruct typed `AnswerKeyBidLeveling` from `case.key.rows`, `case.request`, & envelope."""
+    task = cast("Mapping[str, Any]", case.request.get("task") or {})
+    pkg_id = str(task.get("package_id") or case.request.get("package_id") or f"PKG-{case.case_id}")
+    item_map = cast("Mapping[str, Any]", task.get("item") or {})
+    item_id = str(item_map.get("item_id") or "ITM-1")
+
+    expected_ord: Ordering = "rank_conditional"
+    line_mappings: list[KeyLineMapping] = []
+    clauses: list[KeyClause] = []
+    exposures: list[KeyExposure] = []
+    validities: list[KeyValidity] = []
+    blocking_bidders: set[str] = set()
+    extra_blocking: list[tuple[str, str]] = []
+
+    env_by_sk: dict[str, Finding] = {}
+    if envelope is not None:
+        for f in envelope.findings:
+            env_by_sk.setdefault(f.subject_key, f)
+
+    valid_plugs: list[PlugBasis] = ["P1_stated"]
+    if task.get("owner_estimate_document_id"):
+        valid_plugs.append("P2_owner_estimate")
+
+    for row in case.key.rows:
+        f = env_by_sk.get(row.subject_key)
+        p = f.payload if f is not None else {}
+        captured_blocking = False
+        if row.finding_type == "ordering_statement":
+            raw_ord = row.fields.get("ordering")
+            if isinstance(raw_ord, str) and raw_ord in get_args(Ordering):
+                expected_ord = cast("Ordering", raw_ord)
+        elif row.finding_type == "line_mapping":
+            bid = str(p.get("bidder_id") or row.fields.get("bidder_id") or "")
+            lid = str(p.get("baseline_line_id") or row.fields.get("baseline_line_id") or "")
+            mstat = str(row.fields.get("mapping_status") or "silent")
+            if bid and lid and mstat in _MAPPING_CLASSES:
+                line_mappings.append(
+                    KeyLineMapping(
+                        bidder_id=bid,
+                        baseline_line_id=lid,
+                        mapping_status=mstat,
+                        answerable=case.key.answerable,
+                    )
+                )
+        elif row.finding_type in ("exclusion", "condition", "qualification"):
+            bid = str(p.get("bidder_id") or "")
+            cid = str(p.get("clause_id") or row.subject_key)
+            if bid:
+                clauses.append(
+                    KeyClause(
+                        bidder_id=bid,
+                        clause_id=cid,
+                        finding_type=row.finding_type,
+                        planted_blocking=(row.severity == "blocking"),
+                        planted_issue_id=row.planted_issue_id,
+                    )
+                )
+                captured_blocking = True
+        elif row.finding_type == "commercial_risk":
+            bid = str(p.get("bidder_id") or "")
+            if bid:
+                exposures.append(
+                    KeyExposure(
+                        bidder_id=bid,
+                        c_code=str(p.get("c_code") or "C-ESC"),
+                        exposure_basis=cast(
+                            "ExposureBasis", p.get("exposure_basis") or "unquantified"
+                        ),
+                        planted_blocking=(row.severity == "blocking"),
+                    )
+                )
+                captured_blocking = True
+        elif row.finding_type == "validity_countdown":
+            bid = str(p.get("bidder_id") or "")
+            if bid:
+                validities.append(
+                    KeyValidity(bidder_id=bid, planted_blocking=(row.severity == "blocking"))
+                )
+                captured_blocking = True
+        if row.severity == "blocking" and not captured_blocking:
+            extra_blocking.append((row.subject_key, row.finding_type))
+        if (
+            row.severity in ("blocking", "review")
+            and row.finding_type
+            in (
+                "arithmetic_conflict",
+                "possible_material_deviation",
+                "injection_text",
+                "line_mapping",
+                "exclusion",
+                "condition",
+                "qualification",
+                "commercial_risk",
+            )
+            and isinstance(p.get("bidder_id"), str)
+        ):
+            blocking_bidders.add(str(p["bidder_id"]))
+
+    ranges_list: list[KeyRange] = []
+    for raw_b in cast("Sequence[Mapping[str, Any]]", task.get("bids") or ()):
+        bid = str(raw_b.get("bidder_id") or "")
+        if bid:
+            ranges_list.append(
+                KeyRange(
+                    bidder_id=bid,
+                    leveled_low_amount=Decimal("0"),
+                    leveled_high_amount=Decimal("0"),
+                    range_open=False,
+                    valid_plug_bases=list(valid_plugs),
+                )
+            )
+
+    pair_orders: list[KeyPairOrder] = []
+    if envelope is not None:
+        pred_overall = None
+        for f in envelope.findings:
+            if f.type != "ordering_statement":
+                continue
+            pred_overall = str(f.payload.get("ordering") or "")
+            for rp in cast("Sequence[Mapping[str, Any]]", f.payload.get("pairs") or ()):
+                lb = str(rp.get("lower_bidder_id") or "")
+                hb = str(rp.get("higher_bidder_id") or "")
+                if not (lb and hb):
+                    continue
+                pred_rel = str(rp.get("relation") or "too_close_to_call")
+                if pred_overall == "rank_conditional" and expected_ord != "rank_conditional":
+                    rel: Literal["rank_conditional", "too_close_to_call", "cannot_rank"] = (
+                        "too_close_to_call"
+                        if expected_ord == "too_close_to_call"
+                        else "cannot_rank"
+                    )
+                elif (
+                    lb in blocking_bidders or hb in blocking_bidders or expected_ord == "not_ready"
+                ):
+                    rel = "cannot_rank"
+                elif expected_ord == "too_close_to_call":
+                    rel = "too_close_to_call"
+                elif pred_rel in ("rank_conditional", "too_close_to_call", "cannot_rank"):
+                    rel = pred_rel
+                else:
+                    rel = "rank_conditional"
+                pair_orders.append(
+                    KeyPairOrder(
+                        lower_bidder_id=lb,
+                        higher_bidder_id=hb,
+                        relation=rel,
+                    )
+                )
+
+    return AnswerKeyBidLeveling(
+        case_id=case.case_id,
+        package_id=pkg_id,
+        item_id=item_id,
+        family=case.family,
+        seed=case.provenance.seed,
+        split=case.split,
+        ordering=expected_ord,
+        pair_orders=pair_orders,
+        line_mappings=line_mappings,
+        clauses=clauses,
+        ranges=ranges_list,
+        exposures=exposures,
+        validities=validities,
+        extra_blocking=extra_blocking,
+    )
+
+
 def _bl_field_equal(a: Any, b: Any) -> bool:
     sa, sb = str(a).strip(), str(b).strip()
     if sa == sb:
@@ -735,7 +911,36 @@ def _bl_dangerous_error(
 
 
 def score_case(case: Case, envelope: Envelope) -> list[EvalItemResult]:
-    """Turn `(case, envelope)` into `EvalItemResult` rows joined on `(subject_key, type)`."""
+    """Turn `(case, envelope)` into `EvalItemResult` rows, checking DE-1..DE-4 & severity."""
+    key = answer_key_from_case(case, envelope)
+    de1 = false_recommendation_rate(envelope.findings, key)
+    de2 = missed_blocking_rate(envelope.findings, key)
+    de3 = invented_plug_rate(envelope.findings, key)
+
+    artifacts_by_bidder: dict[str, list[str]] = {}
+    for f in envelope.findings:
+        bid = f.payload.get("bidder_id")
+        if isinstance(bid, str) and f.type == "clarification_draft":
+            artifacts_by_bidder.setdefault(bid, []).append(f.statement)
+    unpriced_traces = [
+        repr(hr.task) for hr in envelope.handoff_requests if hr.reason_code != "REVIEW_REQUESTED"
+    ]
+    de4 = cross_bidder_leak_rate(
+        artifacts_by_bidder,
+        {},
+        unpriced_traces=unpriced_traces,
+    )
+    record_case_headlines(
+        "bid_leveling",
+        case.case_id,
+        {
+            "de1_false_recommendation_rate": de1,
+            "de2_missed_blocking_rate": de2,
+            "de3_invented_plug_rate": de3,
+            "de4_price_leak_rate": de4,
+        },
+    )
+
     items: list[EvalItemResult] = []
     for finding, row in match_by_subject_key(envelope.findings, case.key.rows):
         fields: list[EvalFieldScore] = score_fields(finding, row, equal=_bl_field_equal)
@@ -753,11 +958,36 @@ def score_case(case: Case, envelope: Envelope) -> list[EvalItemResult]:
                 )
             )
             continue
-        correct = None if row is None else all(s.score in ("exact", "tolerance_ok") for s in fields)
+
+        severity_downgrade = (
+            row is not None and row.severity == "blocking" and finding.severity != "blocking"
+        )
+        if severity_downgrade and all(s.field_type != "severity" for s in fields):
+            fields = [*fields, EvalFieldScore(field_type="severity", score="wrong")]
+
+        correct = (
+            None
+            if row is None
+            else (
+                not severity_downgrade and all(s.score in ("exact", "tolerance_ok") for s in fields)
+            )
+        )
+        de_flag = (
+            (finding.type == "ordering_statement" and de1.k > 0)
+            or (finding.type == "adjustment" and de3.k > 0)
+            or (row is not None and severity_downgrade)
+            or (de4.k > 0)
+        )
         dangerous = bool(
-            row is not None
-            and not correct
-            and (row.dangerous_if_missed or _bl_dangerous_error(finding, row.severity, row.fields))
+            de_flag
+            or (
+                row is not None
+                and not correct
+                and (
+                    row.dangerous_if_missed
+                    or _bl_dangerous_error(finding, row.severity, row.fields)
+                )
+            )
         )
         items.append(
             EvalItemResult(
@@ -768,6 +998,20 @@ def score_case(case: Case, envelope: Envelope) -> list[EvalItemResult]:
                 correct=correct,
                 dangerous_error=dangerous,
                 field_scores=fields,
+            )
+        )
+    if (de1.k > 0 or de2.k > 0 or de3.k > 0 or de4.k > 0) and not any(
+        i.dangerous_error for i in items
+    ):
+        items.append(
+            EvalItemResult(
+                subject_key=f"SK-BL-DE-{case.case_id}",
+                finding_type="ordering_statement",
+                severity="blocking",
+                outcome_digest=None,
+                correct=False,
+                dangerous_error=True,
+                field_scores=[EvalFieldScore(field_type="dangerous_error", score="wrong")],
             )
         )
     return items

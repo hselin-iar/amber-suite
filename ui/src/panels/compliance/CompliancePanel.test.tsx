@@ -1,8 +1,19 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
+import type { ReactNode } from "react";
 import type { Envelope, RunEvent } from "@/contract";
 import { initialState } from "@/lib/reducer";
 import { CompliancePanel } from "./Panel";
 import { selectCompliancePanel } from "./selectors";
+
+vi.mock("react-pdf", () => ({
+  pdfjs: { GlobalWorkerOptions: {} },
+  Document: ({ children }: { children: ReactNode }) => <div data-testid="doc">{children}</div>,
+  Page: ({ onLoadSuccess }: { onLoadSuccess?: (p: { originalWidth: number }) => void }) => {
+    onLoadSuccess?.({ originalWidth: 612 });
+    return <canvas data-testid="canvas" />;
+  },
+}));
+vi.mock("react-pdf/dist/Page/TextLayer.css", () => ({}));
 
 function makeComplianceEnvelope(): Envelope {
   return {
@@ -233,7 +244,7 @@ function makeEvents(): RunEvent[] {
   return [
     evBase(1, "gate.fired", {
       rule_id: "SC-3",
-      effect: "blocking",
+      effect: "blocked",
       finding_ids: ["F-VER-1"],
       requirement_id: "REQ-01",
     }),
@@ -285,13 +296,48 @@ describe("CompliancePanel", () => {
     const drawer = screen.getByTestId("cell-drawer");
     expect(within(drawer).getByText(/Emergency Standby rating ISO 8528 ESP/)).toBeInTheDocument();
     expect(within(drawer).getByText(/Model SYN-2000 Standby output 1850 kW/)).toBeInTheDocument();
-    expect(within(drawer).getAllByText(/V4: pass: kW/)).toHaveLength(2);
+    expect(within(drawer).getAllByText(/pass: kW/)).toHaveLength(2);
     expect(within(drawer).getByText(/recomputed \(early cutoff\)/)).toBeInTheDocument();
+    expect(within(drawer).getByTestId("bbox-E-REQ-1")).toHaveAttribute("data-active", "true");
+    expect(within(drawer).getByTestId("bbox-E-OFF-1")).toHaveAttribute("data-active", "true");
 
     const links = within(drawer).getAllByRole("link", { name: /Open PDF bbox/ });
     expect(links).toHaveLength(2);
     expect(links[0]).toHaveAttribute("href", "/evidence/DOC/1?evidence=E-REQ-1&finding=F-VER-1");
     expect(links[1]).toHaveAttribute("href", "/evidence/DOC/1?evidence=E-OFF-1&finding=F-VER-1");
+  });
+
+  it("clears checking chip on all-compliant reqs, renders blocked gate & fail coverage tones, and keeps stale after recompute", () => {
+    const env = makeComplianceEnvelope();
+    env.checks_run = [
+      { check_id: "SC-J1-COVERAGE", result: "fail", location: "spec_part2", message: "Part 2 skipped" },
+    ];
+    env.findings = env.findings.map((f) =>
+      f.finding_id === "F-VER-1"
+        ? {
+            ...f,
+            type: "verdict_compliant",
+            severity: "info",
+            payload: { ...(f.payload as Record<string, unknown>), verdict: "compliant", margin: 50 },
+          }
+        : f,
+    );
+    const events: RunEvent[] = [
+      evBase(1, "verifier.result", { requirement_id: "REQ-01" }),
+      evBase(2, "gate.fired", { rule_id: "SC-3", effect: "blocked", finding_ids: ["F-VER-1"], requirement_id: "REQ-01" }),
+      evBase(3, "finding.stale", { finding_id: "F-VER-1", freshness_from: "fresh", freshness_to: "stale", via: [], cause: { kind: "document", ref: "D-2", version_hash: "h2" } }),
+      evBase(4, "finding.recomputed", { finding_id: "F-VER-1", early_cutoff: false, output_hash_before: "h1", output_hash_after: "h2" }),
+      evBase(5, "finding.stale", { finding_id: "F-VER-1", freshness_from: "fresh", freshness_to: "stale", via: [], cause: { kind: "document", ref: "D-3", version_hash: "h3" } }),
+    ];
+    const model = selectCompliancePanel(env, events, initialState("RUN-SC-1"));
+    expect(model.checkingRequirementIds).toEqual([]);
+
+    render(<CompliancePanel envelope={env} events={events} state={initialState("RUN-SC-1")} evidenceHref={() => null} />);
+    expect(screen.queryByText(/checking .* req/)).not.toBeInTheDocument();
+    expect(screen.getByText("SC-J1: fail").closest("[data-tone]")).toHaveAttribute("data-tone", "bad");
+    expect(screen.getByText("SC-3").closest("[data-status]")).toHaveAttribute("data-status", "blocking");
+    expect(screen.getByTestId("cell-REQ-01-ITEM-A")).toHaveTextContent("· stale");
+    expect(screen.getByTestId("cell-REQ-01-ITEM-A")).not.toHaveTextContent("· recomputed");
   });
 
   it("renders stale status when state.stale includes the verdict finding id", () => {

@@ -8,13 +8,10 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
-from typing import Annotated, Any, Literal, cast
-
-from pydantic import Field, field_validator, model_validator
+from typing import Any, Literal, cast
 
 from amber.core.contract import (
     FindingId,
-    StrictModel,
     pair_is_ordered,
 )
 from amber.core.contract.envelope import HandoffRequest
@@ -38,6 +35,14 @@ from amber.core.contract.tasks.prequal import (
     RegistryRef,
     VendorIdentifiers,
     VendorRef,
+)
+from amber.core.contract.tasks.reviewer import (
+    ChallengePairwiseTask,
+    PairQuestion,
+    PairSide,
+    ReviewCheckKind,
+    ReviewFindingsTask,
+    TriggerCode,
 )
 from amber.core.contract.tasks.schedule_risk import (
     RunDeliveryScenariosTask,
@@ -100,99 +105,6 @@ _BANNED_PRICE_KEYS = frozenset(
         "statement_priced",
     }
 )
-
-
-# --- # TODO(SP9): Reviewer models until A10 adds src/amber/core/contract/tasks/reviewer.py ------
-
-_ReviewTriggerCode = Literal["TR-1", "TR-2", "TR-3", "TR-4", "TR-5", "TR-6", "TR-7", "TR-8"]
-_ReviewCheckKind = Literal[
-    "source_support",
-    "equivalence",
-    "assumption",
-    "scope_creep",
-    "memo_line",
-]
-_PairQuestion = Literal[
-    "same_scope",
-    "same_meaning",
-    "left_better_supported",
-    "same_rating_category",
-]
-
-
-class _MemoLine(StrictModel):
-    memo_line_id: Annotated[str, Field(min_length=1, max_length=64)]
-    text: Annotated[str, Field(min_length=1, max_length=500)]
-    cited_finding_ids: Annotated[list[FindingId], Field(min_length=1, max_length=10)]
-
-
-def _empty_triggers() -> list[_ReviewTriggerCode]:
-    return []
-
-
-def _empty_memos() -> list[_MemoLine]:
-    return []
-
-
-class _ReviewFindingsTask(StrictModel):
-    rubric_version: str | None = None
-    round_no: Annotated[int, Field(ge=1, le=2)] = 1
-    parent_correlation_id: str | None = None
-    target_finding_ids: Annotated[list[FindingId], Field(min_length=1, max_length=40)]
-    check_kinds: Annotated[list[_ReviewCheckKind], Field(min_length=1, max_length=5)] | None = None
-    trigger_codes: Annotated[list[_ReviewTriggerCode], Field(max_length=8)] = Field(
-        default_factory=_empty_triggers
-    )
-    memo_lines: Annotated[list[_MemoLine], Field(max_length=10)] = Field(
-        default_factory=_empty_memos
-    )
-    producer_model_family: str | None = None
-    producer_model_id: str | None = None
-
-    @field_validator("target_finding_ids")
-    @classmethod
-    def _unique_targets(cls, v: list[FindingId]) -> list[FindingId]:
-        if len(v) != len(set(v)):
-            raise ValueError("target_finding_ids must be unique")
-        return v
-
-    @field_validator("check_kinds", "trigger_codes")
-    @classmethod
-    def _unique_members(cls, v: list[Any] | None) -> list[Any] | None:
-        if v is not None and len(v) != len(set(v)):
-            raise ValueError("duplicate entries")
-        return v
-
-
-class _PairSide(StrictModel):
-    finding_id: FindingId | None = None
-    evidence_ids: Annotated[list[str], Field(max_length=10)] = Field(default_factory=list)
-
-    @model_validator(mode="after")
-    def _exactly_one(self) -> _PairSide:
-        if (self.finding_id is None) == (len(self.evidence_ids) == 0):
-            raise ValueError("PairSide needs exactly one of finding_id or evidence_ids")
-        return self
-
-
-class _ChallengePairwiseTask(StrictModel):
-    rubric_version: str | None = None
-    round_no: Annotated[int, Field(ge=1, le=2)] = 1
-    parent_correlation_id: str | None = None
-    comparison_finding_id: FindingId
-    left_ref: _PairSide
-    right_ref: _PairSide
-    question: _PairQuestion
-    trials_per_order: Annotated[int, Field(ge=1, le=3)] = 1
-    trigger_codes: Annotated[list[_ReviewTriggerCode], Field(max_length=8)] = Field(
-        default_factory=lambda: ["TR-4"]
-    )
-
-    @model_validator(mode="after")
-    def _sides_differ(self) -> _ChallengePairwiseTask:
-        if self.left_ref == self.right_ref:
-            raise ValueError("left_ref and right_ref must differ")
-        return self
 
 
 class PriceFreeViolationError(ValueError):
@@ -585,11 +497,11 @@ def build_bl_ho_5(
 def build_review_request(
     *,
     target_finding_ids: Sequence[FindingId],
-    check_kinds: Sequence[_ReviewCheckKind] | None = None,
-    trigger_codes: Sequence[_ReviewTriggerCode] = ("TR-6",),
+    check_kinds: Sequence[ReviewCheckKind] | None = None,
+    trigger_codes: Sequence[TriggerCode] = ("TR-6",),
 ) -> HandoffRequest:
     """REVIEW_REQUESTED -> `reviewer.review_findings` (same_run)."""
-    task = _ReviewFindingsTask(
+    task = ReviewFindingsTask(
         target_finding_ids=list(target_finding_ids),
         check_kinds=list(check_kinds) if check_kinds is not None else None,
         trigger_codes=list(trigger_codes),
@@ -611,15 +523,15 @@ def build_pairwise_challenge(
     comparison_finding_id: FindingId,
     left_finding_id: FindingId,
     right_finding_id: FindingId,
-    question: _PairQuestion = "same_scope",
+    question: PairQuestion = "same_scope",
     trials_per_order: int = 1,
-    trigger_codes: Sequence[_ReviewTriggerCode] = ("TR-4",),
+    trigger_codes: Sequence[TriggerCode] = ("TR-4",),
 ) -> HandoffRequest:
     """REVIEW_REQUESTED -> `reviewer.challenge_pairwise` (same_run, finding ids only, no price)."""
-    task = _ChallengePairwiseTask(
+    task = ChallengePairwiseTask(
         comparison_finding_id=comparison_finding_id,
-        left_ref=_PairSide(finding_id=left_finding_id),
-        right_ref=_PairSide(finding_id=right_finding_id),
+        left_ref=PairSide(finding_id=left_finding_id),
+        right_ref=PairSide(finding_id=right_finding_id),
         question=question,
         trials_per_order=trials_per_order,
         trigger_codes=list(trigger_codes),
@@ -688,6 +600,16 @@ def _needs_bl_ho_1(bundle: BidderBundle) -> bool:
     return any(m.status == "alternate" for m in bundle.mappings)
 
 
+_CODE_CRITERIA_TYPES = frozenset(
+    {
+        "leveled_range",
+        "price_screen",
+        "ordering_statement",
+        "validity_countdown",
+    }
+)
+
+
 def plan(
     session: BidLevelingSession,
     findings: Sequence[Finding],
@@ -701,24 +623,41 @@ def plan(
         return result
 
     finding_by_type_bidder: dict[tuple[str, str], list[Finding]] = {}
-    range_by_bidder: dict[str, str] = {}
-    ordering_finding_id: str | None = None
+    lm_fid_by_bb: dict[tuple[str, str], str] = {}
+    lm_info_by_fid: dict[str, tuple[str, str, str]] = {}
+    ordering_finding: Finding | None = None
     review_targets: list[FindingId] = []
+    has_judgment_target = False
+    has_blocking_target = False
+    has_plug_assumption = False
 
     for f in findings:
         bid = f.payload.get("bidder_id")
         if isinstance(bid, str):
             finding_by_type_bidder.setdefault((f.type, bid), []).append(f)
-            if f.type == "leveled_range":
-                range_by_bidder[bid] = f.finding_id
+            if f.type == "line_mapping":
+                lid = f.payload.get("baseline_line_id")
+                mstatus = str(f.payload.get("mapping_status") or "included")
+                if isinstance(lid, str) and lid:
+                    lm_fid_by_bb[(bid, lid)] = f.finding_id
+                    lm_info_by_fid[f.finding_id] = (bid, lid, mstatus)
         if f.type == "ordering_statement":
-            ordering_finding_id = f.finding_id
-        if (
-            (f.severity in ("review", "blocking") or f.confidence.kind == "judgment")
-            and len(review_targets) < 40
-            and f.finding_id not in review_targets
-        ):
+            ordering_finding = f
+        is_p2_p3_adj = f.type == "adjustment" and f.payload.get("plug_basis") in (
+            "P2_owner_estimate",
+            "P3_peer_stat",
+        )
+        eligible_review = f.type not in _CODE_CRITERIA_TYPES and (
+            f.confidence.kind == "judgment" or f.severity == "blocking" or is_p2_p3_adj
+        )
+        if eligible_review and f.finding_id not in review_targets:
             review_targets.append(f.finding_id)
+            if f.confidence.kind == "judgment":
+                has_judgment_target = True
+            if f.severity == "blocking":
+                has_blocking_target = True
+            if is_p2_p3_adj:
+                has_plug_assumption = True
 
     req_set_id: str | None = None
     spec_docs: tuple[str, ...] = ()
@@ -750,8 +689,6 @@ def plan(
                 for f in finding_by_type_bidder.get((t, bidder_id), [])
             ][:20]
             if not cand_docs or (req_set_id is None and (not spec_docs or eq_cls is None)):
-                eff = check_bl22("", has_price_evidence=True, bidder_id=bidder_id)
-                result.checks_run.extend(eff.checks)
                 result.open_items.append(
                     make_open_item(
                         reason_code="DOCUMENT_MISSING",
@@ -803,6 +740,7 @@ def plan(
             quote_text = ev.quote if ev is not None else ""
             bl22 = check_bl22(quote_text, has_price_evidence=ev_is_priced, bidder_id=bidder_id)
             result.checks_run.extend(bl22.checks)
+            ho2_ok = False
             if not bl22.metadata.get("send_handoff", True):
                 result.open_items.extend(bl22.open_items)
             else:
@@ -828,12 +766,14 @@ def plan(
                         check_bl22("", has_price_evidence=True, bidder_id=bidder_id).open_items
                     )
                 else:
+                    ho2_ok = True
                     result.handoffs.append(ho2)
 
-            # Collect eligible bidder scenario for combined BL-HO-3 (§P.3.8).
+            # Collect eligible bidder scenario for combined BL-HO-3 (§P.3.8), gated by BL-22.
             label = session.scenario_labels.get(bidder_id)
             if (
-                label is not None
+                ho2_ok
+                and label is not None
                 and not bundle.holds.held_intake
                 and not bundle.holds.held_injection
             ):
@@ -971,33 +911,102 @@ def plan(
         else:
             result.handoffs.append(ho3)
 
-    # --- REVIEW_REQUESTED (a): review_findings ---
+    # --- REVIEW_REQUESTED (a): review_findings (chunked <=40, never code criteria) ---
     if review_targets:
-        result.handoffs.append(
-            build_review_request(
-                target_finding_ids=review_targets,
-                trigger_codes=["TR-6"],
-            )
+        r_checks: list[ReviewCheckKind] = (
+            ["source_support", "assumption"] if has_plug_assumption else ["source_support"]
         )
-
-    # --- REVIEW_REQUESTED (b): challenge_pairwise on near-tie pairs ---
-    if ordering_finding_id is not None:
-        for pv in pair_verdicts:
-            if pv.relation != "too_close_to_call":
-                continue
-            lfid = range_by_bidder.get(pv.lower)
-            rfid = range_by_bidder.get(pv.higher)
-            if lfid and rfid and lfid != rfid:
-                result.handoffs.append(
-                    build_pairwise_challenge(
-                        comparison_finding_id=ordering_finding_id,
-                        left_finding_id=lfid,
-                        right_finding_id=rfid,
-                        question="same_scope",
-                        trials_per_order=1,
-                        trigger_codes=["TR-4"],
-                    )
+        r_triggers: list[TriggerCode] = []
+        if has_judgment_target:
+            r_triggers.append("TR-1")
+        if has_blocking_target:
+            r_triggers.append("TR-3")
+        if not r_triggers:
+            r_triggers.append("TR-6")
+        for start in range(0, len(review_targets), 40):
+            result.handoffs.append(
+                build_review_request(
+                    target_finding_ids=review_targets[start : start + 40],
+                    check_kinds=r_checks,
+                    trigger_codes=r_triggers,
                 )
+            )
+
+    # --- REVIEW_REQUESTED (b): challenge_pairwise on near-tie or unrobust commercial pairs ---
+    if ordering_finding is not None:
+        ordering_fid = ordering_finding.finding_id
+        rank_robust = ordering_finding.payload.get("rank_robust_to_commercial")
+        driving_fids_raw = cast(
+            "Sequence[Any]", ordering_finding.payload.get("driving_finding_ids") or ()
+        )
+        driving_lids_ordered: list[str] = []
+        for dfid in driving_fids_raw:
+            info = lm_info_by_fid.get(str(dfid))
+            if info is not None and info[1] not in driving_lids_ordered:
+                driving_lids_ordered.append(info[1])
+
+        challenger_pairs: list[tuple[str, str]] = []
+        seen_pairs: set[tuple[str, str]] = set()
+        for pv in pair_verdicts:
+            if pv.relation == "too_close_to_call" and pv.lower != pv.higher:
+                key = (pv.lower, pv.higher)
+                if key not in seen_pairs:
+                    seen_pairs.add(key)
+                    challenger_pairs.append(key)
+        if rank_robust is False:
+            ordered_ranges = sorted(
+                (b.leveled_range for b in session.bundles.values() if b.leveled_range is not None),
+                key=lambda r: (r.low, r.high, r.bidder_id),
+            )
+            if len(ordered_ranges) >= 2:
+                for idx in range(len(ordered_ranges) - 1):
+                    pair_b = (ordered_ranges[idx].bidder_id, ordered_ranges[idx + 1].bidder_id)
+                    if pair_b not in seen_pairs and pair_b[0] != pair_b[1]:
+                        seen_pairs.add(pair_b)
+                        challenger_pairs.append(pair_b)
+            else:
+                for pv in pair_verdicts:
+                    if pv.lower != pv.higher:
+                        pair_b = (pv.lower, pv.higher)
+                        if pair_b not in seen_pairs:
+                            seen_pairs.add(pair_b)
+                            challenger_pairs.append(pair_b)
+
+        for left_b, right_b in challenger_pairs:
+            candidate_lids = [
+                lid
+                for lid in driving_lids_ordered
+                if (left_b, lid) in lm_fid_by_bb and (right_b, lid) in lm_fid_by_bb
+            ]
+            if not candidate_lids:
+                shared_lids = sorted(
+                    {
+                        lid
+                        for (b, lid) in lm_fid_by_bb
+                        if b == left_b and (right_b, lid) in lm_fid_by_bb
+                    }
+                )
+                diff_lids = [
+                    lid
+                    for lid in shared_lids
+                    if lm_info_by_fid[lm_fid_by_bb[(left_b, lid)]][2] != "included"
+                    or lm_info_by_fid[lm_fid_by_bb[(right_b, lid)]][2] != "included"
+                ]
+                candidate_lids = diff_lids or shared_lids
+            for lid in candidate_lids:
+                lfid = lm_fid_by_bb[(left_b, lid)]
+                rfid = lm_fid_by_bb[(right_b, lid)]
+                if lfid != rfid:
+                    result.handoffs.append(
+                        build_pairwise_challenge(
+                            comparison_finding_id=ordering_fid,
+                            left_finding_id=lfid,
+                            right_finding_id=rfid,
+                            question="same_scope",
+                            trials_per_order=1,
+                            trigger_codes=["TR-4"],
+                        )
+                    )
 
     return result
 

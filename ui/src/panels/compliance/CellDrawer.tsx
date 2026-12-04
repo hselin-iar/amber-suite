@@ -1,8 +1,11 @@
 "use client";
 
 import { FileSearch, X } from "lucide-react";
-import type { Evidence } from "@/contract";
+import { useState } from "react";
+import { EvidenceViewer } from "@/components/EvidenceViewer";
 import { StatusChip } from "@/components/StatusChip";
+import type { Evidence } from "@/contract";
+import { documentFileUrl } from "@/lib/api";
 import type { VerdictCellModel } from "./selectors";
 
 export interface CellDrawerProps {
@@ -22,11 +25,17 @@ function formatCond(cond: Record<string, unknown> | null | undefined): string {
 function QuoteCard({
   title,
   items,
+  allEvidence,
+  activeId,
+  onSelect,
   findingId,
   evidenceHref,
 }: {
   title: string;
   items: Evidence[];
+  allEvidence: Evidence[];
+  activeId: string | null;
+  onSelect: (id: string) => void;
   findingId: string;
   evidenceHref: (evidenceId: string, findingId?: string) => string | null;
 }) {
@@ -39,20 +48,42 @@ function QuoteCard({
         items.map((ev) => {
           const href = evidenceHref(ev.evidence_id, findingId);
           const checks = Object.entries((ev.verifier_log ?? {}) as Record<string, unknown>);
+          const pageNo = ev.locator?.page ?? 1;
+          const docId = ev.document_id;
+          const pageEvidence = docId
+            ? allEvidence.filter((e) => e.document_id === docId && (e.locator?.page ?? 1) === pageNo)
+            : [ev];
+          const selected =
+            activeId && pageEvidence.some((e) => e.evidence_id === activeId) ? activeId : ev.evidence_id;
           return (
             <div key={ev.evidence_id} className="stack">
               <div className="sp-head">
-                <span className="mono">{ev.document_id ?? "doc"} · p.{ev.locator?.page ?? 1}</span>
+                <span className="mono">{ev.document_id ?? "doc"} · p.{pageNo}</span>
                 <StatusChip status={ev.verified ? "complete" : "abstained"} label={ev.verified ? "verified" : "unverified"} />
               </div>
-              <blockquote>{ev.quote}</blockquote>
-              <div className="sp-checks-grid">
-                {checks.map(([k, v]) => (
-                  <span key={k} className="chip" data-tone={String(v).startsWith("pass") ? "ok" : "quiet"}>
-                    {k}: {String(v)}
-                  </span>
-                ))}
-              </div>
+              {docId ? (
+                <div data-testid={`drawer-viewer-${ev.evidence_id}`}>
+                  <EvidenceViewer
+                    file={documentFileUrl(docId)}
+                    page={pageNo}
+                    evidence={pageEvidence}
+                    activeId={selected}
+                    onSelect={onSelect}
+                    width={380}
+                  />
+                </div>
+              ) : (
+                <>
+                  <blockquote>{ev.quote}</blockquote>
+                  <div className="sp-checks-grid">
+                    {checks.map(([k, v]) => (
+                      <span key={k} className="chip" data-tone={String(v).startsWith("pass") ? "ok" : "quiet"}>
+                        {k}: {String(v)}
+                      </span>
+                    ))}
+                  </div>
+                </>
+              )}
               {href && (
                 <a className="btn" href={href}>
                   <FileSearch size={14} aria-hidden="true" /> Open PDF bbox
@@ -67,6 +98,7 @@ function QuoteCard({
 }
 
 export function CellDrawer({ cell, evidenceHref, onClose }: CellDrawerProps) {
+  const [activeId, setActiveId] = useState<string | null>(null);
   if (!cell) return null;
 
   return (
@@ -121,12 +153,18 @@ export function CellDrawer({ cell, evidenceHref, onClose }: CellDrawerProps) {
         <QuoteCard
           title="Requirement quote"
           items={cell.requirementEvidence}
+          allEvidence={cell.allEvidence}
+          activeId={activeId}
+          onSelect={setActiveId}
           findingId={cell.findingId}
           evidenceHref={evidenceHref}
         />
         <QuoteCard
           title="Offered claim quote"
           items={cell.offeredEvidence}
+          allEvidence={cell.allEvidence}
+          activeId={activeId}
+          onSelect={setActiveId}
           findingId={cell.findingId}
           evidenceHref={evidenceHref}
         />

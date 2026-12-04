@@ -170,6 +170,7 @@ export function selectCompliancePanel(
   const staleCounts = new Map<string, number>();
   const recomputedCounts = new Map<string, number>();
   const earlyCutoffIds = new Set<string>();
+  const latestLifecycle = new Map<string, "stale" | "recomputed">();
   const gates: GateRibbonItem[] = [];
   const addendaDiffs: AddendumDiffItem[] = [];
 
@@ -191,11 +192,19 @@ export function selectCompliancePanel(
       });
     } else if (ev.kind === "finding.stale") {
       const fid = typeof p.finding_id === "string" ? p.finding_id : "";
-      if (fid) staleCounts.set(fid, (staleCounts.get(fid) ?? 0) + 1);
+      if (fid) {
+        if (p.freshness_to === "fresh") {
+          latestLifecycle.set(fid, "recomputed");
+        } else {
+          staleCounts.set(fid, (staleCounts.get(fid) ?? 0) + 1);
+          latestLifecycle.set(fid, "stale");
+        }
+      }
     } else if (ev.kind === "finding.recomputed") {
       const fid = typeof p.finding_id === "string" ? p.finding_id : "";
       if (fid) {
         recomputedCounts.set(fid, (recomputedCounts.get(fid) ?? 0) + 1);
+        latestLifecycle.set(fid, "recomputed");
         if (p.early_cutoff === true) earlyCutoffIds.add(fid);
       }
     } else if (ev.kind === "revision.diffed") {
@@ -299,8 +308,9 @@ export function selectCompliancePanel(
       const requirementEvidence = allEv.filter((e) => e.side === "requirement" || e.side === "baseline");
       const offeredEvidence = allEv.filter((e) => e.side !== "requirement" && e.side !== "baseline");
 
-      const isStale = staleSet.has(f.finding_id) || f.freshness === "stale";
-      const freshness: VerdictCellModel["freshness"] = isStale ? "stale" : (f.freshness ?? "fresh");
+      const life = latestLifecycle.get(f.finding_id);
+      const isStale = staleSet.has(f.finding_id) || life === "stale" || (f.freshness === "stale" && life !== "recomputed");
+      const freshness: VerdictCellModel["freshness"] = isStale ? "stale" : "fresh";
       const marginText = formatMargin(vp.margin ?? null, vp.required_unit ?? null);
       const baseLabel = VERDICT_LABEL[vp.verdict] ?? vp.verdict;
       const chipLabel = marginText ? `${baseLabel} (${marginText})` : baseLabel;
@@ -350,9 +360,7 @@ export function selectCompliancePanel(
       cellsByReqAndCol[vp.requirement_id] = rowCells;
       cellByPairKey[cell.pairKey] = cell;
 
-      if (vp.verdict !== "compliant") {
-        checkingReqIds.delete(vp.requirement_id);
-      }
+      checkingReqIds.delete(vp.requirement_id);
     } else if (f.type === "submittal_summary") {
       summaryPayload = payload as unknown as SubmittalSummaryPayload;
     } else if (f.type === "requirement_conflict") {

@@ -1,0 +1,13 @@
+form_family: surety_letter
+doc_class: surety_letter
+title_markers: ["surety letter", "bonding capacity letter"]
+editions:
+  labelled:
+    markers: ["single project limit", "aggregate limit"]
+    anchors:
+      contractor_name: ["Contractor", "Principal"]
+      letter_date: ["Issue date", "Letter date"]
+      issuer_role: ["Issuer role"]
+      single_project_limit: ["Single project limit"]
+      aggregate_limit: ["Aggregate limit"]
+    widgets: {}
