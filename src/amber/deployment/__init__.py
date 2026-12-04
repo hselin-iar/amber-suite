@@ -15,18 +15,28 @@ from amber.deployment.guard.client import GetHttpClient, get_http_client, http_c
 from amber.deployment.guard.context import CallContext, call_context, current_context
 from amber.deployment.guard.socket_hook import install_socket_guard
 from amber.deployment.profile import load_profile
+from amber.deployment.runtime import (
+    DeploymentRuntime,
+    bind_runtime,
+    build_runtime,
+    current_runtime,
+)
 
 __all__: list[str] = [
     "AuditUnavailable",
     "CallContext",
+    "DeploymentRuntime",
     "EgressBlocked",
     "EgressGuard",
     "EgressViolation",
     "GetHttpClient",
     "GuardNotInstalled",
+    "bind_runtime",
+    "build_runtime",
     "call_context",
     "check",
     "current_context",
+    "current_runtime",
     "get_http_client",
     "http_client_factory",
     "install",
@@ -34,3 +44,7 @@ __all__: list[str] = [
     "installed",
     "load_profile",
 ]
+
+from amber.deployment.specialist import (
+    DeploymentSpecialist as DeploymentSpecialist,
+)  # registers SPECIALIST (§P.1)
