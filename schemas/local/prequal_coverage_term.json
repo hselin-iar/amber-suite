@@ -1,0 +1,26 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "evidence_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Evidence Ids",
+      "type": "array"
+    },
+    "issue": {
+      "title": "Issue",
+      "type": "string"
+    },
+    "policy_line": {
+      "title": "Policy Line",
+      "type": "string"
+    }
+  },
+  "required": [
+    "issue",
+    "policy_line"
+  ],
+  "title": "_CoverageTermArgs",
+  "type": "object"
+}

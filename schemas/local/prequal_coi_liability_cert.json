@@ -1,0 +1,39 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "additional_insured": {
+      "default": "",
+      "title": "Additional Insured",
+      "type": "string"
+    },
+    "evidence_id": {
+      "title": "Evidence Id",
+      "type": "string"
+    },
+    "insured_name": {
+      "title": "Insured Name",
+      "type": "string"
+    },
+    "limit_text": {
+      "default": "",
+      "title": "Limit Text",
+      "type": "string"
+    },
+    "policy_expiration": {
+      "title": "Policy Expiration",
+      "type": "string"
+    },
+    "policy_line": {
+      "title": "Policy Line",
+      "type": "string"
+    }
+  },
+  "required": [
+    "insured_name",
+    "policy_expiration",
+    "policy_line",
+    "evidence_id"
+  ],
+  "title": "_CoiFlatSchema",
+  "type": "object"
+}

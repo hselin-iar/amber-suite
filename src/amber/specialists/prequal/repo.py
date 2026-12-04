@@ -60,7 +60,7 @@ class PrequalRepo:
             tables = MetaData()
             tables.reflect(
                 bind=conn,
-                only=("prequal_criteria_set", "prequal_vendor_screen"),
+                only=("prequal_criteria_set", "prequal_criterion", "prequal_vendor_screen"),
                 resolve_fks=False,
             )
         return cls(store, guard, tables=tables.tables, blobs=TraceBlobRepo(store, clock))
@@ -117,6 +117,8 @@ class PrequalRepo:
         def write(conn: Connection) -> None:
             existing = conn.execute(self._criteria(scope_id, cs.criteria_set_id)).mappings().first()
             if existing is not None:
+                if existing["first_vendor_read_at"] is not None:
+                    raise PolicyBlocked("Criteria set cannot be edited after first vendor read")
                 if criteria_set_hash(self._decode(existing)) != criteria_set_hash(cs):
                     raise PolicyBlocked("Use a new criteria-set version to change the criteria")
                 return

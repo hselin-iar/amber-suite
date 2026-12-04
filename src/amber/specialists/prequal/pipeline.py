@@ -1,15 +1,15 @@
 """Deterministic reevaluation of stored pre-qualification facts."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Self
 
 from pydantic import model_validator
 
-from amber.core.agent import PipelineSpec, Step, UnitState
+from amber.core.agent import CLAIMS, PipelineSpec, Step, UnitState
 from amber.core.contract import (
     CheckRun,
     Confidence,
@@ -17,6 +17,7 @@ from amber.core.contract import (
     Evidence,
     EvidenceSide,
     Finding,
+    Locator,
     OpenItem,
     StrictModel,
     ids,
@@ -24,6 +25,7 @@ from amber.core.contract import (
 from amber.core.contract.registries import OpenItemReason
 from amber.core.contract.tasks.prequal import (
     AssessVendorsTask,
+    BuildCriteriaSetTask,
     CheckExpiryTask,
     CoverageTermIssuePayload,
     CriterionResultPayload,
@@ -38,6 +40,7 @@ from amber.core.contract.tasks.prequal import (
     RegistryPossibleMatchPayload,
     ScreenCounts,
     ScreenResult,
+    Sha256,
     VendorRef,
     VendorScreenSummaryPayload,
 )
@@ -45,7 +48,11 @@ from amber.core.evidence import CiteError
 from amber.core.specialist import RunContext
 from amber.core.store import EvidenceRepo, ResultRepo, ScopeGuard, ScopeViolation, Store
 from amber.specialists.prequal.confidence import confidence_for
-from amber.specialists.prequal.config import load_config
+from amber.specialists.prequal.config import PrequalConfig, load_config
+from amber.specialists.prequal.criteria_builder import (
+    PolicyLineMappingClaim,
+    build_criteria_set,
+)
 from amber.specialists.prequal.domain.expiry import expiries_before_milestones
 from amber.specialists.prequal.facts_builder import form_facts
 from amber.specialists.prequal.findings import FindingFactory
@@ -406,11 +413,94 @@ CHECK_EXPIRY_PIPELINE = PipelineSpec(steps=(Step("check_expiry", _check_expiry),
 
 
 @dataclass(frozen=True)
+class BuildCriteriaState:
+    task: BuildCriteriaSetTask
+    config: PrequalConfig
+    criteria_set_id: str
+    version: int
+    package_id: str
+    jurisdiction_profile_id: str
+    policy_doc_hashes: Mapping[str, Sha256]
+    restricted_by_state: Mapping[str, tuple[CriterionTemplate | str, ...]] | None
+    has_unmapped: bool = False
+    has_restricted: bool = False
+    criteria_set_hash: Sha256 | None = None
+
+
+async def _build_criteria(ctx: RunContext, state: UnitState) -> None:
+    data = state.data
+    if not isinstance(data, BuildCriteriaState):
+        raise TypeError("Pre-qualification build state is missing")
+    _, repo = assessment_repo(ctx)
+    claims: list[PolicyLineMappingClaim] = []
+    for raw in state.observations.get(CLAIMS, ()):
+        if isinstance(raw, PolicyLineMappingClaim):
+            claims.append(raw)
+        elif isinstance(raw, Mapping):
+            claims.append(PolicyLineMappingClaim.model_validate(raw))
+    built_at: datetime = ctx.clock.now()
+    default_ev_id: str | None = None
+    for policy_doc_id in data.task.policy_document_ids:
+        if policy_doc_id in ctx.request.document_ids and ctx.docs.page_count(policy_doc_id) >= 1:
+            page_text = ctx.docs.page(policy_doc_id, 1).text
+            first_line = next((line for line in page_text.splitlines() if line.strip()), "")
+            if first_line:
+                start = page_text.find(first_line)
+                try:
+                    ev = ctx.docs.cite(
+                        policy_doc_id,
+                        Locator(page=1, bbox=None, char_span=(start, start + len(first_line))),
+                        first_line,
+                        side=EvidenceSide.CLAIM,
+                    )
+                except CiteError:
+                    ev = None
+                if ev is not None and ctx.verifier.verify(ev).verified:
+                    verified_ev = ev.model_copy(update={"verified": True})
+                    state.evidence[verified_ev.evidence_id] = verified_ev
+                    default_ev_id = verified_ev.evidence_id
+                    break
+    result = build_criteria_set(
+        claims,
+        data.config,
+        data.task,
+        criteria_set_id=data.criteria_set_id,
+        version=data.version,
+        package_id=data.package_id,
+        jurisdiction_profile_id=data.jurisdiction_profile_id,
+        result_id=ctx.run_id,
+        policy_doc_hashes=data.policy_doc_hashes,
+        restricted_by_state=data.restricted_by_state,
+        built_at=built_at,
+        default_evidence_id=default_ev_id,
+    )
+    scope_id = ctx.store.write_scope
+    draft = result.criteria_set.model_copy(update={"frozen_at": None, "hash": None})
+    await repo.save_criteria_set(draft, scope_id=scope_id, created_at=built_at)
+    if result.should_freeze:
+        await repo.freeze_criteria_set(
+            draft.criteria_set_id, result.computed_hash, scope_id=scope_id, at=built_at
+        )
+    state.findings.extend(result.findings)
+    state.open_items.extend(result.open_items)
+    state.data = replace(
+        data,
+        has_unmapped=result.has_unmapped,
+        has_restricted=result.has_restricted,
+        criteria_set_hash=result.computed_hash if result.should_freeze else None,
+    )
+
+
+BUILD_CRITERIA_PIPELINE = PipelineSpec(steps=(Step("build_criteria_set", _build_criteria),))
+
+
+@dataclass(frozen=True)
 class AssessmentState:
     task: AssessVendorsTask
     criteria: CriteriaSet
     layouts: tuple[FormLayout, ...]
     as_of: date
+    vendor_scopes: Mapping[str, frozenset[str]] | None = None
 
 
 def assessment_repo(ctx: RunContext) -> tuple[ScopeGuard, PrequalRepo]:
@@ -423,13 +513,18 @@ def assessment_repo(ctx: RunContext) -> tuple[ScopeGuard, PrequalRepo]:
 
 
 def assessment_state(
-    ctx: RunContext, task: AssessVendorsTask, criteria: CriteriaSet
+    ctx: RunContext,
+    task: AssessVendorsTask,
+    criteria: CriteriaSet,
+    *,
+    vendor_scopes: Mapping[str, frozenset[str]] | None = None,
 ) -> AssessmentState:
     return AssessmentState(
         task=task,
         criteria=criteria,
         layouts=load_form_families(FORM_FAMILIES),
         as_of=task.as_of_date or ctx.clock.today(),
+        vendor_scopes=vendor_scopes,
     )
 
 
@@ -596,10 +691,12 @@ async def _assess_vendors(ctx: RunContext, state: UnitState) -> None:
     data = state.data
     if not isinstance(data, AssessmentState):
         raise TypeError("Pre-qualification assessment state is missing")
+    unit_scopes = ctx.scope_ids
     scope_id = ctx.store.write_scope
+    effective_scopes = unit_scopes or frozenset({scope_id})
     ctx = replace(
         ctx,
-        scope_ids=frozenset({scope_id}),
+        scope_ids=effective_scopes,
         access=ctx.access.model_copy(update={"price_view": False}),
     )
     guard, repo = assessment_repo(ctx)
@@ -608,7 +705,12 @@ async def _assess_vendors(ctx: RunContext, state: UnitState) -> None:
     timing = CheckExpiryTask(
         result_ids=[ctx.run_id], as_of_date=data.as_of, milestones=data.task.milestones
     )
-    for vendor in data.task.vendors:
+    vendors = list(data.task.vendors)
+    if data.vendor_scopes and len(vendors) > 1:
+        matching = [v for v in vendors if data.vendor_scopes.get(v.company_id) == unit_scopes]
+        if matching:
+            vendors = matching
+    for vendor in vendors:
         prepasses = read_vendor_prepasses(ctx, vendor.document_ids, data.layouts)
         for prepass in prepasses:
             if prepass.quarantined:

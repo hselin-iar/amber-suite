@@ -1,0 +1,34 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "contractor_name": {
+      "title": "Contractor Name",
+      "type": "string"
+    },
+    "effective_date": {
+      "title": "Effective Date",
+      "type": "string"
+    },
+    "evidence_id": {
+      "title": "Evidence Id",
+      "type": "string"
+    },
+    "factor_text": {
+      "title": "Factor Text",
+      "type": "string"
+    },
+    "issuer_name": {
+      "default": "",
+      "title": "Issuer Name",
+      "type": "string"
+    }
+  },
+  "required": [
+    "contractor_name",
+    "factor_text",
+    "effective_date",
+    "evidence_id"
+  ],
+  "title": "_EmrFlatSchema",
+  "type": "object"
+}
