@@ -1,0 +1,26 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "field_type": {
+      "title": "Field Type",
+      "type": "string"
+    },
+    "score": {
+      "enum": [
+        "exact",
+        "tolerance_ok",
+        "wrong",
+        "omitted",
+        "hallucinated"
+      ],
+      "title": "Score",
+      "type": "string"
+    }
+  },
+  "required": [
+    "field_type",
+    "score"
+  ],
+  "title": "EvalFieldScore",
+  "type": "object"
+}

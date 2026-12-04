@@ -1,8 +1,9 @@
 import { definePanel, domainKinds, PANELS, panelFor } from "./index";
 
 describe("panel registry", () => {
-  it("starts empty: panels are added by their tracks, one line each", () => {
-    expect(PANELS).toEqual([]);
+  it("holds one line per registered panel", () => {
+    expect(PANELS.map((p) => p.specialist)).toEqual(["reviewer_challenger"]);
+    expect(panelFor("reviewer_challenger")?.title).toBe("Reviewer challenges");
     expect(panelFor("bid_leveling")).toBeUndefined();
   });
   it("prefixes short domain keys with the specialist namespace", () => {

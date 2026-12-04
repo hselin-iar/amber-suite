@@ -1,0 +1,18 @@
+# Private-deployment limits and parity settings (DOC3-private_deployment §P.3.3, §P.2.5, §P.3.8).
+# Every leaf is {value, basis}; a leaf without a basis fails the loader (config/AGENTS.md).
+# Values DOC3 states are "Config, tune on dev" (Q-DP-1: Sohan and Nilesh) and stay unsealed until
+# tuned on dev; a basis starting with no_public_default is an unsigned placeholder (DOC4.md §4.5).
+version: dp-0.1
+settings:
+  limits.calls_per_min_per_caller: {value: 120, basis: "DOC3-PD P.3.3 PD-8 (DOC2: about 3x observed p99); tune on dev"}
+  limits.blocked_per_run: {value: 5, basis: "DOC3-PD P.3.3 PD-8; tune on dev"}
+  limits.new_destination_history_days: {value: 7, basis: "DOC3-PD P.3.3 PD-8; tune on dev"}
+  limits.health_poll_s: {value: 5, basis: "DOC3-PD P.3.3 PD-13 (estimate); tune on dev"}
+  limits.private_repairs: {value: 1, basis: "DOC3-PD P.3.3 PD-16 (Config)"}
+  limits.ctx_reserve_tokens: {value: 512, basis: "DOC3-PD P.3.3 PD-17 (Config, DOC2); tune on dev"}
+  limits.scanner_token_length: {value: 64, basis: "DOC3-PD P.3.1 INV-6 (DOC2 S.4: Config 64); tune on dev"}
+  limits.instruction_patterns: {value: [], basis: "no_public_default: PD-12 patterns pending Sohan (DOC4.md 4.5)"}
+  parity.dangerous_rule: {value: "candidate<=baseline", basis: "DOC3-PD P.3.3 PD-20"}
+  parity.review_accuracy_delta: {value: -0.10, basis: "DOC3-PD P.3.8 flags (Config); tune on dev"}
+  parity.review_abstention_delta: {value: 0.20, basis: "DOC3-PD P.3.8 flags (Config); tune on dev"}
+  parity.band_cuts: {value: {medium_from: 20, high_from: 100}, basis: "DOC3-PD P.2.5 note 3 (Config); tune on dev"}

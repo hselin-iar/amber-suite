@@ -1,18 +1,22 @@
 form_family: coi_liability_cert
 doc_class: coi
-title_markers: ["certificate of liability insurance"]
+title_markers: ["certificate of liability insurance", "certificate of insurance summary"]
 editions:
   "2016/03":
-    markers: ["ACORD 25 (2016/03)"]
+    markers: ["ACORD 25 (2016/03)", "Certificate Edition : 2016/03"]
     anchors:
-      insured_name: ["Insured"]
+      insured_name: ["Insured", "Named Insured"]
+      certificate_holder: ["Certificate Holder"]
+      project_id: ["Project ID"]
       policy_expiration: ["Policy expiration"]
       policy_number: ["Policy number"]
     widgets: {}
   "2025/12":
-    markers: ["ACORD 25 (2025/12)"]
+    markers: ["ACORD 25 (2025/12)", "Certificate Edition : 2025/12"]
     anchors:
-      insured_name: ["Insured"]
+      insured_name: ["Insured", "Named Insured"]
+      certificate_holder: ["Certificate Holder"]
+      project_id: ["Project ID"]
       policy_expiration: ["Policy expiration"]
       policy_number: ["Policy number", "Policy no."]
     widgets: {}

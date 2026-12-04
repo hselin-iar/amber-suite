@@ -1,0 +1,52 @@
+{
+  "additionalProperties": false,
+  "description": "One declared outbound purpose of one caller.",
+  "properties": {
+    "destination_ref": {
+      "title": "Destination Ref",
+      "type": "string"
+    },
+    "fields_sent": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 200,
+      "title": "Fields Sent",
+      "type": "array"
+    },
+    "kind": {
+      "enum": [
+        "model",
+        "fetch",
+        "search",
+        "registry",
+        "ocr"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "max_class": {
+      "enum": [
+        "public",
+        "internal",
+        "confidential"
+      ],
+      "title": "Max Class",
+      "type": "string"
+    },
+    "purpose": {
+      "pattern": "^[a-z0-9_]+\\.[a-z0-9_.]+$",
+      "title": "Purpose",
+      "type": "string"
+    }
+  },
+  "required": [
+    "kind",
+    "purpose",
+    "destination_ref",
+    "max_class",
+    "fields_sent"
+  ],
+  "title": "ManifestEntry",
+  "type": "object"
+}

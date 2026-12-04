@@ -1,0 +1,15 @@
+# Egress manifest of `reviewer_challenger` (EgressManifest, DOC3-private_deployment §P.2.3, §P.3.1).
+# Owner track amends: Track A owns this file and lists its field paths and any further purposes;
+# Track A reviews (A10 10d: reviewer purposes only, DOC3-RC §P.12). Source: DOC3-private_deployment §P.3.1 A-DP-2 plan line (core.llm purposes for every specialist); reviewer alias on its own BYOK host (DOC3-overall §3.7 invariant 4); no external purpose.
+# fields_sent stays no_public_default (DOC3-RC §P.12 names messages.*, response_schema,
+# tools.*; unsigned): empty until signed: a call that sends field paths is refused
+# (PD-2 NOT_IN_MANIFEST) until then. BYOK entries carry an `internal` ceiling until the owner
+# sets its own (placeholder; the AllowEntry ceiling also applies, PD-3).
+specialist_id: reviewer_challenger
+version: 0.1.0
+entries:
+  # the reviewer calls only its `reviewer` alias (local in private, its own BYOK host in cloud) and
+  # the `checker` service (RC-19, off by default); no vision, no primary alias, no external purpose
+  - {kind: model, purpose: llm.chat, destination_ref: "local:llm", max_class: confidential, fields_sent: []}
+  - {kind: model, purpose: checker.check, destination_ref: "local:checker", max_class: confidential, fields_sent: []}
+  - {kind: model, purpose: llm.chat, destination_ref: "byok-reviewer", max_class: internal, fields_sent: []}

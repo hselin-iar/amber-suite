@@ -1,0 +1,107 @@
+{
+  "$defs": {
+    "ManifestEntry": {
+      "additionalProperties": false,
+      "description": "One declared outbound purpose of one caller.",
+      "properties": {
+        "destination_ref": {
+          "title": "Destination Ref",
+          "type": "string"
+        },
+        "fields_sent": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 200,
+          "title": "Fields Sent",
+          "type": "array"
+        },
+        "kind": {
+          "enum": [
+            "model",
+            "fetch",
+            "search",
+            "registry",
+            "ocr"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "max_class": {
+          "enum": [
+            "public",
+            "internal",
+            "confidential"
+          ],
+          "title": "Max Class",
+          "type": "string"
+        },
+        "purpose": {
+          "pattern": "^[a-z0-9_]+\\.[a-z0-9_.]+$",
+          "title": "Purpose",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "purpose",
+        "destination_ref",
+        "max_class",
+        "fields_sent"
+      ],
+      "title": "ManifestEntry",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Declared outbound calls of one caller (DOC2 §S.6; config/egress_manifests/<caller>.yaml).",
+  "properties": {
+    "entries": {
+      "items": {
+        "$ref": "#/$defs/ManifestEntry"
+      },
+      "title": "Entries",
+      "type": "array"
+    },
+    "specialist_id": {
+      "anyOf": [
+        {
+          "enum": [
+            "bid_leveling",
+            "spec_submittal_compliance",
+            "schedule_delivery_risk",
+            "lead_time_prediction",
+            "vendor_prequalification",
+            "product_discovery",
+            "vendor_discovery",
+            "reviewer_challenger",
+            "private_deployment"
+          ],
+          "type": "string"
+        },
+        {
+          "enum": [
+            "coordinator",
+            "eval",
+            "deployment",
+            "ingest"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "Specialist Id"
+    },
+    "version": {
+      "pattern": "^\\d+\\.\\d+\\.\\d+$",
+      "title": "Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "specialist_id",
+    "version",
+    "entries"
+  ],
+  "title": "EgressManifest",
+  "type": "object"
+}

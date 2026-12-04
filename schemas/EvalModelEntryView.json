@@ -1,0 +1,67 @@
+{
+  "additionalProperties": false,
+  "description": "The public part of a core/llm ModelEntry in an eval manifest (no base_url, no key env).",
+  "properties": {
+    "alias": {
+      "title": "Alias",
+      "type": "string"
+    },
+    "family": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Family"
+    },
+    "location": {
+      "title": "Location",
+      "type": "string"
+    },
+    "model_id": {
+      "title": "Model Id",
+      "type": "string"
+    },
+    "provider": {
+      "title": "Provider",
+      "type": "string"
+    },
+    "quant": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Quant"
+    },
+    "weights_sha256": {
+      "anyOf": [
+        {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Weights Sha256"
+    }
+  },
+  "required": [
+    "alias",
+    "location",
+    "provider",
+    "model_id"
+  ],
+  "title": "EvalModelEntryView",
+  "type": "object"
+}

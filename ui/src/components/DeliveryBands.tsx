@@ -39,8 +39,8 @@ export function DeliveryBands({ rows, width = 760 }: { rows: DeliveryRow[]; widt
     <figure className="bands">
       <svg width={width} height={height} role="img" aria-label="Delivery bands against need-by dates">
         <Group left={LABEL_W} top={PAD.top}>
-          <AxisTop scale={x} numTicks={6} stroke="#93b0b8" tickStroke="#93b0b8"
-            tickLabelProps={{ fill: "#4a5652", fontSize: 11, textAnchor: "middle" }} />
+          <AxisTop scale={x} numTicks={6} stroke="#8f9799" tickStroke="#8f9799"
+            tickLabelProps={{ fill: "#454c4f", fontSize: 11, textAnchor: "middle" }} />
           {rows.map((r, i) => {
             const y = i * ROW_H + 8;
             return (
@@ -57,7 +57,7 @@ export function DeliveryBands({ rows, width = 760 }: { rows: DeliveryRow[]; widt
                 {r.need_by && (
                   <g aria-label={`need-by ${r.need_by}`}>
                     <Line from={{ x: x(day(r.need_by)), y: y - 4 }} to={{ x: x(day(r.need_by)), y: y + 18 }}
-                      stroke="#c2412a" strokeWidth={2} strokeDasharray="3 2" />
+                      stroke="#1b1f21" strokeWidth={2} strokeDasharray="3 2" />
                   </g>
                 )}
               </g>
@@ -73,7 +73,7 @@ export function DeliveryBands({ rows, width = 760 }: { rows: DeliveryRow[]; widt
         ))}
       </ul>
       <figcaption className="note">
-        Band: P50 to P80 as recorded · dashed vermilion tick: need-by
+        Band: P50 to P80 as recorded · dashed tick: need-by
       </figcaption>
     </figure>
   );

@@ -13,7 +13,7 @@ A12 seams (`DeploymentHooks`, no-ops here): `admit_run` may refuse a run before 
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal, Protocol
 
@@ -21,10 +21,11 @@ from amber.core.agent.budget import BudgetHandle, budget_for
 from amber.core.agent.loop import pause_run as pause_agent_units
 from amber.core.agent.loop import resume_run as resume_agent_units
 from amber.core.contract.base import SpecialistId, TaskSize
+from amber.core.contract.decisions import HumanDecision
 from amber.core.contract.envelope import Access, Envelope, ErrorItem, Request, SpecialistRef
 from amber.core.contract.events import BudgetRemaining
 from amber.core.contract.ids import digest26
-from amber.core.contract.registries import ErrorCode
+from amber.core.contract.registries import DecisionKind, ErrorCode
 from amber.core.coordinator import sizing
 from amber.core.coordinator.assemble import assemble_package
 from amber.core.coordinator.controls import (
@@ -45,6 +46,7 @@ from amber.core.coordinator.plans import (
     PlanTemplate,
     node_id_for,
 )
+from amber.core.coordinator.reviewer_trigger import ReviewEffectsStore, resolve_by_human
 from amber.core.coordinator.scheduler import LiveRun, RequestMemory, Scheduler, error_item
 from amber.core.events.emit import Emitter, EventLog
 from amber.core.events.reducer import fold
@@ -146,7 +148,10 @@ class Coordinator:
         completion: CompletionSources | None = None,
         hooks: DeploymentHooks | None = None,
         factory: Any = None,
+        review_store: Callable[[frozenset[str]], ReviewEffectsStore] | None = None,
     ) -> None:
+        """`review_store(scope_ids)`: the coordinator's writer for review effects (RC-21,
+        `ReviewLink.state`); production passes `ReviewLinkRepo` bound to a run guard."""
         self.wiring = wiring
         self.log = log
         self.registry: Mapping[str, type[BaseSpecialist]] = (
@@ -161,7 +166,9 @@ class Coordinator:
             factory=factory or _instantiate,
             guard_envelope=self._hooks.guard_envelope,
             run_child=self._run_child,
+            review_store=review_store,
         )
+        self._review_store = review_store
         self._memory: dict[str, RequestMemory] = {}
         self._runs: dict[str, LiveRun] = {}
         self._gate_owner: dict[str, str] = {}
@@ -423,6 +430,64 @@ class Coordinator:
         self._results[package.result_id] = package
         self._result_access[package.result_id] = live.access
         return package
+
+    # --- review challenges (DOC3-reviewer_challenger §P.3.6, RC-21) ----------------------------
+
+    async def resolve_review_challenge(
+        self, decision: HumanDecision, *, scope_ids: frozenset[str]
+    ) -> bool:
+        """A person answered a REVIEW_CHALLENGE. The decision must be kind dispute_resolution,
+        decided by a `human:` actor, about exactly one review link (`subject_ref` =
+        `<review_finding_id>#<target_finding_id>`); anything else is refused. `scope_ids` are
+        the decider's authorised scopes: the repo checks the stored link's own scope against
+        them (ScopeViolation otherwise). The link becomes `resolved_by_human`, the target's
+        dispute `resolved` once no link stays open, and `decision.recorded` +
+        `finding.recomputed` are emitted. False, writing and emitting nothing, when the link
+        already left `open`."""
+        if decision.kind != DecisionKind.DISPUTE_RESOLUTION:
+            raise ValueError(f"decision {decision.decision_id} is {decision.kind}, not a dispute")
+        if not decision.decided_by.startswith("human:"):
+            raise PermissionError(f"{decision.decided_by!r}: only a person resolves a challenge")
+        review_finding_id, sep, target_finding_id = decision.subject_ref.partition("#")
+        if not sep or not review_finding_id or not target_finding_id:
+            raise ValueError(f"subject {decision.subject_ref!r} is not a review link")
+        if self._review_store is None:
+            raise RuntimeError("no review store wired: a review challenge cannot be resolved")
+        store = self._review_store(scope_ids)
+        row = next(
+            (r for r in store.links(target_finding_id) if r.review_finding_id == review_finding_id),
+            None,
+        )
+        if row is None:
+            raise ValueError(f"no review link {decision.subject_ref!r}")
+        if not await resolve_by_human(
+            store, target_finding_id, review_finding_id=review_finding_id
+        ):
+            return False
+        emitter = Emitter.for_run(
+            self.log,
+            run_id=CONTROL_STREAM,
+            request_id=decision.decision_id,
+            correlation_id=row.correlation_id,
+            scope_id="system",
+            clock=self.wiring.clock,
+            actor=decision.decided_by,
+        )
+        emitter.emit(
+            "decision.recorded",
+            {"decision_id": decision.decision_id, "kind": DecisionKind.DISPUTE_RESOLUTION.value},
+        )
+        # the target's output is unchanged (only its dispute state moved): early cutoff
+        emitter.emit(
+            "finding.recomputed",
+            {
+                "finding_id": target_finding_id,
+                "output_hash_before": row.target_output_hash,
+                "output_hash_after": row.target_output_hash,
+                "early_cutoff": True,
+            },
+        )
+        return True
 
     # --- controls ------------------------------------------------------------------------------
 

@@ -9,6 +9,7 @@ methods take no `ScopeGuard`. Company writes are not here: they live in
 
 from __future__ import annotations
 
+import concurrent.futures
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime
@@ -315,6 +316,8 @@ class EgressRow:
     model_id: str | None = None
     profile_hash: str | None = None
     latency_ms: int | None = None
+    channel: str | None = None
+    """CallChannel (DOC3-private_deployment §P.12, additive); None on rows written before it."""
 
 
 GENESIS_HASH = "0" * 64
@@ -341,15 +344,24 @@ class EgressLogRepo:
     def __init__(self, store: Store) -> None:
         self._store = store
 
-    def enqueue(self, row: EgressRow) -> Any:
-        """Non-blocking insert from the EgressLog writer thread (`store.enqueue_nowait`)."""
-        return self._store.enqueue_nowait(lambda conn: _append_egress(conn, row))
+    def accepting(self) -> bool:
+        """The store writer takes new writes (checked before the mirror line is written)."""
+        return self._store.accepting()
+
+    def enqueue(self, row: EgressRow) -> concurrent.futures.Future[None]:
+        """Non-blocking insert from the EgressLog writer, from any thread, in call order
+        (`Store.enqueue_in_order`); the ChainWriter calls it under its lock, so DB order is
+        mirror order. Raises RuntimeError when the writer is not running."""
+        return self._store.enqueue_in_order(lambda conn: _append_egress(conn, row))
 
     async def append(self, row: EgressRow) -> None:
         await self._store.write(lambda conn: _append_egress(conn, row))
 
-    def rows(self, *, after_seq: int = 0) -> list[EgressRow]:
-        q = select(t.egress_log).where(t.egress_log.c.seq > after_seq).order_by(t.egress_log.c.seq)
+    def rows(self, *, after_seq: int = 0, until_seq: int | None = None) -> list[EgressRow]:
+        q = select(t.egress_log).where(t.egress_log.c.seq > after_seq)
+        if until_seq is not None:
+            q = q.where(t.egress_log.c.seq <= until_seq)
+        q = q.order_by(t.egress_log.c.seq)
         with self._store.read() as conn:
             return [EgressRow(**as_dict(r)) for r in conn.execute(q)]
 

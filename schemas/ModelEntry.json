@@ -1,0 +1,185 @@
+{
+  "$defs": {
+    "RoleAlias": {
+      "description": "Model role aliases (§2.13 model providers; §2.15 B).",
+      "enum": [
+        "small",
+        "mid",
+        "strong",
+        "reviewer",
+        "vlm",
+        "checker"
+      ],
+      "title": "RoleAlias",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Role alias to model binding of a profile (DOC2 §S.6), plus family and basis.",
+  "properties": {
+    "alias": {
+      "$ref": "#/$defs/RoleAlias"
+    },
+    "api_key_env": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Api Key Env"
+    },
+    "base_url": {
+      "title": "Base Url",
+      "type": "string"
+    },
+    "basis": {
+      "minLength": 1,
+      "title": "Basis",
+      "type": "string"
+    },
+    "chat_format": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Chat Format"
+    },
+    "ctx_tokens": {
+      "minimum": 512,
+      "title": "Ctx Tokens",
+      "type": "integer"
+    },
+    "decision_ref": {
+      "title": "Decision Ref",
+      "type": "string"
+    },
+    "family": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Family"
+    },
+    "file_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "File Name"
+    },
+    "licence": {
+      "title": "Licence",
+      "type": "string"
+    },
+    "location": {
+      "enum": [
+        "LOCAL",
+        "CLOUD"
+      ],
+      "title": "Location",
+      "type": "string"
+    },
+    "model_id": {
+      "title": "Model Id",
+      "type": "string"
+    },
+    "provider": {
+      "pattern": "^(byok:[a-z0-9_]{1,32}|llamacpp|ollama|minicheck)$",
+      "title": "Provider",
+      "type": "string"
+    },
+    "quant": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Quant"
+    },
+    "server_version": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Server Version"
+    },
+    "source_repo": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Source Repo"
+    },
+    "source_revision": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Source Revision"
+    },
+    "weights_sha256": {
+      "anyOf": [
+        {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Weights Sha256"
+    }
+  },
+  "required": [
+    "alias",
+    "location",
+    "provider",
+    "base_url",
+    "model_id",
+    "ctx_tokens",
+    "licence",
+    "decision_ref",
+    "basis"
+  ],
+  "title": "ModelEntry",
+  "type": "object"
+}

@@ -1,0 +1,5 @@
+# PD-18 hybrid redaction table (DOC3-private_deployment §P.3.1, §P.3.3); hybrid profile only.
+# Sohan supplies the rules (DOC4 A12 YOUR JOB). action: mask | drop; `.*` covers a subtree.
+version: hr-0.0
+basis: "no_public_default: table pending Sohan (DOC4.md 4.5)"
+rules: []

@@ -9,8 +9,17 @@ from urllib.parse import urlsplit
 
 from pydantic import Field, model_validator
 
-from amber.core.contract import FetchReceipt, Mode, StrictModel
+from amber.core.contract import FetchReceipt, Mode, Request, StrictModel
+from amber.core.ingest import (
+    DocumentEncrypted,
+    DocumentRepoPort,
+    OriginalStore,
+    Provenance,
+    register_document,
+    register_web_document,
+)
 from amber.core.store import SnapshotRecord
+from amber.core.store import SnapshotRepo as StoredSnapshots
 
 from .fetch_http import REDIRECTS, HttpFetch, domain, redirect_target, unavailable
 from .fetch_snapshot import SnapshotPage, SnapshotRepo, read_response, snapshot_from_manifest
@@ -132,9 +141,11 @@ class FetchGateway:
         snapshots: SnapshotRepo,
         snapshot_id: str | None = None,
         ledger: ReceiptLedger,
-        register_web: Callable[[str, bytes, str], Awaitable[tuple[str, int]]],
+        register_web: Callable[[str, bytes, str], Awaitable[tuple[str, int]]] | None,
         clock: Callable[[], datetime],
         source_policies: Mapping[str, SourcePolicy] | None = None,
+        register_snapshot: Callable[[FetchReceipt, bytes, bytes, str], tuple[str, int]]
+        | None = None,
         http: HttpFetch | None = None,
         evaluation: bool = False,
         brave_api_key: str | None = None,
@@ -150,6 +161,7 @@ class FetchGateway:
         self._snapshots = snapshots
         self._ledger = ledger
         self._register_web = register_web
+        self._register_snapshot = register_snapshot
         self._clock = clock
         self._http = http
         self._evaluation = evaluation
@@ -182,6 +194,74 @@ class FetchGateway:
             snapshot_id=snapshot.snapshot_id,
             ledger=ledger,
             register_web=register_web,
+            clock=clock,
+        )
+
+    @classmethod
+    def from_scoped_snapshot(
+        cls,
+        request: Request,
+        *,
+        snapshots: StoredSnapshots,
+        root: Path,
+        policies: Mapping[str, SourcePolicy],
+        ledger: ReceiptLedger,
+        documents: DocumentRepoPort,
+        originals: OriginalStore,
+        scope_id: str,
+        clock: Callable[[], datetime],
+    ) -> "FetchGateway | None":
+        """Bind a request to its stored capture and the caller-authorized write scope."""
+        if request.mode != "OFFLINE_SNAPSHOT" or not request.snapshot_id or not scope_id:
+            return None
+        snapshot = snapshots.get(request.snapshot_id)
+        if snapshot is None:
+            return None
+
+        def register(
+            receipt: FetchReceipt, archive: bytes, body: bytes, media_type: str
+        ) -> tuple[str, int]:
+            provenance = Provenance(origin="public", source_url=receipt.final_url)
+            media_is_pdf = media_type == "application/pdf"
+            original = body if media_is_pdf else archive
+            existing = documents.by_hash(content_hash(original))
+            if existing is not None and existing.scope_id != scope_id:
+                raise PermissionError("Captured document belongs to another scope")
+            if media_is_pdf:
+                document = register_document(
+                    documents,
+                    originals,
+                    scope_id=scope_id,
+                    data=body,
+                    doc_type="reference_pdf",
+                    provenance=provenance,
+                )
+            else:
+                document = register_web_document(
+                    documents,
+                    originals,
+                    scope_id=scope_id,
+                    receipt=receipt,
+                    warc_bytes=archive,
+                    provenance=provenance,
+                )
+                recorded_id = (
+                    document.provenance.get("warc_record_id") if document.provenance else None
+                )
+                if recorded_id != receipt.warc_record_id:
+                    raise ValueError("Registered web document refers to another capture")
+            if document.scope_id != scope_id or document.page_count is None:
+                raise PermissionError("Captured document is unavailable in the write scope")
+            return document.document_id, document.page_count
+
+        return cls(
+            mode="OFFLINE_SNAPSHOT",
+            snapshots=snapshot_from_manifest(snapshot.manifest, root),
+            snapshot_id=snapshot.snapshot_id,
+            policies=policies,
+            ledger=ledger,
+            register_web=None,
+            register_snapshot=register,
             clock=clock,
         )
 
@@ -324,8 +404,12 @@ class FetchGateway:
             )
         if page.robots == "disallowed":
             return _refuse("SOURCE_UNAVAILABLE", page.url, "robots denied the snapshot")
+        archive = None
         try:
-            response = read_response(page)
+            archive = page.path.read_bytes() if self._register_snapshot is not None else None
+            if archive is not None and content_hash(archive) != page.archive_hash:
+                raise ValueError("WARC archive hash mismatch")
+            response = read_response(page, archive)
         except (OSError, ValueError):
             response = None
         if response is None or content_hash(response[2]) != page.content_hash:
@@ -343,6 +427,7 @@ class FetchGateway:
             "snapshot",
             page.fetched_at,
             page.warc_record_id,
+            archive=archive,
         )
 
     async def _online(
@@ -410,6 +495,8 @@ class FetchGateway:
         provider: str,
         fetched_at: datetime,
         warc_record_id: str | None,
+        *,
+        archive: bytes | None = None,
     ) -> FetchedPage | FetchRefused:
         policy = self.source_policy(_host(final_url))
         can_store = (
@@ -427,7 +514,14 @@ class FetchGateway:
             "text/plain",
         }:
             return _refuse("SOURCE_UNAVAILABLE", final_url, "unsupported or gated source response")
-        document_id, page_count = await self._register_web(final_url, body, content_type)
+        registration = None
+        register_snapshot = self._register_snapshot
+        if register_snapshot is None:
+            if self._register_web is None:
+                return _refuse("SOURCE_UNAVAILABLE", final_url, "document registrar is unavailable")
+            registration = await self._register_web(final_url, body, content_type)
+        elif archive is None:
+            return _refuse("SOURCE_UNAVAILABLE", final_url, "snapshot archive is unavailable")
         links: list[Link] = []
         if text:
             for href, label in _Anchors(text).links:
@@ -449,6 +543,19 @@ class FetchGateway:
             terms_decision="allowed",
             liveness_checked_at=None,
         )
+        if register_snapshot is not None and archive is not None:
+            try:
+                registration = register_snapshot(receipt, archive, body, content_type)
+            except PermissionError:
+                return _refuse(
+                    "EGRESS_DENIED", final_url, "captured document is outside the run scope"
+                )
+            except (DocumentEncrypted, OSError, ValueError):
+                return _refuse(
+                    "SOURCE_UNAVAILABLE", final_url, "captured document could not be registered"
+                )
+        assert registration is not None
+        document_id, page_count = registration
         return FetchedPage(
             receipt=receipt,
             document_id=document_id,
