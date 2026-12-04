@@ -1,10 +1,12 @@
 """ID-based, offline fetch preparation for vendor discovery."""
 
+import json
 from collections.abc import AsyncIterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date
 from os import environ
-from typing import Any, Literal
+from pathlib import Path
+from typing import Any, Literal, cast
 from urllib.parse import urlsplit
 
 from pydantic import Field, TypeAdapter, ValidationError
@@ -30,6 +32,7 @@ from amber.core.contract.tasks.vendor_discovery import (
     GeoPoint,
     Hostname,
     IdentityConfirmationDecision,
+    RequestedRole,
     ResolveIdentifier,
     SourceClass,
 )
@@ -716,9 +719,10 @@ _MAKER_REGISTRIES = frozenset({"sec_tickers", "gleif_golden", "sam_entity"})
 async def lookup_registry_name(
     ctx: RunContext,
     config: DiscoveryConfig,
-    name: str,
+    name: str | None,
     jurisdiction: str | None,
     *,
+    domain: str | None = None,
     maker_only: bool = False,
 ) -> tuple[VerifiedIdentity, ...]:
     snapshot = ctx.request.snapshot_id
@@ -726,9 +730,14 @@ async def lookup_registry_name(
         ctx.request.mode != "OFFLINE_SNAPSHOT"
         or not snapshot
         or (not jurisdiction and not maker_only)
+        or (not name and not domain)
     ):
         return ()
-    query = {"snapshot_id": snapshot, "name": name}
+    query: dict[str, str] = {"snapshot_id": snapshot}
+    if name:
+        query["name"] = name
+    elif domain:
+        query["domain"] = domain
     if jurisdiction:
         query["jurisdiction"] = jurisdiction
     found: dict[tuple[str, str, str], VerifiedIdentity] = {}
@@ -755,7 +764,13 @@ async def lookup_registry_name(
                 continue
             if row.snapshot_id != snapshot or (jurisdiction and row.jurisdiction != jurisdiction):
                 continue
-            fields = {"snapshot_id": snapshot, "record_ref": row.record_ref} if maker_only else {}
+            if not name and domain and row.domain != domain:
+                continue
+            fields: dict[str, str] = (
+                {"snapshot_id": snapshot, "record_ref": row.record_ref} if maker_only else {}
+            )
+            if not name and domain and row.domain:
+                fields["domain"] = row.domain
             evidence = _registry_evidence(ctx, source_id, row, fields)
             required = {"legal_name", "number", "scheme", *fields}
             if row.jurisdiction:
@@ -934,9 +949,28 @@ class _SearchSnapshotTool(Tool[_SearchSnapshotArgs, _VdToolResult]):
         return _VdToolResult(status="ok", document_ids=doc_ids)
 
 
+_LOCAL_PAGE_HANDLES: dict[tuple[str, str], tuple[str, int]] = {}
+
+
+def _snapshot_handle(ctx: RunContext, document_id: str, page_no: int) -> str:
+    handle = f"EC-{ids.digest26([ctx.run_id, document_id, page_no])[:10].lower()}"
+    _LOCAL_PAGE_HANDLES[(ctx.run_id, handle)] = (document_id, page_no)
+    return handle
+
+
+def _resolve_snapshot_ref(ctx: RunContext, ref: str) -> tuple[str, int]:
+    mapped = _LOCAL_PAGE_HANDLES.get((ctx.run_id, ref))
+    if mapped is not None:
+        return mapped
+    if "#" in ref:
+        doc_part, page_part = ref.rsplit("#", 1)
+        if doc_part and page_part.isdigit():
+            return doc_part, max(1, int(page_part))
+    return ref, 1
+
+
 class _FetchPageLocalArgs(StrictModel):
-    document_id: str
-    page_no: int = Field(default=1, ge=1)
+    snapshot_page_id: str = Field(min_length=1, max_length=120)
 
 
 class _FetchPageCloudArgs(StrictModel):
@@ -950,14 +984,30 @@ class _FetchPageCloudArgs(StrictModel):
 class _FetchPageLocalTool(Tool[_FetchPageLocalArgs, _VdToolResult]):
     name = "fetch_page"
     description = (
-        "Fetch one captured snapshot page by returned document or page identifier. "
+        "Fetch one captured snapshot page by returned snapshot_page_id. "
         "Never takes raw URLs copied from text; quarantined pages return no snippet."
     )
     args_model = _FetchPageLocalArgs
     result_model = _VdToolResult
 
     async def run(self, args: _FetchPageLocalArgs, ctx: RunContext) -> _VdToolResult:
-        return await _read_page_text(ctx, args.document_id, args.page_no)
+        document_id, page_no = _resolve_snapshot_ref(ctx, args.snapshot_page_id)
+        result = await _read_page_text(ctx, document_id, page_no)
+        if result.status != "ok":
+            return result
+        ec_id = _snapshot_handle(ctx, document_id, page_no)
+        return result.model_copy(
+            update={
+                "records": [
+                    {
+                        "evidence_candidate_id": ec_id,
+                        "snapshot_page_id": args.snapshot_page_id,
+                        "document_id": document_id,
+                        "page_no": page_no,
+                    }
+                ]
+            }
+        )
 
 
 class _FetchPageCloudTool(Tool[_FetchPageCloudArgs, _VdToolResult]):
@@ -985,14 +1035,36 @@ async def _read_page_text(ctx: RunContext, document_id: str, page_no: int) -> _V
     return _VdToolResult(status="ok", document_ids=[document_id], text=page.text[:4000])
 
 
+class _SpanArg(StrictModel):
+    evidence_candidate_id: str
+    start: int = Field(ge=0)
+    end: int = Field(gt=0)
+
+
+class _ProposeCandidateFullArgs(StrictModel):
+    """Full DOC3 §P.3.8 ProposeCandidateArgs validated in code after flat calls."""
+
+    surface_name: str = Field(min_length=1, max_length=200)
+    evidence_candidate_ids: list[str] = Field(min_length=1, max_length=5)
+    quote_spans: list[_SpanArg] = Field(min_length=1, max_length=5)
+    claimed_role: RequestedRole | None = None
+    address_text: str | None = Field(default=None, max_length=300)
+    identifiers: list[ResolveIdentifier] = Field(
+        default_factory=list[ResolveIdentifier], max_length=5
+    )
+
+
 class _ProposeCandidateFlatArgs(StrictModel):
-    surface_name: str
-    document_id: str
-    page_no: int = Field(default=1, ge=1)
+    surface_name: str = Field(min_length=1, max_length=200)
+    evidence_candidate_id: str = Field(min_length=1, max_length=120)
     quote_start: int = Field(ge=0)
     quote_end: int = Field(gt=0)
     claimed_role: str = ""
     address_text: str = ""
+    identifier_scheme: str = ""
+    identifier_jurisdiction: str = ""
+    identifier_value: str = ""
+    candidate_id: str = ""
 
 
 class _ProposeCandidateCloudArgs(StrictModel):
@@ -1007,22 +1079,70 @@ class _ProposeCandidateCloudArgs(StrictModel):
 class _ProposeCandidateFlatTool(Tool[_ProposeCandidateFlatArgs, _VdToolResult]):
     name = "propose_candidate"
     description = (
-        "Cite verbatim candidate evidence from a fetched page. "
-        "Never fabricates companies or decides ranking or qualification."
+        "Cite verbatim candidate evidence from an evidence_candidate_id handle. "
+        "Repeat with candidate_id to attach another evidence handle; never fabricates companies."
     )
     args_model = _ProposeCandidateFlatArgs
     result_model = _VdToolResult
 
     async def run(self, args: _ProposeCandidateFlatArgs, ctx: RunContext) -> _VdToolResult:
-        Tool.check_document(ctx, args.document_id)
-        page = ctx.docs.page(args.document_id, args.page_no)
+        document_id, page_no = _resolve_snapshot_ref(ctx, args.evidence_candidate_id)
+        identifiers: list[dict[str, str | None]] = []
+        if args.identifier_value or args.identifier_scheme:
+            identifiers.append(
+                {
+                    "scheme": args.identifier_scheme,
+                    "jurisdiction": args.identifier_jurisdiction or None,
+                    "value": args.identifier_value,
+                }
+            )
+        try:
+            _ProposeCandidateFullArgs.model_validate(
+                {
+                    "surface_name": args.surface_name,
+                    "evidence_candidate_ids": [args.evidence_candidate_id],
+                    "quote_spans": [
+                        {
+                            "evidence_candidate_id": args.evidence_candidate_id,
+                            "start": args.quote_start,
+                            "end": args.quote_end,
+                        }
+                    ],
+                    "claimed_role": cast("RequestedRole", args.claimed_role)
+                    if args.claimed_role
+                    else None,
+                    "address_text": args.address_text or None,
+                    "identifiers": identifiers,
+                }
+            )
+        except ValidationError:
+            return _VdToolResult(status="rejected")
+        Tool.check_document(ctx, document_id)
+        page = ctx.docs.page(document_id, page_no)
+        if args.quote_end > len(page.text) or args.quote_start >= args.quote_end:
+            return _VdToolResult(status="rejected")
         quote = page.text[args.quote_start : args.quote_end]
-        return _cite_candidate(
+        cited = _cite_candidate(
             ctx,
-            args.document_id,
-            args.page_no,
+            document_id,
+            page_no,
             quote or args.surface_name,
             (args.quote_start, args.quote_end),
+        )
+        if cited.status != "ok":
+            return cited
+        candidate_id = (
+            args.candidate_id or f"CAND-{ids.digest26([document_id, args.surface_name])[:10]}"
+        )
+        return cited.model_copy(
+            update={
+                "records": [
+                    {
+                        "candidate_id": candidate_id,
+                        "evidence_candidate_id": args.evidence_candidate_id,
+                    }
+                ]
+            }
         )
 
 
@@ -1118,6 +1238,9 @@ class _SummaryResponseSchema(StrictModel):
     summary: str = Field(max_length=400)
 
 
+LOCAL_SCHEMA_DIR = Path(__file__).resolve().parents[4] / "schemas" / "local"
+
+
 def flat_schemas() -> dict[str, dict[str, Any]]:
     """Local-safe JSON schemas for vendor_discovery tools and prompt structured outputs."""
     models: dict[str, type[StrictModel]] = {
@@ -1129,6 +1252,25 @@ def flat_schemas() -> dict[str, dict[str, Any]]:
         "vendor_discovery_summary": _SummaryResponseSchema,
     }
     return {name: to_local_safe(model.model_json_schema()) for name, model in models.items()}
+
+
+def _render_schema(schema: Mapping[str, Any]) -> str:
+    return json.dumps(schema, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
+
+
+def write_local_schemas(out_dir: Path = LOCAL_SCHEMA_DIR, *, check: bool = False) -> list[Path]:
+    """Write (or compare when ``check=True``) local-safe schemas; return stale paths."""
+    stale: list[Path] = []
+    for name, schema in sorted(flat_schemas().items()):
+        path = out_dir / f"{name}.json"
+        text = _render_schema(schema)
+        if path.exists() and path.read_text(encoding="utf-8") == text:
+            continue
+        stale.append(path)
+        if not check:
+            out_dir.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+    return stale
 
 
 def build_toolset(ctx: RunContext) -> ToolSet:

@@ -1,3 +1,4 @@
 {
-  "dev": "sha256:ec1d0d322eb556702d61a5fb0535c9ff099f20b91653ae6c567a59624688a6a3"
+  "adversarial": "sha256:d3baf4abaf9417995db964f570dbc15bdf22dcbe715626cffcd737fa06f9ebf7",
+  "dev": "sha256:879d446962ab66b10e0d537b6b38749defe5a8a3f89befb951b853dca67e3dc1"
 }

@@ -9,6 +9,7 @@ import pytest
 
 from amber.core.agent import BudgetHandle, budget_for
 from amber.core.contract.registries import ErrorCode, OpenItemReason
+from amber.core.ingest import Cell, DocumentRecord, PageData, TableData
 from amber.core.llm import ReplayTransport
 from amber.core.specialist import BudgetCaps, RunContext
 from amber.specialists.vendor_discovery.specialist import VendorDiscoverySpecialist
@@ -57,7 +58,9 @@ def _run_replay(name: str, *, tools_cap: int = 10) -> tuple[RunContext, ReplayTr
 
 
 @pytest.mark.asyncio
-async def test_vd_agentic_complete_replay_matches_pipeline_parity() -> None:
+async def test_vd_agentic_complete_replay_matches_pipeline_parity(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     ag_ctx, replay = _run_replay("find_vendors_agentic_complete")
     spec = VendorDiscoverySpecialist()
     ag_env = await spec.run(ag_ctx.tool, ag_ctx.request, ag_ctx)
@@ -75,6 +78,23 @@ async def test_vd_agentic_complete_replay_matches_pipeline_parity() -> None:
     pipe_h = make_context(
         _task(), mode="pipeline", texts={DOC_A: (SCOPE_A, "Dealer Name\nSynthetic Supply")}
     )
+    original_page = pipe_h.ctx.docs.page
+    original_doc = pipe_h.ctx.docs.document
+    table = TableData(
+        table_id="SYN-VENDOR-LIST",
+        page_no=1,
+        header=(Cell("Dealer Name"),),
+        rows=((Cell("Synthetic Supply"),),),
+    )
+
+    def _pipe_page(_reader: object, document: str, number: int) -> PageData:
+        return replace(original_page(document, number), tables=(table,))
+
+    def _pipe_doc(_reader: object, document: str) -> DocumentRecord:
+        return replace(original_doc(document), doc_type="project_vendor_list")
+
+    monkeypatch.setattr(type(pipe_h.ctx.docs), "page", _pipe_page)
+    monkeypatch.setattr(type(pipe_h.ctx.docs), "document", _pipe_doc)
     pipe_ctx = replace(
         pipe_h.ctx,
         specialist_id="vendor_discovery",
@@ -86,10 +106,14 @@ async def test_vd_agentic_complete_replay_matches_pipeline_parity() -> None:
             update={"snapshot_id": "SYN-SNAPSHOT", "document_ids": [DOC_A]}
         ),
     )
-    # Pipeline run confirms envelope schema + subject_key stability alongside agentic citations.
     pipe_env = await spec.run(pipe_ctx.tool, pipe_ctx.request, pipe_ctx)
     assert pipe_env.run.mode == "pipeline"
-    assert ag_lead.subject_key.startswith("vd:") or ag_lead.subject_key
+    assert ag_env.status == pipe_env.status
+    (pipe_lead,) = pipe_env.findings
+    assert ag_lead.type == pipe_lead.type
+    assert ag_lead.subject_key == pipe_lead.subject_key
+    assert ag_lead.payload["surface_name"] == pipe_lead.payload["surface_name"]
+    assert ag_lead.payload["identity_status"] == pipe_lead.payload["identity_status"]
 
 
 @pytest.mark.asyncio

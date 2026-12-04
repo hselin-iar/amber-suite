@@ -1,0 +1,39 @@
+{
+  "description": "classify.py output.",
+  "properties": {
+    "data_class": {
+      "enum": [
+        "public",
+        "internal",
+        "price",
+        "vendor_confidential",
+        "system"
+      ],
+      "title": "Data Class",
+      "type": "string"
+    },
+    "policy_class": {
+      "enum": [
+        "public",
+        "internal",
+        "confidential",
+        "unclassified"
+      ],
+      "title": "Policy Class",
+      "type": "string"
+    },
+    "unclassified_paths": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Unclassified Paths",
+      "type": "array"
+    }
+  },
+  "required": [
+    "data_class",
+    "policy_class"
+  ],
+  "title": "Classification",
+  "type": "object"
+}

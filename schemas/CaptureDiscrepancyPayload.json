@@ -1,0 +1,79 @@
+{
+  "properties": {
+    "capture_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Capture Id"
+    },
+    "discrepancy_kind": {
+      "enum": [
+        "non_local_packets",
+        "unlogged_packets",
+        "window_mismatch",
+        "capture_missing"
+      ],
+      "title": "Discrepancy Kind",
+      "type": "string"
+    },
+    "non_local_packets": {
+      "default": 0,
+      "title": "Non Local Packets",
+      "type": "integer"
+    },
+    "profile_hash": {
+      "anyOf": [
+        {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Profile Hash"
+    },
+    "profile_id": {
+      "anyOf": [
+        {
+          "pattern": "^[a-z][a-z0-9_]{1,31}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Profile Id"
+    },
+    "run_key": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Run Key"
+    },
+    "unexplained_packets": {
+      "default": 0,
+      "title": "Unexplained Packets",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "capture_id",
+    "discrepancy_kind"
+  ],
+  "title": "CaptureDiscrepancyPayload",
+  "type": "object"
+}

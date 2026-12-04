@@ -75,9 +75,9 @@ def test_unregistered_kind_keeps_free_form_payload() -> None:
 
 
 def test_a_kind_cannot_get_a_second_payload_model() -> None:
-    register_decision_payload(DecisionKind.POLICY_CHANGE, _LinkPayload)
+    register_decision_payload(DecisionKind.AWARD_NOTE, _LinkPayload)
     with pytest.raises(ValueError, match="already has payload"):
-        register_decision_payload(DecisionKind.POLICY_CHANGE, _ChannelStats)
+        register_decision_payload(DecisionKind.AWARD_NOTE, _ChannelStats)
 
 
 def _event(kind: str, payload: dict[str, Any]) -> RunEvent:

@@ -12,13 +12,15 @@ an `answer_schema`, and the events that follow an answer (`open_item.answered`,
 
 Writes `fixtures/events/console_review.json` (`{"events", "state"}`, folded by
 `core/events/reducer.py`, so both reducer golden tests read it) and
-`fixtures/events/console/console_review.envelope.json`.
+`fixtures/events/console/console_review.envelope.json`; and the reviewer panel's fixtures in
+`fixtures/reviewer/console/` (see "Reviewer challenges panel" below).
 """
 
 from __future__ import annotations
 
 import asyncio
 import json
+from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -27,11 +29,15 @@ import pdfplumber
 
 from amber.core.contract.envelope import Envelope
 from amber.core.contract.events import RunEvent
+from amber.core.contract.evidence import Evidence
+from amber.core.contract.finding import Finding
 from amber.core.contract.ids import digest26, evidence_id, finding_id, subject_key
 from amber.core.events import Emitter, EventLog, MemoryEventLog, fold
 from tests.fakes import FakeClock
 from tests.integration.coordinator.demo import LEVEL_BIDS, build
 from tests.integration.coordinator.harness import OPERATOR, request
+from tests.integration.reviewer import rv_replays
+from tests.integration.reviewer.rv_model_harness import replay_gateway, run_model_tool
 
 ROOT = Path(__file__).resolve().parents[2]
 EVENTS = ROOT / "fixtures" / "events"
@@ -359,6 +365,289 @@ def answer_events(log: EventLog, env: Envelope, actor: str, clock: FakeClock | N
     )
 
 
+# --- Reviewer challenges panel (A10 10e) -------------------------------------------------------
+#
+# The reviewer's envelopes and events come from the real reviewer (shell, AgentLoop or pipeline,
+# gateway, verifier) replaying its recorded model replies (`fixtures/llm/reviewer/`, A10 10b/10c).
+# The run around it (plan, the producer's node, finding.emitted, open_item.created) and what
+# follows an answer are stand-ins: the coordinator does not escalate a reviewer challenge or serve
+# `answer_open_item` yet, so the e2e server replays `reviewer_answer_events` and writes the target's
+# `dispute_state` itself (as `reviewer_trigger.resolve_by_human` does through the review store).
+
+REVIEWER_FIXTURES = ROOT / "fixtures" / "reviewer" / "console"
+RV_SCENARIOS = (
+    "rf_agentic_mismatch",
+    "rf_agentic_supported",
+    "rf_agentic_budget",
+    "rf_pipeline_trials_disagree",
+    "rf_pipeline_checker_disagrees",
+    "pw_pipeline_flip",
+    "cc_pipeline_inconsistent",
+    "memo_pipeline_mismatch",
+)
+"""Recorded reviewer scenarios written for the panel's component tests."""
+RV_RUN_SCENARIO = "rf_agentic_mismatch"
+"""The challenged run the e2e open-item flow answers (source_mismatch + REVIEW_CHALLENGE)."""
+
+RV_RUN_ID = "RUN-" + digest26(["console", "reviewer"])
+RV_PRODUCER_NODE = "N-" + digest26(["console", "reviewer", "lead_time_prediction"])
+RV_REVIEWER_NODE = "N-" + digest26(["console", "reviewer", "reviewer_challenger"])
+RV_PRODUCER_RESULT = "R-" + digest26(["console", "reviewer", "producer"])
+RV_REVIEWER_RESULT = "R-" + digest26(["console", "reviewer", "result"])
+RV_DECISION_ID = "HD-" + digest26(["console", "reviewer", "dispute_resolution"])
+RV_PRODUCER_TOOL = "lead_time_prediction.estimate_lead_time"
+RV_REVIEWER_TOOL = "reviewer.review_findings"
+
+
+@dataclass(frozen=True)
+class ReviewerReplay:
+    envelope: Envelope
+    events: list[RunEvent]
+    targets: list[tuple[Finding, list[Evidence]]]
+    """The producer findings the reviewer read, with their cited evidence (as stored)."""
+
+
+def reviewer_replay(name: str) -> ReviewerReplay:
+    """One recorded reviewer scenario through the real reviewer."""
+    s = rv_replays.SCENARIOS[name]
+    store = s.store()
+    gateway, _ = replay_gateway(name, rv_replays.profile_id(name))
+    run = asyncio.run(
+        run_model_tool(
+            store,
+            s.task,
+            tool=s.tool,
+            mode=s.mode,
+            llm=gateway,
+            private=s.private,
+            settings=s.settings,
+        )
+    )
+    targets = [
+        (f, [store.cited[e][1] for e in f.evidence_ids if e in store.cited])
+        for _, f in store.rows.values()
+    ]
+    return ReviewerReplay(run.envelope, list(run.sink.events), targets)
+
+
+def reviewer_run() -> tuple[Envelope, Envelope, list[RunEvent]]:
+    """(producer envelope, reviewer envelope, the reviewer's own events) for the e2e run.
+
+    The producer envelope is a toy envelope carrying the reviewed finding with
+    `dispute_state="disputed"` (the coordinator's RC-21 write after a challenge)."""
+    replay = reviewer_replay(RV_RUN_SCENARIO)
+    reviewer = replay.envelope.model_dump(mode="json")
+    reviewer["result_id"] = RV_REVIEWER_RESULT
+    reviewer["run"]["run_id"] = RV_RUN_ID
+    producer = _base_envelope()
+    finding, evidence = replay.targets[0]
+    producer.update(
+        result_id=RV_PRODUCER_RESULT,
+        specialist={"id": "lead_time_prediction", "version": producer["specialist"]["version"]},
+        status="complete",
+        summary="Synthetic producer result for the reviewer flow: 1 finding.",
+        findings=[finding.model_copy(update={"dispute_state": "disputed"}).model_dump(mode="json")],
+        evidence=[e.model_dump(mode="json") for e in evidence],
+        open_items=[],
+    )
+    producer["run"]["run_id"] = RV_RUN_ID
+    return (
+        Envelope.model_validate(producer),
+        Envelope.model_validate(reviewer),
+        replay.events,
+    )
+
+
+def _rv_emitter(log: EventLog, clock: FakeClock) -> Emitter:
+    return Emitter.for_run(
+        log,
+        run_id=RV_RUN_ID,
+        request_id="REQ-SYN-RV-PANEL",
+        correlation_id="COR-SYN-RV-PANEL",
+        scope_id=SCOPE,
+        clock=clock,
+    )
+
+
+def reviewer_run_events(
+    log: EventLog,
+    producer: Envelope,
+    reviewer: Envelope,
+    reviewer_events: list[RunEvent],
+    clock: FakeClock | None = None,
+) -> None:
+    """The challenged run up to `needs_human`: the producer's node, then the reviewer's node with
+    the reviewer's own recorded events, its finding and its REVIEW_CHALLENGE open item."""
+    clock = clock or FakeClock()
+    run = _rv_emitter(log, clock)
+    budget = {"tools": 20, "tokens": 100000, "wall_ms": 600000, "cost": None}
+    run.emit(
+        "run.planned",
+        {
+            "nodes": [
+                {
+                    "node_id": RV_PRODUCER_NODE,
+                    "specialist": "lead_time_prediction",
+                    "tool": RV_PRODUCER_TOOL,
+                    "budget_max": budget,
+                    "depends_on": [],
+                },
+                {
+                    "node_id": RV_REVIEWER_NODE,
+                    "specialist": "reviewer_challenger",
+                    "tool": RV_REVIEWER_TOOL,
+                    "budget_max": budget,
+                    "depends_on": [RV_PRODUCER_NODE],
+                },
+            ],
+            "edges": [],
+            "size": "medium",
+            "budgets": {"medium": budget},
+        },
+    )
+    run.emit(
+        "run.started",
+        {"deployment_profile_id": "cloud", "mode": "agentic", "profile_hash": "c" * 64},
+    )
+    prod = run.child(node_id=RV_PRODUCER_NODE, specialist="lead_time_prediction")
+    remaining = {"tools": 20, "tokens": 100000, "cost": None}
+    prod.emit(
+        "step.started",
+        {"step_name": "node:" + RV_PRODUCER_TOOL, "idempotency_key": "STEP-RV-PROD", "attempt": 1},
+    )
+    for f in producer.findings:
+        prod.emit(
+            "finding.emitted",
+            {
+                "finding_id": f.finding_id,
+                "finding_ref": f"{producer.result_id}#{f.finding_id}",
+                "evidence_ids": f.evidence_ids,
+                "producing_step_ids": ["STEP-RV-PROD"],
+            },
+        )
+    prod.emit(
+        "step.finished",
+        {
+            "step_name": "node:" + RV_PRODUCER_TOOL,
+            "idempotency_key": "STEP-RV-PROD",
+            "attempt": 1,
+            "budget_used": {"tools": 0},
+            "budget_remaining": remaining,
+            "status": "complete",
+        },
+    )
+    node = run.child(node_id=RV_REVIEWER_NODE, specialist="reviewer_challenger")
+    agent = run.child(
+        node_id=RV_REVIEWER_NODE, specialist="reviewer_challenger", actor="agent", span="agent"
+    )
+    node.emit(
+        "step.started",
+        {"step_name": "node:" + RV_REVIEWER_TOOL, "idempotency_key": "STEP-RV-NODE", "attempt": 1},
+    )
+    call_ids: dict[str, str] = {}  # the agent loop mints random tool call ids; keep them stable
+    for e in reviewer_events:
+        payload = e.model_dump(mode="json")["payload"]
+        if e.kind.startswith("tool.") and "call_id" in payload:
+            raw = str(payload["call_id"])
+            payload["call_id"] = call_ids.setdefault(raw, f"TC-SYN-RV-{len(call_ids) + 1:03d}")
+        agent.emit(e.kind, payload)
+        if e.kind == "step.finished":
+            remaining = payload["budget_remaining"]
+        clock.advance(timedelta(milliseconds=120))
+    for f in reviewer.findings:
+        node.emit(
+            "finding.emitted",
+            {
+                "finding_id": f.finding_id,
+                "finding_ref": f"{reviewer.result_id}#{f.finding_id}",
+                "evidence_ids": f.evidence_ids,
+                "producing_step_ids": ["STEP-RV-NODE"],
+            },
+        )
+    for item in reviewer.open_items:
+        node.emit(
+            "open_item.created",
+            {
+                "open_item_id": item.open_item_id,
+                "reason_code": item.reason_code,
+                "deadline": item.deadline,
+                "answer_schema": item.answer_schema,
+                "owner_role": item.owner_role,
+                "blocking": item.blocking,
+                "finding_ids": item.finding_ids,
+            },
+        )
+    node.emit(
+        "step.finished",
+        {
+            "step_name": "node:" + RV_REVIEWER_TOOL,
+            "idempotency_key": "STEP-RV-NODE",
+            "attempt": 1,
+            "budget_used": {"tools": 3},
+            "budget_remaining": remaining,
+            "status": reviewer.status,
+        },
+    )
+    run.emit("run.finished", {"status": reviewer.status})
+
+
+def reviewer_challenge_item(reviewer: Envelope) -> str:
+    """The open item the e2e flow answers: the reviewer's REVIEW_CHALLENGE."""
+    (item,) = [o for o in reviewer.open_items if o.reason_code == "REVIEW_CHALLENGE"]
+    return item.open_item_id
+
+
+def reviewer_answer_events(
+    log: EventLog, reviewer: Envelope, actor: str, clock: FakeClock | None = None
+) -> str:
+    """What follows answering the REVIEW_CHALLENGE: the item closes, the `dispute_resolution`
+    HumanDecision is recorded, and the target recomputes. `dispute_state` is volatile (not part of
+    the output hash), so the recompute is an early cutoff. Returns the target finding id."""
+    clock = clock or FakeClock()
+    human = _rv_emitter(log, clock).child(actor=actor, span="answer")
+    node = _rv_emitter(log, clock).child(
+        node_id=RV_PRODUCER_NODE, specialist="lead_time_prediction"
+    )
+    (target,) = reviewer.findings[0].target_finding_ids
+    item = reviewer_challenge_item(reviewer)
+    human.emit("open_item.answered", {"open_item_id": item, "decision_id": RV_DECISION_ID})
+    human.emit("decision.recorded", {"decision_id": RV_DECISION_ID, "kind": "dispute_resolution"})
+    node.emit(
+        "finding.recomputed",
+        {
+            "finding_id": target,
+            "early_cutoff": True,
+            "output_hash_before": "e" * 64,
+            "output_hash_after": "e" * 64,
+        },
+    )
+    return target
+
+
+def _dump(path: Path, body: Any) -> None:
+    path.write_text(json.dumps(body, indent=1, sort_keys=True) + "\n")
+
+
+def reviewer_fixture_bodies() -> dict[str, Any]:
+    """Every reviewer panel fixture by file name (written by `main`, byte-checked by the tests)."""
+    bodies: dict[str, Any] = {
+        f"{name}.envelope.json": reviewer_replay(name).envelope.model_dump(mode="json")
+        for name in RV_SCENARIOS
+    }
+    producer, reviewer, own = reviewer_run()
+    log = MemoryEventLog()
+    reviewer_run_events(log, producer, reviewer, own)
+    reviewer_answer_events(log, reviewer, "human:procurement_manager")
+    events = log.list(RV_RUN_ID)
+    bodies["review_run.json"] = {
+        "events": [e.model_dump(mode="json") for e in events],
+        "state": fold(events),
+    }
+    bodies["review_run.producer.envelope.json"] = producer.model_dump(mode="json")
+    bodies["review_run.reviewer.envelope.json"] = reviewer.model_dump(mode="json")
+    return bodies
+
+
 def main() -> None:
     env = review_envelope()
     log = MemoryEventLog()
@@ -372,6 +661,10 @@ def main() -> None:
         json.dumps(env.model_dump(mode="json"), indent=1, sort_keys=True) + "\n"
     )
     print(f"{len(events)} events, result {env.result_id}, run {RUN_ID}")
+    REVIEWER_FIXTURES.mkdir(parents=True, exist_ok=True)
+    for name, rv_body in reviewer_fixture_bodies().items():
+        _dump(REVIEWER_FIXTURES / name, rv_body)
+    print(f"reviewer panel fixtures in {REVIEWER_FIXTURES.relative_to(ROOT)}, run {RV_RUN_ID}")
 
 
 if __name__ == "__main__":

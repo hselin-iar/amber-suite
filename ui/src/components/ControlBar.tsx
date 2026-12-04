@@ -27,7 +27,7 @@ export interface ControlBarProps {
 }
 
 const TERMINAL = new Set(["complete", "partial", "abstained", "needs_human", "blocked", "error"]);
-const NOT_SERVED = "not served yet (the coordinator does not handle these commands; A8 ControlName).";
+const NOT_SERVED = "not available yet: the coordinator does not accept these commands.";
 
 export function ControlBar({ runId, state, onCommand, gates = [] }: ControlBarProps) {
   const [busy, setBusy] = useState<string | null>(null);
