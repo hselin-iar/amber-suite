@@ -268,7 +268,7 @@ def test_a_decision_about_another_link_is_refused() -> None:
     store = LinkStore(_earlier(target))
     coord, _ = _coord(_scripted(), store)
     for subject in ("RF-OTHER#" + target, target):
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="review link"):
             _resolve(coord, _decision(target, subject=subject))
     assert store.link_state("RF-OLD", target) == "open"
 
