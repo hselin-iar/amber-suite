@@ -12,9 +12,9 @@ coordinator decides what it reviews and owns every write a review causes:
 - `readiness_cap` is RC-15: a read-time cap (an open review link makes the target band `Check`
   and not ready); nothing is written on the target.
 
-Pure functions except `apply_review_effects`, which writes only through `ReviewEffectsStore`.
-TR-6 arrives as a sender's handoff (routed by `handoffs.route`); TR-4 and TR-5 tasks need the
-senders' seam payloads and are built at the seams (A10 10d), so here they are reported, not run.
+Pure functions except the effect writers (`apply_review_effects`, `clear_by_rerun`,
+`resolve_by_human`), which write only through `ReviewEffectsStore`. TR-6 arrives as a sender's
+handoff (routed by `handoffs.route`); `round_for` reads the target's earlier links (RC-6).
 """
 
 from __future__ import annotations
@@ -37,6 +37,7 @@ __all__ = [
     "MAX_TARGETS",
     "REVIEWER",
     "RULE_TRIGGER_ORDER",
+    "LinkRow",
     "ProducedFinding",
     "ProducerModel",
     "ReviewEffects",
@@ -48,8 +49,10 @@ __all__ = [
     "complete_review_task",
     "evaluate_triggers",
     "readiness_cap",
+    "readiness_caps",
     "resolve_by_human",
     "reviewer_enabled",
+    "round_for",
     "sample_spot_checks",
 ]
 
@@ -199,11 +202,13 @@ def sample_spot_checks(
     seed: str,
     *,
     large: bool,
+    min_one: bool = True,
     already_reviewed: Iterable[str] = (),
 ) -> list[str]:
     """RC-8 (TR-8): `ceil(rate x n)` of the verified-band (`high`) findings and earlier
-    `no_challenge_raised` targets, at least one on a Large package; the same seed gives the
-    same sample (the reviewer's `domain.sampling.spot_check_pick` algorithm)."""
+    `no_challenge_raised` targets (`already_reviewed`), at least one on a Large package when
+    `min_one` (`spot_check.min_one_large`); the same seed gives the same sample (the reviewer's
+    `domain.sampling.spot_check_pick` algorithm)."""
     if not large:
         return []
     pool = sorted(
@@ -216,7 +221,11 @@ def sample_spot_checks(
     )
     if not pool:
         return []
-    n = max(math.ceil(rate * len(pool)), 1)
+    n = math.ceil(rate * len(pool))
+    if min_one:
+        n = max(n, 1)
+    if n == 0:
+        return []
     rng = random.Random(int(hashlib.sha256(seed.encode()).hexdigest()[:16], 16))
     return sorted(rng.sample(pool, min(n, len(pool))))
 
@@ -280,6 +289,17 @@ def complete_review_task(
 LinkState = Literal["open", "resolved_by_human", "cleared_by_rerun", "superseded"]
 
 
+@dataclass(frozen=True)
+class LinkRow:
+    """One stored review link of a target (any state)."""
+
+    review_finding_id: str
+    round_no: int
+    state: LinkState
+    correlation_id: str
+    target_output_hash: str
+
+
 class ReviewEffectsStore(Protocol):
     """The coordinator's writes after a review. `dispute_state` and `ReviewLink.state` have
     exactly one writer (this port); `ReviewerRepo` only creates links as `open`."""
@@ -300,6 +320,16 @@ class ReviewEffectsStore(Protocol):
         self, review_finding_id: str, target_finding_id: str, state: LinkState
     ) -> bool:
         """Move an open link out of `open`; False (nothing written) if it already left it."""
+        ...
+
+    async def dispute_if_open(self, review_finding_id: str, target_finding_id: str) -> bool:
+        """In one transaction: write `dispute_state='disputed'` on the target unless this
+        review finding's link has left `open` (a settled challenge never reopens). True when
+        written."""
+        ...
+
+    def links(self, target_finding_id: str) -> list[LinkRow]:
+        """Every stored link of the target, any state, oldest round first."""
         ...
 
 
@@ -329,12 +359,10 @@ async def apply_review_effects(
             for t in targets:
                 if t in fx.disputed:
                     continue
-                if store.link_state(f.finding_id, t) not in (None, "open"):
-                    # this review finding's challenge was already settled (resolved, cleared or
-                    # superseded): it never reopens the target's dispute
-                    continue
-                await store.set_dispute_state(t, "disputed")
-                fx.disputed.append(t)
+                # a challenge already settled (resolved, cleared or superseded) never reopens
+                # the target's dispute; the check and the write are one transaction
+                if await store.dispute_if_open(f.finding_id, t):
+                    fx.disputed.append(t)
         if f.type in NOT_FLAGS:
             continue
         flagged.update(targets)
@@ -379,6 +407,30 @@ async def resolve_by_human(
     if not store.open_links(target_finding_id):
         await store.set_dispute_state(target_finding_id, "resolved")
     return True
+
+
+def round_for(
+    store: ReviewEffectsStore, target_finding_id: str, *, correlation_id: str, rounds_max: int
+) -> RoundInfo | None:
+    """RC-6: the round this request's review of the target is. Links written under this
+    correlation id (a re-call of the same request) do not count. None: the target already had
+    `rounds_max` rounds, so no further round is scheduled."""
+    earlier = [r for r in store.links(target_finding_id) if r.correlation_id != correlation_id]
+    if not earlier:
+        return RoundInfo()
+    last = max(earlier, key=lambda r: (r.round_no, r.review_finding_id))
+    if last.round_no >= rounds_max:
+        return None
+    return RoundInfo(last.round_no + 1, last.correlation_id)
+
+
+def readiness_caps(
+    findings: Sequence[Finding], store: ReviewEffectsStore
+) -> dict[str, Literal["Check"]]:
+    """RC-15 over the store's open links (read time, nothing written)."""
+    return readiness_cap(
+        findings, (f.finding_id for f in findings if store.open_links(f.finding_id))
+    )
 
 
 def readiness_cap(

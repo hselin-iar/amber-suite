@@ -17,6 +17,7 @@ from amber.core.coordinator import sizing
 from amber.core.coordinator.handoffs import LEAF_SPECIALISTS
 from amber.core.coordinator.reviewer_trigger import (
     MAX_TARGETS,
+    LinkRow,
     ProducedFinding,
     ProducerModel,
     RoundInfo,
@@ -26,8 +27,10 @@ from amber.core.coordinator.reviewer_trigger import (
     complete_review_task,
     evaluate_triggers,
     readiness_cap,
+    readiness_caps,
     resolve_by_human,
     reviewer_enabled,
+    round_for,
     sample_spot_checks,
 )
 from tests.integration.coordinator.harness import profile, request
@@ -164,7 +167,7 @@ def test_completion_keeps_sender_values_and_unknown_producer_is_none() -> None:
 
 class FakeStore:
     def __init__(self, links: dict[str, list[tuple[str, int]]] | None = None) -> None:
-        self.links = links or {}
+        self.rounds = links or {}
         self.dispute: dict[str, str] = {}
         self.link_states: dict[tuple[str, str], str] = {}
 
@@ -174,7 +177,7 @@ class FakeStore:
     def open_links(self, target_finding_id: str) -> list[tuple[str, int]]:
         return [
             (r, n)
-            for r, n in self.links.get(target_finding_id, [])
+            for r, n in self.rounds.get(target_finding_id, [])
             if (r, target_finding_id) not in self.link_states
         ]
 
@@ -182,7 +185,7 @@ class FakeStore:
         key = (review_finding_id, target_finding_id)
         if key in self.link_states:
             return self.link_states[key]
-        known = any(r == review_finding_id for r, _ in self.links.get(target_finding_id, []))
+        known = any(r == review_finding_id for r, _ in self.rounds.get(target_finding_id, []))
         return "open" if known else None
 
     async def set_link_state(
@@ -192,6 +195,18 @@ class FakeStore:
             return False
         self.link_states[(review_finding_id, target_finding_id)] = state
         return True
+
+    async def dispute_if_open(self, review_finding_id: str, target_finding_id: str) -> bool:
+        if self.link_state(review_finding_id, target_finding_id) not in (None, "open"):
+            return False
+        self.dispute[target_finding_id] = "disputed"
+        return True
+
+    def links(self, target_finding_id: str) -> list[LinkRow]:
+        return [
+            LinkRow(r, n, self.link_state(r, target_finding_id), f"COR-{n}", f"h-{r}")
+            for r, n in self.rounds.get(target_finding_id, [])
+        ]
 
 
 def _env(findings: list[Finding]) -> Envelope:
@@ -268,3 +283,37 @@ def test_reviewer_enabled_flag_and_leaf_and_sizing() -> None:
     assert sizing.size(four, tool="reviewer.review_findings") == "medium"
     assert sizing.size(four, tool="reviewer.challenge_pairwise") == "small"
     assert sizing.size(four, tool="reviewer.check_consistency") == "small"
+
+
+def test_spot_check_min_one_large_follows_the_rule_pack() -> None:
+    """10d: `spot_check.min_one_large` false -> a tiny rate on a small pool samples nothing."""
+    pool = [_p("compliance", _f(f"F-{i:02d}", band="high")) for i in range(3)]
+    assert sample_spot_checks(pool, Decimal(0), "COR-1", large=True, min_one=True) != []
+    assert sample_spot_checks(pool, Decimal(0), "COR-1", large=True, min_one=False) == []
+
+
+def test_spot_check_pool_includes_earlier_no_challenge_targets() -> None:
+    """10d (RC-8): an earlier `no_challenge_raised` target is in the TR-8 pool even when its
+    band is not `high`."""
+    low = [_p("compliance", _f("F-LOW", band="low"))]
+    assert sample_spot_checks(low, Decimal(1), "COR-1", large=True) == []
+    picked = sample_spot_checks(low, Decimal(1), "COR-1", large=True, already_reviewed=["F-LOW"])
+    assert picked == ["F-LOW"]
+
+
+def test_round_for_counts_earlier_requests_only_and_stops_at_rounds_max() -> None:
+    """RC-6: round 2 after an earlier request's round 1; none past `rounds.max`."""
+    store = FakeStore({"F-A": [("RF-1", 1)], "F-B": [("RF-1", 1), ("RF-2", 2)]})
+    assert round_for(store, "F-NEW", correlation_id="COR-9", rounds_max=2) == RoundInfo()
+    assert round_for(store, "F-A", correlation_id="COR-9", rounds_max=2) == RoundInfo(2, "COR-1")
+    # a re-call of the request that wrote round 1 is still round 1
+    assert round_for(store, "F-A", correlation_id="COR-1", rounds_max=2) == RoundInfo()
+    assert round_for(store, "F-B", correlation_id="COR-9", rounds_max=2) is None
+
+
+def test_readiness_caps_reads_open_links_from_the_store() -> None:
+    """RC-15 over the store: only targets with an open link are capped."""
+    store = FakeStore({"F-A": [("RF-1", 1)], "F-B": [("RF-2", 1)]})
+    store.link_states[("RF-2", "F-B")] = "resolved_by_human"
+    fs = [_f("F-A", band="high"), _f("F-B", band="high"), _f("F-C")]
+    assert readiness_caps(fs, store) == {"F-A": "Check"}

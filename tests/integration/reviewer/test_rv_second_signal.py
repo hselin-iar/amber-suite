@@ -1,5 +1,6 @@
 """RC-19 / RC-20 with the fake checker (DOC3-RC §P.3.5 step 4, E33, E34): the checker is a second
-signal on `source_support` only; it never decides and never raises severity above review."""
+signal on `source_support` only; it never decides, and its disagreement carries the rule-pack
+severity `severity.reviewer_disagreement_rc19` (D-6)."""
 
 from __future__ import annotations
 
@@ -17,6 +18,7 @@ from tests.integration.reviewer.rv_model_harness import (
     ModelRun,
     gateway_over,
     replay_gateway,
+    run_model_tool,
 )
 from tests.integration.reviewer.rv_replays import (
     OWN_LEAD,
@@ -51,7 +53,8 @@ async def test_disagreement_routes_to_human() -> None:
     )
     assert payload.second_signal.checker_id == "minicheck-flan-t5-large"
     assert payload.second_signal.claim_sentences == 1
-    assert finding.severity == "review"  # severity.map says blocking; RC-19 caps at review
+    # DOC3 D-6: the rule-pack value `severity.reviewer_disagreement_rc19` (default blocking)
+    assert finding.severity == "blocking"
     assert finding.target_finding_ids == [T1]
     assert finding.evidence_ids == [OWN_LEAD]
     assert not any(f.type == "source_mismatch" for f in env.findings)
@@ -59,6 +62,25 @@ async def test_disagreement_routes_to_human() -> None:
     assert item.reason_code == "REVIEW_CHALLENGE"
     assert "RC-19" in env.review.reason_codes
     assert "RC-2" not in env.review.reason_codes
+
+
+@pytest.mark.asyncio
+async def test_rc19_severity_is_the_rule_pack_value() -> None:
+    """D-6: `severity.reviewer_disagreement_rc19` may be set to `review` (checker noise)."""
+    s = SCENARIOS[NAME]
+    gateway, replay = replay_gateway(NAME, profile_id(NAME))
+    run = await run_model_tool(
+        s.store(),
+        s.task,
+        tool=s.tool,
+        mode=s.mode,
+        llm=gateway,
+        private=s.private,
+        settings={**(s.settings or {}), "severity.reviewer_disagreement_rc19": "review"},
+    )
+    assert replay.remaining == 0
+    (finding,) = run.envelope.findings
+    assert (finding.type, finding.severity) == ("reviewer_disagreement", "review")
 
 
 def _interactions() -> list[dict[str, Any]]:

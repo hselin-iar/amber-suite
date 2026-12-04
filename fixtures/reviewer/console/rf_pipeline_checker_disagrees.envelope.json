@@ -18,7 +18,7 @@
    "version": "1"
   },
   {
-   "content_hash": "ce3018b9067f07e5f0232b4752debbd99ed8604444d28725d510d37cf9cd2b94",
+   "content_hash": "bd569112e05bae158c186db9802df6cccb3fe56a662eb6ec36e4fe1f1394918f",
    "kind": "config",
    "ref_id": "rulepack:reviewer",
    "version": "rc-0.3"
@@ -72,7 +72,7 @@
    "version": "rc-rubric-0.3"
   },
   {
-   "content_hash": "ce3018b9067f07e5f0232b4752debbd99ed8604444d28725d510d37cf9cd2b94",
+   "content_hash": "bd569112e05bae158c186db9802df6cccb3fe56a662eb6ec36e4fe1f1394918f",
    "kind": "config",
    "ref_id": "config/rulepacks/reviewer.yaml",
    "version": null
@@ -148,7 +148,7 @@
     ]
    },
    "reviewer_role": "procurement_manager",
-   "severity": "review",
+   "severity": "blocking",
    "statement": "The reviewer found supported for F-SYNLT0000000000000000000101; the checker labelled it unsupported. A person decides.",
    "subject_key": "SK-ZWEJG7HVHANZVVXMY4DVHBBUXB",
    "target_finding_ids": [
@@ -249,7 +249,7 @@
     ],
     "type": "object"
    },
-   "blocking": false,
+   "blocking": true,
    "deadline": null,
    "finding_ids": [
     "F-QI2PDZQU7YZXG3K3QFBSEOU2YE",
@@ -264,7 +264,7 @@
   }
  ],
  "request_id": "REQ-SYN-RV-10B",
- "result_id": "R-BUVEHZ7YUNU3YLLFK6BYF4ODM7",
+ "result_id": "R-H5MJSY74LQ4CIB2Z3VF7S32VDB",
  "review": {
   "decision_ref": null,
   "reason_codes": [
@@ -297,7 +297,7 @@
   "id": "reviewer_challenger",
   "version": "0.1.0"
  },
- "status": "complete",
+ "status": "needs_human",
  "summary": "1 targets reviewed. 1 flagged. 0 left for a person. Nothing was changed.",
  "valid_until": null
 }

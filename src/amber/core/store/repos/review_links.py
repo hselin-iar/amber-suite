@@ -11,14 +11,14 @@ from typing import Literal, cast
 
 from sqlalchemy import Connection, select, update
 
+from amber.core.coordinator.reviewer_trigger import LinkRow, LinkState
+from amber.core.store import schema as t
 from amber.core.store.engine import Store
 from amber.core.store.repos.results import FindingRepo
 from amber.core.store.schema_reviewer import reviewer_review_link as link
 from amber.core.store.scope import ScopeGuard
 
 __all__ = ["ReviewLinkRepo"]
-
-LinkState = Literal["open", "resolved_by_human", "cleared_by_rerun", "superseded"]
 
 
 class ReviewLinkRepo:
@@ -57,6 +57,61 @@ class ReviewLinkRepo:
             return None
         self._guard.check(row.scope_id)
         return cast(LinkState, row.state)
+
+    def links(self, target_finding_id: str) -> list[LinkRow]:
+        q = select(
+            link.c.review_finding_id,
+            link.c.round_no,
+            link.c.state,
+            link.c.correlation_id,
+            link.c.target_output_hash,
+            link.c.scope_id,
+        ).where(link.c.target_finding_id == target_finding_id)
+        with self._store.read() as conn:
+            rows = conn.execute(q.order_by(link.c.round_no, link.c.review_finding_id)).all()
+        out: list[LinkRow] = []
+        for r in rows:
+            self._guard.check(r.scope_id)
+            out.append(
+                LinkRow(
+                    str(r.review_finding_id),
+                    int(r.round_no),
+                    cast(LinkState, r.state),
+                    str(r.correlation_id),
+                    str(r.target_output_hash),
+                )
+            )
+        return out
+
+    async def dispute_if_open(self, review_finding_id: str, target_finding_id: str) -> bool:
+        """RC-21 in one transaction: the link's state is read and `dispute_state='disputed'`
+        written on the target only while the link is open (or the reviewer stored none)."""
+
+        def op(conn: Connection) -> bool:
+            row = conn.execute(
+                select(link.c.state, link.c.scope_id).where(
+                    link.c.review_finding_id == review_finding_id,
+                    link.c.target_finding_id == target_finding_id,
+                )
+            ).one_or_none()
+            if row is not None:
+                self._guard.check(row.scope_id)
+                if row.state != "open":
+                    return False
+            scope_id = conn.execute(
+                select(t.finding.c.scope_id).where(t.finding.c.finding_id == target_finding_id)
+            ).scalar_one_or_none()
+            if scope_id is None:
+                raise KeyError(target_finding_id)
+            self._guard.check_write(scope_id)
+            conn.execute(
+                update(t.finding)
+                .where(t.finding.c.finding_id == target_finding_id)
+                .values(dispute_state="disputed")
+            )
+            return True
+
+        return await self._store.write(op)
 
     async def set_link_state(
         self, review_finding_id: str, target_finding_id: str, state: LinkState

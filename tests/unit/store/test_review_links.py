@@ -210,3 +210,46 @@ async def test_a_settled_review_finding_never_reopens_the_dispute(store: Store) 
     again = await apply_review_effects(_disputing("RF-1", target), repo)
     assert again.disputed == []
     assert _dispute(store, target) == "resolved"
+
+
+@pytest.mark.asyncio
+async def test_dispute_if_open_checks_and_writes_in_one_transaction(store: Store) -> None:
+    """10d: the link-state check and the dispute write are one `store.write`."""
+    target = await _plant(store)
+    await _link(store, "RF-1", target)
+    repo = ReviewLinkRepo(store, _guard(OWNER))
+    writes = 0
+    real = store.write
+
+    async def counting(op: Any) -> Any:
+        nonlocal writes
+        writes += 1
+        return await real(op)
+
+    store.write = counting  # type: ignore[method-assign]
+    assert await repo.dispute_if_open("RF-1", target) is True
+    assert writes == 1
+    assert _dispute(store, target) == "disputed"
+    await repo.set_link_state("RF-1", target, "resolved_by_human")
+    await repo.set_dispute_state(target, "resolved")
+    assert await repo.dispute_if_open("RF-1", target) is False
+    assert _dispute(store, target) == "resolved"
+    # a review finding with no stored link (code-lane flag) still disputes
+    assert await repo.dispute_if_open("RF-NEW", target) is True
+
+
+@pytest.mark.asyncio
+async def test_links_lists_every_state_and_is_scope_checked(store: Store) -> None:
+    target = await _plant(store)
+    await _link(store, "RF-1", target)
+    await _link(store, "RF-2", target, round_no=2)
+    repo = ReviewLinkRepo(store, _guard(OWNER))
+    await repo.set_link_state("RF-1", target, "superseded")
+    rows = repo.links(target)
+    assert [(r.review_finding_id, r.round_no, r.state, r.correlation_id) for r in rows] == [
+        ("RF-1", 1, "superseded", "COR-1"),
+        ("RF-2", 2, "open", "COR-2"),
+    ]
+    assert rows[0].target_output_hash == "h1"
+    with pytest.raises(ScopeViolation):
+        ReviewLinkRepo(store, _guard(OTHER)).links(target)

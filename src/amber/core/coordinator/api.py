@@ -24,7 +24,7 @@ from amber.core.contract.base import SpecialistId, TaskSize
 from amber.core.contract.envelope import Access, Envelope, ErrorItem, Request, SpecialistRef
 from amber.core.contract.events import BudgetRemaining
 from amber.core.contract.ids import digest26
-from amber.core.contract.registries import ErrorCode
+from amber.core.contract.registries import DecisionKind, ErrorCode
 from amber.core.coordinator import sizing
 from amber.core.coordinator.assemble import assemble_package
 from amber.core.coordinator.controls import (
@@ -45,7 +45,7 @@ from amber.core.coordinator.plans import (
     PlanTemplate,
     node_id_for,
 )
-from amber.core.coordinator.reviewer_trigger import ReviewEffectsStore
+from amber.core.coordinator.reviewer_trigger import ReviewEffectsStore, resolve_by_human
 from amber.core.coordinator.scheduler import LiveRun, RequestMemory, Scheduler, error_item
 from amber.core.events.emit import Emitter, EventLog
 from amber.core.events.reducer import fold
@@ -167,6 +167,7 @@ class Coordinator:
             run_child=self._run_child,
             review_store=review_store,
         )
+        self._review_store = review_store
         self._memory: dict[str, RequestMemory] = {}
         self._runs: dict[str, LiveRun] = {}
         self._gate_owner: dict[str, str] = {}
@@ -428,6 +429,57 @@ class Coordinator:
         self._results[package.result_id] = package
         self._result_access[package.result_id] = live.access
         return package
+
+    # --- review challenges (DOC3-reviewer_challenger §P.3.6, RC-21) ----------------------------
+
+    async def resolve_review_challenge(
+        self,
+        *,
+        target_finding_id: str,
+        review_finding_id: str,
+        decision_id: str,
+        scope_ids: frozenset[str],
+        actor: str,
+    ) -> bool:
+        """A person answered a REVIEW_CHALLENGE (`HumanDecision` dispute_resolution): the link
+        becomes `resolved_by_human`, the target's dispute `resolved` once no link stays open,
+        and `decision.recorded` + `finding.recomputed` are emitted. False, writing and emitting
+        nothing, when the link already left `open` (superseded or cleared meanwhile)."""
+        if self._review_store is None:
+            raise RuntimeError("no review store wired: a review challenge cannot be resolved")
+        store = self._review_store(scope_ids)
+        row = next(
+            (r for r in store.links(target_finding_id) if r.review_finding_id == review_finding_id),
+            None,
+        )
+        if row is None or not await resolve_by_human(
+            store, target_finding_id, review_finding_id=review_finding_id
+        ):
+            return False
+        emitter = Emitter.for_run(
+            self.log,
+            run_id=CONTROL_STREAM,
+            request_id=decision_id,
+            correlation_id=row.correlation_id,
+            scope_id="system",
+            clock=self.wiring.clock,
+            actor=actor,
+        )
+        emitter.emit(
+            "decision.recorded",
+            {"decision_id": decision_id, "kind": DecisionKind.DISPUTE_RESOLUTION.value},
+        )
+        # the target's output is unchanged (only its dispute state moved): early cutoff
+        emitter.emit(
+            "finding.recomputed",
+            {
+                "finding_id": target_finding_id,
+                "output_hash_before": row.target_output_hash,
+                "output_hash_after": row.target_output_hash,
+                "early_cutoff": True,
+            },
+        )
+        return True
 
     # --- controls ------------------------------------------------------------------------------
 

@@ -246,6 +246,18 @@ class ReviewerSpecialist(BaseSpecialist):
             assert isinstance(task, ChallengePairwiseTask)
             self._pre_pairwise(task, cfg, reader, ctx, state, factory)
         state.factory = factory
+        if state.items and ctx.profile.flags.get("reviewer.enabled", True) is False:
+            # A2: the coordinator sent these targets to a person; only the code lane runs
+            for key in sorted(state.items):
+                state.checks_run.append(
+                    _check(
+                        ids.A2_DISABLED,
+                        "skipped",
+                        key,
+                        "reviewer.enabled is false: no model review (the target went to a person)",
+                    )
+                )
+            state.items.clear()
         if state.items:
             state.heterogeneity = self._heterogeneity(task, ctx, state)
         return state
