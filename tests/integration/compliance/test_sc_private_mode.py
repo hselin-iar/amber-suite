@@ -19,9 +19,8 @@ import pytest
 from amber.core.agent.loop import AgentLoop, register_agentic_runner
 from amber.core.contract import Access
 from amber.core.contract.registries import ErrorCode
-from amber.core.llm import LLMGateway, load_models
 from amber.core.store import ScopeGuard, open_store, sqlite_url
-from amber.core.wiring import CONFIG_ROOT, StoreHandle
+from amber.core.wiring import StoreHandle
 from amber.specialists.compliance.rules.release import apply_sc14
 from amber.specialists.compliance.specialist import ComplianceSpecialist
 from tests.conftest import NetworkBlockedError
@@ -103,12 +102,13 @@ async def test_compliance_private_profile_network_off_and_model_unavailable(
         )
         sh = StoreHandle(store, guard, "SCOPE-1")
 
+        priv_gw, _ = make_gateway(standard_models(), "private", FakeOpenAIServer())
         # 1) Private LOCAL_ONLY blocks ONLINE mode
         ctx_online, _ = make_integration_context(
             tmp_path / "online",
             scenario=priv_scenario,
             mode="pipeline",
-            llm=LLMGateway(load_models(CONFIG_ROOT / "models.yaml"), "cloud"),
+            llm=priv_gw,
             store=sh,
             docs=docs,
             verifier=verifier,
@@ -123,12 +123,12 @@ async def test_compliance_private_profile_network_off_and_model_unavailable(
         assert env_online.status == "blocked"
         assert env_online.findings == []
 
-        # 2) Private pipeline OFFLINE_SNAPSHOT runs offline cleanly with zero sockets
+        # 2) Private pipeline OFFLINE_SNAPSHOT runs offline cleanly with zero sockets & apply_sc14
         ctx_pipe, _ = make_integration_context(
             tmp_path / "pipe",
             scenario=priv_scenario,
             mode="pipeline",
-            llm=LLMGateway(load_models(CONFIG_ROOT / "models.yaml"), "cloud"),
+            llm=priv_gw,
             store=sh,
             docs=docs,
             verifier=verifier,
@@ -140,7 +140,13 @@ async def test_compliance_private_profile_network_off_and_model_unavailable(
             ctx_pipe,
         )
         assert env_pipe.status == "complete", env_pipe.errors
+        assert env_pipe.findings
+        assert env_pipe.evidence
         assert all(ev.verified for ev in env_pipe.evidence)
+        assert any(
+            f.type.startswith("verdict_") and "apply_sc14" in f.confidence.method
+            for f in env_pipe.findings
+        )
 
         # 3) Dead local LLM endpoint -> MODEL_UNAVAILABLE with zero cloud fallback
         register_agentic_runner(AgentLoop)

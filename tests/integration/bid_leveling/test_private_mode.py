@@ -27,7 +27,9 @@ from amber.specialists.bid_leveling.prompts import (
     BID_LEVELING_PROMPTS,
     BL_LOCAL_MODELS,
     RecordTermLocalArgs,
+    bid_leveling_local_schemas,
     parse_local_record_term,
+    write_local_schemas,
 )
 from tests.conftest import NetworkBlockedError
 from tests.integration.bid_leveling.replays import make_harness, syn_p1_docs, syn_p1_task
@@ -79,10 +81,16 @@ def test_local_prompts_and_schemas_pass_local_safe_lint() -> None:
         assert p.version == 1
         assert "Never" in p.text
 
+    assert write_local_schemas(check=True) == []
+    assert sorted(p.name for p in SCHEMAS_LOCAL.glob("bid_leveling_*.json")) == sorted(
+        f"{k}.json" for k in BL_LOCAL_MODELS
+    )
+    generated = bid_leveling_local_schemas()
     for schema_name in BL_LOCAL_MODELS:
         path = SCHEMAS_LOCAL / f"{schema_name}.json"
         assert path.is_file(), f"missing {path}"
         loaded = json.loads(path.read_text(encoding="utf-8"))
+        assert loaded == generated[schema_name]
         assert "confidence" not in loaded.get("properties", {})
         assert local_safe.lint(loaded) == []
 
@@ -92,11 +100,13 @@ def test_local_prompts_and_schemas_pass_local_safe_lint() -> None:
         polarity="conditional",
         fields_json=json.dumps({"series_id": "WPU11", "cap_pct": "0.10"}),
         clause_ids=["CL-1"],
+        agreement="0.75",
         evidence_ids=["EV-1"],
     )
     lifted = parse_local_record_term(local_term)
     assert lifted.taxonomy_code == "C-ESC"
     assert lifted.fields["series_id"] == "WPU11"
+    assert str(lifted.agreement) == "0.75"
 
 
 def test_two_step_format_and_private_offline_gateway() -> None:

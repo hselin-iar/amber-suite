@@ -41,6 +41,8 @@ CODE_FINDING_TYPES = frozenset(
         "procurement_check",
         "need_by_date",
         "delivery_risk_class",
+        "item_unlinked",
+        "logic_cycle",
         "scenario_result",
         "finish_effect",
         "risk_analysis",
@@ -97,7 +99,9 @@ def test_private_network_off_code_findings_bit_identical_to_cloud(
             if f.type in CODE_FINDING_TYPES
         }
 
-    assert _code_hashes(env_priv) == _code_hashes(env_cloud)
+    hashes_priv = _code_hashes(env_priv)
+    assert hashes_priv
+    assert hashes_priv == _code_hashes(env_cloud)
 
 
 def test_private_model_unavailable_keeps_check_schedule_health(

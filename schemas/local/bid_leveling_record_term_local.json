@@ -2,6 +2,11 @@
   "additionalProperties": false,
   "description": "Flat local-safe record_term schema (`fields_json` string parsed into TERM_FIELD_MODELS).",
   "properties": {
+    "agreement": {
+      "default": "1.0",
+      "title": "Agreement",
+      "type": "string"
+    },
     "bidder_id": {
       "title": "Bidder Id",
       "type": "string"
