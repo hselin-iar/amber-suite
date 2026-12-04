@@ -1,0 +1,400 @@
+{
+  "$defs": {
+    "EvalFieldScore": {
+      "additionalProperties": false,
+      "properties": {
+        "field_type": {
+          "title": "Field Type",
+          "type": "string"
+        },
+        "score": {
+          "enum": [
+            "exact",
+            "tolerance_ok",
+            "wrong",
+            "omitted",
+            "hallucinated"
+          ],
+          "title": "Score",
+          "type": "string"
+        }
+      },
+      "required": [
+        "field_type",
+        "score"
+      ],
+      "title": "EvalFieldScore",
+      "type": "object"
+    },
+    "EvalItemResult": {
+      "additionalProperties": false,
+      "description": "One emitted finding, or one gold key with no finding (`finding_type` None).",
+      "properties": {
+        "claims_first_pass_verified": {
+          "default": 0,
+          "title": "Claims First Pass Verified",
+          "type": "integer"
+        },
+        "claims_total": {
+          "default": 0,
+          "title": "Claims Total",
+          "type": "integer"
+        },
+        "correct": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Correct"
+        },
+        "dangerous_error": {
+          "default": false,
+          "title": "Dangerous Error",
+          "type": "boolean"
+        },
+        "field_scores": {
+          "items": {
+            "$ref": "#/$defs/EvalFieldScore"
+          },
+          "title": "Field Scores",
+          "type": "array"
+        },
+        "finding_type": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Finding Type"
+        },
+        "json_valid_after_repair": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Json Valid After Repair"
+        },
+        "json_valid_first_try": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Json Valid First Try"
+        },
+        "outcome_digest": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Outcome Digest"
+        },
+        "severity": {
+          "anyOf": [
+            {
+              "enum": [
+                "info",
+                "review",
+                "blocking"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Severity"
+        },
+        "subject_key": {
+          "title": "Subject Key",
+          "type": "string"
+        },
+        "unsupported_claims": {
+          "default": 0,
+          "title": "Unsupported Claims",
+          "type": "integer"
+        },
+        "wrong_valid_schema": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Wrong Valid Schema"
+        }
+      },
+      "required": [
+        "subject_key",
+        "finding_type",
+        "severity",
+        "outcome_digest",
+        "correct"
+      ],
+      "title": "EvalItemResult",
+      "type": "object"
+    },
+    "LatencySample": {
+      "additionalProperties": false,
+      "properties": {
+        "cold": {
+          "default": false,
+          "title": "Cold",
+          "type": "boolean"
+        },
+        "cost_usd": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cost Usd"
+        },
+        "end_to_end_ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "End To End Ms"
+        },
+        "per_llm_call_ms": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Per Llm Call Ms",
+          "type": "array"
+        },
+        "repairs": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Repairs"
+        },
+        "specialist_run_ms": {
+          "title": "Specialist Run Ms",
+          "type": "integer"
+        },
+        "tokens_used": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tokens Used"
+        },
+        "tool_calls": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tool Calls"
+        }
+      },
+      "required": [
+        "per_llm_call_ms",
+        "specialist_run_ms"
+      ],
+      "title": "LatencySample",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "abstained": {
+      "title": "Abstained",
+      "type": "boolean"
+    },
+    "case_answerable": {
+      "title": "Case Answerable",
+      "type": "boolean"
+    },
+    "case_id": {
+      "title": "Case Id",
+      "type": "string"
+    },
+    "correlation_id": {
+      "title": "Correlation Id",
+      "type": "string"
+    },
+    "ctx_tokens": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Ctx Tokens"
+    },
+    "eval_run_id": {
+      "title": "Eval Run Id",
+      "type": "string"
+    },
+    "items": {
+      "items": {
+        "$ref": "#/$defs/EvalItemResult"
+      },
+      "title": "Items",
+      "type": "array"
+    },
+    "latency": {
+      "$ref": "#/$defs/LatencySample"
+    },
+    "mode": {
+      "enum": [
+        "agentic",
+        "pipeline"
+      ],
+      "title": "Mode",
+      "type": "string"
+    },
+    "profile_hash": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Profile Hash",
+      "type": "string"
+    },
+    "prompt_version": {
+      "title": "Prompt Version",
+      "type": "string"
+    },
+    "repeat": {
+      "maximum": 5,
+      "minimum": 1,
+      "title": "Repeat",
+      "type": "integer"
+    },
+    "rule_pack_version": {
+      "title": "Rule Pack Version",
+      "type": "string"
+    },
+    "run_id": {
+      "title": "Run Id",
+      "type": "string"
+    },
+    "specialist": {
+      "enum": [
+        "bid_leveling",
+        "spec_submittal_compliance",
+        "schedule_delivery_risk",
+        "lead_time_prediction",
+        "vendor_prequalification",
+        "product_discovery",
+        "vendor_discovery",
+        "reviewer_challenger",
+        "private_deployment"
+      ],
+      "title": "Specialist",
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "complete",
+        "partial",
+        "abstained",
+        "needs_human",
+        "blocked",
+        "error"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "tokens_per_s": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Tokens Per S"
+    },
+    "vram_peak_mb": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Vram Peak Mb"
+    }
+  },
+  "required": [
+    "eval_run_id",
+    "case_id",
+    "specialist",
+    "repeat",
+    "case_answerable",
+    "status",
+    "abstained",
+    "run_id",
+    "correlation_id",
+    "profile_hash",
+    "prompt_version",
+    "rule_pack_version",
+    "mode",
+    "items",
+    "latency"
+  ],
+  "title": "EvalCaseResult",
+  "type": "object"
+}
