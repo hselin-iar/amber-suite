@@ -13,11 +13,17 @@ export interface LinkTableProps {
 
 const features = tableFeatures({});
 
+type LinkConfirmState =
+  | { status: "pending"; activity: string }
+  | { status: "confirmed"; activity: string }
+  | { status: "failed"; activity: string; error: string };
+
 export function LinkTable({ links, onConfirmLink }: LinkTableProps) {
   const [selectedRowKey, setSelectedRowKey] = useState<string | null>(null);
   const [chosenActivity, setChosenActivity] = useState("");
   const [rationale, setRationale] = useState("");
-  const [confirmedKeys, setConfirmedKeys] = useState<Record<string, string>>({});
+  const [submissions, setSubmissions] = useState<Record<string, LinkConfirmState>>({});
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   const columns = useMemo(() => {
     const h = createColumnHelper<typeof features, LinkRowModel>();
@@ -39,8 +45,16 @@ export function LinkTable({ links, onConfirmLink }: LinkTableProps) {
         header: "Status",
         cell: (c) => {
           const r = c.row.original;
-          const confirmed = confirmedKeys[r.key];
-          if (confirmed) return <StatusChip status="answered" label={`confirmed (${confirmed})`} />;
+          const sub = submissions[r.key];
+          if (sub?.status === "pending") {
+            return <StatusChip status="pending" label={`pending (${sub.activity})`} />;
+          }
+          if (sub?.status === "confirmed") {
+            return <StatusChip status="answered" label={`confirmed (${sub.activity})`} />;
+          }
+          if (sub?.status === "failed") {
+            return <StatusChip status="blocking" label={`failed (${sub.activity})`} />;
+          }
           return (
             <StatusChip
               status={r.linkStatus === "unlinked" ? "blocked" : r.weak ? "review" : "complete"}
@@ -54,6 +68,7 @@ export function LinkTable({ links, onConfirmLink }: LinkTableProps) {
         header: "Alternates / Action",
         cell: (c) => {
           const r = c.row.original;
+          const sub = submissions[r.key];
           return (
             <div className="sp-kpi-row">
               {r.alternates.length > 0 && <span className="note mono">{r.alternates.join(", ")}</span>}
@@ -62,20 +77,23 @@ export function LinkTable({ links, onConfirmLink }: LinkTableProps) {
                   type="button"
                   className="btn"
                   data-testid={`confirm-link-btn-${r.itemId}`}
+                  disabled={sub?.status === "pending"}
                   onClick={() => {
                     setSelectedRowKey(r.key);
                     setChosenActivity(r.activityRef ?? r.alternates[0] ?? "");
+                    setSubmitError(null);
                   }}
                 >
                   Confirm link
                 </button>
               )}
+              {sub?.status === "failed" && <span className="note">{sub.error}</span>}
             </div>
           );
         },
       }),
     ]);
-  }, [confirmedKeys]);
+  }, [submissions]);
 
   const table = useTable({ features, columns, data: links });
   const activeRow = links.find((l) => l.key === selectedRowKey) ?? null;
@@ -121,21 +139,46 @@ export function LinkTable({ links, onConfirmLink }: LinkTableProps) {
         <form
           className="sp-quote-box"
           data-testid="confirm-link-form"
-          onSubmit={(ev) => {
+          onSubmit={async (ev) => {
             ev.preventDefault();
+            const openItemId = activeRow.openItem?.open_item_id;
+            const scheduleVersionId = activeRow.scheduleVersionId;
+            if (!openItemId || !scheduleVersionId || !onConfirmLink) {
+              const reason = !openItemId
+                ? "No LINK_UNCONFIRMED open item from server."
+                : !scheduleVersionId
+                  ? "No schedule_version_id recorded on envelope."
+                  : "Link confirmation handler unavailable.";
+              setSubmitError(reason);
+              setSubmissions((prev) => ({
+                ...prev,
+                [activeRow.key]: { status: "failed", activity: chosenActivity, error: reason },
+              }));
+              return;
+            }
+            const rowKey = activeRow.key;
+            const activity = chosenActivity;
             const payload: LinkConfirmationDecision = {
               item_id: activeRow.itemId,
               chain_stage: activeRow.chainStage as LinkConfirmationDecision["chain_stage"],
-              activity_ref: chosenActivity,
-              schedule_version_id: activeRow.scheduleVersionId ?? "sched-v1",
+              activity_ref: activity,
+              schedule_version_id: scheduleVersionId,
               rationale: rationale || undefined,
             };
-            setConfirmedKeys((prev) => ({ ...prev, [activeRow.key]: chosenActivity }));
-            void onConfirmLink?.(activeRow.openItem?.open_item_id ?? activeRow.findingId, payload);
+            setSubmitError(null);
+            setSubmissions((prev) => ({ ...prev, [rowKey]: { status: "pending", activity } }));
             setSelectedRowKey(null);
+            try {
+              await Promise.resolve(onConfirmLink(openItemId, payload));
+              setSubmissions((prev) => ({ ...prev, [rowKey]: { status: "confirmed", activity } }));
+            } catch (err) {
+              const msg = err instanceof Error ? err.message : "Confirmation failed";
+              setSubmissions((prev) => ({ ...prev, [rowKey]: { status: "failed", activity, error: msg } }));
+            }
           }}
         >
           <strong>Confirm link for {activeRow.itemId} ({activeRow.chainStage})</strong>
+          {submitError && <p className="note" role="alert">{submitError}</p>}
           <label className="field">
             <span>Activity ref</span>
             <input

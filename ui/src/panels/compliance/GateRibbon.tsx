@@ -27,7 +27,16 @@ export function GateRibbon({ gates, onSelectRequirement }: GateRibbonProps) {
               onClick={() => g.requirementId && onSelectRequirement?.(g.requirementId)}
               disabled={!g.requirementId}
             >
-              <StatusChip status={g.effect === "blocking" ? "blocking" : "review"} label={g.ruleId} />
+              <StatusChip
+                status={
+                  g.effect === "blocked"
+                    ? "blocking"
+                    : g.effect === "needs_human" || g.effect === "partial"
+                      ? "review"
+                      : "abstained"
+                }
+                label={g.ruleId}
+              />
               <span>{g.effect}</span>
               {g.requirementId && <span className="mono">({g.requirementId})</span>}
             </button>

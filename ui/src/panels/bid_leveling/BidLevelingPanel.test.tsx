@@ -47,7 +47,7 @@ function makeBidEnvelope(redacted = false): Envelope {
         document_id: "DOC-BID-A",
         document_version_hash: "sha-bid-a",
         content_hash: "c-bid-a1",
-        quote: redacted ? "[REDACTED]" : "Switchgear line L-1: $120,000",
+        quote: redacted ? "[REDACTED:price]" : "Switchgear line L-1: $120,000",
         verified: true,
         locator: { page: 2, bbox: [20, 40, 200, 54], table_id: "T1", row: 1 },
         verifier_log: { V1: "pass", compute_leveling: "1.0.0" },
@@ -75,7 +75,7 @@ function makeBidEnvelope(redacted = false): Envelope {
         type: "adjustment",
         subject_key: "SK-ADJ-A1",
         severity: "review",
-        statement: redacted ? "[REDACTED]" : "Estimated plug on L-2",
+        statement: redacted ? "[REDACTED:price]" : "Estimated plug on L-2",
         confidence: { kind: "judgment", method: "code", calibration: "uncalibrated", band: "medium" },
         evidence_ids: ["E-BID-A1"],
         values: redacted ? [{ field: "low_amount", status: "missing", value: null }] : [],
@@ -86,8 +86,8 @@ function makeBidEnvelope(redacted = false): Envelope {
           bucket: "estimated",
           computation_id: "CMP-BL-A",
           currency: "USD",
-          low_amount: redacted ? "[REDACTED]" : 15000,
-          high_amount: redacted ? "[REDACTED]" : 25000,
+          low_amount: redacted ? "[REDACTED:price]" : 15000,
+          high_amount: redacted ? "[REDACTED:price]" : 25000,
           plug_basis: "P4_human",
         },
       },
@@ -96,7 +96,7 @@ function makeBidEnvelope(redacted = false): Envelope {
         type: "leveled_range",
         subject_key: "SK-RANGE-A",
         severity: "info",
-        statement: redacted ? "[REDACTED]" : "BID-A leveled range",
+        statement: redacted ? "[REDACTED:price]" : "BID-A leveled range",
         confidence: { kind: "judgment", method: "code", calibration: "uncalibrated", band: "high" },
         evidence_ids: ["E-BID-A1"],
         values: redacted ? [{ field: "leveled_low_amount", status: "missing", value: null }] : [],
@@ -109,12 +109,12 @@ function makeBidEnvelope(redacted = false): Envelope {
           computation_id: "CMP-BL-A",
           range_open: true,
           unpriced_line_count: 1,
-          base_price_amount: redacted ? "[REDACTED]" : 120000,
-          stated_adjustment_amount: redacted ? "[REDACTED]" : 0,
-          estimated_adjustment_low_amount: redacted ? "[REDACTED]" : 15000,
-          estimated_adjustment_high_amount: redacted ? "[REDACTED]" : 25000,
-          leveled_low_amount: redacted ? "[REDACTED]" : 135000,
-          leveled_high_amount: redacted ? "[REDACTED]" : 145000,
+          base_price_amount: redacted ? "[REDACTED:price]" : 120000,
+          stated_adjustment_amount: redacted ? "[REDACTED:price]" : 0,
+          estimated_adjustment_low_amount: redacted ? "[REDACTED:price]" : 15000,
+          estimated_adjustment_high_amount: redacted ? "[REDACTED:price]" : 25000,
+          leveled_low_amount: redacted ? "[REDACTED:price]" : 135000,
+          leveled_high_amount: redacted ? "[REDACTED:price]" : 145000,
           adjustment_finding_ids: ["F-ADJ-A1"],
         },
       },
@@ -137,7 +137,7 @@ function makeBidEnvelope(redacted = false): Envelope {
         type: "commercial_risk",
         subject_key: "SK-COMM-A",
         severity: "review",
-        statement: redacted ? "[REDACTED]" : "PPI escalation clause",
+        statement: redacted ? "[REDACTED:price]" : "PPI escalation clause",
         confidence: { kind: "extraction", method: "code", calibration: "uncalibrated", band: "medium" },
         evidence_ids: [],
         values: redacted ? [{ field: "exposure_trend_amount", status: "missing", value: null }] : [],
@@ -146,9 +146,9 @@ function makeBidEnvelope(redacted = false): Envelope {
           bidder_id: "BID-A",
           c_code: "C-ESC",
           escalation_index_series_id: "WPU117",
-          exposure_low_amount: redacted ? "[REDACTED]" : 1000,
-          exposure_trend_amount: redacted ? "[REDACTED]" : 3000,
-          exposure_high_amount: redacted ? "[REDACTED]" : 5000,
+          exposure_low_amount: redacted ? "[REDACTED:price]" : 1000,
+          exposure_trend_amount: redacted ? "[REDACTED:price]" : 3000,
+          exposure_high_amount: redacted ? "[REDACTED:price]" : 5000,
           proxy: true,
           index_values_preliminary: true,
           severity_basis: "rule",
@@ -169,7 +169,7 @@ function makeBidEnvelope(redacted = false): Envelope {
           screen_id: "PS-WB-ABS",
           benchmark_kind: "estimate",
           benchmark_n: 4,
-          distance_pct: redacted ? "[REDACTED]" : -22.5,
+          distance_pct: redacted ? "[REDACTED:price]" : -22.5,
           threshold: -20,
           fired: true,
           computation_id: "CMP-SCR-A",
@@ -260,6 +260,13 @@ describe("BidLevelingPanel", () => {
     const env = makeBidEnvelope(true);
     const model = selectBidLevelingPanel(env, [], initialState("RUN-BL-1"), () => null);
     expect(model.priceHidden).toBe(true);
+
+    // Statement text containing "redact" alone must NOT trigger price redaction when values/payload are unredacted.
+    const proseEnv = makeBidEnvelope(false);
+    proseEnv.findings[0]!.statement = "Vendor note discusses redaction policy without price";
+    const proseModel = selectBidLevelingPanel(proseEnv, [], initialState("RUN-BL-1"), () => null);
+    expect(proseModel.priceHidden).toBe(false);
+    expect(proseModel.rangeBars[0]!.leveledLowAmount).toBe(135000);
 
     render(
       <LevelingPanel

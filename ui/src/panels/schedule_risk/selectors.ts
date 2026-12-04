@@ -114,7 +114,7 @@ export interface ScheduleRiskPanelModel {
   findingsById: Record<string, Finding>;
 }
 
-const WEAK_LINK_BASES = new Set(["text_only", "assumed_milestone", "unconfirmed", "fuzzy_name"]);
+const WEAK_LINK_BASES = new Set(["name_similarity_only", "model_inference"]);
 
 function asObj(v: unknown): Record<string, unknown> {
   return v !== null && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
@@ -260,9 +260,9 @@ export function selectScheduleRiskPanel(
       const item = getItem(il.item_id);
       item.links.push({ ...il, findingId: f.finding_id, evidenceIds: f.evidence_ids });
       const weak =
-        il.link_status === "proposed" &&
-        (WEAK_LINK_BASES.has(String(il.link_basis)) ||
-          (il.agreement !== null && il.agreement !== undefined && Number(il.agreement) < 0.7));
+        il.link_status === "proposed" ||
+        WEAK_LINK_BASES.has(String(il.link_basis)) ||
+        (il.agreement !== null && il.agreement !== undefined && Number(il.agreement) < 0.7);
       links.push({
         key: `${il.item_id}-${il.chain_stage}-${il.activity_ref}`,
         findingId: f.finding_id,

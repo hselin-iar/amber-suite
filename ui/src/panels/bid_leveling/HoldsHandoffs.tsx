@@ -48,7 +48,13 @@ export function HoldsHandoffs({
           {holdsAndGates.map((g) => (
             <StatusChip
               key={`${g.seq}-${g.ruleId}`}
-              status={g.effect === "blocking" ? "blocking" : "review"}
+              status={
+                g.effect === "blocked"
+                  ? "blocking"
+                  : g.effect === "needs_human" || g.effect === "partial"
+                    ? "review"
+                    : "abstained"
+              }
               label={`${g.ruleId}${g.bidderId ? ` (${g.bidderId})` : ""}: ${g.effect}`}
             />
           ))}

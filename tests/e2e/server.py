@@ -34,6 +34,7 @@ from amber.core.events import MemoryEventLog
 from amber.servers.auth import ApiKeys, Principal
 from amber.servers.http_app import create_app
 from tests.e2e import console_fixtures as fx
+from tests.e2e import track_b_fixtures as tb_fx
 from tests.integration.coordinator.harness import (
     OPERATOR,
     ToyWiring,
@@ -77,12 +78,14 @@ def build() -> tuple[FastAPI, Live]:
     )
     log = MemoryEventLog()
     env = fx.review_envelope()
+    recorded: dict[str, Envelope] = {env.result_id: env}
+    track_b_meta = tb_fx.preload_track_b(log, recorded)
     coord = ConsoleCoordinator(
         ToyWiring(),
         log=log,
         active_profile="cloud",
         registry={s.id: s for s in (bl, lt)},
-        recorded={env.result_id: env},
+        recorded=recorded,
     )
     fx.review_events(log, env)
     live = Live(coord, log)
@@ -95,28 +98,66 @@ def build() -> tuple[FastAPI, Live]:
             return await call_next(http)
         raw = await http.body()
         body: dict[str, Any] = json.loads(raw or b"{}")
-        if body.get("command") != "answer_open_item":
+        cmd = body.get("command")
+        if cmd not in ("answer_open_item", "inject_revision"):
             return await call_next(_replay(http, raw))
         cid = str(body.get("command_id", ""))
         if cid in answered:
             return JSONResponse(answered[cid])
         args: dict[str, Any] = body.get("args") or {}
-        if args.get("open_item_id") != fx.OPEN_ITEM_ID or not isinstance(args.get("answer"), dict):
-            result: dict[str, Any] = {
+        if cmd == "inject_revision":
+            run_id = str(body.get("run_id") or "")
+            if run_id not in track_b_meta:
+                return JSONResponse(
+                    {
+                        "command_id": cid,
+                        "command": "inject_revision",
+                        "state": "rejected",
+                        "reason": "unknown run_id for inject_revision",
+                        "detail": {},
+                    }
+                )
+            addendum_ref = str(args.get("addendum_ref") or "REV-2")
+            tb_fx.emit_inject_revision(log, track_b_meta[run_id], addendum_ref=addendum_ref)
+            result = {
                 "command_id": cid,
-                "command": "answer_open_item",
-                "state": "rejected",
-                "reason": "unknown open item or missing answer",
-                "detail": {},
+                "command": "inject_revision",
+                "state": "applied",
+                "reason": None,
+                "detail": {"addendum_ref": addendum_ref, "stand_in": True},
             }
+            answered[cid] = result
             return JSONResponse(result)
-        fx.answer_events(log, env, "human:e2e")
+        oi_id = args.get("open_item_id")
+        if oi_id == fx.OPEN_ITEM_ID and isinstance(args.get("answer"), dict):
+            fx.answer_events(log, env, "human:e2e")
+            dec_id = fx.DECISION_ID
+        else:
+            matched_run = next(
+                (
+                    m
+                    for m in track_b_meta.values()
+                    if any(oi.open_item_id == oi_id for oi in m["env"].open_items)
+                ),
+                None,
+            )
+            if matched_run is None or not isinstance(args.get("answer"), dict):
+                return JSONResponse(
+                    {
+                        "command_id": cid,
+                        "command": "answer_open_item",
+                        "state": "rejected",
+                        "reason": "unknown open item or missing answer",
+                        "detail": {},
+                    }
+                )
+            dec_id = tb_fx.emit_open_item_answer(log, matched_run, str(oi_id))
         result = {
             "command_id": cid,
             "command": "answer_open_item",
             "state": "applied",
             "reason": None,
-            "detail": {"decision_id": fx.DECISION_ID, "stand_in": True},
+            "detail": {"decision_id": dec_id, "stand_in": True},
         }
         answered[cid] = result
         return JSONResponse(result)

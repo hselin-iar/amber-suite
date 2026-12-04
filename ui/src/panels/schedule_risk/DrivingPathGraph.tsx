@@ -43,8 +43,7 @@ export function DrivingPathGraph({ items, cycles, traceSummaries, projectFinishR
   const seen = new Set<string>();
 
   items.forEach((item, rowIdx) => {
-    const refs = item.finishEffects[0]?.driving_path_activity_refs ?? [];
-    const chain = refs.length > 0 ? refs : item.links.map((l) => l.activity_ref);
+    const chain = item.finishEffects[0]?.driving_path_activity_refs ?? [];
     chain.forEach((actRef, colIdx) => {
       if (!seen.has(actRef)) {
         seen.add(actRef);
@@ -55,7 +54,7 @@ export function DrivingPathGraph({ items, cycles, traceSummaries, projectFinishR
           data: {
             label: actRef,
             sub: cycleSet.has(actRef) ? "CYCLE" : `driving (${item.itemId})`,
-            driving: refs.includes(actRef),
+            driving: true,
             cycle: cycleSet.has(actRef),
           },
         });

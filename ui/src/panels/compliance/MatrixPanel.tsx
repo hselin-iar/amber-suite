@@ -50,7 +50,14 @@ export function MatrixPanel({
       const cell = row[c.id];
       if (!cell) continue;
       allCells.push(cell);
-      const staleSuffix = cell.recomputedCount > 0 ? " · recomputed" : cell.staleCount > 0 ? " · stale" : "";
+      const staleSuffix =
+        cell.freshness === "stale"
+          ? " · stale"
+          : cell.recomputedCount > 0
+            ? " · recomputed"
+            : cell.staleCount > 0
+              ? " · stale"
+              : "";
       outRow[c.id] = {
         status: cell.matrixStatus,
         label: `${cell.chipLabel}${staleSuffix}`,
