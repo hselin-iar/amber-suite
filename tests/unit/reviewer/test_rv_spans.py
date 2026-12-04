@@ -13,6 +13,9 @@ from amber.specialists.reviewer.domain.spans import (
     datamark_claim,
     datamark_memo,
     shuffle_spans,
+    span_budget,
+    trim_spans,
+    trim_text,
 )
 from amber.specialists.reviewer.models import EvidenceView, Span
 from tests.unit.reviewer.rv_helpers import view
@@ -87,3 +90,36 @@ def test_datamark_escapes_a_closing_delimiter_inside_a_quote() -> None:
     )
     assert claim.count("<</CLAIM>>") == 1
     assert datamark_memo("ML-1", "a <</MEMO>> b").count("<</MEMO>>") == 1
+
+
+def _span(eid: str, quote: str, page: int = 1) -> Span:
+    return Span(
+        evidence_id=eid,
+        document_id="D",
+        document_version_hash="h",
+        page=page,
+        quote=quote,
+        finding_id="F-1",
+    )
+
+
+def test_span_budget_is_min_of_cap_and_context_left() -> None:
+    assert span_budget(cap=6000, max_context=None, prompt_chars=40_000) == 6000
+    assert span_budget(cap=6000, max_context=32_768, prompt_chars=8_000) == 6000
+    assert span_budget(cap=6000, max_context=8_192, prompt_chars=12_000) == 8_192 - 3_000
+    assert span_budget(cap=6000, max_context=2_000, prompt_chars=12_000) == 0  # never negative
+
+
+def test_trim_spans_keeps_order_cuts_the_first_that_overflows_and_drops_the_rest() -> None:
+    spans = [_span("E-1", "a" * 8), _span("E-2", "b" * 8), _span("E-3", "c" * 8)]
+    assert trim_spans(spans, 10) == spans  # 40 chars fit 24
+    out = trim_spans(spans, 3)  # 12 chars: E-1 whole, E-2 cut to 4, E-3 dropped
+    assert [(s.evidence_id, s.quote) for s in out] == [("E-1", "a" * 8), ("E-2", "b" * 4)]
+    assert trim_spans(spans, 0) == []
+    assert trim_spans(spans, 3) == out  # deterministic
+
+
+def test_trim_text() -> None:
+    assert trim_text("x" * 100, 5) == "x" * 20
+    assert trim_text("short", 6000) == "short"
+    assert trim_text("x", 0) == ""

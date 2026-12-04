@@ -25,7 +25,7 @@
    "version": "1"
   },
   {
-   "content_hash": "bd569112e05bae158c186db9802df6cccb3fe56a662eb6ec36e4fe1f1394918f",
+   "content_hash": "cc2bb6efe6c82ea017cb25eb8431ac962afc827ec203431c7dc58ffcff416914",
    "kind": "config",
    "ref_id": "rulepack:reviewer",
    "version": "rc-0.3"
@@ -79,7 +79,7 @@
    "version": "rc-rubric-0.3"
   },
   {
-   "content_hash": "bd569112e05bae158c186db9802df6cccb3fe56a662eb6ec36e4fe1f1394918f",
+   "content_hash": "cc2bb6efe6c82ea017cb25eb8431ac962afc827ec203431c7dc58ffcff416914",
    "kind": "config",
    "ref_id": "config/rulepacks/reviewer.yaml",
    "version": null
