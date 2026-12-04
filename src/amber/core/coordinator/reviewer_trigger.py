@@ -47,7 +47,9 @@ __all__ = [
     "apply_review_effects",
     "clear_by_rerun",
     "complete_review_task",
+    "consistency_task",
     "evaluate_triggers",
+    "pairwise_task",
     "readiness_cap",
     "readiness_caps",
     "resolve_by_human",
@@ -159,7 +161,7 @@ def evaluate_triggers(
     consumed = frozenset(
         ref
         for p in findings
-        if p.specialist == "schedule_risk"
+        if p.specialist == "schedule_delivery_risk"
         for ref in _upstream_refs(p.finding)
     )
     hits: list[TriggerHit] = []
@@ -228,6 +230,49 @@ def sample_spot_checks(
         return []
     rng = random.Random(int(hashlib.sha256(seed.encode()).hexdigest()[:16], 16))
     return sorted(rng.sample(pool, min(n, len(pool))))
+
+
+# --- TR-4 / TR-5 tasks (built from the producers' payloads; §P.14 seam registry) ---------------
+
+
+def pairwise_task(p: ProducedFinding) -> dict[str, Any] | None:
+    """TR-4: a `challenge_pairwise` task for a bid_leveling `ordering_statement`, comparing the
+    first two `driving_finding_ids` (same_scope). None when the payload names fewer than two."""
+    driving: Any = p.finding.payload.get("driving_finding_ids")
+    ids = [str(d) for d in cast(list[Any], driving)] if isinstance(driving, list) else []
+    ids = list(dict.fromkeys(ids))
+    if len(ids) < 2:
+        return None
+    return {
+        "comparison_finding_id": p.finding.finding_id,
+        "left_ref": {"finding_id": ids[0]},
+        "right_ref": {"finding_id": ids[1]},
+        "question": "same_scope",
+        "trigger_codes": ["TR-4"],
+    }
+
+
+def consistency_task(
+    lead_time: ProducedFinding, findings: Sequence[ProducedFinding]
+) -> dict[str, Any] | None:
+    """TR-5: a `check_consistency` task over a lead_time finding and the schedule_risk findings
+    that consumed it (subject: the lead_time item, else its subject key). None when no consumer
+    is found (the task needs two specialists)."""
+    fid = lead_time.finding.finding_id
+    consumers = [
+        p.finding.finding_id
+        for p in findings
+        if p.specialist == "schedule_delivery_risk" and fid in _upstream_refs(p.finding)
+    ]
+    if not consumers:
+        return None
+    item: Any = lead_time.finding.payload.get("item_id")
+    ref = str(item) if isinstance(item, str) and item else lead_time.finding.subject_key
+    return {
+        "subject": {"kind": "item", "ref_id": ref[:128]},
+        "finding_ids": [fid, *consumers][:20],
+        "trigger_codes": ["TR-5"],
+    }
 
 
 # --- task completion ----------------------------------------------------------------------------

@@ -63,6 +63,7 @@ from amber.core.coordinator.handoffs import (
 )
 from amber.core.coordinator.plans import CycleRejected, Node, Plan, node_id_for
 from amber.core.coordinator.reviewer_trigger import (
+    CHALLENGE_PAIRWISE,
     NOT_FLAGS,
     REVIEW_FINDINGS,
     REVIEWER,
@@ -74,7 +75,9 @@ from amber.core.coordinator.reviewer_trigger import (
     apply_review_effects,
     clear_by_rerun,
     complete_review_task,
+    consistency_task,
     evaluate_triggers,
+    pairwise_task,
     readiness_caps,
     reviewer_enabled,
     round_for,
@@ -327,18 +330,8 @@ class Scheduler:
                 sent = cast(list[Any], node.task.get("target_finding_ids") or [])
                 asked.update(str(t) for t in sent)
         review = [h for h in hits if h.tool == REVIEW_FINDINGS and h.finding_id not in asked]
-        for h in hits:
-            if h.tool != REVIEW_FINDINGS:
-                # TR-4 / TR-5 tasks carry the senders' seam payloads: routed at the seams
-                live.notes.checks.append(
-                    CheckRun(
-                        check_id=h.code,
-                        result="skipped",
-                        location=h.finding_id,
-                        message=f"{h.tool} is requested by the sender's handoff, not the trigger",
-                    )
-                )
-        if not review:
+        extra = self._seam_tasks(live, hits, produced)
+        if not review and not extra:
             return False
         if not reviewer_enabled(live.profile):
             # A2: the targets go to a person; the reviewer still runs its code-lane checks
@@ -383,16 +376,48 @@ class Scheduler:
                 round_info=info,
             )
         ]
-        if not tasks:
+        planned = [(REVIEW_FINDINGS, t) for t in tasks] + extra
+        if not planned:
             return False
         after = tuple(sorted(live.envelopes))
-        for task in tasks:
-            node = Node(
-                node_id_for(REVIEWER, REVIEW_FINDINGS, task), REVIEWER, REVIEW_FINDINGS, task, after
-            )
-            live.plan.add(node)
+        for tool, task in planned:
+            live.plan.add(Node(node_id_for(REVIEWER, tool, task), REVIEWER, tool, task, after))
         self.plan_event(live)
         return True
+
+    def _seam_tasks(
+        self, live: LiveRun, hits: list[TriggerHit], produced: list[ProducedFinding]
+    ) -> list[tuple[str, dict[str, Any]]]:
+        """TR-4 (`challenge_pairwise`) and TR-5 (`check_consistency`) tasks built from the
+        producers' payloads; a comparison or finding a sender already asked about (TR-6) is
+        not asked again. TR-4 is a model check, so `reviewer.enabled=false` skips it (A2)."""
+        sent: set[str] = set()
+        for node in live.plan.nodes.values():
+            if node.specialist == REVIEWER and node.tool != REVIEW_FINDINGS:
+                for key in ("comparison_finding_id", "finding_ids"):
+                    value: Any = node.task.get(key)
+                    items = cast(list[Any], value) if isinstance(value, list) else [value]
+                    sent.update(str(v) for v in items if v)
+        by_id = {p.finding.finding_id: p for p in produced}
+        out: list[tuple[str, dict[str, Any]]] = []
+        for h in hits:
+            if h.tool == REVIEW_FINDINGS or h.finding_id in sent:
+                continue
+            p = by_id[h.finding_id]
+            if h.tool == CHALLENGE_PAIRWISE:
+                task = pairwise_task(p) if reviewer_enabled(live.profile) else None
+                why = "no two driving findings to compare, or the reviewer is disabled (A2)"
+            else:
+                task = consistency_task(p, produced)
+                why = "no schedule_delivery_risk finding consumed it"
+            if task is None:
+                live.notes.checks.append(
+                    CheckRun(check_id=h.code, result="skipped", location=h.finding_id, message=why)
+                )
+                continue
+            sent.add(h.finding_id)
+            out.append((h.tool, task))
+        return out
 
     def _review_rules(self, live: LiveRun) -> Mapping[str, Any]:
         """The reviewer's rule pack as its run would see it (`ctx.rulepack` from the wiring)."""

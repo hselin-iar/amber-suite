@@ -25,7 +25,9 @@ from amber.core.coordinator.reviewer_trigger import (
     apply_review_effects,
     clear_by_rerun,
     complete_review_task,
+    consistency_task,
     evaluate_triggers,
+    pairwise_task,
     readiness_cap,
     readiness_caps,
     resolve_by_human,
@@ -75,7 +77,7 @@ PRODUCED = [
     ),
     _p("lead_time_prediction", _f("F-LT", type_="quote_optimistic")),
     _p(
-        "schedule_risk",
+        "schedule_delivery_risk",
         _f("F-SR", type_="procurement_chain", payload={"stages": [{"source_ref": "F-LT"}]}),
     ),
     _p("reviewer_challenger", _f("F-RV", kind="judgment", severity="blocking")),
@@ -109,7 +111,7 @@ def test_large_plans_fire_tr1_to_tr5_and_never_target_a_reviewer_finding() -> No
 
 
 def test_tr5_needs_the_lead_time_finding_consumed_by_schedule_risk() -> None:
-    alone = [p for p in PRODUCED if p.specialist != "schedule_risk"]
+    alone = [p for p in PRODUCED if p.specialist != "schedule_delivery_risk"]
     assert not any(h.code == "TR-5" for h in evaluate_triggers(alone, "large", profile()))
 
 
@@ -317,3 +319,28 @@ def test_readiness_caps_reads_open_links_from_the_store() -> None:
     store.link_states[("RF-2", "F-B")] = "resolved_by_human"
     fs = [_f("F-A", band="high"), _f("F-B", band="high"), _f("F-C")]
     assert readiness_caps(fs, store) == {"F-A": "Check"}
+
+
+def test_tr4_task_compares_the_first_two_driving_findings() -> None:
+    f = _f("F-ORD", type_="ordering_statement", payload={"driving_finding_ids": ["F-L", "F-R"]})
+    task = pairwise_task(_p("bid_leveling", f))
+    assert task is not None
+    assert (task["comparison_finding_id"], task["left_ref"], task["right_ref"]) == (
+        "F-ORD",
+        {"finding_id": "F-L"},
+        {"finding_id": "F-R"},
+    )
+    one = _f("F-ONE", type_="ordering_statement", payload={"driving_finding_ids": ["F-L"]})
+    assert pairwise_task(_p("bid_leveling", one)) is None
+
+
+def test_tr5_task_pairs_the_lead_time_finding_with_its_schedule_consumers() -> None:
+    lt = _p("lead_time_prediction", _f("F-LT", type_="quote_conflict", payload={"item_id": "I-1"}))
+    sr = _p("schedule_delivery_risk", _f("F-SR", payload={"stages": [{"source_ref": "F-LT"}]}))
+    task = consistency_task(lt, [lt, sr])
+    assert task == {
+        "subject": {"kind": "item", "ref_id": "I-1"},
+        "finding_ids": ["F-LT", "F-SR"],
+        "trigger_codes": ["TR-5"],
+    }
+    assert consistency_task(lt, [lt]) is None
