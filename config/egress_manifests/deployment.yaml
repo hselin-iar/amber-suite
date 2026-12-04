@@ -1,0 +1,10 @@
+# Egress manifest of `deployment` (EgressManifest, DOC3-private_deployment §P.2.3, §P.3.1): the guard
+# process itself (caller "deployment"), not the private_deployment specialist.
+# Track A owns this file. The PD-13 health poller (deployment/runtime.py) GETs /health of each LOCAL
+# model service through the guard; it sends no field paths. Nothing else is declared, so any other
+# call by this caller is refused (PD-2 NOT_IN_MANIFEST).
+specialist_id: deployment
+version: 0.1.0
+entries:
+  - {kind: fetch, purpose: health.poll, destination_ref: "local:llm", max_class: public, fields_sent: []}
+  - {kind: fetch, purpose: health.poll, destination_ref: "local:checker", max_class: public, fields_sent: []}

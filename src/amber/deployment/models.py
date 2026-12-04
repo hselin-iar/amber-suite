@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
 from typing import Literal
 
 from amber.core.contract.tasks.deployment import AllowEntry, ManifestEntry, ProfileView
@@ -76,3 +79,55 @@ class ManifestMatch:
     caller: str
     entry: ManifestEntry
     manifest_hash: str
+
+
+PostureCode = Literal["pass", "fail", "skipped"]
+SkippedReason = Literal[
+    "not_private_profile", "docker_desktop", "native_runtime", "tool_absent", "no_gpu_expected"
+]
+FactKind = Literal["profile", "probe", "hostfact"]
+"""The system artefact kind a posture fact is cited as (`artefacts.ArtefactKind` subset)."""
+
+
+@dataclass(frozen=True)
+class PostureInputs:
+    """What the RT checks read (§P.3.5). Built by `posture.runner` from the deployment runtime,
+    the request and the process environment; tests build it directly over fixture files."""
+
+    profile: LoadedProfile
+    now: datetime
+    probe_dir: Path
+    hostfacts_dir: Path
+    config_root: Path
+    probe_max_age_s: float
+    hostfacts_max_age_s: float
+    required_env: Mapping[str, str]
+    environ: Mapping[str, str]
+    weights_verified: Callable[[str], bool]
+    request_mode: str
+    snapshot_id: str | None
+    api_route_table: str | None = None
+    """`/proc/net/route` of `api` itself; None when unavailable (non-Linux): RT-02 fails closed."""
+    socket_guard_mode: str | None = None
+    """Mode of the in-process socket hook (`strict` | `observe`); None when not installed."""
+
+
+@dataclass(frozen=True)
+class PostureResult:
+    """One RT check outcome (`posture/rtNN_*.py`); becomes a `runtime_posture_check` finding.
+
+    `source_text` is the canonical rendering of the facts read (enumerated values only: ids,
+    counts, booleans, hostnames, file names), minted as a system artefact of `source_kind` and
+    cited as the finding's evidence. `detail` is a machine code for `checks_run`."""
+
+    check_id: str
+    result: PostureCode
+    detail: str
+    source_kind: FactKind
+    source_text: str
+    evidence_kind: Literal["system_config", "system_log", "host_capture"] = "system_config"
+    observed: Mapping[str, str | int | bool] = field(default_factory=dict[str, str | int | bool])
+    skipped_reason: SkippedReason | None = None
+    fresh_until: datetime | None = None
+    stale: bool = False
+    """A fact file read was older than its window: the finding's values are `stale` (§P.2.4)."""
