@@ -55,6 +55,7 @@ _EVENTS = _DATAGRAM | {
 _EMPTY_HASH = "sha256:" + hashlib.sha256(b"").hexdigest()
 _GUARD_CALLER: CallerId = "deployment"
 _installed = False
+_installed_mode: SocketMode | None = None
 _install_lock = threading.Lock()
 
 
@@ -239,10 +240,16 @@ def install_socket_guard(
     """`sys.addaudithook(...)`. `core_subnet` is a CIDR (env-fed later, L5); None allows only
     loopback and Unix sockets for `connect`. Once per process: a second call raises
     RuntimeError (an audit hook cannot be removed or replaced)."""
-    global _installed
+    global _installed, _installed_mode
     policy = socket_policy(profile, mode, log=log, clock=_WallClock(), core_subnet=core_subnet)
     with _install_lock:
         if _installed:
             raise RuntimeError("socket guard already installed")
         sys.addaudithook(policy.hook)
         _installed = True
+        _installed_mode = mode
+
+
+def installed_mode() -> SocketMode | None:
+    """The mode of the installed socket guard; None when none is installed (read-only; RT-03)."""
+    return _installed_mode

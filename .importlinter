@@ -236,3 +236,27 @@ forbidden_modules =
     amber.servers
     amber.generator
     amber.eval
+
+# DOC3-private_deployment §P.12 (A12 12d): the deployment layer never imports a specialist
+# (specialists add their own config/egress_manifests/<id>.yaml instead).
+[importlinter:contract:deployment-no-specialists]
+name = amber.deployment never imports amber.specialists
+type = forbidden
+source_modules =
+    amber.deployment
+forbidden_modules =
+    amber.specialists
+
+# DOC3-private_deployment §P.12 (A12 12d-1): core.wiring is the one core module that receives the
+# deployment runtime (it injects the guarded client and call contexts into core/llm and
+# core/fetch); every other core module stays free of amber.deployment.
+[importlinter:contract:core-deployment-only-via-wiring]
+name = core imports amber.deployment only from core.wiring
+type = forbidden
+source_modules =
+    amber.core
+forbidden_modules =
+    amber.deployment
+ignore_imports =
+    amber.core.wiring -> amber.deployment
+    amber.core.wiring -> amber.deployment.runtime
