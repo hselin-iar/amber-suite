@@ -60,6 +60,8 @@ def ensure_jvm(*, heap_mb: int = 1024) -> float:
     jpype.startJVM(
         jvm_path,
         "-Djava.awt.headless=true",
+        "-Xrs",
+        "-Xss8m",
         f"-Xmx{heap_mb}m",
     )
     elapsed = time.perf_counter() - t0
