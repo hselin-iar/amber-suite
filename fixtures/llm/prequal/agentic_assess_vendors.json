@@ -10,7 +10,7 @@
               "role": "system"
             },
             {
-              "content": "{\"document_ids\":[\"D-A\",\"D-B\"],\"phase\":\"assess_vendors\",\"task\":{\"as_of_date\":\"2026-12-01\",\"criteria_set_hash\":\"sha256:e6cca74f375265b118ad105aea5ce085e087742c946588225c6e60162f6bbed8\",\"criteria_set_id\":\"synthetic-set\",\"vendors\":[{\"company_id\":\"VEN-A\",\"document_ids\":[\"D-A\"],\"legal_name\":\"Vendor Alpha Corp\"},{\"company_id\":\"VEN-B\",\"document_ids\":[\"D-B\"],\"legal_name\":\"Vendor Beta Corp\"}]},\"tool\":\"prequal.assess_vendors\",\"unit_id\":\"VEN-B\"}",
+              "content": "{\"document_ids\":[\"D-A\",\"D-B\"],\"phase\":\"assess_vendors\",\"task\":{\"as_of_date\":\"2026-12-01\",\"criteria_set_hash\":\"sha256:e6cca74f375265b118ad105aea5ce085e087742c946588225c6e60162f6bbed8\",\"criteria_set_id\":\"synthetic-set\",\"vendors\":[{\"company_id\":\"VEN-A\",\"document_ids\":[\"D-A\"],\"legal_name\":\"Vendor Alpha Corp\"},{\"company_id\":\"VEN-B\",\"document_ids\":[\"D-B\"],\"legal_name\":\"Vendor Beta Corp\"}]},\"tool\":\"prequal.assess_vendors\",\"unit_id\":\"VEN-A\"}",
               "role": "user"
             }
           ],
@@ -542,6 +542,25 @@
             {
               "content": "{\"document_ids\":[\"D-A\",\"D-B\"],\"phase\":\"assess_vendors\",\"task\":{\"as_of_date\":\"2026-12-01\",\"criteria_set_hash\":\"sha256:e6cca74f375265b118ad105aea5ce085e087742c946588225c6e60162f6bbed8\",\"criteria_set_id\":\"synthetic-set\",\"vendors\":[{\"company_id\":\"VEN-A\",\"document_ids\":[\"D-A\"],\"legal_name\":\"Vendor Alpha Corp\"},{\"company_id\":\"VEN-B\",\"document_ids\":[\"D-B\"],\"legal_name\":\"Vendor Beta Corp\"}]},\"tool\":\"prequal.assess_vendors\",\"unit_id\":\"VEN-A\"}",
               "role": "user"
+            },
+            {
+              "content": null,
+              "role": "assistant",
+              "tool_calls": [
+                {
+                  "function": {
+                    "arguments": "{\"criteria_set_id\": \"synthetic-set\"}",
+                    "name": "get_criteria_set"
+                  },
+                  "id": "c1",
+                  "type": "function"
+                }
+              ]
+            },
+            {
+              "content": "{\"status\":\"ok\"}",
+              "role": "tool",
+              "tool_call_id": "c1"
             }
           ],
           "model": "alpha-mid-1",
@@ -1062,25 +1081,6 @@
             {
               "content": "{\"document_ids\":[\"D-A\",\"D-B\"],\"phase\":\"assess_vendors\",\"task\":{\"as_of_date\":\"2026-12-01\",\"criteria_set_hash\":\"sha256:e6cca74f375265b118ad105aea5ce085e087742c946588225c6e60162f6bbed8\",\"criteria_set_id\":\"synthetic-set\",\"vendors\":[{\"company_id\":\"VEN-A\",\"document_ids\":[\"D-A\"],\"legal_name\":\"Vendor Alpha Corp\"},{\"company_id\":\"VEN-B\",\"document_ids\":[\"D-B\"],\"legal_name\":\"Vendor Beta Corp\"}]},\"tool\":\"prequal.assess_vendors\",\"unit_id\":\"VEN-B\"}",
               "role": "user"
-            },
-            {
-              "content": null,
-              "role": "assistant",
-              "tool_calls": [
-                {
-                  "function": {
-                    "arguments": "{\"criteria_set_id\": \"synthetic-set\"}",
-                    "name": "get_criteria_set"
-                  },
-                  "id": "c1",
-                  "type": "function"
-                }
-              ]
-            },
-            {
-              "content": "{\"status\":\"ok\"}",
-              "role": "tool",
-              "tool_call_id": "c1"
             }
           ],
           "model": "alpha-mid-1",
@@ -1611,25 +1611,6 @@
             {
               "content": "{\"document_ids\":[\"D-A\",\"D-B\"],\"phase\":\"assess_vendors\",\"task\":{\"as_of_date\":\"2026-12-01\",\"criteria_set_hash\":\"sha256:e6cca74f375265b118ad105aea5ce085e087742c946588225c6e60162f6bbed8\",\"criteria_set_id\":\"synthetic-set\",\"vendors\":[{\"company_id\":\"VEN-A\",\"document_ids\":[\"D-A\"],\"legal_name\":\"Vendor Alpha Corp\"},{\"company_id\":\"VEN-B\",\"document_ids\":[\"D-B\"],\"legal_name\":\"Vendor Beta Corp\"}]},\"tool\":\"prequal.assess_vendors\",\"unit_id\":\"VEN-B\"}",
               "role": "user"
-            },
-            {
-              "content": null,
-              "role": "assistant",
-              "tool_calls": [
-                {
-                  "function": {
-                    "arguments": "{\"criteria_set_id\": \"synthetic-set\"}",
-                    "name": "get_criteria_set"
-                  },
-                  "id": "c1",
-                  "type": "function"
-                }
-              ]
-            },
-            {
-              "content": "{\"status\":\"ok\"}",
-              "role": "tool",
-              "tool_call_id": "c1"
             },
             {
               "content": null,

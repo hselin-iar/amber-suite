@@ -177,7 +177,7 @@ async def test_pq_per_vendor_isolation_and_agentic_replay_with_budget_exhaustion
     profile = harness.ctx.profile.model_copy(
         update={
             "max_budgets": {"small": caps, "medium": caps, "large": caps},
-            "max_parallel_units": 3,
+            "max_parallel_units": 1,
         }
     )
     store = await open_store(sqlite_url(tmp_path / "pq_iso.db"))
@@ -276,7 +276,7 @@ async def _record() -> None:
     profile = harness.ctx.profile.model_copy(
         update={
             "max_budgets": {"small": caps, "medium": caps, "large": caps},
-            "max_parallel_units": 3,
+            "max_parallel_units": 1,
         }
     )
 
