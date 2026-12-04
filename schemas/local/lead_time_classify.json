@@ -1,0 +1,78 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "document_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Document Id"
+    },
+    "equipment_subclass": {
+      "enum": [
+        "power_transformer",
+        "gsu_transformer",
+        "substation_transformer",
+        "padmount_transformer",
+        "distribution_transformer",
+        "dry_type_transformer",
+        "mv_switchgear_metal_enclosed",
+        "mv_switchgear_metal_clad",
+        "lv_switchgear",
+        "lv_switchboard",
+        "generator_diesel",
+        "generator_gas",
+        "ups_static",
+        "ups_modular",
+        "ups_rotary",
+        "ats",
+        "busway",
+        "chiller_air_cooled",
+        "chiller_water_cooled",
+        "crah",
+        "other"
+      ],
+      "title": "Equipment Subclass",
+      "type": "string"
+    },
+    "finding_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Finding Id"
+    },
+    "item_id": {
+      "title": "Item Id",
+      "type": "string"
+    },
+    "subclass_quote": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Subclass Quote"
+    }
+  },
+  "required": [
+    "item_id",
+    "equipment_subclass"
+  ],
+  "title": "_LtClassifyLocalArgs",
+  "type": "object"
+}

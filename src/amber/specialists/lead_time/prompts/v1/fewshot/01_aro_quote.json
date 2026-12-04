@@ -1,0 +1,13 @@
+{
+  "id": "lt-fewshot-01-aro-quote",
+  "judgment": "J2",
+  "input": "Estimated delivery: 12 weeks ARO to project site. Valid until: 2026-12-31. Quantity: 1. Terms: DDP.",
+  "expected_fields": [
+    {"field": "figure", "quote": "12 weeks", "page": 1},
+    {"field": "clock_phrase", "quote": "ARO", "page": 1},
+    {"field": "valid_until", "quote": "2026-12-31", "page": 1},
+    {"field": "quantity", "quote": "Quantity: 1", "page": 1},
+    {"field": "incoterm", "quote": "DDP", "page": 1}
+  ],
+  "notes": "Quote the exact clock phrase 'ARO'; never emit an event name such as PO_PLACED."
+}

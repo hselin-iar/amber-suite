@@ -1,0 +1,130 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "as_of_text": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "As Of Text"
+    },
+    "class_key": {
+      "pattern": "^[a-z_]+\\|[A-Za-z0-9_.\\-<>=+]+\\|(standard|custom|unknown)\\|(domestic|import|unknown)\\|(none|factory_standard|witness_fat|unknown)$",
+      "title": "Class Key",
+      "type": "string"
+    },
+    "clock_text": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Clock Text"
+    },
+    "end_text": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "End Text"
+    },
+    "figure_quote": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Figure Quote",
+      "type": "string"
+    },
+    "high": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "High"
+    },
+    "low": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "title": "Low"
+    },
+    "original_source": {
+      "title": "Original Source",
+      "type": "string"
+    },
+    "original_source_quote": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Original Source Quote"
+    },
+    "page_id": {
+      "title": "Page Id",
+      "type": "string"
+    },
+    "paired_figure_quote": {
+      "anyOf": [
+        {
+          "maxLength": 200,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Paired Figure Quote"
+    },
+    "unit": {
+      "enum": [
+        "days",
+        "weeks",
+        "months"
+      ],
+      "title": "Unit",
+      "type": "string"
+    }
+  },
+  "required": [
+    "page_id",
+    "figure_quote",
+    "low",
+    "unit",
+    "class_key",
+    "original_source"
+  ],
+  "title": "LtProposeRowArgs",
+  "type": "object"
+}
