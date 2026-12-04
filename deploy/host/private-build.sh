@@ -7,7 +7,7 @@
 #   3. deploy/host/build_manifest.py: image ids and the weights sha256 into
 #      reports/build_manifest.json
 # Settings: CANDIDATE (required), CANDIDATES_FILE (optional), AMBER_HOME (environment or .env),
-# AMBER_FETCH_PYTHON (default `uv run --frozen --with huggingface_hub python`), AMBER_PYTHON
+# AMBER_FETCH_PYTHON (default `uv run --frozen --with huggingface_hub==2.5.0 python`), AMBER_PYTHON
 # (default python3, for the stdlib-only manifest writer).
 # Exit: fetch_weights' code when it fails (1 refused, 2 could not run), 3 build failed,
 #       else build_manifest's code (0 written, 2 a value could not be read).
@@ -19,7 +19,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 
 [ -n "${CANDIDATE:-}" ] || die 2 "set CANDIDATE=<id from config/deployment/smoke_candidates.yaml>"
 HOME_DIR="$(amber_home)" || exit $?
-read -r -a FETCH_PY <<< "${AMBER_FETCH_PYTHON:-uv run --frozen --with huggingface_hub python}"
+read -r -a FETCH_PY <<< "${AMBER_FETCH_PYTHON:-uv run --frozen --with huggingface_hub==2.5.0 python}"
 CANDIDATE_ARGS=()
 [ -z "${CANDIDATES_FILE:-}" ] || CANDIDATE_ARGS=(--candidates "$CANDIDATES_FILE")
 

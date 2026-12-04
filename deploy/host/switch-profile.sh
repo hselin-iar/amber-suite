@@ -54,7 +54,7 @@ verify() {
 active_runs() {
   local body n
   body="$(curl -fsS --max-time 5 "$HEALTH_URL" 2>/dev/null)" || return 1
-  n="$(printf '%s' "$body" | grep -oE '"active_runs"[[:space:]]*:[[:space:]]*[0-9]+' | grep -oE '[0-9]+$')"
+  n="$(printf '%s' "$body" | grep -oE '"active_runs"[[:space:]]*:[[:space:]]*[0-9]+([[:space:],}]|$)' | grep -oE '[0-9]+')"
   [[ "$n" =~ ^[0-9]+$ ]] || return 1
   echo "$n"
 }

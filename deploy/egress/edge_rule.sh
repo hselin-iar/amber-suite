@@ -65,7 +65,7 @@ run() {
   "$@"
 }
 
-BACKEND="${AMBER_FW_BACKEND:-}"
+BACKEND="$(env_get AMBER_FW_BACKEND)"
 case "$BACKEND" in
   iptables|nftables) ;;
   "")

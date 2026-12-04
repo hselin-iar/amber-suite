@@ -60,7 +60,7 @@ start_refresher() {
     return 0
   fi
   # shellcheck disable=SC2086  # $SUDO is empty or one word
-  nohup $SUDO env AMBER_ENV_FILE="$ENV_FILE" AMBER_HOME="$HOME_DIR" "$AMBER_DEPLOY/egress/hostfacts.sh" --loop \
+  nohup $SUDO env AMBER_ENV_FILE="$ENV_FILE" AMBER_HOME="$HOME_DIR" AMBER_FW_BACKEND="${AMBER_FW_BACKEND:-}" "$AMBER_DEPLOY/egress/hostfacts.sh" --loop \
     >> "$HOME_DIR/hostfacts/refresher.log" 2>&1 &
 }
 
@@ -69,13 +69,13 @@ if [ "$OS" = Darwin ]; then
   start_native_llm
 else
   # shellcheck disable=SC2086
-  $SUDO env AMBER_ENV_FILE="$ENV_FILE" AMBER_HOME="$HOME_DIR" "$AMBER_DEPLOY/egress/edge_rule.sh" install \
+  $SUDO env AMBER_ENV_FILE="$ENV_FILE" AMBER_HOME="$HOME_DIR" AMBER_FW_BACKEND="${AMBER_FW_BACKEND:-}" "$AMBER_DEPLOY/egress/edge_rule.sh" install \
     || die 3 "edge_rule.sh install failed; stack not started"
 fi
 
 compose up -d --wait || die 3 "docker compose up failed"
 # shellcheck disable=SC2086
-$SUDO env AMBER_ENV_FILE="$ENV_FILE" AMBER_HOME="$HOME_DIR" "$AMBER_DEPLOY/egress/hostfacts.sh" --once \
+$SUDO env AMBER_ENV_FILE="$ENV_FILE" AMBER_HOME="$HOME_DIR" AMBER_FW_BACKEND="${AMBER_FW_BACKEND:-}" "$AMBER_DEPLOY/egress/hostfacts.sh" --once \
   || echo "private-up: some host facts were not written; the check fails closed on them" >&2
 start_refresher
 

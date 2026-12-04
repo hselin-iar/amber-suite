@@ -222,20 +222,40 @@ def _approve(args: argparse.Namespace, io: _Io) -> int:
 async def _approve_async(
     args: argparse.Namespace, io: _Io, root: Path, url: str, actor: str, reason: str
 ) -> int:
-    store = await open_store(url, migrate_to_head=False)
+    try:
+        store = await open_store(url, migrate_to_head=False)
+    except SQLAlchemyError as exc:
+        raise _Unavailable(f"decision store not readable ({type(exc).__name__})") from exc
     try:
         now = io.clock.now()
+        guard = ScopeGuard(scope_ids=frozenset({DEPLOYMENT_SCOPE}), price_view=False)
         if args.profile is not None:
-            subject_ref, subject_hash, payload = _profile_change(args, io, root, store, now, reason)
+            subject_ref, subject_hash, payload = _profile_change(
+                args, io, root, store, guard, now, reason
+            )
         else:
             subject_ref, subject_hash, payload = _model_change(args, io, reason)
+        try:
+            existing = len(DecisionRepo(store).for_subject(guard, subject_ref))
+        except SQLAlchemyError as exc:
+            raise _Unavailable(f"decision store not readable ({type(exc).__name__})") from exc
         io.stderr.write(f"Type {CONFIRM_WORD} to record this decision as {actor}: ")
         io.stderr.flush()
         if io.stdin.readline().rstrip("\r\n") != CONFIRM_WORD:
             raise _Refused("not confirmed; nothing recorded")
         decision = HumanDecision(
             decision_id="DEC-"
-            + digest26([payload.change_kind, subject_ref, subject_hash, actor, now.isoformat()]),
+            + digest26(
+                [
+                    payload.change_kind,
+                    subject_ref,
+                    subject_hash,
+                    actor,
+                    now.isoformat(),
+                    reason,
+                    str(existing),
+                ]
+            ),
             kind=DecisionKind.POLICY_CHANGE,
             subject_ref=subject_ref,
             subject_hash=subject_hash,
@@ -244,7 +264,6 @@ async def _approve_async(
             decision=payload.model_dump(mode="json", exclude_none=True),
             reasons=[reason],
         )
-        guard = ScopeGuard(scope_ids=frozenset({DEPLOYMENT_SCOPE}), price_view=False)
         try:
             await DecisionRepo(store).append(guard, DEPLOYMENT_SCOPE, decision)
         except Exception as exc:  # the store's writer surfaces any DB error here
@@ -257,7 +276,13 @@ async def _approve_async(
 
 
 def _profile_change(
-    args: argparse.Namespace, io: _Io, root: Path, store: Store, now: datetime, reason: str
+    args: argparse.Namespace,
+    io: _Io,
+    root: Path,
+    store: Store,
+    guard: ScopeGuard,
+    now: datetime,
+    reason: str,
 ) -> tuple[str, str, PolicyChangePayload]:
     """`approve_profile`: prints the hash inputs, by input, and the last approval of the
     profile; the decision's `new_profile_hash` is the hash shown."""
@@ -266,14 +291,17 @@ def _profile_change(
     if not _PROFILE_ID.fullmatch(profile_id) or not path.is_file():
         raise _Refused(f"unknown profile {profile_id!r}")
     decisions = StoreDecisionSource(store)
+    subject_ref = f"profile:{profile_id}"
     try:
         loaded = load_profile(path, decisions, now=now, config_dir=root)
         inputs = load_hash_inputs(path, root)
+        last = _last_profile_approval(DecisionRepo(store).for_subject(guard, subject_ref))
     except ProfileInvalidError as exc:
         raise _Refused(f"profile {profile_id} is invalid: {exc}") from exc
+    except SQLAlchemyError as exc:
+        raise _Unavailable(f"decision store not readable ({type(exc).__name__})") from exc
     except (OSError, ValueError) as exc:
         raise _Unavailable(f"profile {profile_id} not readable ({type(exc).__name__})") from exc
-    subject_ref = f"profile:{profile_id}"
     io.out(f"profile {profile_id} (kind {loaded.file.kind}, version {loaded.file.version})")
     io.out(f"profile_hash {loaded.hash}")
     for name in sorted(inputs):
@@ -282,8 +310,6 @@ def _profile_change(
                 io.out(f"  manifests/{caller} {digest}")
         else:
             io.out(f"  {name} {config_hash(inputs[name])}")
-    guard = ScopeGuard(scope_ids=frozenset({DEPLOYMENT_SCOPE}), price_view=False)
-    last = _last_profile_approval(DecisionRepo(store).for_subject(guard, subject_ref))
     if last is None:
         io.out("no earlier approval of this profile")
     else:

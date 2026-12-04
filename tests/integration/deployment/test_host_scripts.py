@@ -343,7 +343,13 @@ def test_switch_never_restarts_when_verification_fails(
 
 @pytest.mark.parametrize(
     "body",
-    [None, '{"status":"ok"}', '{"active_runs":"0"}', '{"active_runs":0,"x":{"active_runs":0}}'],
+    [
+        None,
+        '{"status":"ok"}',
+        '{"active_runs":"0"}',
+        '{"active_runs":0.5}',
+        '{"active_runs":0,"x":{"active_runs":0}}',
+    ],
 )
 def test_switch_stops_when_active_runs_cannot_be_read(linux: Host, body: str | None) -> None:
     if body is not None:

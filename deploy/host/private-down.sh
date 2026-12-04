@@ -44,7 +44,7 @@ elif [ "$OS" = Linux ]; then
     echo "private-down: KEEP_RULE=1, host DROP rule left in place"
   else
     # shellcheck disable=SC2086
-    $SUDO env AMBER_ENV_FILE="$ENV_FILE" AMBER_HOME="$HOME_DIR" "$AMBER_DEPLOY/egress/edge_rule.sh" remove \
+    $SUDO env AMBER_ENV_FILE="$ENV_FILE" AMBER_HOME="$HOME_DIR" AMBER_FW_BACKEND="${AMBER_FW_BACKEND:-}" "$AMBER_DEPLOY/egress/edge_rule.sh" remove \
       || { echo "private-down: edge_rule.sh remove failed" >&2; rc=1; }
   fi
 fi

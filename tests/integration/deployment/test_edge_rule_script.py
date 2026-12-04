@@ -218,3 +218,10 @@ def test_make_target_dry_run(host: Host) -> None:
     )
     assert bad.returncode != 0
     assert host.calls("sudo") == []
+
+
+def test_backend_can_be_configured_in_env_file(host: Host) -> None:
+    host.env_file.write_text(host.env_file.read_text() + "AMBER_FW_BACKEND=nftables\n")
+    proc = host.run(EDGE, "install", "--dry-run")
+    assert proc.returncode == 0, proc.stderr
+    assert "+ nft -c -f " in proc.stdout

@@ -14,7 +14,7 @@ SUDO="$(sudo_prefix)"
 [ "$OS" = Darwin ] && dev_mode_banner
 
 # shellcheck disable=SC2086  # $SUDO is empty or one word
-$SUDO env AMBER_ENV_FILE="$ENV_FILE" AMBER_HOME="$HOME_DIR" "$AMBER_DEPLOY/egress/hostfacts.sh" --once \
+$SUDO env AMBER_ENV_FILE="$ENV_FILE" AMBER_HOME="$HOME_DIR" AMBER_FW_BACKEND="${AMBER_FW_BACKEND:-}" "$AMBER_DEPLOY/egress/hostfacts.sh" --once \
   || echo "private-check: some host facts were not written; the check fails closed on them" >&2
 
 amber_cli check

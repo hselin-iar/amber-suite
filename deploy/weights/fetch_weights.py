@@ -25,6 +25,7 @@ import argparse
 import hashlib
 import os
 import re
+import shutil
 import sys
 import tempfile
 from collections.abc import Callable, Mapping, Sequence
@@ -192,7 +193,12 @@ def fetch(args: argparse.Namespace, download: Downloader) -> None:
         actual = sha256_of(got)
         if pinned is not None and actual != pinned:
             raise Refused(f"sha256 of {file} is {actual}, the candidate pins {pinned}")
-        os.replace(got, target_dir / file)
+        if got.is_symlink():
+            staged = Path(tmp) / f".staged-{file}"
+            shutil.copyfile(got, staged)
+            os.replace(staged, target_dir / file)
+        else:
+            os.replace(got, target_dir / file)
     keys = {"MODEL_FILE": file, "MODEL_SHA256": actual, "MODEL_REPO": repo}
     set_env_keys(env_file, {**keys, "MODEL_REVISION": revision})
     print(f"fetch_weights: {repo}@{revision} {file} sha256 {actual} -> {target_dir / file}")

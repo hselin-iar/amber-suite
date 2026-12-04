@@ -516,7 +516,40 @@ async def test_approve_profile_records_a_decision_that_resolves_rt01(rig: Rig) -
         "again",
         stdin=CONFIRM_WORD + "\n",
     )
+    assert again.code == 0, again.stderr
     assert f"last approval {decision_id} hash {loaded.hash}: unchanged" in again.stdout
+    same_reason = await arun(
+        rig,
+        "approve",
+        "--profile",
+        "private",
+        "--by",
+        "synthetic_owner",
+        "--reason",
+        "again",
+        stdin=CONFIRM_WORD + "\n",
+    )
+    assert same_reason.code == 0, same_reason.stderr
+
+
+async def test_approve_without_schema_exits_2(rig: Rig, tmp_path: Path) -> None:
+    empty_db = tmp_path / "empty.db"
+    empty_db.touch()
+    out = await asyncio.to_thread(
+        run,
+        rig,
+        "approve",
+        "--profile",
+        "private",
+        "--by",
+        "synthetic_owner",
+        "--reason",
+        "synthetic",
+        env={**rig.env, "AMBER_DB_URL": sqlite_url(empty_db)},
+        stdin=CONFIRM_WORD + "\n",
+    )
+    assert out.code == 2
+    assert "not readable" in out.stderr
 
 
 @pytest.mark.parametrize("typed", ["", "approve\n", "APPROVE please\n", "yes\n"])

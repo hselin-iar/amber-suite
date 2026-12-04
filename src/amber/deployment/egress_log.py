@@ -356,7 +356,7 @@ def _parse(line: bytes) -> dict[str, Any] | None:
         return None
     record = cast("dict[str, Any]", value)
     seq = record.get("seq")
-    if not isinstance(seq, int) or isinstance(seq, bool):
+    if not isinstance(seq, int) or isinstance(seq, bool) or seq < 1:
         return None
     return record
 
