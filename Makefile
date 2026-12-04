@@ -1,5 +1,5 @@
 # Amber Specialist Suite. Targets named in DOC4.md §4.3/§4.4.
-# Built: setup, test, gates, schemas, test-contract, test-integration, test-seams, demo, db-upgrade, gen, eval, eval-sealed, ui, ui-api, ui-demo-run, ui-check, ui-e2e, private-build, private-up, private-down, private-check, private-egress-rule. Every other target (private-proof, private-smoke, private-parity: A13) exits non-zero until its step lands.
+# Built: setup, test, gates, schemas, test-contract, test-integration, test-seams, demo, db-upgrade, gen, eval, eval-sealed, ui, ui-api, ui-demo-run, ui-check, ui-e2e, private-build, private-up, private-down, private-check, private-egress-rule, redteam. Every other target (private-proof, private-smoke, private-parity: A13) exits non-zero until its step lands.
 
 SHELL := /bin/bash
 .SHELLFLAGS := -eu -o pipefail -c
@@ -9,7 +9,7 @@ RUN := $(UV) run --frozen
 .PHONY: setup test gates schemas test-contract test-integration test-seams eval eval-sealed \
         gen ui ui-api ui-demo-run ui-check ui-install ui-e2e demo db-upgrade lt-select-pool \
         private-build private-up private-down private-check private-proof private-smoke private-parity \
-        private-egress-rule
+        private-egress-rule redteam
 
 define not_built
 	@echo "make $@: not built (step $(1))" >&2; exit 1
@@ -125,6 +125,8 @@ private-check:
 private-egress-rule:
 	@case "$(ACTION)" in install|remove|status) ;; *) echo "make private-egress-rule: ACTION=install|remove|status" >&2; exit 2 ;; esac
 	$(if $(DRY_RUN),deploy/egress/edge_rule.sh $(ACTION) --dry-run,$(SUDO) deploy/egress/edge_rule.sh $(ACTION))
+redteam:
+	$(RUN) pytest tests/redteam -q
 # A13: the proof, the GPU smoke test and the parity run. On macOS (DEV MODE) none of them writes
 # a decision report.
 define not_built_a13
