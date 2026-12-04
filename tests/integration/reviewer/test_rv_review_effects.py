@@ -7,14 +7,17 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable
+from datetime import UTC, datetime
 from typing import Any, ClassVar
 
 import pytest
 
 from amber.core.agent.pipeline import CoreOutcome
+from amber.core.contract.decisions import HumanDecision
 from amber.core.contract.envelope import Envelope
 from amber.core.contract.finding import Confidence, Finding
 from amber.core.contract.ids import finding_id, subject_key
+from amber.core.contract.registries import DecisionKind
 from amber.core.coordinator import Coordinator
 from amber.core.coordinator.reviewer_trigger import LinkRow
 from amber.core.specialist import RunContext
@@ -221,36 +224,53 @@ def test_a_clearing_rerun_settles_the_link_and_recomputes_the_target() -> None:
     assert events[0].payload["output_hash_before"] == "sha256:old"
 
 
+def _decision(target: str, *, by: str = "human:pm", subject: str | None = None) -> HumanDecision:
+    return HumanDecision(
+        decision_id="HD-1",
+        kind=DecisionKind.DISPUTE_RESOLUTION,
+        subject_ref=subject or f"RF-OLD#{target}",
+        subject_hash="sha256:old",
+        decided_by=by,
+        decided_at=datetime(2026, 12, 4, tzinfo=UTC),
+        decision={},
+        reasons=["checked against the evidence"],
+    )
+
+
+def _resolve(coord: Coordinator, decision: HumanDecision) -> bool:
+    return asyncio.run(coord.resolve_review_challenge(decision, scope_ids=frozenset({"S-1"})))
+
+
 def test_answering_the_challenge_resolves_the_link() -> None:
-    """A dispute_resolution answer: resolved_by_human, dispute resolved, `decision.recorded`
-    and `finding.recomputed` (an unchanged output: early cutoff)."""
+    """A human dispute_resolution on the link: resolved_by_human, dispute resolved,
+    `decision.recorded` and `finding.recomputed` (unchanged output: early cutoff)."""
     target = _target_id()
     store = LinkStore(_earlier(target))
     coord, log = _coord(_scripted(), store)
-    done = asyncio.run(
-        coord.resolve_review_challenge(
-            target_finding_id=target,
-            review_finding_id="RF-OLD",
-            decision_id="HD-1",
-            scope_ids=frozenset({"S-1"}),
-            actor="pm@example.test",
-        )
-    )
-    assert done is True
+    assert _resolve(coord, _decision(target)) is True
     assert store.link_state("RF-OLD", target) == "resolved_by_human"
     assert store.dispute[target] == "resolved"
-    kinds = [e.kind for e in log.list("RUN-CONTROLS")]
-    assert kinds == ["decision.recorded", "finding.recomputed"]
-    again = asyncio.run(
-        coord.resolve_review_challenge(
-            target_finding_id=target,
-            review_finding_id="RF-OLD",
-            decision_id="HD-2",
-            scope_ids=frozenset({"S-1"}),
-            actor="pm@example.test",
-        )
-    )
-    assert again is False  # the link already left open
+    assert [e.kind for e in log.list("RUN-CONTROLS")] == ["decision.recorded", "finding.recomputed"]
+    assert _resolve(coord, _decision(target)) is False  # the link already left open
+
+
+def test_an_agent_cannot_resolve_a_challenge() -> None:
+    target = _target_id()
+    store = LinkStore(_earlier(target))
+    coord, _ = _coord(_scripted(), store)
+    with pytest.raises(PermissionError):
+        _resolve(coord, _decision(target, by="agent:reviewer_challenger"))
+    assert store.link_state("RF-OLD", target) == "open"
+
+
+def test_a_decision_about_another_link_is_refused() -> None:
+    target = _target_id()
+    store = LinkStore(_earlier(target))
+    coord, _ = _coord(_scripted(), store)
+    for subject in ("RF-OTHER#" + target, target):
+        with pytest.raises(ValueError):
+            _resolve(coord, _decision(target, subject=subject))
+    assert store.link_state("RF-OLD", target) == "open"
 
 
 def test_a_failed_effect_write_is_reapplied_on_replay() -> None:

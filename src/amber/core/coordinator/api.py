@@ -21,6 +21,7 @@ from amber.core.agent.budget import BudgetHandle, budget_for
 from amber.core.agent.loop import pause_run as pause_agent_units
 from amber.core.agent.loop import resume_run as resume_agent_units
 from amber.core.contract.base import SpecialistId, TaskSize
+from amber.core.contract.decisions import HumanDecision
 from amber.core.contract.envelope import Access, Envelope, ErrorItem, Request, SpecialistRef
 from amber.core.contract.events import BudgetRemaining
 from amber.core.contract.ids import digest26
@@ -433,18 +434,23 @@ class Coordinator:
     # --- review challenges (DOC3-reviewer_challenger §P.3.6, RC-21) ----------------------------
 
     async def resolve_review_challenge(
-        self,
-        *,
-        target_finding_id: str,
-        review_finding_id: str,
-        decision_id: str,
-        scope_ids: frozenset[str],
-        actor: str,
+        self, decision: HumanDecision, *, scope_ids: frozenset[str]
     ) -> bool:
-        """A person answered a REVIEW_CHALLENGE (`HumanDecision` dispute_resolution): the link
-        becomes `resolved_by_human`, the target's dispute `resolved` once no link stays open,
-        and `decision.recorded` + `finding.recomputed` are emitted. False, writing and emitting
-        nothing, when the link already left `open` (superseded or cleared meanwhile)."""
+        """A person answered a REVIEW_CHALLENGE. The decision must be kind dispute_resolution,
+        decided by a `human:` actor, about exactly one review link (`subject_ref` =
+        `<review_finding_id>#<target_finding_id>`); anything else is refused. `scope_ids` are
+        the decider's authorised scopes: the repo checks the stored link's own scope against
+        them (ScopeViolation otherwise). The link becomes `resolved_by_human`, the target's
+        dispute `resolved` once no link stays open, and `decision.recorded` +
+        `finding.recomputed` are emitted. False, writing and emitting nothing, when the link
+        already left `open`."""
+        if decision.kind != DecisionKind.DISPUTE_RESOLUTION:
+            raise ValueError(f"decision {decision.decision_id} is {decision.kind}, not a dispute")
+        if not decision.decided_by.startswith("human:"):
+            raise PermissionError(f"{decision.decided_by!r}: only a person resolves a challenge")
+        review_finding_id, sep, target_finding_id = decision.subject_ref.partition("#")
+        if not sep or not review_finding_id or not target_finding_id:
+            raise ValueError(f"subject {decision.subject_ref!r} is not a review link")
         if self._review_store is None:
             raise RuntimeError("no review store wired: a review challenge cannot be resolved")
         store = self._review_store(scope_ids)
@@ -452,22 +458,24 @@ class Coordinator:
             (r for r in store.links(target_finding_id) if r.review_finding_id == review_finding_id),
             None,
         )
-        if row is None or not await resolve_by_human(
+        if row is None:
+            raise ValueError(f"no review link {decision.subject_ref!r}")
+        if not await resolve_by_human(
             store, target_finding_id, review_finding_id=review_finding_id
         ):
             return False
         emitter = Emitter.for_run(
             self.log,
             run_id=CONTROL_STREAM,
-            request_id=decision_id,
+            request_id=decision.decision_id,
             correlation_id=row.correlation_id,
             scope_id="system",
             clock=self.wiring.clock,
-            actor=actor,
+            actor=decision.decided_by,
         )
         emitter.emit(
             "decision.recorded",
-            {"decision_id": decision_id, "kind": DecisionKind.DISPUTE_RESOLUTION.value},
+            {"decision_id": decision.decision_id, "kind": DecisionKind.DISPUTE_RESOLUTION.value},
         )
         # the target's output is unchanged (only its dispute state moved): early cutoff
         emitter.emit(

@@ -27,7 +27,7 @@ from amber.core.coordinator.reviewer_trigger import (
     complete_review_task,
     consistency_task,
     evaluate_triggers,
-    pairwise_task,
+    pairwise_tasks,
     readiness_cap,
     readiness_caps,
     resolve_by_human,
@@ -374,17 +374,17 @@ def test_readiness_caps_reads_open_links_from_the_store() -> None:
     assert readiness_caps(fs, store) == {"F-A": "Check"}
 
 
-def test_tr4_task_compares_the_first_two_driving_findings() -> None:
-    f = _f("F-ORD", type_="ordering_statement", payload={"driving_finding_ids": ["F-L", "F-R"]})
-    task = pairwise_task(_p("bid_leveling", f))
-    assert task is not None
-    assert (task["comparison_finding_id"], task["left_ref"], task["right_ref"]) == (
-        "F-ORD",
-        {"finding_id": "F-L"},
-        {"finding_id": "F-R"},
-    )
+def test_tr4_tasks_one_per_driving_line() -> None:
+    ids = ["F-L1", "F-R1", "F-L2", "F-R2", "F-X"]
+    f = _f("F-ORD", type_="ordering_statement", payload={"driving_finding_ids": ids})
+    tasks = pairwise_tasks(_p("bid_leveling", f))
+    assert [(t["left_ref"], t["right_ref"]) for t in tasks] == [
+        ({"finding_id": "F-L1"}, {"finding_id": "F-R1"}),
+        ({"finding_id": "F-L2"}, {"finding_id": "F-R2"}),
+    ]
+    assert {t["comparison_finding_id"] for t in tasks} == {"F-ORD"}
     one = _f("F-ONE", type_="ordering_statement", payload={"driving_finding_ids": ["F-L"]})
-    assert pairwise_task(_p("bid_leveling", one)) is None
+    assert pairwise_tasks(_p("bid_leveling", one)) == []
 
 
 def test_tr5_task_pairs_the_lead_time_finding_with_its_schedule_consumers() -> None:

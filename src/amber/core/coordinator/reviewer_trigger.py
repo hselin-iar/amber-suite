@@ -49,7 +49,7 @@ __all__ = [
     "complete_review_task",
     "consistency_task",
     "evaluate_triggers",
-    "pairwise_task",
+    "pairwise_tasks",
     "planned_effects",
     "readiness_cap",
     "readiness_caps",
@@ -236,21 +236,23 @@ def sample_spot_checks(
 # --- TR-4 / TR-5 tasks (built from the producers' payloads; §P.14 seam registry) ---------------
 
 
-def pairwise_task(p: ProducedFinding) -> dict[str, Any] | None:
-    """TR-4: a `challenge_pairwise` task for a bid_leveling `ordering_statement`, comparing the
-    first two `driving_finding_ids` (same_scope). None when the payload names fewer than two."""
+def pairwise_tasks(p: ProducedFinding) -> list[dict[str, Any]]:
+    """TR-4: `challenge_pairwise` tasks for a bid_leveling `ordering_statement`, one per
+    driving line (§P.2.6): its `driving_finding_ids` read as consecutive (left, right)
+    line_mapping pairs, question `same_scope`. An unpaired trailing id is not asked."""
     driving: Any = p.finding.payload.get("driving_finding_ids")
     ids = [str(d) for d in cast(list[Any], driving)] if isinstance(driving, list) else []
     ids = list(dict.fromkeys(ids))
-    if len(ids) < 2:
-        return None
-    return {
-        "comparison_finding_id": p.finding.finding_id,
-        "left_ref": {"finding_id": ids[0]},
-        "right_ref": {"finding_id": ids[1]},
-        "question": "same_scope",
-        "trigger_codes": ["TR-4"],
-    }
+    return [
+        {
+            "comparison_finding_id": p.finding.finding_id,
+            "left_ref": {"finding_id": ids[i]},
+            "right_ref": {"finding_id": ids[i + 1]},
+            "question": "same_scope",
+            "trigger_codes": ["TR-4"],
+        }
+        for i in range(0, len(ids) - 1, 2)
+    ]
 
 
 def consistency_task(

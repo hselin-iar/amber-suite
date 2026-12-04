@@ -77,7 +77,7 @@ from amber.core.coordinator.reviewer_trigger import (
     complete_review_task,
     consistency_task,
     evaluate_triggers,
-    pairwise_task,
+    pairwise_tasks,
     planned_effects,
     readiness_caps,
     reviewer_enabled,
@@ -402,24 +402,29 @@ class Scheduler:
                     items = cast(list[Any], value) if isinstance(value, list) else [value]
                     sent.update(str(v) for v in items if v)
         by_id = {p.finding.finding_id: p for p in produced}
+        enabled = reviewer_enabled(live.profile)
         out: list[tuple[str, dict[str, Any]]] = []
         for h in hits:
             if h.tool == REVIEW_FINDINGS or h.finding_id in sent:
                 continue
+            if not enabled:
+                # A2: the target goes to a person; RC-13 (code) still runs for TR-5
+                live.notes.open_items.append(_not_reviewed(h.finding_id, [h]))
             p = by_id[h.finding_id]
             if h.tool == CHALLENGE_PAIRWISE:
-                task = pairwise_task(p) if reviewer_enabled(live.profile) else None
-                why = "no two driving findings to compare, or the reviewer is disabled (A2)"
+                tasks = pairwise_tasks(p) if enabled else []
+                why = "no driving line pair to compare, or the reviewer is disabled (A2)"
             else:
-                task = consistency_task(p, produced)
+                one = consistency_task(p, produced)
+                tasks = [] if one is None else [one]
                 why = "no schedule_delivery_risk finding consumed it"
-            if task is None:
+            if not tasks:
                 live.notes.checks.append(
                     CheckRun(check_id=h.code, result="skipped", location=h.finding_id, message=why)
                 )
                 continue
             sent.add(h.finding_id)
-            out.append((h.tool, task))
+            out.extend((h.tool, t) for t in tasks)
         return out
 
     def _review_rules(self, live: LiveRun) -> Mapping[str, Any]:
