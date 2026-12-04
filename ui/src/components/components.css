@@ -157,6 +157,11 @@
   fill: var(--ink-2);
 }
 
+.lp-from {
+  font: italic 500 11.5px var(--font-sans);
+  fill: var(--ink-2);
+}
+
 .lp-step[data-live] {
   font-weight: 700;
   fill: var(--ink);

@@ -12,11 +12,11 @@ import { laneDepths, type Lane, type LocatePlan } from "@/lib/plan-lines";
 import { StatusIcon, statusTone, statusWord } from "./StatusChip";
 
 const PAD_X = 28;
-const PAD_TOP = 48;
-const ROW = 118;
+const PAD_TOP = 70;
+const ROW = 132;
 const GAP = 96; // between one column's line end and the next column's start
 const STACK_BELOW = 620; // frame width under which the lines stack in one column
-const LABEL_MIN = 76; // station spacing that leaves room for every step name
+const LABEL_MIN = 40; // station spacing that leaves room for every step name (labels alternate above/below)
 
 export interface LinePlanProps {
   plan: LocatePlan;
@@ -113,6 +113,11 @@ function LaneLine({ p, byId, selected, onSelect }: {
   // every step is named when there is room; otherwise the live (or last) one is
   const named = gapPx >= LABEL_MIN ? lane.steps.map((_, i) => i) : n > 0 ? [live >= 0 ? live : n - 1] : [];
   const word = statusWord(lane.status);
+  // clear of a connector that drops into the start of the line
+  const nameX = x0 + (lane.from.length > 0 ? 16 : 0);
+  const name = fit(lane.specialist, len - 140, 7.6);
+  const fromRoom = len - 150 - name.length * 7.6;
+  const from = lane.from.length > 0 ? `from ${lane.from.map((f) => byId.get(f)?.lane.specialist ?? f).join(", ")}` : "";
   return (
     <g
       className="lp-lane"
@@ -136,7 +141,7 @@ function LaneLine({ p, byId, selected, onSelect }: {
         const src = byId.get(f);
         return src ? <path key={f} className="lp-link" data-ghost={lane.ghost || undefined} d={connector(src, p)} /> : null;
       })}
-      <rect className="lp-hit" x={x0 - 12} y={y - 40} width={len + 28} height={ROW - 24} />
+      <rect className="lp-hit" x={x0 - 12} y={y - 60} width={len + 28} height={ROW - 4} />
       {selected && <line className="lp-halo" x1={x0} y1={y} x2={x1} y2={y} />}
       <line className="lp-chalk-casing" x1={x0} y1={y} x2={x1} y2={y} />
       <line className="lp-chalk" x1={x0} y1={y} x2={x1} y2={y} />
@@ -151,19 +156,26 @@ function LaneLine({ p, byId, selected, onSelect }: {
       ))}
       {named.map((i) => {
         const s = lane.steps[i]!;
+        const above = i % 2 === 0;
+        const room = named.length > 1 ? 2 * gapPx - 10 : Math.max(gapPx * 2, 120);
         return (
           <g key={`label-${s.seq}`}>
-            <line className="lp-tick" x1={stationX(i)} y1={y + 8} x2={stationX(i)} y2={y + 14} />
-            <text className="lp-step" data-live={i === live || undefined} x={stationX(i)} y={y + 27} textAnchor="middle">
-              {fit(i === live ? `${s.name} · now` : s.name, Math.max(gapPx - 8, 90), 6.6)}
+            <line className="lp-tick" x1={stationX(i)} y1={above ? y - 8 : y + 8} x2={stationX(i)} y2={above ? y - 14 : y + 14} />
+            <text className="lp-step" data-live={i === live || undefined} x={stationX(i)} y={above ? y - 18 : y + 27} textAnchor="middle">
+              {fit(i === live ? `${s.name} · now` : s.name, room, 6.6)}
             </text>
           </g>
         );
       })}
       {done && <circle className="lp-terminus" cx={x1} cy={y} r={8} />}
-      <text className="lp-name" x={x0} y={y - 18}>{fit(lane.specialist, len - 120, 7.6)}</text>
+      <text className="lp-name" x={nameX} y={y - 40}>{name}</text>
+      {from && fromRoom >= 120 && (
+        <text className="lp-from" x={nameX + name.length * 7.6 + 10} y={y - 40}>
+          {fit(from, fromRoom, 6.4)}
+        </text>
+      )}
       <text className="lp-tool" x={x0} y={y + 48}>{fit(lane.tool || (lane.ghost ? "handoff, not in the plan" : ""), len, 7.2)}</text>
-      <SvgChip status={lane.status} x={x1 + 8} y={y - 33} />
+      <SvgChip status={lane.status} x={x1 + 8} y={y - 55} />
     </g>
   );
 }
@@ -180,7 +192,7 @@ export function LinePlan({ plan, selected, onSelect }: LinePlanProps) {
   }
   const byId = new Map(placed.map((p) => [p.lane.nodeId, p]));
   const svgWidth = Math.max(width, Math.max(...placed.map((p) => p.x1)) + PAD_X + 8);
-  const height = PAD_TOP + (placed.length - 1) * ROW + 62;
+  const height = PAD_TOP + (placed.length - 1) * ROW + 64;
   return (
     <div ref={frame} className="lp-frame" role="figure" aria-label="Call plan">
       <svg className="lp-svg" width={svgWidth} height={height} viewBox={`0 0 ${svgWidth} ${height}`}>
