@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -11,7 +13,7 @@ from amber.specialists.schedule_risk.adapters.registry import ScheduleReaderRegi
 from amber.specialists.schedule_risk.domain.cpm import run_cpm
 from amber.specialists.schedule_risk.domain.graph import find_cycles
 
-__all__ = ["AgreementCheck", "verify_schedule_agreement"]
+__all__ = ["AgreementCheck", "verify_schedule_agreement", "verify_schedule_bytes"]
 
 _LOG = logging.getLogger(__name__)
 
@@ -58,3 +60,22 @@ def verify_schedule_agreement(
         )
         return AgreementCheck(agreed=False, finish_delta_days=delta, reason="cpm_finish_mismatch")
     return AgreementCheck(agreed=True, finish_delta_days=0)
+
+
+def verify_schedule_bytes(
+    content: bytes,
+    *,
+    file_name: str,
+    document_id: str,
+    document_version_hash: str | None = None,
+) -> AgreementCheck:
+    """Materialize `content` into a temp file and run `verify_schedule_agreement`."""
+    vhash = document_version_hash or ("sha256:" + hashlib.sha256(content).hexdigest())
+    with tempfile.TemporaryDirectory(prefix="sr_ref_") as tmp:
+        path = Path(tmp) / file_name
+        path.write_bytes(content)
+        return verify_schedule_agreement(
+            path,
+            document_id=document_id,
+            document_version_hash=vhash,
+        )

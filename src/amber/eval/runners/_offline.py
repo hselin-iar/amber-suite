@@ -64,7 +64,7 @@ __all__ = [
     "offline_models",
 ]
 
-_SUPPORTED_FLAGS = frozenset({"verifier", "reviewer", "trigger_mode"})
+_SUPPORTED_FLAGS = frozenset({"verifier", "trigger_mode"})
 _FIXED_TIME = datetime(2026, 11, 18, 12, 0, 0, tzinfo=UTC)
 _FIXED_DATE = date(2026, 11, 18)
 
@@ -78,8 +78,6 @@ def check_supported_flags(config: RunConfig) -> None:
             )
         if key == "verifier" and val not in (True, False):
             raise AblationUnsupported(f"unsupported verifier flag {val!r}")
-        if key == "reviewer" and val not in (True, False):
-            raise AblationUnsupported(f"unsupported reviewer flag {val!r}")
 
 
 def _offline_entry(alias: RoleAlias, profile: str) -> ModelEntry:
@@ -274,6 +272,33 @@ class _BypassVerifier:
         return [_BypassOutcome(evidence_id=eid) for eid in finding.evidence_ids]
 
 
+class _IndexedEvalVerifier:
+    """Wrap real Verifier while indexing verified evidence for V1 computed-input lookup."""
+
+    def __init__(self, docs: DocumentReader) -> None:
+        self._ev_by_id: dict[str, Evidence] = {}
+        self._inner = Verifier(docs, evidence_lookup=self._ev_by_id.get)
+
+    def verify(
+        self, evidence: Evidence, claim: Any = None, *, finding_id: str | None = None
+    ) -> Any:
+        out = self._inner.verify(evidence, claim, finding_id=finding_id)
+        if getattr(out, "verified", False):
+            self._ev_by_id[evidence.evidence_id] = evidence.model_copy(update={"verified": True})
+        return out
+
+    def verify_finding(
+        self,
+        finding: Finding,
+        evidence: Mapping[str, Evidence],
+        claims: Mapping[str, Any] | None = None,
+    ) -> Sequence[Any]:
+        for eid, ev in evidence.items():
+            if ev.verified:
+                self._ev_by_id[eid] = ev
+        return self._inner.verify_finding(finding, evidence, claims)
+
+
 class EvalWorkspace:
     """Context manager holding per-run store, temporary directory, and RunContext."""
 
@@ -354,7 +379,7 @@ class EvalWorkspace:
         verifier: VerifierHandle = (
             cast(VerifierHandle, _BypassVerifier())
             if self._config.flags.get("verifier") is False
-            else cast(VerifierHandle, Verifier(docs))
+            else cast(VerifierHandle, _IndexedEvalVerifier(docs))
         )
         req_dict = dict(self._case.request)
         req_dict.setdefault("schema_version", SCHEMA_VERSION)
