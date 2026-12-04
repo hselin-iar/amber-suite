@@ -121,3 +121,11 @@ async def test_checker_down_gives_n_a_and_keeps_the_verdict() -> None:
     assert [c.result for c in skipped] == ["skipped"]
     assert "checker_down" in skipped[0].message
     assert env.status == "complete"
+
+
+@pytest.mark.skip(
+    reason="CI-optional (DOC3-RC §P.13 row 14): needs the real `checker` compose service, which "
+    "waits for A12 row 11 (no deploy/ on main); the fake checker covers RC-19/RC-20 above"
+)
+def test_second_signal_with_the_real_checker_service() -> None:
+    raise AssertionError("runs only against the real checker service")
