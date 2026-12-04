@@ -11,8 +11,10 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
+from typing import get_args
 
 from amber.core.contract.events import CORE_EVENT_PAYLOADS, RunEvent
+from amber.core.contract.tasks.reviewer import ReviewFindingType
 from amber.core.events import MemoryEventLog, fold
 from tests.e2e import console_fixtures as fx
 
@@ -51,3 +53,15 @@ def test_review_run_covers_the_console_flows() -> None:
     } <= kinds
     env = fx.review_envelope()
     assert all(ev.locator is not None and ev.locator.bbox is not None for ev in env.evidence)
+
+
+def test_reviewer_panel_type_list_matches_the_contract() -> None:
+    source = (ROOT / "ui" / "src" / "panels" / "reviewer" / "selectors.ts").read_text()
+    block = source.split("REVIEW_FINDING_TYPES = [", 1)[1].split("]", 1)[0]
+    assert re.findall(r'"([a-z_]+)"', block) == list(get_args(ReviewFindingType))
+
+
+def test_reviewer_panel_fixtures_are_reproducible() -> None:
+    for name, body in fx.reviewer_fixture_bodies().items():
+        committed = json.loads((fx.REVIEWER_FIXTURES / name).read_text())
+        assert committed == body, name

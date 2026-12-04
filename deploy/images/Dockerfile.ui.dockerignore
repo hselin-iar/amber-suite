@@ -1,0 +1,10 @@
+# Build context is the repo root; send only what Dockerfile.ui copies.
+*
+!ui/
+ui/node_modules
+ui/.next
+ui/public/pdfjs
+ui/test-results
+ui/playwright-report
+# Never send env files (keys) into a build context, whatever the allow lines above say.
+**/.env*

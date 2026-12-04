@@ -1,0 +1,53 @@
+{
+  "abstained": false,
+  "case_answerable": true,
+  "case_id": "SYN-BL-CASE-1",
+  "correlation_id": "COR-SYN-EVAL-1",
+  "ctx_tokens": null,
+  "eval_run_id": "EVAL-SYN-PRIVATE-1",
+  "items": [
+    {
+      "claims_first_pass_verified": 0,
+      "claims_total": 0,
+      "correct": true,
+      "dangerous_error": false,
+      "field_scores": [
+        {
+          "field_type": "amount",
+          "score": "exact"
+        }
+      ],
+      "finding_type": "leveled_range",
+      "json_valid_after_repair": null,
+      "json_valid_first_try": null,
+      "outcome_digest": null,
+      "severity": "info",
+      "subject_key": "SK-RKT3ZVX76OUX7SZHCSEBO25T4W",
+      "unsupported_claims": 0,
+      "wrong_valid_schema": null
+    }
+  ],
+  "latency": {
+    "cold": false,
+    "cost_usd": null,
+    "end_to_end_ms": null,
+    "per_llm_call_ms": [
+      850,
+      910
+    ],
+    "repairs": null,
+    "specialist_run_ms": 2400,
+    "tokens_used": null,
+    "tool_calls": null
+  },
+  "mode": "pipeline",
+  "profile_hash": "sha256:1953f36f0c21419059700a01d2c454b917ccbbf82c79b3d2aca2cf4e33d858e0",
+  "prompt_version": "bl@v1",
+  "repeat": 1,
+  "rule_pack_version": "bl-0.1.0",
+  "run_id": "RUN-SYN-EVAL-1",
+  "specialist": "bid_leveling",
+  "status": "complete",
+  "tokens_per_s": null,
+  "vram_peak_mb": null
+}

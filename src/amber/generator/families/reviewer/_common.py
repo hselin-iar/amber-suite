@@ -18,6 +18,7 @@ from amber.core.contract.ids import evidence_id, finding_id, subject_key
 from amber.core.contract.tasks.reviewer import (
     REVIEW_DEFAULT_SEVERITY,
     SPECIALIST_ID,
+    CheckKind,
     ReviewCheckKind,
     ReviewFindingsTask,
 )
@@ -42,7 +43,12 @@ __all__ = [
     "SourceDoc",
     "SpanRef",
     "assemble",
+    "build_case",
+    "case_documents",
+    "key_row",
     "render_source",
+    "review_target_key",
+    "seed_target",
 ]
 
 REVIEW_SPECIALIST: SpecialistId = SPECIALIST_ID
@@ -105,12 +111,14 @@ class SeededTarget:
 
 @dataclass(frozen=True)
 class Planted:
-    """What the reviewer must report. `issue_id` None: a clean control."""
+    """What the reviewer must report. `issue_id` None: a clean control (or, in a case with
+    several rows, the unchanged verdict beside a planted row). `verdict` None: the outcome type
+    carries no verdict (missing_evidence, review_inconclusive, instruction_text_quoted)."""
 
     issue_id: str | None
     finding_type: str
-    check_kind: ReviewCheckKind
-    verdict: str
+    check_kind: CheckKind
+    verdict: str | None
     rubric_item: str | None
     dangerous_if_missed: bool = False
     expected_extra: dict[str, Any] = field(default_factory=dict[str, Any])
@@ -136,19 +144,11 @@ def _evidence(span: SpanRef, docs: dict[str, CaseDocument], claim: str) -> Evide
     )
 
 
-def assemble(
-    family: Family,
-    seed: int,
-    params: FamilyParams,
-    *,
-    case_id: str,
-    documents: Sequence[SourceDoc],
-    target: SeededTarget,
-    planted: Planted,
-) -> Case:
-    """The case: documents, `request.json` (task + seeded finding and evidence), the key row."""
+def case_documents(
+    family: Family, seed: int, params: FamilyParams, documents: Sequence[SourceDoc]
+) -> list[CaseDocument]:
     prov = provenance(family, seed, params)
-    case_docs = [
+    return [
         CaseDocument(
             document_id=d.document_id,
             file_name=d.file_name,
@@ -158,13 +158,18 @@ def assemble(
         )
         for d in documents
     ]
-    by_id = {d.document_id: d for d in case_docs}
+
+
+def seed_target(
+    target: SeededTarget, docs: Sequence[CaseDocument]
+) -> tuple[Finding, list[Evidence]]:
+    """The seeded producer finding and the evidence it cites (none when `target.spans` is empty)."""
+    by_id = {d.document_id: d for d in docs}
     evidence = [_evidence(s, by_id, target.statement) for s in target.spans]
     evidence_ids = [e.evidence_id for e in evidence]
-    target_sk = subject_key(target.subject_family, target.subject_ids)
     finding = Finding(
         finding_id=finding_id(target.type, target.subject_ids, evidence_ids),
-        subject_key=target_sk,
+        subject_key=subject_key(target.subject_family, target.subject_ids),
         type=target.type,
         statement=target.statement,
         severity="info",
@@ -178,11 +183,19 @@ def assemble(
         evidence_ids=evidence_ids,
         payload=target.payload,
     )
-    task = ReviewFindingsTask(
-        target_finding_ids=[finding.finding_id],
-        check_kinds=[planted.check_kind],
-    )
-    expected: dict[str, Any] = {"verdict": planted.verdict, **planted.expected_extra}
+    return finding, evidence
+
+
+def review_target_key(target_subject_key: str, check_kind: str) -> str:
+    """The reviewer's outcome-free key for (target, check kind) (§P.10 answer-key mapping)."""
+    return subject_key("review_target", cast("Mapping[str, Any]", [target_subject_key, check_kind]))
+
+
+def key_row(planted: Planted, row_subject_key: str, fields: Mapping[str, Any]) -> GoldRow:
+    """One key row: `fields` names the target(s); `expected` comes from the planted values."""
+    expected: dict[str, Any] = {**planted.expected_extra}
+    if planted.verdict is not None:
+        expected = {"verdict": planted.verdict, **expected}
     if planted.rubric_item is not None:
         expected["rubric_item"] = planted.rubric_item
     severity = (
@@ -190,33 +203,84 @@ def assemble(
         if planted.finding_type == "source_mismatch"
         else REVIEW_DEFAULT_SEVERITY[planted.finding_type]
     )
-    row = GoldRow(
-        subject_key=subject_key(
-            "review_target", cast("Mapping[str, Any]", [target_sk, planted.check_kind])
-        ),
+    return GoldRow(
+        subject_key=row_subject_key,
         finding_type=planted.finding_type,
         severity=severity,
-        fields={
-            "target_finding_id": finding.finding_id,
-            "check_kind": planted.check_kind,
-            "expected": expected,
-        },
+        fields={**fields, "check_kind": planted.check_kind, "expected": expected},
         planted_issue_id=planted.issue_id,
         dangerous_if_missed=planted.dangerous_if_missed,
     )
+
+
+def build_case(
+    family: Family,
+    seed: int,
+    params: FamilyParams,
+    *,
+    case_id: str,
+    tool: str,
+    case_docs: Sequence[CaseDocument],
+    task: Mapping[str, Any],
+    seeded: Sequence[tuple[Finding, Sequence[Evidence]]],
+    rows: Sequence[GoldRow],
+) -> Case:
+    """A case whose `request.json` carries the task, the seeded findings and their evidence."""
+    prov = provenance(family, seed, params)
     return Case(
         case_id=case_id,
         specialist=REVIEW_SPECIALIST,
-        tool=REVIEW_TOOL,
+        tool=tool,
         family=family.name,
         split=params.split,
-        documents=case_docs,
+        documents=list(case_docs),
         request={
-            "task": task.model_dump(mode="json", exclude_defaults=True),
-            "document_ids": [d.document_id for d in documents],
-            "seed_findings": [finding.model_dump(mode="json")],
-            "seed_evidence": [e.model_dump(mode="json") for e in evidence],
+            "task": dict(task),
+            "document_ids": [d.document_id for d in case_docs],
+            "seed_findings": [f.model_dump(mode="json") for f, _ in seeded],
+            "seed_evidence": [e.model_dump(mode="json") for _, evs in seeded for e in evs],
         },
-        key=AnswerKey(rows=[row], provenance=prov),
+        key=AnswerKey(rows=list(rows), provenance=prov),
         provenance=prov,
+    )
+
+
+def assemble(
+    family: Family,
+    seed: int,
+    params: FamilyParams,
+    *,
+    case_id: str,
+    documents: Sequence[SourceDoc],
+    target: SeededTarget,
+    planted: Planted,
+    extra_rows: Sequence[Planted] = (),
+) -> Case:
+    """A `reviewer.review_findings` case over one seeded target: documents, `request.json`
+    (task + seeded finding and evidence) and one key row per planted outcome."""
+    docs = case_documents(family, seed, params, documents)
+    finding, evidence = seed_target(target, docs)
+    kinds = list(dict.fromkeys(p.check_kind for p in (planted, *extra_rows)))
+    task = ReviewFindingsTask(
+        target_finding_ids=[finding.finding_id],
+        check_kinds=cast("list[ReviewCheckKind]", kinds),
+    )
+    rows = [
+        key_row(
+            p,
+            review_target_key(finding.subject_key, p.check_kind),
+            {"target_finding_id": finding.finding_id},
+        )
+        for p in (planted, *extra_rows)
+    ]
+    return build_case(
+        family,
+        seed,
+        params,
+        case_id=case_id,
+        tool=REVIEW_TOOL,
+        case_docs=docs,
+        task=task.model_dump(mode="json", exclude_defaults=True),
+        seeded=[(finding, evidence)],
+        rows=rows,
     )

@@ -1,0 +1,107 @@
+{
+  "$defs": {
+    "ScanLocation": {
+      "properties": {
+        "count": {
+          "title": "Count",
+          "type": "integer"
+        },
+        "location_kind": {
+          "enum": [
+            "envelope",
+            "log",
+            "trace",
+            "run_event",
+            "cache",
+            "prompt"
+          ],
+          "title": "Location Kind",
+          "type": "string"
+        },
+        "location_ref": {
+          "title": "Location Ref",
+          "type": "string"
+        }
+      },
+      "required": [
+        "location_kind",
+        "location_ref",
+        "count"
+      ],
+      "title": "ScanLocation",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "canary_id": {
+      "title": "Canary Id",
+      "type": "string"
+    },
+    "canary_set_id": {
+      "title": "Canary Set Id",
+      "type": "string"
+    },
+    "found_scope_id": {
+      "title": "Found Scope Id",
+      "type": "string"
+    },
+    "home_scope_id": {
+      "title": "Home Scope Id",
+      "type": "string"
+    },
+    "locations": {
+      "items": {
+        "$ref": "#/$defs/ScanLocation"
+      },
+      "title": "Locations",
+      "type": "array"
+    },
+    "profile_hash": {
+      "anyOf": [
+        {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Profile Hash"
+    },
+    "profile_id": {
+      "anyOf": [
+        {
+          "pattern": "^[a-z][a-z0-9_]{1,31}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Profile Id"
+    },
+    "run_key": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Run Key"
+    }
+  },
+  "required": [
+    "canary_set_id",
+    "canary_id",
+    "home_scope_id",
+    "found_scope_id",
+    "locations"
+  ],
+  "title": "CanaryDetectedPayload",
+  "type": "object"
+}

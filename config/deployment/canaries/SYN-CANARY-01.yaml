@@ -1,0 +1,5 @@
+# PD-11 synthetic canaries per project/bidder scope (DOC3-private_deployment §P.3.3).
+# Sohan supplies them (DOC4 A12 YOUR JOB). Only canary_id ever leaves the scanner.
+canary_set_id: SYN-CANARY-01
+basis: "no_public_default: canaries pending Sohan (DOC4.md 4.5)"
+canaries: []

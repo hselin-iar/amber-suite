@@ -1,0 +1,54 @@
+# DEV MODE ONLY (macOS, Docker Desktop on Apple silicon): NOT A PROOF of anything.
+# Merge over the reference stack:
+#   docker compose -f deploy/private.yml -f deploy/private.macos.yml --env-file deploy/.env up -d --wait
+# Metal is not reachable from containers, so llama-server runs natively on the host (port 8080,
+# same flags as §P.3.11; 12e's private-up starts it) and `llm` becomes a small TCP relay: api still
+# calls http://llm:8080/v1 on `core`, so the serving contract and the profile do not change. The
+# relay is the one container on a non-internal network (`llm_host`) and has a default route; the
+# other services stay on `core`/`edge` exactly as in private.yml. Images are linux/arm64, no CUDA.
+networks:
+  llm_host: { driver: bridge }                           # relay only: reaches host.docker.internal
+services:
+  llm:
+    build: !reset null
+    image: python:3.12.16-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
+    platform: linux/arm64
+    deploy: !reset {}
+    environment: !reset {}
+    volumes: !reset []
+    networks: [core, llm_host]
+    user: "65534:65534"
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    entrypoint:
+      - python
+      - -c
+      - |
+        import asyncio, sys
+        UPSTREAM = ("host.docker.internal", 8080)
+        print("llm relay: DEV MODE: NOT A PROOF. Forwarding llm:8080 to the host llama-server at "
+              "host.docker.internal:8080; this container has a default route.", file=sys.stderr, flush=True)
+        async def pipe(reader, writer):
+            try:
+                while data := await reader.read(65536):
+                    writer.write(data)
+                    await writer.drain()
+            finally:
+                writer.close()
+        async def handle(client_reader, client_writer):
+            try:
+                up_reader, up_writer = await asyncio.open_connection(*UPSTREAM)
+            except OSError:
+                client_writer.close()
+                return
+            await asyncio.gather(pipe(client_reader, up_writer), pipe(up_reader, client_writer),
+                                 return_exceptions=True)
+        async def main():
+            server = await asyncio.start_server(handle, "0.0.0.0", 8080)
+            await server.serve_forever()
+        asyncio.run(main())
+    healthcheck:
+      test: ["CMD", "python", "-c", "import sys, urllib.request; sys.exit(urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=4).status != 200)"]
+      start_period: 10s
+  checker: { platform: linux/arm64 }
+  api: { platform: linux/arm64 }
+  ui: { platform: linux/arm64 }

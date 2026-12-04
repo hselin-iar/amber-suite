@@ -28,7 +28,7 @@ from amber.core.contract.registries import EvidenceSide, EvidenceTier, TolerantD
 from amber.core.ingest.models import DocumentRecord, PageData, TableData, Token
 from amber.core.llm import LLMGateway, ReplayTransport
 from amber.core.llm.egress_stub import StubEgressGuard, stub_http_client_factory
-from amber.core.specialist import BudgetCaps, ProfileView, RunContext
+from amber.core.specialist import BudgetCaps, ProfileView, RunContext, SpecialistStore
 from amber.core.store import ScopeViolation
 from amber.core.store.repos import EventContext
 from amber.core.verifier import Verifier
@@ -316,6 +316,7 @@ def make_ctx(
     tools: int = 20,
     sink: FakeEventSink | None = None,
     settings: Mapping[str, Any] | None = None,
+    store: SpecialistStore | None = None,
 ) -> RunContext:
     clock = FakeClock()
     sink = sink if sink is not None else FakeEventSink()
@@ -353,7 +354,7 @@ def make_ctx(
         llm=llm,
         docs=docs,
         findings=findings,
-        store=NoStore(),
+        store=store if store is not None else NoStore(),
         registries=NoRegistries(),
         events=events,
         blobs=RunBlobs(FakeBlobStore(), SCOPE_A),
@@ -372,6 +373,7 @@ async def run_model_tool(
     private: bool = False,
     tools: int = 20,
     settings: Mapping[str, Any] | None = None,
+    store: SpecialistStore | None = None,
 ) -> ModelRun:
     sink = FakeEventSink()
     ctx = make_ctx(
@@ -384,6 +386,7 @@ async def run_model_tool(
         tools=tools,
         sink=sink,
         settings=settings,
+        store=store,
     )
     env = await ReviewerSpecialist().run(tool, ctx.request, ctx)
     return ModelRun(envelope=env, sink=sink, ctx=ctx)
