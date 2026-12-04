@@ -694,10 +694,9 @@ class Coordinator:
         except KeyError as exc:
             raise ControlRejected(f"unknown profile {target!r}") from exc
         current = self.wiring.profile(self._active_profile)
-        if current.kind == "private" and new.kind != "private" and args.get("confirm") != target:
-            raise ControlRejected(
-                f"leaving the private profile needs a typed confirmation (args.confirm={target!r})"
-            )
+        words = f"SWITCH {target}"
+        if current.kind == "private" and new.kind != "private" and args.get("confirm") != words:
+            raise ControlRejected(f"leaving the private profile needs the typed words {words!r}")
         previous, self._active_profile = self._active_profile, target
         return {"from": previous, "to": target, "applies_to": "new runs"}
 
