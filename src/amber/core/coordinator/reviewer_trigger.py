@@ -50,6 +50,7 @@ __all__ = [
     "consistency_task",
     "evaluate_triggers",
     "pairwise_task",
+    "planned_effects",
     "readiness_cap",
     "readiness_caps",
     "resolve_by_human",
@@ -377,6 +378,14 @@ class ReviewEffectsStore(Protocol):
         """Every stored link of the target, any state, oldest round first."""
         ...
 
+    async def settle_link(
+        self, review_finding_id: str, target_finding_id: str, state: LinkState
+    ) -> bool:
+        """In one transaction: move an open link to `state` and, when no link of the target
+        stays open, write `dispute_state='resolved'`. False (nothing written) when the link
+        already left `open`."""
+        ...
+
 
 @dataclass
 class ReviewEffects:
@@ -391,30 +400,45 @@ class ReviewEffects:
     follow_up_allowed: bool = True
 
 
-async def apply_review_effects(
-    env: Envelope, store: ReviewEffectsStore, *, round_info: RoundInfo = RoundInfo()
-) -> ReviewEffects:
-    """The coordinator-owned effects of one reviewer envelope (§P.3.6). RC-15 is not written:
-    readiness reads the open links (`readiness_cap`)."""
+def planned_effects(env: Envelope, *, round_info: RoundInfo = RoundInfo()) -> ReviewEffects:
+    """The effects one reviewer envelope implies, with no store access: RC-5 paused items, RC-4
+    struck equivalence wording and RC-6 escalation. The same envelope always gives the same
+    effects, so a replayed node rebuilds its package notes without writing again."""
     fx = ReviewEffects()
     flagged: set[str] = set()
     for f in env.findings:
-        targets = list(f.target_finding_ids)
-        if f.type in DISPUTING:
-            for t in targets:
-                if t in fx.disputed:
-                    continue
-                # a challenge already settled (resolved, cleared or superseded) never reopens
-                # the target's dispute; the check and the write are one transaction
-                if await store.dispute_if_open(f.finding_id, t):
-                    fx.disputed.append(t)
         if f.type in NOT_FLAGS:
             continue
+        targets = list(f.target_finding_ids)
         flagged.update(targets)
         if f.severity == "blocking":
             fx.paused_items.extend(t for t in targets if t not in fx.paused_items)
         if f.type == "equivalence_unsupported" and f.payload.get("cause") == "one_side_uncited":
             fx.struck_equivalence.extend(t for t in targets if t not in fx.struck_equivalence)
+    if round_info.round_no >= 2:
+        fx.escalated = sorted(flagged)
+        fx.follow_up_allowed = False
+    return fx
+
+
+async def apply_review_effects(
+    env: Envelope, store: ReviewEffectsStore, *, round_info: RoundInfo = RoundInfo()
+) -> ReviewEffects:
+    """The coordinator-owned effects of one reviewer envelope (§P.3.6): `planned_effects` plus
+    the store writes (RC-21 disputes, superseded links). RC-15 is not written: readiness reads
+    the open links (`readiness_cap`)."""
+    fx = planned_effects(env, round_info=round_info)
+    for f in env.findings:
+        if f.type not in DISPUTING:
+            continue
+        for t in f.target_finding_ids:
+            if t in fx.disputed:
+                continue
+            # a challenge already settled (resolved, cleared or superseded) never reopens
+            # the target's dispute; the check and the write are one transaction
+            if await store.dispute_if_open(f.finding_id, t):
+                fx.disputed.append(t)
+    flagged = {t for f in env.findings if f.type not in NOT_FLAGS for t in f.target_finding_ids}
     current = {f.finding_id for f in env.findings}
     for t in sorted(flagged):
         for review_id, _round in store.open_links(t):
@@ -423,23 +447,18 @@ async def apply_review_effects(
             # an earlier round's link on a target this round flagged again
             if await store.set_link_state(review_id, t, "superseded"):
                 fx.superseded_links.append((review_id, t))
-    if round_info.round_no >= 2:
-        fx.escalated = sorted(flagged)
-        fx.follow_up_allowed = False
     return fx
 
 
 async def clear_by_rerun(store: ReviewEffectsStore, target_finding_id: str) -> list[str]:
     """A re-run of the producer that clears the challenge: its open links become
-    `cleared_by_rerun` and `dispute_state` becomes `resolved`."""
-    cleared = [
+    `cleared_by_rerun` and `dispute_state` becomes `resolved` (each link and the dispute in
+    one transaction, so a failure leaves the link open to settle again)."""
+    return [
         rid
         for rid, _ in store.open_links(target_finding_id)
-        if await store.set_link_state(rid, target_finding_id, "cleared_by_rerun")
+        if await store.settle_link(rid, target_finding_id, "cleared_by_rerun")
     ]
-    if cleared:
-        await store.set_dispute_state(target_finding_id, "resolved")
-    return cleared
 
 
 async def resolve_by_human(
@@ -447,11 +466,7 @@ async def resolve_by_human(
 ) -> bool:
     """A `HumanDecision` of kind dispute_resolution on the link. Returns False, writing
     nothing, when the link is no longer open (superseded or cleared meanwhile)."""
-    if not await store.set_link_state(review_finding_id, target_finding_id, "resolved_by_human"):
-        return False
-    if not store.open_links(target_finding_id):
-        await store.set_dispute_state(target_finding_id, "resolved")
-    return True
+    return await store.settle_link(review_finding_id, target_finding_id, "resolved_by_human")
 
 
 def round_for(

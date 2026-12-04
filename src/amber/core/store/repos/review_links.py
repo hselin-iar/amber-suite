@@ -113,6 +113,61 @@ class ReviewLinkRepo:
 
         return await self._store.write(op)
 
+    async def settle_link(
+        self, review_finding_id: str, target_finding_id: str, state: LinkState
+    ) -> bool:
+        """Move an open link to `state` and, if the target has no open link left, write its
+        `dispute_state='resolved'`, in one transaction (all or nothing)."""
+        if state == "open":
+            raise ValueError("a review link only moves out of 'open'")
+
+        def op(conn: Connection) -> bool:
+            if not self._move(conn, review_finding_id, target_finding_id, state):
+                return False
+            still_open = conn.execute(
+                select(link.c.review_finding_id).where(
+                    link.c.target_finding_id == target_finding_id, link.c.state == "open"
+                )
+            ).first()
+            if still_open is None:
+                scope_id = conn.execute(
+                    select(t.finding.c.scope_id).where(t.finding.c.finding_id == target_finding_id)
+                ).scalar_one_or_none()
+                if scope_id is None:
+                    raise KeyError(target_finding_id)
+                self._guard.check_write(scope_id)
+                conn.execute(
+                    update(t.finding)
+                    .where(t.finding.c.finding_id == target_finding_id)
+                    .values(dispute_state="resolved")
+                )
+            return True
+
+        return await self._store.write(op)
+
+    def _move(
+        self, conn: Connection, review_finding_id: str, target_finding_id: str, state: LinkState
+    ) -> bool:
+        scope_id = conn.execute(
+            select(link.c.scope_id).where(
+                link.c.review_finding_id == review_finding_id,
+                link.c.target_finding_id == target_finding_id,
+            )
+        ).scalar_one_or_none()
+        if scope_id is None:
+            raise KeyError((review_finding_id, target_finding_id))
+        self._guard.check_write(scope_id)
+        done = conn.execute(
+            update(link)
+            .where(
+                link.c.review_finding_id == review_finding_id,
+                link.c.target_finding_id == target_finding_id,
+                link.c.state == "open",
+            )
+            .values(state=state)
+        )
+        return done.rowcount > 0
+
     async def set_link_state(
         self, review_finding_id: str, target_finding_id: str, state: LinkState
     ) -> bool:

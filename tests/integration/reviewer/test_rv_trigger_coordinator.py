@@ -176,6 +176,13 @@ class MemoryReviewStore:
     def links(self, target_finding_id: str) -> list[Any]:
         return []
 
+    async def settle_link(self, review_finding_id: str, target_finding_id: str, state: Any) -> bool:
+        if not await self.set_link_state(review_finding_id, target_finding_id, state):
+            return False
+        if not self.open_links(target_finding_id):
+            await self.set_dispute_state(target_finding_id, "resolved")
+        return True
+
 
 def _rules(settings: dict[str, Any]) -> Callable[[str], Any]:
     """`load_rulepack` for the wiring's run context, with reviewer rule values overridden."""

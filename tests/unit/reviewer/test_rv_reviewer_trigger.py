@@ -210,6 +210,13 @@ class FakeStore:
             for r, n in self.rounds.get(target_finding_id, [])
         ]
 
+    async def settle_link(self, review_finding_id: str, target_finding_id: str, state: Any) -> bool:
+        if not await self.set_link_state(review_finding_id, target_finding_id, state):
+            return False
+        if not self.open_links(target_finding_id):
+            await self.set_dispute_state(target_finding_id, "resolved")
+        return True
+
 
 def _env(findings: list[Finding]) -> Envelope:
     env = Envelope.model_validate_json((FIXTURES / "check_consistency.envelope.json").read_text())

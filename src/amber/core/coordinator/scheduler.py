@@ -78,6 +78,7 @@ from amber.core.coordinator.reviewer_trigger import (
     consistency_task,
     evaluate_triggers,
     pairwise_task,
+    planned_effects,
     readiness_caps,
     reviewer_enabled,
     round_for,
@@ -260,11 +261,9 @@ class Scheduler:
                             live.notes.errors.append(error_item(exc))
                             continue
                         self._finish_node(live, node_id, env)
-                        if (
-                            live.plan.nodes[node_id].specialist == REVIEWER
-                            and node_id not in live.memory.effects_applied
-                        ):
-                            # a replayed review whose effects were written is not applied again
+                        if live.plan.nodes[node_id].specialist == REVIEWER:
+                            # package notes always; store writes once per node (a replay
+                            # whose writes landed does not write again)
                             try:
                                 await self._apply_review(live, live.plan.nodes[node_id], env)
                             except Exception as exc:
@@ -274,6 +273,7 @@ class Scheduler:
         finally:
             for task in running.values():
                 task.cancel()
+        self._readiness_rows(live)
         self._close_gates(live)
 
     # --- reviewer trigger (DOC3-reviewer_challenger §P.3.6) -------------------------------------
@@ -342,7 +342,7 @@ class Scheduler:
                 )
         rounds: dict[RoundInfo, list[TriggerHit]] = {}
         store = self._store_for(live)
-        rounds_max = int(rules.get("rounds.max") or 2)
+        rounds_max = int(rules["rounds.max"])  # no default in code: a missing value fails
         for h in review:
             info = (
                 RoundInfo()
@@ -447,28 +447,17 @@ class Scheduler:
         return self._review_store(self._wiring.scopes(live.request, live.access))
 
     async def _apply_review(self, live: LiveRun, node: Node, env: Envelope) -> None:
-        """RC-21/RC-5/RC-4/RC-6 and the rerun path: the coordinator-owned writes after a
-        reviewer envelope; RC-15 is read back from the open links (nothing written)."""
+        """RC-21/RC-5/RC-4/RC-6 and the rerun path after a reviewer envelope. The package notes
+        (RC-5/RC-4 rows, summary strike, RC-6 escalation) are derived from the envelope on every
+        call, so a re-call's package keeps them; the store writes and their events happen once
+        per node (`RequestMemory.effects_applied`)."""
         if env.status == "error":
             return
-        if self._review_store is None:
-            live.notes.checks.append(
-                CheckRun(
-                    check_id="RC-21",
-                    result="skipped",
-                    location=env.result_id,
-                    message="no review store wired: dispute_state and review links not written",
-                )
-            )
-            return
-        store = self._review_store(self._wiring.scopes(live.request, live.access))
         info = RoundInfo(
             int(node.task.get("round_no") or 1),
             cast(str | None, node.task.get("parent_correlation_id")),
         )
-        fx = await apply_review_effects(env, store, round_info=info)
-        live.review_effects.append(fx)
-        emitter = live.emitter.child(node_id=node.node_id, specialist=REVIEWER)
+        fx = planned_effects(env, round_info=info)
         for t in fx.paused_items:
             live.notes.checks.append(
                 CheckRun(
@@ -489,9 +478,25 @@ class Scheduler:
                 )
             )
             live.notes.summary_notes.append(f"equivalence wording struck for {t}")
-        for t in fx.escalated:
-            item = _escalation(t)
-            live.notes.open_items.append(item)
+        escalations = [_escalation(t) for t in fx.escalated]
+        live.notes.open_items.extend(escalations)
+        if node.node_id in live.memory.effects_applied:
+            live.review_effects.append(fx)
+            return
+        if self._review_store is None:
+            live.notes.checks.append(
+                CheckRun(
+                    check_id="RC-21",
+                    result="skipped",
+                    location=env.result_id,
+                    message="no review store wired: dispute_state and review links not written",
+                )
+            )
+            return
+        store = self._review_store(self._wiring.scopes(live.request, live.access))
+        live.review_effects.append(await apply_review_effects(env, store, round_info=info))
+        emitter = live.emitter.child(node_id=node.node_id, specialist=REVIEWER)
+        for item in escalations:
             self._emit_open_item(emitter, item)
         if info.round_no >= 2:
             # a re-run of the producer that this round no longer challenges clears its links
@@ -514,8 +519,20 @@ class Scheduler:
                         },
                     )
         live.memory.effects_applied.add(node.node_id)
+
+    def _readiness_rows(self, live: LiveRun) -> None:
+        """RC-15, once at assembly: one row per finding of the package with an open review
+        link (read from the store; nothing written on the target)."""
+        if self._review_store is None or REVIEWER not in self._registry:
+            return
+        store = self._review_store(self._wiring.scopes(live.request, live.access))
         findings = [f for e in live.envelopes.values() for f in e.findings]
-        for fid in readiness_caps(findings, store):
+        try:
+            capped = readiness_caps(findings, store)
+        except Exception as exc:
+            live.notes.errors.append(error_item(exc))
+            return
+        for fid in capped:
             live.notes.checks.append(
                 CheckRun(
                     check_id="RC-15",

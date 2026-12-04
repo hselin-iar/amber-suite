@@ -109,6 +109,13 @@ class LinkStore:
     def links(self, target_finding_id: str) -> list[LinkRow]:
         return list(self.rows.get(target_finding_id, []))
 
+    async def settle_link(self, review_finding_id: str, target_finding_id: str, state: Any) -> bool:
+        if not await self.set_link_state(review_finding_id, target_finding_id, state):
+            return False
+        if not self.open_links(target_finding_id):
+            await self.set_dispute_state(target_finding_id, "resolved")
+        return True
+
 
 def _coord(
     reviewer: type[FakeReviewer], store: LinkStore, *, wiring: ToyWiring | None = None
@@ -285,3 +292,35 @@ def test_reviewer_disabled_still_runs_the_code_checks() -> None:
     assert len(reviewer.tasks) == 1
     items = [o for o in env.open_items if o.reason_code == "REVIEW_CHALLENGE"]
     assert [o.finding_ids for o in items] == [[_target(env)]]
+
+
+def test_a_recall_keeps_the_review_notes_without_writing_again() -> None:
+    """B1: the replayed review node still yields its RC-5 rows and RC-6 escalation in the
+    re-call's package; the store is not written twice."""
+    target = _target_id()
+    store = LinkStore(_earlier(target))
+    coord, _ = _coord(_scripted(("source_mismatch", "blocking", {})), store)
+    first = run_sc(coord, size="large")
+    writes = dict(store.dispute)
+    second = run_sc(coord, size="large")
+    for env in (first, second):
+        assert [c.location for c in env.checks_run if c.check_id == "RC-5"] == [target]
+        assert any(o.reason_code == "REVIEW_CHALLENGE" and o.blocking for o in env.open_items)
+        assert env.status == "needs_human"
+    assert store.dispute == writes
+
+
+def test_rc15_rows_are_one_per_target() -> None:
+    """S6: two reviewer nodes on one target still give one RC-15 row (derived at assembly)."""
+    coord, _ = _coord(_scripted(), LinkStore())
+    first = run_sc(coord, size="large")
+    target = _target(first)
+    rows = {
+        target: [
+            LinkRow("RF-A", 1, "open", first.correlation_id, "h"),
+            LinkRow("RF-B", 1, "open", first.correlation_id, "h"),
+        ]
+    }
+    coord, _ = _coord(_scripted(("spot_check_selected", "info", {})), LinkStore(rows))
+    env = run_sc(coord, size="large")
+    assert [c.location for c in env.checks_run if c.check_id == "RC-15"] == [target]

@@ -253,3 +253,14 @@ async def test_links_lists_every_state_and_is_scope_checked(store: Store) -> Non
     assert rows[0].target_output_hash == "h1"
     with pytest.raises(ScopeViolation):
         ReviewLinkRepo(store, _guard(OTHER)).links(target)
+
+
+@pytest.mark.asyncio
+async def test_settle_is_all_or_nothing(store: Store) -> None:
+    """S1: the link move and the dispute write are one transaction; when the dispute write
+    fails (target unknown) the link stays open, so a later settle can still land."""
+    await _link(store, "RF-1", "F-MISSING")
+    repo = ReviewLinkRepo(store, _guard(OWNER))
+    with pytest.raises(KeyError):
+        await resolve_by_human(repo, "F-MISSING", review_finding_id="RF-1")
+    assert _states(store) == {"RF-1": "open"}
