@@ -6,6 +6,9 @@ settings:
   page_window: {value: 1, basis: tune on dev}
   parallel.units: {value: 4, basis: tune on dev}
   budget.tools_per_trial: {value: 4, basis: "DOC3-RC P.8 (estimate); tune on dev"}
+  budget.tools_per_trial_private: {value: 3, basis: "DOC3-reviewer_challenger pre_core step 7 (private: Medium per-target budgets, <=3 tool calls per trial)"}
+  page_window.private: {value: 0, basis: "DOC3-reviewer_challenger pre_core step 7 (private: page_window=0 unless one page is cited)"}
+  budget.span_tokens_per_trial: {value: 6000, basis: "DOC3-reviewer_challenger pre_core step 7 (span budget per trial min(6000, max_context - prompt_estimate)); P.8 <=6k in per trial"}
   budget.run_cap: {value: {small: 10, medium: 30, large: 80}, basis: "DOC2-overall 80 steps per node; small/medium tune on dev"}
   trials.negative: {value: 2, basis: "DOC3-RC P.3.5 second trial (no third trial)"}
   checker_max_calls_per_target: {value: 3, basis: tune on dev}

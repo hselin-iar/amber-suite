@@ -1,0 +1,88 @@
+# The one-command private stack (DOC3-private_deployment §P.3.10; serving §P.3.11).
+# Run from the repo root: docker compose -f deploy/private.yml --env-file deploy/.env up -d --wait
+# Every ${...} value comes from deploy/.env (template: deploy/.env.example); a missing one stops
+# compose before anything starts.
+# Differences from the DOC3 YAML, each flagged in the 12c PR:
+#   - no `parser` service: core/ingest has no worker transport, so its packages live in `api`
+#     (A-DP-3 fallback, user decision U3);
+#   - the llm healthcheck runs under bash: CMD-SHELL uses /bin/sh (dash on Ubuntu), which has no
+#     /dev/tcp, so the DOC3 form would never report healthy;
+#   - llm and checker run with a read-only root filesystem and a /tmp tmpfs;
+#   - every service runs under compose's init, so `docker compose down` stops them with SIGTERM;
+#   - the probe directory is read-only for api (probe writers: llm, checker);
+#   - api gets AMBER_API_KEYS, ui gets AMBER_API_KEY and AMBER_API_EXTRA_HOSTS=api (user decision U2).
+name: amber-private
+networks:
+  core:   { internal: true, ipam: { config: [ { subnet: "${AMBER_CORE_SUBNET:?set AMBER_CORE_SUBNET in deploy/.env}" } ] } }
+  edge:                                                  # ui only; NOT an egress control (see the host rule)
+    driver: bridge
+    driver_opts: { "com.docker.network.bridge.enable_ip_masquerade": "false", "com.docker.network.bridge.name": "amber-edge" }
+    ipam: { config: [ { subnet: "${AMBER_EDGE_SUBNET:?set AMBER_EDGE_SUBNET in deploy/.env}" } ] }
+volumes: {}
+x-hardening: &hard
+  init: true                                             # PID 1 forwards SIGTERM and reaps (python, node, bash + probe loop)
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: "no"
+x-offline-env: &offline
+  HF_HUB_OFFLINE: "1"
+  HF_HUB_DISABLE_TELEMETRY: "1"
+  DO_NOT_TRACK: "1"
+  HF_HUB_DISABLE_UPDATE_CHECK: "1"
+  HF_HUB_DISABLE_IMPLICIT_TOKEN: "1"
+  TRANSFORMERS_OFFLINE: "1"
+services:
+  llm:
+    <<: *hard
+    build: { context: .., dockerfile: deploy/images/Dockerfile.llm }
+    platform: linux/amd64
+    networks: [core]
+    environment:
+      MODEL_FILE: "${MODEL_FILE:?set MODEL_FILE in deploy/.env}"
+      MODEL_SHA256: "${MODEL_SHA256:?set MODEL_SHA256 in deploy/.env}"
+      CTX_TOKENS: "${CTX_TOKENS:?set CTX_TOKENS in deploy/.env}"
+    read_only: true
+    tmpfs: ["/tmp"]
+    volumes: [ "${AMBER_HOME:?set AMBER_HOME in deploy/.env}/weights:/models:ro", "${AMBER_HOME}/probes:/run/probes" ]
+    deploy: { resources: { reservations: { devices: [ { driver: nvidia, count: 1, capabilities: [gpu] } ] } } }
+    healthcheck: { test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /health HTTP/1.0\\r\\n\\r\\n' >&3 && head -1 <&3 | grep -q 200"], interval: 10s, timeout: 5s, retries: 30, start_period: 120s }
+    # entrypoint: llm-entrypoint.sh -> probe (default route refuses) -> verify sha256 -> exec llama-server (flags in §P.3.11)
+  checker:
+    <<: *hard
+    build: { context: .., dockerfile: deploy/images/Dockerfile.checker }
+    networks: [core]
+    environment: { <<: *offline }
+    read_only: true
+    tmpfs: ["/tmp"]
+    volumes: [ "${AMBER_HOME}/probes:/run/probes" ]
+  api:
+    <<: *hard
+    build: { context: .., dockerfile: deploy/images/Dockerfile.api }
+    networks: [core]
+    depends_on: { llm: { condition: service_healthy }, checker: { condition: service_started } }
+    environment:
+      <<: *offline
+      AMBER_PROFILE: private
+      AMBER_PROFILE_PATH: /etc/amber/profiles/private.yaml
+      AMBER_OFFLINE: "1"
+      AMBER_API_KEYS: "${AMBER_API_KEYS:?set AMBER_API_KEYS in deploy/.env}"
+    read_only: true
+    tmpfs: ["/tmp"]
+    volumes:
+      - "${AMBER_HOME}/data:/var/amber/data"
+      - "${AMBER_HOME}/snapshots:/var/amber/snapshots:ro"
+      - "${AMBER_HOME}/logs:/var/amber/logs"
+      - "${AMBER_HOME}/hostfacts:/run/hostfacts:ro"
+      - "${AMBER_HOME}/probes:/run/probes:ro"
+      - "../config:/etc/amber:ro"
+  ui:
+    <<: *hard
+    build: { context: .., dockerfile: deploy/images/Dockerfile.ui }
+    networks: [core, edge]
+    depends_on: { api: { condition: service_started } }
+    environment:
+      NEXT_TELEMETRY_DISABLED: "1"
+      AMBER_API_URL: "http://api:8000"
+      AMBER_API_EXTRA_HOSTS: "api"
+      AMBER_API_KEY: "${AMBER_API_KEY:?set AMBER_API_KEY in deploy/.env}"
+    ports: ["127.0.0.1:3000:3000"]                       # the only published port (RT-07)

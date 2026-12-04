@@ -6,7 +6,11 @@ model call and turns everything code cannot decide into `ReviewItem`s; `plan_cor
 `CoreUnit` per item (`unit_id = item_id`, a child budget of `budget.tools_per_trial` tool calls);
 each unit runs the six item-scoped tools (`tools.py`), agentic (the `AgentLoop`, pass 1 only) or
 pipeline (`pipeline.py`); `post_core` maps the submitted statement answers to findings
-(`outcomes.py`). The second trial (`trials.py`) and RC-17/RC-19/RC-20 wiring are sub-PR 10c.
+(`outcomes.py`), runs the RC-17 second trial (`trials.py`) and RC-19/RC-20.
+
+RC-18: a unit whose model is unavailable ends alone (`isolate_model_unavailable`) and its item goes
+to a person; a private profile (`location_policy == "LOCAL_ONLY"`) gets the private budgets of
+§P.3.5 pre_core step 7 (tool calls per trial, page window, span budget per trial).
 """
 
 from __future__ import annotations
@@ -50,7 +54,7 @@ from amber.core.contract.tasks.reviewer import (
     ReviewFindingType,
     Tolerance,
 )
-from amber.core.llm import LlmError
+from amber.core.llm import LlmError, ModelUnavailable
 from amber.core.specialist import (
     BaseSpecialist,
     CorePlan,
@@ -65,10 +69,15 @@ from amber.core.specialist import (
 from amber.core.store import ScopeGuard, ScopeViolation, Store
 from amber.core.tools import ToolSet
 from amber.specialists.reviewer import ids, prompts
-from amber.specialists.reviewer.asking import prompt_id_for
+from amber.specialists.reviewer.asking import fixed_prompt_chars, prompt_id_for
 from amber.specialists.reviewer.checker import check_claims
 from amber.specialists.reviewer.confidence import confidence_for
-from amber.specialists.reviewer.config import ReviewerConfig
+from amber.specialists.reviewer.config import (
+    CONFIG_ROOT,
+    RULEPACK_PATH,
+    ReviewerConfig,
+    load_rulepack_settings,
+)
 from amber.specialists.reviewer.consistency.extractors import pair_row
 from amber.specialists.reviewer.consistency.registry import ConsistencyRow
 from amber.specialists.reviewer.domain.atomize import atomize_claim
@@ -77,7 +86,7 @@ from amber.specialists.reviewer.domain.check_kinds import applicable, derive_che
 from amber.specialists.reviewer.domain.compare import compare_pair
 from amber.specialists.reviewer.domain.heterogeneity import label
 from amber.specialists.reviewer.domain.severity import max_severity, severity_for
-from amber.specialists.reviewer.domain.spans import build_spans
+from amber.specialists.reviewer.domain.spans import build_spans, span_budget
 from amber.specialists.reviewer.findings import (
     GATE_CALC,
     RC13_CALC,
@@ -118,6 +127,7 @@ __all__ = [
     "DESC_REVIEW",
     "ReviewerSchemaInvalid",
     "ReviewerSpecialist",
+    "parallel_units",
 ]
 
 register_reviewer_calcs()
@@ -183,6 +193,12 @@ _PAIRWISE_TYPES = (
 )
 
 
+def parallel_units(settings: Mapping[str, Any]) -> int | None:
+    """Rule pack `parallel.units`, or None (the core default: the profile's limit alone)."""
+    value = settings.get("parallel.units")
+    return None if value is None else int(value)
+
+
 class ReviewerSchemaInvalid(ValueError):
     """A task the registry or the RC-9 vocabulary refuses; mapped to SCHEMA_INVALID."""
 
@@ -207,6 +223,15 @@ class ReviewerSpecialist(BaseSpecialist):
             ChallengePairwiseTask, _PAIRWISE_TYPES, "small", DESC_PAIRWISE
         ),
     }
+
+    max_parallel_units: ClassVar[int | None] = parallel_units(
+        load_rulepack_settings(CONFIG_ROOT / RULEPACK_PATH)[1]
+    )
+    """Rule pack `parallel.units`, read from disk at import (a ClassVar cannot follow a run's
+    `ctx.rulepack`); the scheduler takes min(it, `profile.max_parallel_units`)."""
+    isolate_model_unavailable: ClassVar[bool] = True
+    """RC-18: a unit's MODEL_UNAVAILABLE ends only that unit; `post_core` sends its item to a
+    person and the other items are still released."""
 
     def __init__(self) -> None:
         self._runs: dict[str, RunState] = {}
@@ -299,12 +324,32 @@ class ReviewerSpecialist(BaseSpecialist):
         if state is None or not items:
             return CorePlan(phases=[review], units=[])
         cfg = ReviewerConfig.from_views(ctx.rulepack)
-        per_trial = int(cfg.settings["budget.tools_per_trial"])
+        private = _private(ctx)
+        # private: <=3 tool calls per trial for the model's own loop. The pipeline's fixed steps
+        # (get_finding, read_page per page, quote_span per span, submit_verdict) need at least 4
+        # for one cited span, so pipeline mode keeps `budget.tools_per_trial`.
+        private_loop = private and ctx.mode == "agentic"
+        per_trial = int(
+            cfg.settings[
+                "budget.tools_per_trial_private" if private_loop else "budget.tools_per_trial"
+            ]
+        )
         # RC-17: a single item may need a second trial; it costs one tool call (`trials.py`)
         second = max(0, int(cfg.settings["trials.negative"]) - 1)
         caps = ctx.budget.caps
         n = len(items)
         units: list[CoreUnit] = []
+        if private:
+            items = [self._private_spans(item, cfg, ctx, state, local=local) for item in items]
+            state.checks_run.append(
+                _check(
+                    ids.PRIVATE_BUDGET,
+                    "pass",
+                    "run",
+                    f"private profile: {per_trial} tool call(s) per trial per target; "
+                    f"page window {cfg.settings['page_window.private']} unless one page is cited",
+                )
+            )
         for item in items:
             # `budget.tools_per_trial` is per finding the item reads: a consistency pair or a
             # pairwise comparison reads two or three findings in the same trial (§P.3.8)
@@ -344,6 +389,7 @@ class ReviewerSpecialist(BaseSpecialist):
         assert isinstance(state, RunState)
         if state.sessions:
             cfg = ReviewerConfig.from_views(ctx.rulepack)
+            self._unavailable_units(outcome, state)
             self._terminal_submit(outcome, state, ctx)
             partial = frozenset(u.unit_id for u in outcome.units if u.status == "partial")
             await self._second_trials(outcome, state, cfg, ctx, partial)
@@ -362,7 +408,11 @@ class ReviewerSpecialist(BaseSpecialist):
         outcome.evidence.update(state.evidence)
         outcome.open_items.extend(state.open_items)
         outcome.checks_run.extend(state.checks_run)
-        outcome.errors.extend(state.errors)
+        outcome.errors.extend(
+            e
+            for e in state.errors
+            if e.code != ErrorCode.MODEL_UNAVAILABLE or e not in outcome.errors
+        )
         return outcome
 
     async def _second_trials(
@@ -417,7 +467,13 @@ class ReviewerSpecialist(BaseSpecialist):
                 Budget(tools=reserve, tokens=left.tokens, cost=left.cost, wall_ms=left.wall_ms)
             )
             unit_ctx = replace(ctx, budget=budget, scope_ids=item.scope_ids)
-            trial = await second_trial(session, state.rubric, unit_ctx)
+            try:
+                trial = await second_trial(session, state.rubric, unit_ctx)
+            except ModelUnavailable as exc:
+                # RC-18: the first answer is not released as decided; the run goes on
+                session.second_unavailable = True
+                _model_unavailable(state, item_id, _unavailable_error(exc), "second trial")
+                continue
             session.second_verdict = trial.verdict
             session.second_answers = {str(k): str(v) for k, v in trial.answers.items()}
             state.checks_run.append(
@@ -477,6 +533,62 @@ class ReviewerSpecialist(BaseSpecialist):
                 state.checks_run.append(
                     _check(ids.RC_20, "skipped", item_id, f"second signal n/a: {run.reason}")
                 )
+
+    @staticmethod
+    def _unavailable_units(outcome: CoreOutcome, state: RunState) -> None:
+        """RC-18 (§P.3.4): a unit that ended on MODEL_UNAVAILABLE (after the gateway's retry)
+        leaves its item undecided; `outcomes.py` gives it `review_inconclusive(model_unavailable)`
+        and a REVIEW_CHALLENGE. A unit that had already submitted (the failure came on the
+        AgentLoop's turn after the terminal `submit_verdict`) keeps its answer."""
+        for k, unit in enumerate(outcome.units):
+            session = state.sessions.get(unit.unit_id)
+            if unit.status != "unavailable" or session is None:
+                continue
+            if session.submitted is not None:
+                outcome.units[k] = UnitResult(unit.unit_id, unit.phase, "complete")
+                state.checks_run.append(
+                    _check(
+                        ids.RC_18,
+                        "skipped",
+                        unit.unit_id,
+                        "outage after submit_verdict; answer kept",
+                    )
+                )
+                continue
+            session.unavailable = True
+            # the shell already put the unit's MODEL_UNAVAILABLE in `outcome.errors`
+            _model_unavailable(state, unit.unit_id, None, "unit")
+
+    def _private_spans(
+        self,
+        item: ReviewItem,
+        cfg: ReviewerConfig,
+        ctx: RunContext,
+        state: RunState,
+        *,
+        local: bool,
+    ) -> ReviewItem:
+        """§P.3.5 pre_core step 7: the span budget per trial is
+        `min(budget.span_tokens_per_trial, max_context - prompt_estimate)` (`domain/spans`)."""
+        assert state.rubric is not None
+        chars = fixed_prompt_chars(ItemSession(item=item), state.rubric, local=local)
+        tokens = span_budget(
+            cap=int(cfg.settings["budget.span_tokens_per_trial"]),
+            max_context=ctx.profile.max_context,
+            prompt_chars=chars,
+        )
+        state.checks_run.append(
+            _check(
+                ids.PRIVATE_BUDGET,
+                "pass",
+                item.item_id,
+                f"span budget {tokens} tokens per trial (max_context "
+                f"{ctx.profile.max_context}, prompt estimate {chars} chars)",
+            )
+        )
+        trimmed = item.model_copy(update={"span_tokens": tokens})
+        state.items[item.item_id] = trimmed
+        return trimmed
 
     @staticmethod
     def _terminal_submit(outcome: CoreOutcome, state: RunState, ctx: RunContext) -> None:
@@ -770,7 +882,6 @@ class ReviewerSpecialist(BaseSpecialist):
             cfg.severity_map,
             kind_for=lambda v: (kinds_of.get(v.finding_id) or ["source_support"])[0],  # pyright: ignore[reportUnknownLambdaType, reportUnknownMemberType, reportUnknownArgumentType]
         )
-        window = int(cfg.settings["page_window"])
         for view in valid:
             kinds = kinds_of[view.finding_id]
             if not kinds:
@@ -791,6 +902,14 @@ class ReviewerSpecialist(BaseSpecialist):
                 runnable.append(kind)
             if not runnable:
                 continue
+            snapshot = _snapshot_params(view, ctx)
+            if gates.gate_reason(snapshot) != "None":
+                self._snapshot_missing(view, runnable[0], snapshot, state, factory, cfg)
+                for kind in runnable[1:]:
+                    state.checks_run.append(
+                        _check(kind, "skipped", view.finding_id, "snapshot_page_missing")
+                    )
+                continue
             if not spans:
                 self._unreadable(view, runnable[0], state, factory, cfg)
                 for kind in runnable[1:]:
@@ -805,7 +924,7 @@ class ReviewerSpecialist(BaseSpecialist):
                     targets=[view],
                     spans=spans,
                     scope_ids=self._scopes(spans, ctx),
-                    window=window,
+                    window=_window(cfg, ctx, spans),
                     base_payload=_target_base(view, kind, state.rubric_version),
                 )
                 state.items[item.item_id] = item
@@ -840,7 +959,7 @@ class ReviewerSpecialist(BaseSpecialist):
                 targets=cited,
                 spans=spans,
                 scope_ids=self._scopes(spans, ctx),
-                window=window,
+                window=_window(cfg, ctx, spans),
                 memo_line_id=memo.memo_line_id,
                 memo_text=memo.text,
                 base_payload={
@@ -914,7 +1033,7 @@ class ReviewerSpecialist(BaseSpecialist):
                     targets=targets,
                     spans=spans,
                     scope_ids=self._scopes(spans, ctx),
-                    window=int(cfg.settings["page_window"]),
+                    window=_window(cfg, ctx, spans),
                     order=order,
                     trial_no=n,
                     question=task.question,
@@ -1071,6 +1190,56 @@ class ReviewerSpecialist(BaseSpecialist):
                 finding_ids=[finding.finding_id, view.finding_id],
                 blocking=False,
                 owner_role=view.reviewer_role or ids.PROCUREMENT_MANAGER,
+            )
+        )
+
+    @staticmethod
+    def _snapshot_missing(
+        view: TargetView,
+        kind: CheckKind,
+        params: dict[str, Any],
+        state: RunState,
+        factory: FindingFactory,
+        cfg: ReviewerConfig,
+    ) -> None:
+        """E11: the target cites a web page whose snapshot copy is not readable in an
+        OFFLINE_SNAPSHOT profile (`ctx.fetch` is None: nothing is fetched). Not reviewed:
+        `review_inconclusive(snapshot_page_missing)` and a non-blocking EVIDENCE_INSUFFICIENT."""
+        reason = gates.gate_reason(params)
+        ev = code_evidence(GATE_CALC, params, reason, quote=f"E11 {view.finding_id}: {reason}")
+        state.evidence[ev.evidence_id] = ev
+        state.fired.add(ids.RC_1)
+        state.checks_run.append(
+            _check(
+                ids.E11_SNAPSHOT,
+                "fail",
+                view.finding_id,
+                f"{params['web_cited'] - params['web_readable']} cited web page(s) not in the "
+                "offline snapshot",
+            )
+        )
+        type_: ReviewFindingType = "review_inconclusive"
+        role = view.reviewer_role or ids.PROCUREMENT_MANAGER
+        finding = factory.build(
+            type_,
+            {**_target_base(view, kind, state.rubric_version), "reason": reason},
+            statement=f"Not reviewed ({view.finding_id} {reason}).",
+            severity=severity_for(type_, view.severity, cfg.severity_map),
+            confidence=confidence_for("code", rule_id=ids.RC_1),
+            evidence_ids=[ev.evidence_id],
+            target_finding_ids=[view.finding_id],
+            reviewer_role=role,
+        )
+        state.findings.append(finding)
+        state.open_items.append(
+            open_item(
+                "EVIDENCE_INSUFFICIENT",
+                key=view.finding_id,
+                needed=f"The cited web page of {view.finding_id} in the offline snapshot.",
+                question="Can the snapshot be completed, or this finding checked against the page?",
+                finding_ids=[finding.finding_id, view.finding_id],
+                blocking=False,
+                owner_role=role,
             )
         )
 
@@ -1320,7 +1489,7 @@ class ReviewerSpecialist(BaseSpecialist):
             targets=views,
             spans=spans,
             scope_ids=self._scopes(spans, ctx),
-            window=int(cfg.settings["page_window"]),
+            window=_window(cfg, ctx, spans),
             row_key=row.key,
             base_payload={
                 "check_kind": "consistency",
@@ -1479,6 +1648,62 @@ def _compared(pairs: tuple[PairResult, ...]) -> list[ComparedValue]:
 
 def _check(check_id: str, result: Any, location: str, message: str) -> CheckRun:
     return CheckRun(check_id=check_id, result=result, location=location, message=message)
+
+
+def _private(ctx: RunContext) -> bool:
+    """§P.3.5 pre_core step 7: the private profile is `location_policy == "LOCAL_ONLY"`."""
+    return ctx.profile.location_policy == "LOCAL_ONLY"
+
+
+def _window(cfg: ReviewerConfig, ctx: RunContext, spans: list[Span]) -> int:
+    """Pages either side of a cited page `read_page` may open: `page_window`; in a private
+    profile `page_window.private` unless the item cites exactly one page."""
+    window = int(cfg.settings["page_window"])
+    if not _private(ctx) or len({(s.document_id, s.page) for s in spans}) == 1:
+        return window
+    return int(cfg.settings["page_window.private"])
+
+
+def _snapshot_params(view: TargetView, ctx: RunContext) -> dict[str, Any]:
+    """E11 inputs: cited web evidence (with a url) and how many of those pages the run can
+    read through `ctx.docs` (the snapshot). Both snapshot web modes (OFFLINE_SNAPSHOT and
+    OFFLINE_SNAPSHOT_ONLY, the private profile's) fire E11; ONLINE keeps the model-lane path."""
+    web = [e for e in view.evidence if e.url is not None]
+    readable = 0
+    for e in web:
+        if e.document_id is None or not e.quote:
+            continue
+        try:
+            ctx.docs.document(e.document_id)
+        except Exception:
+            continue
+        readable += 1
+    return {
+        "rule_id": ids.E11_SNAPSHOT,
+        "offline": ctx.profile.web_mode != "ONLINE",
+        "web_cited": len(web),
+        "web_readable": readable,
+        "target": view.finding_id,
+    }
+
+
+def _unavailable_error(exc: ModelUnavailable) -> ErrorItem:
+    return ErrorItem(
+        code=exc.code, message=f"{type(exc).__name__}: {exc}"[:500], retryable=exc.retryable
+    )
+
+
+def _model_unavailable(state: RunState, item_id: str, error: ErrorItem | None, where: str) -> None:
+    """RC-18 bookkeeping: MODEL_UNAVAILABLE in `errors[]` (once per distinct message), a check row
+    per item and the rule fired. Private: never another provider (the gateway never reroutes)."""
+    if error is not None and all(e.message != error.message for e in state.errors):
+        state.errors.append(error)
+    state.fired.add(ids.RC_18)
+    state.checks_run.append(
+        _check(
+            ids.RC_18, "fail", item_id, f"model unavailable ({where}): not reviewed by the model"
+        )
+    )
 
 
 _STORE_ERRORS = (SQLAlchemyError, ScopeViolation, ValueError)
