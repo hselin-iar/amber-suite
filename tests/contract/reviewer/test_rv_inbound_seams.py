@@ -42,6 +42,12 @@ def _load(name: str) -> dict[str, Any]:
     return json.loads((GOLDEN / f"{name}.json").read_text())
 
 
+def _load_shared(name: str) -> dict[str, Any]:
+    """A sender's seam file is a bare task or a handoff wrapper that holds it under `task`."""
+    data = json.loads((SHARED_SEAMS / f"{name}.json").read_text())
+    return data.get("task", data)
+
+
 def test_golden_set_is_exactly_the_seven_senders() -> None:
     on_disk = {p.stem for p in GOLDEN.glob("*.json") if not p.stem.endswith(".completed")}
     assert on_disk == set(SENDERS)
@@ -96,7 +102,7 @@ def test_shared_seam_fixtures_validate_when_present() -> None:
     if not present:
         pytest.skip(f"no sender-owned reviewer seam files under {SHARED_SEAMS} on this base")
     for name in present:
-        SENDERS[name].model_validate(json.loads((SHARED_SEAMS / f"{name}.json").read_text()))
+        SENDERS[name].model_validate(_load_shared(name))
 
 
 # ---- sender-side models and builders that exist on this base --------------------------------
@@ -157,4 +163,4 @@ def test_schedule_risk_sender_source() -> None:
     path = SHARED_SEAMS / "SR-REVIEW_REQUESTED.json"
     if not path.exists():
         pytest.skip(f"schedule_risk has a tasks module but no sender seam file at {path}")
-    ReviewFindingsTask.model_validate(json.loads(path.read_text()))
+    ReviewFindingsTask.model_validate(_load_shared("SR-REVIEW_REQUESTED"))

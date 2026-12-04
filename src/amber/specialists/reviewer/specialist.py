@@ -6,7 +6,11 @@ model call and turns everything code cannot decide into `ReviewItem`s; `plan_cor
 `CoreUnit` per item (`unit_id = item_id`, a child budget of `budget.tools_per_trial` tool calls);
 each unit runs the six item-scoped tools (`tools.py`), agentic (the `AgentLoop`, pass 1 only) or
 pipeline (`pipeline.py`); `post_core` maps the submitted statement answers to findings
-(`outcomes.py`). The second trial (`trials.py`) and RC-17/RC-19/RC-20 wiring are sub-PR 10c.
+(`outcomes.py`), runs the RC-17 second trial (`trials.py`) and RC-19/RC-20.
+
+RC-18: a unit whose model is unavailable ends alone (`isolate_model_unavailable`) and its item goes
+to a person; a private profile (`location_policy == "LOCAL_ONLY"`) gets the private budgets of
+§P.3.5 pre_core step 7 (tool calls per trial, page window, span budget per trial).
 """
 
 from __future__ import annotations
@@ -16,12 +20,15 @@ from dataclasses import replace
 from decimal import Decimal
 from typing import Any, ClassVar, Literal
 
+from sqlalchemy.exc import SQLAlchemyError
+
 from amber.core.agent import (
     AgentSpec,
     Budget,
     CoreOutcome,
     PipelineSpec,
     UnitResult,
+    prompt_version,
     register_agent_spec,
 )
 from amber.core.contract.base import Severity, SpecialistId, StrictModel
@@ -32,6 +39,8 @@ from amber.core.contract.envelope import (
     ErrorItem,
     Review,
 )
+from amber.core.contract.evidence import Evidence
+from amber.core.contract.finding import Finding
 from amber.core.contract.ids import digest26
 from amber.core.contract.registries import ErrorCode, RoleAlias
 from amber.core.contract.tasks.reviewer import (
@@ -45,28 +54,39 @@ from amber.core.contract.tasks.reviewer import (
     ReviewFindingType,
     Tolerance,
 )
+from amber.core.llm import LlmError, ModelUnavailable
 from amber.core.specialist import (
     BaseSpecialist,
     CorePlan,
     CoreUnit,
+    FindingEvidenceReader,
     Phase,
     RulePack,
     RunContext,
     ToolEntry,
     register_specialist,
 )
+from amber.core.store import ScopeGuard, ScopeViolation, Store
 from amber.core.tools import ToolSet
 from amber.specialists.reviewer import ids, prompts
-from amber.specialists.reviewer.asking import prompt_id_for
+from amber.specialists.reviewer.asking import fixed_prompt_chars, prompt_id_for
+from amber.specialists.reviewer.checker import check_claims
 from amber.specialists.reviewer.confidence import confidence_for
-from amber.specialists.reviewer.config import ReviewerConfig
+from amber.specialists.reviewer.config import (
+    CONFIG_ROOT,
+    RULEPACK_PATH,
+    ReviewerConfig,
+    load_rulepack_settings,
+)
 from amber.specialists.reviewer.consistency.extractors import pair_row
 from amber.specialists.reviewer.consistency.registry import ConsistencyRow
+from amber.specialists.reviewer.domain.atomize import atomize_claim
+from amber.specialists.reviewer.domain.cache_key import review_cache_key
 from amber.specialists.reviewer.domain.check_kinds import applicable, derive_check_kinds
 from amber.specialists.reviewer.domain.compare import compare_pair
 from amber.specialists.reviewer.domain.heterogeneity import label
 from amber.specialists.reviewer.domain.severity import max_severity, severity_for
-from amber.specialists.reviewer.domain.spans import build_spans
+from amber.specialists.reviewer.domain.spans import build_spans, span_budget
 from amber.specialists.reviewer.findings import (
     GATE_CALC,
     RC13_CALC,
@@ -80,18 +100,26 @@ from amber.specialists.reviewer.models import (
     ItemSession,
     PairResult,
     ReviewItem,
+    ReviewLinkRow,
     RunState,
     Span,
     TargetView,
 )
 from amber.specialists.reviewer.open_items import open_item
-from amber.specialists.reviewer.outcomes import build_model_outcomes, memo_sha
+from amber.specialists.reviewer.outcomes import (
+    build_model_outcomes,
+    memo_sha,
+    owner_role,
+    record_outcome,
+)
 from amber.specialists.reviewer.pipeline import PIPELINES
 from amber.specialists.reviewer.reader import ReviewerFindingReader
-from amber.specialists.reviewer.rules import RULEPACK, gates
+from amber.specialists.reviewer.repo import CachedReview, ReviewerRepo
+from amber.specialists.reviewer.rules import RULEPACK, abstain, gates, second_signal
 from amber.specialists.reviewer.rules.consistency import FieldOutcome, code_compare
 from amber.specialists.reviewer.rules.injection import scan
 from amber.specialists.reviewer.tools import build_toolset
+from amber.specialists.reviewer.trials import second_trial
 
 __all__ = [
     "DESC_CONSISTENCY",
@@ -99,6 +127,7 @@ __all__ = [
     "DESC_REVIEW",
     "ReviewerSchemaInvalid",
     "ReviewerSpecialist",
+    "parallel_units",
 ]
 
 register_reviewer_calcs()
@@ -164,6 +193,12 @@ _PAIRWISE_TYPES = (
 )
 
 
+def parallel_units(settings: Mapping[str, Any]) -> int | None:
+    """Rule pack `parallel.units`, or None (the core default: the profile's limit alone)."""
+    value = settings.get("parallel.units")
+    return None if value is None else int(value)
+
+
 class ReviewerSchemaInvalid(ValueError):
     """A task the registry or the RC-9 vocabulary refuses; mapped to SCHEMA_INVALID."""
 
@@ -188,6 +223,15 @@ class ReviewerSpecialist(BaseSpecialist):
             ChallengePairwiseTask, _PAIRWISE_TYPES, "small", DESC_PAIRWISE
         ),
     }
+
+    max_parallel_units: ClassVar[int | None] = parallel_units(
+        load_rulepack_settings(CONFIG_ROOT / RULEPACK_PATH)[1]
+    )
+    """Rule pack `parallel.units`, read from disk at import (a ClassVar cannot follow a run's
+    `ctx.rulepack`); the scheduler takes min(it, `profile.max_parallel_units`)."""
+    isolate_model_unavailable: ClassVar[bool] = True
+    """RC-18: a unit's MODEL_UNAVAILABLE ends only that unit; `post_core` sends its item to a
+    person and the other items are still released."""
 
     def __init__(self) -> None:
         self._runs: dict[str, RunState] = {}
@@ -243,8 +287,24 @@ class ReviewerSpecialist(BaseSpecialist):
             assert isinstance(task, ChallengePairwiseTask)
             self._pre_pairwise(task, cfg, reader, ctx, state, factory)
         state.factory = factory
+        if state.items and ctx.profile.flags.get("reviewer.enabled", True) is False:
+            # A2: the coordinator sent these targets to a person; only the code lane runs
+            for key in sorted(state.items):
+                state.checks_run.append(
+                    _check(
+                        ids.A2_DISABLED,
+                        "skipped",
+                        key,
+                        "reviewer.enabled is false: no model review (the target went to a person)",
+                    )
+                )
+            state.items.clear()
+        state.round_no = int(getattr(task, "round_no", 1))
+        state.parent_correlation_id = getattr(task, "parent_correlation_id", None)
         if state.items:
             state.heterogeneity = self._heterogeneity(task, ctx, state)
+            if isinstance(task, ReviewFindingsTask):
+                self._cache_lookup(cfg, ctx, state)
         return state
 
     def plan_core(self, ctx: RunContext) -> CorePlan:
@@ -263,22 +323,63 @@ class ReviewerSpecialist(BaseSpecialist):
         )
         if state is None or not items:
             return CorePlan(phases=[review], units=[])
-        per_trial = int(ReviewerConfig.from_views(ctx.rulepack).settings["budget.tools_per_trial"])
+        cfg = ReviewerConfig.from_views(ctx.rulepack)
+        private = _private(ctx)
+        # private: <=3 tool calls per trial for the model's own loop. The pipeline's fixed steps
+        # (get_finding, read_page per page, quote_span per span, submit_verdict) need at least 4
+        # for one cited span, so pipeline mode keeps `budget.tools_per_trial`.
+        private_loop = private and ctx.mode == "agentic"
+        per_trial = int(
+            cfg.settings[
+                "budget.tools_per_trial_private" if private_loop else "budget.tools_per_trial"
+            ]
+        )
+        # RC-17: a single item may need a second trial; it costs one tool call (`trials.py`)
+        second = max(0, int(cfg.settings["trials.negative"]) - 1)
         caps = ctx.budget.caps
         n = len(items)
         units: list[CoreUnit] = []
+        if private:
+            items = [self._private_spans(item, cfg, ctx, state, local=local) for item in items]
+            state.checks_run.append(
+                _check(
+                    ids.PRIVATE_BUDGET,
+                    "pass",
+                    "run",
+                    f"private profile: {per_trial} tool call(s) per trial per target; "
+                    f"page window {cfg.settings['page_window.private']} unless one page is cited",
+                )
+            )
         for item in items:
             # `budget.tools_per_trial` is per finding the item reads: a consistency pair or a
             # pairwise comparison reads two or three findings in the same trial (§P.3.8)
+            first = per_trial * len(item.targets)
+            wanted = 0 if item.check_kind == "pairwise" else second
+            trial_cap = max(1, min(first, caps.tools))
+            # trial 1 (AgentLoop or pipeline) is capped at its own allowance; the reserved calls
+            # are spent only by `second_trial` (`_second_trials`), within the run's tool cap
+            reserve = max(0, min(first + wanted, caps.tools) - trial_cap)
+            if wanted and reserve < wanted:
+                state.checks_run.append(
+                    _check(
+                        ids.RC_17,
+                        "skipped",
+                        item.item_id,
+                        f"{reserve} of {wanted} second-trial tool call(s) reserved: the unit cap "
+                        f"{first + wanted} is clamped to the run's {caps.tools}",
+                    )
+                )
             sub = ctx.budget.child(
                 Budget(
-                    tools=max(1, min(per_trial * len(item.targets), caps.tools)),
+                    tools=trial_cap,
                     tokens=max(1, caps.tokens // n),
                     cost=None if caps.cost is None else caps.cost / n,
                     wall_ms=caps.wall_ms,
                 )
             )
             state.unit_of_budget[id(sub)] = item.item_id
+            state.budget_of_unit[item.item_id] = sub
+            state.reserve_of_unit[item.item_id] = reserve
             state.sessions[item.item_id] = ItemSession(item=item)
             units.append(CoreUnit(unit_id=item.item_id, scope_ids=item.scope_ids, sub_budget=sub))
         return CorePlan(phases=[review], units=units)
@@ -288,11 +389,16 @@ class ReviewerSpecialist(BaseSpecialist):
         assert isinstance(state, RunState)
         if state.sessions:
             cfg = ReviewerConfig.from_views(ctx.rulepack)
+            self._unavailable_units(outcome, state)
             self._terminal_submit(outcome, state, ctx)
+            partial = frozenset(u.unit_id for u in outcome.units if u.status == "partial")
+            await self._second_trials(outcome, state, cfg, ctx, partial)
+            await self._second_signals(state, cfg, ctx, partial)
             partial = frozenset(u.unit_id for u in outcome.units if u.status == "partial")
             assert state.factory is not None
             result = build_model_outcomes(state, cfg, state.factory, partial_units=partial)
             state.reviewed += result.reviewed
+            await self._save_links(result.by_item, state, ctx)
             refused = sum(s.refusals for s in state.sessions.values())
             if refused:
                 state.checks_run.append(
@@ -302,8 +408,187 @@ class ReviewerSpecialist(BaseSpecialist):
         outcome.evidence.update(state.evidence)
         outcome.open_items.extend(state.open_items)
         outcome.checks_run.extend(state.checks_run)
-        outcome.errors.extend(state.errors)
+        outcome.errors.extend(
+            e
+            for e in state.errors
+            if e.code != ErrorCode.MODEL_UNAVAILABLE or e not in outcome.errors
+        )
         return outcome
+
+    async def _second_trials(
+        self,
+        outcome: CoreOutcome,
+        state: RunState,
+        cfg: ReviewerConfig,
+        ctx: RunContext,
+        partial: frozenset[str],
+    ) -> None:
+        """RC-17 (§P.3.5): one code-driven second trial for a negative first verdict or a
+        blocking target, charged to the item's own budget; never a third (E20)."""
+        trials_negative = int(cfg.settings["trials.negative"])
+        for item_id in sorted(state.sessions):
+            session = state.sessions[item_id]
+            item, sub = session.item, session.submitted
+            if item.check_kind == "pairwise" or sub is None or item_id in partial:
+                continue
+            first = gates.model_abstain_reason(
+                submitted=True,
+                verdict=sub.verdict,
+                minted=len(sub.evidence_ids),
+                budget_cut=False,
+                format_failed=item_id in state.format_failed,
+            )
+            blocking = any(t.severity == "blocking" for t in item.targets)
+            if first is not None or not abstain.needs_second_trial(
+                sub.verdict, target_blocking=blocking, trials_negative=trials_negative
+            ):
+                continue
+            session.second_wanted = True
+            # the reserved tool call(s), with what is left of the unit's tokens, cost and time
+            unit_budget = state.budget_of_unit[item_id]
+            reserve = state.reserve_of_unit.get(item_id, 0)
+            left = unit_budget.remaining()
+            if (
+                reserve < 1
+                or ctx.budget.exhausted
+                or left.tokens < 1
+                or left.wall_ms < 1
+                or (left.cost is not None and left.cost <= 0)
+            ):
+                session.second_cut = True
+                for k, unit in enumerate(outcome.units):
+                    if unit.unit_id == item_id:
+                        outcome.units[k] = UnitResult(
+                            unit.unit_id, unit.phase, "partial", ("second_trial",)
+                        )
+                continue
+            assert state.rubric is not None
+            budget = ctx.budget.child(
+                Budget(tools=reserve, tokens=left.tokens, cost=left.cost, wall_ms=left.wall_ms)
+            )
+            unit_ctx = replace(ctx, budget=budget, scope_ids=item.scope_ids)
+            try:
+                trial = await second_trial(session, state.rubric, unit_ctx)
+            except ModelUnavailable as exc:
+                # RC-18: the first answer is not released as decided; the run goes on
+                session.second_unavailable = True
+                _model_unavailable(state, item_id, _unavailable_error(exc), "second trial")
+                continue
+            session.second_verdict = trial.verdict
+            session.second_answers = {str(k): str(v) for k, v in trial.answers.items()}
+            state.checks_run.append(
+                _check(
+                    ids.RC_17,
+                    "pass" if trial.verdict == sub.verdict else "fail",
+                    item_id,
+                    f"second trial: {sub.verdict} then {trial.verdict or 'no answer'}",
+                )
+            )
+
+    async def _second_signals(
+        self, state: RunState, cfg: ReviewerConfig, ctx: RunContext, partial: frozenset[str]
+    ) -> None:
+        """RC-19/RC-20 (§P.3.5 step 4): only for `source_support` and only when
+        `second_signal.enabled`; the checker never decides, it routes a disagreement to a person."""
+        if not bool(cfg.settings["second_signal.enabled"]):
+            return
+        limit = cfg.settings["second_signal.max_span_tokens"]
+        max_sentences = int(cfg.settings["second_signal.max_sentences"])
+        max_calls = int(cfg.settings["checker_max_calls_per_target"])
+        for item_id in sorted(state.sessions):
+            session = state.sessions[item_id]
+            item, sub = session.item, session.submitted
+            if item.check_kind != "source_support" or sub is None or item_id in partial:
+                continue
+            target = item.targets[0]
+            quotes = [
+                session.minted[e].quote or "" for e in sub.evidence_ids if e in session.minted
+            ]
+            evidence_text = "\n".join(q for q in quotes if q)
+            sentences = atomize_claim(target, cfg.atomize_templates, max_sentences=max_sentences)
+            table_only = bool(target.evidence) and all(
+                e.locator is not None and e.locator.table_id for e in target.evidence
+            )
+            skip = second_signal.skip_reason(
+                sentences,
+                table_only=table_only,
+                span_tokens=len(evidence_text.split()),
+                max_span_tokens=None if limit is None else int(limit),
+            )
+            if skip is None and not evidence_text:
+                skip = "no_own_quote"
+            if skip is not None:
+                session.signal_skip = skip
+                state.checks_run.append(
+                    _check(ids.RC_20, "skipped", item_id, f"second signal n/a: {skip}")
+                )
+                continue
+            assert sentences is not None
+            unit_ctx = replace(ctx, scope_ids=item.scope_ids)
+            run = await check_claims(sentences, evidence_text, unit_ctx, max_calls=max_calls)
+            session.signal = run
+            if run.error is not None:
+                state.errors.append(run.error)
+            if run.label == "n/a":
+                state.checks_run.append(
+                    _check(ids.RC_20, "skipped", item_id, f"second signal n/a: {run.reason}")
+                )
+
+    @staticmethod
+    def _unavailable_units(outcome: CoreOutcome, state: RunState) -> None:
+        """RC-18 (§P.3.4): a unit that ended on MODEL_UNAVAILABLE (after the gateway's retry)
+        leaves its item undecided; `outcomes.py` gives it `review_inconclusive(model_unavailable)`
+        and a REVIEW_CHALLENGE. A unit that had already submitted (the failure came on the
+        AgentLoop's turn after the terminal `submit_verdict`) keeps its answer."""
+        for k, unit in enumerate(outcome.units):
+            session = state.sessions.get(unit.unit_id)
+            if unit.status != "unavailable" or session is None:
+                continue
+            if session.submitted is not None:
+                outcome.units[k] = UnitResult(unit.unit_id, unit.phase, "complete")
+                state.checks_run.append(
+                    _check(
+                        ids.RC_18,
+                        "skipped",
+                        unit.unit_id,
+                        "outage after submit_verdict; answer kept",
+                    )
+                )
+                continue
+            session.unavailable = True
+            # the shell already put the unit's MODEL_UNAVAILABLE in `outcome.errors`
+            _model_unavailable(state, unit.unit_id, None, "unit")
+
+    def _private_spans(
+        self,
+        item: ReviewItem,
+        cfg: ReviewerConfig,
+        ctx: RunContext,
+        state: RunState,
+        *,
+        local: bool,
+    ) -> ReviewItem:
+        """§P.3.5 pre_core step 7: the span budget per trial is
+        `min(budget.span_tokens_per_trial, max_context - prompt_estimate)` (`domain/spans`)."""
+        assert state.rubric is not None
+        chars = fixed_prompt_chars(ItemSession(item=item), state.rubric, local=local)
+        tokens = span_budget(
+            cap=int(cfg.settings["budget.span_tokens_per_trial"]),
+            max_context=ctx.profile.max_context,
+            prompt_chars=chars,
+        )
+        state.checks_run.append(
+            _check(
+                ids.PRIVATE_BUDGET,
+                "pass",
+                item.item_id,
+                f"span budget {tokens} tokens per trial (max_context "
+                f"{ctx.profile.max_context}, prompt estimate {chars} chars)",
+            )
+        )
+        trimmed = item.model_copy(update={"span_tokens": tokens})
+        state.items[item.item_id] = trimmed
+        return trimmed
 
     @staticmethod
     def _terminal_submit(outcome: CoreOutcome, state: RunState, ctx: RunContext) -> None:
@@ -362,6 +647,149 @@ class ReviewerSpecialist(BaseSpecialist):
                 "review": review,
             }
         )
+
+    # --- RC-14 review cache --------------------------------------------------------------------
+
+    def _cache_lookup(self, cfg: ReviewerConfig, ctx: RunContext, state: RunState) -> None:
+        """RC-14 (§P.3.5 step 4): a single-target item whose identical review is stored is served
+        from the store (no unit, no model call); anything else stays a model item. Store trouble
+        never fails the run: it is a skipped check and the model is asked."""
+        cacheable = [state.items[k] for k in sorted(state.items) if _cacheable(state.items[k])]
+        if not cacheable:
+            return
+        guard = ScopeGuard.for_run(ctx.scope_ids, ctx.access)
+
+        def build_repo(store: Store) -> ReviewerRepo:
+            return ReviewerRepo(store, ctx.clock, guard)
+
+        try:
+            repo = ctx.store.repo(build_repo)
+        except (RuntimeError, NotImplementedError) as exc:  # what a store with no tables raises
+            state.checks_run.append(
+                _check(ids.RC_14, "skipped", "run", f"store unavailable ({type(exc).__name__})")
+            )
+            return
+        state.review_repo = repo
+        reviewer = ctx.llm.runtime(RoleAlias.REVIEWER)
+        checker = _checker_id(cfg, ctx)
+        for item in cacheable:
+            key = review_cache_key(
+                target_output_hash=item.targets[0].output_hash,
+                check_kind=item.check_kind,
+                rubric_sha256=cfg.rubric.sha256,
+                rule_pack_hash=ctx.rulepack.hash,
+                prompt_version=_item_prompt_version(item, local=reviewer.location == "LOCAL"),
+                reviewer_model_id=reviewer.model_id,
+                checker=checker if item.check_kind == "source_support" else None,
+                order=item.order,
+                trial_policy=f"neg={cfg.settings['trials.negative']}",
+            )
+            try:
+                cached = repo.get_cached_review(key, scope_id=ctx.store.write_scope)
+            except _STORE_ERRORS as exc:
+                state.checks_run.append(
+                    _check(
+                        ids.RC_14,
+                        "skipped",
+                        item.item_id,
+                        f"lookup failed ({type(exc).__name__}) key={key[:8]}",
+                    )
+                )
+                state.cache_keys[item.item_id] = _noserve_key(key, ctx.run_id)
+                continue
+            # only a clean "no stored review" keeps the real key; otherwise a flag is still
+            # linked for the coordinator, under a key the cache never serves
+            state.cache_keys[item.item_id] = (
+                key if cached is None else _noserve_key(key, ctx.run_id)
+            )
+            readable = _read_cached(cached, ctx)
+            found = {fid: f for fid, (f, _) in readable.items()}
+            served = gates.cache_lookup(cached, found, heterogeneity=state.heterogeneity)
+            if served is None:
+                why = gates.cache_miss_reason(cached, found, heterogeneity=state.heterogeneity)
+                state.checks_run.append(
+                    _check(ids.RC_14, "skipped", item.item_id, f"miss key={key[:8]}: {why}")
+                )
+                continue
+            del state.items[item.item_id]
+            for finding in served:
+                for ev in readable[finding.finding_id][1]:
+                    state.evidence[ev.evidence_id] = ev
+                # coordinator-owned fields start fresh: the coordinator re-applies its effects
+                fresh = finding.model_copy(
+                    update={"dispute_state": "none", "freshness": "fresh", "check_status": None}
+                )
+                record_outcome(
+                    state,
+                    fresh,
+                    item_id=item.item_id,
+                    check_kind=item.check_kind,
+                    target_ids=item.target_ids,
+                    owner_role=owner_role(item),
+                )
+                state.reviewed += 1
+            state.fired.add(ids.RC_14)
+            state.checks_run.append(
+                _check(ids.RC_14, "pass", item.item_id, f"cache_hit key={key[:8]}")
+            )
+
+    async def _save_links(
+        self, by_item: Mapping[str, Finding], state: RunState, ctx: RunContext
+    ) -> None:
+        """§P.3.5 post_core step 7: one open `ReviewLink` per (review finding, target) of each
+        cacheable item the model answered. The real cache key only after a clean "no stored
+        review" lookup with a working checker; otherwise (lookup failed, the key had rows, the
+        checker call failed) only a flag is linked, under `_noserve_key`, so the coordinator
+        sees it (RC-15, RC-6) and the cache never serves it. No link at all for
+        `review_inconclusive` (nothing decided; its open item still goes to a person). A failed
+        write is a check row; the run goes on."""
+        if state.review_repo is None:
+            return
+        links: list[ReviewLinkRow] = []
+        for item_id, key in sorted(state.cache_keys.items()):
+            finding = by_item.get(item_id)
+            session = state.sessions.get(item_id)
+            if finding is None or session is None or finding.type == "review_inconclusive":
+                continue
+            if _checker_failed(session.signal):
+                key = _noserve_key(key, ctx.run_id)
+            verdict = _link_verdict(finding)
+            if _NOSERVE in key and verdict == "supported":
+                continue  # nothing to show the coordinator, nothing the cache may serve
+            item = session.item
+            view = item.targets[0]
+            links.append(
+                ReviewLinkRow(
+                    review_finding_id=finding.finding_id,
+                    target_finding_id=view.finding_id,
+                    # stand-in: post_core runs before the envelope's result_id exists (D2)
+                    result_id=ctx.run_id,
+                    target_subject_key=view.subject_key,
+                    target_output_hash=view.output_hash,
+                    check_kind=item.check_kind,
+                    verdict=verdict,
+                    rubric_version=state.rubric_version,
+                    heterogeneity=state.heterogeneity,
+                    round_no=state.round_no,
+                    correlation_id=ctx.request.correlation_id,
+                    parent_correlation_id=state.parent_correlation_id,
+                    cache_key=key,
+                )
+            )
+        if not links:
+            return
+        try:
+            await state.review_repo.save_review(links, [], [], scope_id=ctx.store.write_scope)
+        except _STORE_ERRORS as exc:
+            state.checks_run.append(
+                _check(
+                    ids.RC_14,
+                    "fail",
+                    "run",
+                    f"{len(links)} review link(s) not saved ({type(exc).__name__}); "
+                    "the cache will not serve them",
+                )
+            )
 
     # --- pre_core per tool --------------------------------------------------------------------
 
@@ -454,7 +882,6 @@ class ReviewerSpecialist(BaseSpecialist):
             cfg.severity_map,
             kind_for=lambda v: (kinds_of.get(v.finding_id) or ["source_support"])[0],  # pyright: ignore[reportUnknownLambdaType, reportUnknownMemberType, reportUnknownArgumentType]
         )
-        window = int(cfg.settings["page_window"])
         for view in valid:
             kinds = kinds_of[view.finding_id]
             if not kinds:
@@ -475,6 +902,14 @@ class ReviewerSpecialist(BaseSpecialist):
                 runnable.append(kind)
             if not runnable:
                 continue
+            snapshot = _snapshot_params(view, ctx)
+            if gates.gate_reason(snapshot) != "None":
+                self._snapshot_missing(view, runnable[0], snapshot, state, factory, cfg)
+                for kind in runnable[1:]:
+                    state.checks_run.append(
+                        _check(kind, "skipped", view.finding_id, "snapshot_page_missing")
+                    )
+                continue
             if not spans:
                 self._unreadable(view, runnable[0], state, factory, cfg)
                 for kind in runnable[1:]:
@@ -489,7 +924,7 @@ class ReviewerSpecialist(BaseSpecialist):
                     targets=[view],
                     spans=spans,
                     scope_ids=self._scopes(spans, ctx),
-                    window=window,
+                    window=_window(cfg, ctx, spans),
                     base_payload=_target_base(view, kind, state.rubric_version),
                 )
                 state.items[item.item_id] = item
@@ -524,7 +959,7 @@ class ReviewerSpecialist(BaseSpecialist):
                 targets=cited,
                 spans=spans,
                 scope_ids=self._scopes(spans, ctx),
-                window=window,
+                window=_window(cfg, ctx, spans),
                 memo_line_id=memo.memo_line_id,
                 memo_text=memo.text,
                 base_payload={
@@ -598,7 +1033,7 @@ class ReviewerSpecialist(BaseSpecialist):
                     targets=targets,
                     spans=spans,
                     scope_ids=self._scopes(spans, ctx),
-                    window=int(cfg.settings["page_window"]),
+                    window=_window(cfg, ctx, spans),
                     order=order,
                     trial_no=n,
                     question=task.question,
@@ -755,6 +1190,56 @@ class ReviewerSpecialist(BaseSpecialist):
                 finding_ids=[finding.finding_id, view.finding_id],
                 blocking=False,
                 owner_role=view.reviewer_role or ids.PROCUREMENT_MANAGER,
+            )
+        )
+
+    @staticmethod
+    def _snapshot_missing(
+        view: TargetView,
+        kind: CheckKind,
+        params: dict[str, Any],
+        state: RunState,
+        factory: FindingFactory,
+        cfg: ReviewerConfig,
+    ) -> None:
+        """E11: the target cites a web page whose snapshot copy is not readable in an
+        OFFLINE_SNAPSHOT profile (`ctx.fetch` is None: nothing is fetched). Not reviewed:
+        `review_inconclusive(snapshot_page_missing)` and a non-blocking EVIDENCE_INSUFFICIENT."""
+        reason = gates.gate_reason(params)
+        ev = code_evidence(GATE_CALC, params, reason, quote=f"E11 {view.finding_id}: {reason}")
+        state.evidence[ev.evidence_id] = ev
+        state.fired.add(ids.RC_1)
+        state.checks_run.append(
+            _check(
+                ids.E11_SNAPSHOT,
+                "fail",
+                view.finding_id,
+                f"{params['web_cited'] - params['web_readable']} cited web page(s) not in the "
+                "offline snapshot",
+            )
+        )
+        type_: ReviewFindingType = "review_inconclusive"
+        role = view.reviewer_role or ids.PROCUREMENT_MANAGER
+        finding = factory.build(
+            type_,
+            {**_target_base(view, kind, state.rubric_version), "reason": reason},
+            statement=f"Not reviewed ({view.finding_id} {reason}).",
+            severity=severity_for(type_, view.severity, cfg.severity_map),
+            confidence=confidence_for("code", rule_id=ids.RC_1),
+            evidence_ids=[ev.evidence_id],
+            target_finding_ids=[view.finding_id],
+            reviewer_role=role,
+        )
+        state.findings.append(finding)
+        state.open_items.append(
+            open_item(
+                "EVIDENCE_INSUFFICIENT",
+                key=view.finding_id,
+                needed=f"The cited web page of {view.finding_id} in the offline snapshot.",
+                question="Can the snapshot be completed, or this finding checked against the page?",
+                finding_ids=[finding.finding_id, view.finding_id],
+                blocking=False,
+                owner_role=role,
             )
         )
 
@@ -1004,7 +1489,7 @@ class ReviewerSpecialist(BaseSpecialist):
             targets=views,
             spans=spans,
             scope_ids=self._scopes(spans, ctx),
-            window=int(cfg.settings["page_window"]),
+            window=_window(cfg, ctx, spans),
             row_key=row.key,
             base_payload={
                 "check_kind": "consistency",
@@ -1163,6 +1648,143 @@ def _compared(pairs: tuple[PairResult, ...]) -> list[ComparedValue]:
 
 def _check(check_id: str, result: Any, location: str, message: str) -> CheckRun:
     return CheckRun(check_id=check_id, result=result, location=location, message=message)
+
+
+def _private(ctx: RunContext) -> bool:
+    """§P.3.5 pre_core step 7: the private profile is `location_policy == "LOCAL_ONLY"`."""
+    return ctx.profile.location_policy == "LOCAL_ONLY"
+
+
+def _window(cfg: ReviewerConfig, ctx: RunContext, spans: list[Span]) -> int:
+    """Pages either side of a cited page `read_page` may open: `page_window`; in a private
+    profile `page_window.private` unless the item cites exactly one page."""
+    window = int(cfg.settings["page_window"])
+    if not _private(ctx) or len({(s.document_id, s.page) for s in spans}) == 1:
+        return window
+    return int(cfg.settings["page_window.private"])
+
+
+def _snapshot_params(view: TargetView, ctx: RunContext) -> dict[str, Any]:
+    """E11 inputs: cited web evidence (with a url) and how many of those pages the run can
+    read through `ctx.docs` (the snapshot). Both snapshot web modes (OFFLINE_SNAPSHOT and
+    OFFLINE_SNAPSHOT_ONLY, the private profile's) fire E11; ONLINE keeps the model-lane path."""
+    web = [e for e in view.evidence if e.url is not None]
+    readable = 0
+    for e in web:
+        if e.document_id is None or not e.quote:
+            continue
+        try:
+            ctx.docs.document(e.document_id)
+        except Exception:
+            continue
+        readable += 1
+    return {
+        "rule_id": ids.E11_SNAPSHOT,
+        "offline": ctx.profile.web_mode != "ONLINE",
+        "web_cited": len(web),
+        "web_readable": readable,
+        "target": view.finding_id,
+    }
+
+
+def _unavailable_error(exc: ModelUnavailable) -> ErrorItem:
+    return ErrorItem(
+        code=exc.code, message=f"{type(exc).__name__}: {exc}"[:500], retryable=exc.retryable
+    )
+
+
+def _model_unavailable(state: RunState, item_id: str, error: ErrorItem | None, where: str) -> None:
+    """RC-18 bookkeeping: MODEL_UNAVAILABLE in `errors[]` (once per distinct message), a check row
+    per item and the rule fired. Private: never another provider (the gateway never reroutes)."""
+    if error is not None and all(e.message != error.message for e in state.errors):
+        state.errors.append(error)
+    state.fired.add(ids.RC_18)
+    state.checks_run.append(
+        _check(
+            ids.RC_18, "fail", item_id, f"model unavailable ({where}): not reviewed by the model"
+        )
+    )
+
+
+_STORE_ERRORS = (SQLAlchemyError, ScopeViolation, ValueError)
+"""Store failures RC-14 records as a check row instead of failing the run."""
+
+
+def _cacheable(item: ReviewItem) -> bool:
+    """RC-14 covers single-target review kinds only (no memo line, pairwise or consistency)."""
+    return (
+        item.memo_line_id is None
+        and len(item.targets) == 1
+        and item.check_kind
+        in (
+            "source_support",
+            "equivalence",
+            "assumption",
+            "scope_creep",
+        )
+    )
+
+
+def _item_prompt_version(item: ReviewItem, *, local: bool) -> str:
+    """The prompts an item's review can use: its item prompt, `rv_core` (the RC-17 second
+    trial's statements-only text) and `rv_format`."""
+    used = {prompt_id_for(item.check_kind, local=local), prompts.CORE, prompts.FORMAT}
+    return prompt_version(prompts.PROMPTS.get(p) for p in sorted(used))
+
+
+def _checker_id(cfg: ReviewerConfig, ctx: RunContext) -> str | None:
+    """`checker_id@version` when the second signal is on; "none" when it is on but no checker
+    model resolves (ResolvedModel carries no weights_sha256)."""
+    if not bool(cfg.settings["second_signal.enabled"]):
+        return None
+    try:
+        model = ctx.llm.runtime(RoleAlias.CHECKER)
+    except (LlmError, KeyError):
+        return "none"
+    return f"{model.model_id}@{model.version or 'n/a'}"
+
+
+def _read_cached(
+    cached: CachedReview | None, ctx: RunContext
+) -> dict[str, tuple[Finding, list[Evidence]]]:
+    """The cached review findings readable back through `ctx.findings` with every evidence they
+    cite; a finding missing any of them is left out (served, the verifier would drop it)."""
+    if cached is None or not isinstance(ctx.findings, FindingEvidenceReader):
+        return {}
+    out: dict[str, tuple[Finding, list[Evidence]]] = {}
+    for finding_id in cached.review_finding_ids:
+        try:
+            finding = ctx.findings.get(finding_id)
+            evidence = [ctx.findings.evidence(e) for e in finding.evidence_ids]
+        except (LookupError, ScopeViolation, ValueError, SQLAlchemyError):
+            continue  # not readable: `cache_miss_reason` names it, the model is asked
+        out[finding_id] = (finding, evidence)
+    return out
+
+
+def _link_verdict(finding: Finding) -> Any:
+    """The verdict a link records. `supported` (the coordinator's one no-flag verdict) only for
+    `no_challenge_raised`; any other outcome is a flag, so it keeps its own non-supported
+    verdict, else `cannot_assess` (an RC-19 disagreement over a `supported` reviewer verdict:
+    the reviewer and the checker disagree, a person decides)."""
+    if finding.type == "no_challenge_raised":
+        return "supported"
+    own = finding.payload.get("verdict") or finding.payload.get("reviewer_verdict")
+    return own if own not in (None, "supported") else "cannot_assess"
+
+
+_NOSERVE = ":noserve:"
+
+
+def _noserve_key(key: str, run_id: str) -> str:
+    """A link key the cache can never serve: `get_cached_review` matches the exact 64-hex
+    key, and the run id keeps it from colliding with another run's. Idempotent."""
+    return key if _NOSERVE in key else f"{key}{_NOSERVE}{run_id}"
+
+
+def _checker_failed(signal: Any) -> bool:
+    """The second-signal call itself failed (egress denied: `error`; checker down)."""
+    return signal is not None and (signal.error is not None or signal.reason == "checker_down")
 
 
 def _target_base(view: TargetView, kind: CheckKind, rubric_version: str) -> dict[str, Any]:

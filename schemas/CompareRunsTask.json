@@ -1,0 +1,143 @@
+{
+  "additionalProperties": false,
+  "description": "deployment.compare_runs",
+  "properties": {
+    "align_on": {
+      "const": "subject_key",
+      "default": "subject_key",
+      "title": "Align On",
+      "type": "string"
+    },
+    "baseline_eval_run_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Baseline Eval Run Id"
+    },
+    "baseline_run_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Baseline Run Id"
+    },
+    "bootstrap_resamples": {
+      "default": 2000,
+      "maximum": 20000,
+      "minimum": 200,
+      "title": "Bootstrap Resamples",
+      "type": "integer"
+    },
+    "candidate_eval_run_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Candidate Eval Run Id"
+    },
+    "candidate_run_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Candidate Run Id"
+    },
+    "case_set_hash": {
+      "anyOf": [
+        {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Case Set Hash"
+    },
+    "comparison_kind": {
+      "default": "cloud_vs_private",
+      "enum": [
+        "cloud_vs_private",
+        "agentic_vs_pipeline",
+        "prompt_versions",
+        "model_versions"
+      ],
+      "title": "Comparison Kind",
+      "type": "string"
+    },
+    "latency_scope": {
+      "items": {
+        "enum": [
+          "per_llm_call",
+          "per_specialist_run",
+          "end_to_end"
+        ],
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Latency Scope",
+      "type": "array"
+    },
+    "output_format": {
+      "default": "both",
+      "enum": [
+        "json",
+        "md",
+        "both"
+      ],
+      "title": "Output Format",
+      "type": "string"
+    },
+    "specialists": {
+      "anyOf": [
+        {
+          "items": {
+            "enum": [
+              "bid_leveling",
+              "spec_submittal_compliance",
+              "schedule_delivery_risk",
+              "lead_time_prediction",
+              "vendor_prequalification",
+              "product_discovery",
+              "vendor_discovery",
+              "reviewer_challenger",
+              "private_deployment"
+            ],
+            "type": "string"
+          },
+          "maxItems": 9,
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Specialists"
+    }
+  },
+  "title": "CompareRunsTask",
+  "type": "object"
+}

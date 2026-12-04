@@ -503,11 +503,19 @@ class LtProposeRowTool(Tool[LtProposeRowArgs, LtProposeRowResult]):
         if len(quote.split()) > 15:
             return None
         for number in range(1, ctx.docs.page_count(document_id) + 1):
-            text = ctx.docs.page(document_id, number).text
-            start = text.find(quote)
+            page = ctx.docs.page(document_id, number)
+            start = page.text.find(quote)
             if start < 0:
                 continue
-            locator = Locator(page=number, bbox=None, char_span=(start, start + len(quote)))
+            end = start + len(quote)
+            spans = [
+                span
+                for token in page.tokens
+                if (span := token.char_span) is not None and span[0] < end and start < span[1]
+            ]
+            if spans:
+                start, end = min(start, spans[0][0]), max(end, spans[-1][1])
+            locator = Locator(page=number, bbox=None, char_span=(start, end))
             try:
                 item = ctx.docs.cite(document_id, locator, quote, side="web", tier="document_text")
             except CiteError:

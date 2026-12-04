@@ -1,0 +1,243 @@
+{
+  "$defs": {
+    "EvalHardwareProfile": {
+      "additionalProperties": false,
+      "description": "Hardware recorded in an eval manifest.",
+      "properties": {
+        "cpu": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cpu"
+        },
+        "gpu": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Gpu"
+        },
+        "ram_mb": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ram Mb"
+        },
+        "vram_mb": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Vram Mb"
+        }
+      },
+      "title": "EvalHardwareProfile",
+      "type": "object"
+    },
+    "EvalModelEntryView": {
+      "additionalProperties": false,
+      "description": "The public part of a core/llm ModelEntry in an eval manifest (no base_url, no key env).",
+      "properties": {
+        "alias": {
+          "title": "Alias",
+          "type": "string"
+        },
+        "family": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Family"
+        },
+        "location": {
+          "title": "Location",
+          "type": "string"
+        },
+        "model_id": {
+          "title": "Model Id",
+          "type": "string"
+        },
+        "provider": {
+          "title": "Provider",
+          "type": "string"
+        },
+        "quant": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Quant"
+        },
+        "weights_sha256": {
+          "anyOf": [
+            {
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Weights Sha256"
+        }
+      },
+      "required": [
+        "alias",
+        "location",
+        "provider",
+        "model_id"
+      ],
+      "title": "EvalModelEntryView",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "baseline_provider_model_pinned_on": {
+      "anyOf": [
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Baseline Provider Model Pinned On"
+    },
+    "case_set_hash": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Case Set Hash",
+      "type": "string"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "eval_run_id": {
+      "title": "Eval Run Id",
+      "type": "string"
+    },
+    "hardware": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/EvalHardwareProfile"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "models": {
+      "items": {
+        "$ref": "#/$defs/EvalModelEntryView"
+      },
+      "title": "Models",
+      "type": "array"
+    },
+    "n_cases": {
+      "title": "N Cases",
+      "type": "integer"
+    },
+    "profile_hash": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Profile Hash",
+      "type": "string"
+    },
+    "protocol_hash": {
+      "anyOf": [
+        {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Protocol Hash"
+    },
+    "repeats": {
+      "title": "Repeats",
+      "type": "integer"
+    },
+    "specialists": {
+      "items": {
+        "enum": [
+          "bid_leveling",
+          "spec_submittal_compliance",
+          "schedule_delivery_risk",
+          "lead_time_prediction",
+          "vendor_prequalification",
+          "product_discovery",
+          "vendor_discovery",
+          "reviewer_challenger",
+          "private_deployment"
+        ],
+        "type": "string"
+      },
+      "title": "Specialists",
+      "type": "array"
+    },
+    "superseded_by": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Superseded By"
+    }
+  },
+  "required": [
+    "eval_run_id",
+    "case_set_hash",
+    "protocol_hash",
+    "profile_hash",
+    "models",
+    "hardware",
+    "n_cases",
+    "repeats",
+    "specialists",
+    "created_at"
+  ],
+  "title": "EvalRunManifest",
+  "type": "object"
+}

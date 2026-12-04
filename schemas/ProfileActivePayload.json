@@ -1,0 +1,434 @@
+{
+  "$defs": {
+    "AllowEntry": {
+      "additionalProperties": false,
+      "description": "One allowlisted outbound destination (DOC2 §S.6).",
+      "properties": {
+        "decision_ref": {
+          "title": "Decision Ref",
+          "type": "string"
+        },
+        "entry_id": {
+          "pattern": "^[a-z0-9][a-z0-9._-]{1,63}$",
+          "title": "Entry Id",
+          "type": "string"
+        },
+        "expires_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expires At"
+        },
+        "host": {
+          "title": "Host",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "model",
+            "fetch",
+            "search",
+            "registry_api",
+            "ocr",
+            "other"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "max_class": {
+          "enum": [
+            "public",
+            "internal",
+            "confidential"
+          ],
+          "title": "Max Class",
+          "type": "string"
+        },
+        "path_prefix": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Path Prefix"
+        },
+        "port": {
+          "maximum": 65535,
+          "minimum": 1,
+          "title": "Port",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "entry_id",
+        "kind",
+        "host",
+        "port",
+        "max_class",
+        "decision_ref"
+      ],
+      "title": "AllowEntry",
+      "type": "object"
+    },
+    "HardwareProfile": {
+      "description": "Host hardware and runtime facts (DOC2 §S.6).",
+      "properties": {
+        "cpu": {
+          "title": "Cpu",
+          "type": "string"
+        },
+        "cuda_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cuda Version"
+        },
+        "docker_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Docker Version"
+        },
+        "driver_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Driver Version"
+        },
+        "gpu_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Gpu Name"
+        },
+        "hw_id": {
+          "title": "Hw Id",
+          "type": "string"
+        },
+        "notes": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Notes",
+          "type": "array"
+        },
+        "os": {
+          "title": "Os",
+          "type": "string"
+        },
+        "os_build": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Os Build"
+        },
+        "ram_gb": {
+          "title": "Ram Gb",
+          "type": "integer"
+        },
+        "runtime": {
+          "enum": [
+            "docker_desktop_wsl2",
+            "docker_linux_nvidia_ctk",
+            "native"
+          ],
+          "title": "Runtime",
+          "type": "string"
+        },
+        "vram_total_mb": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Vram Total Mb"
+        }
+      },
+      "required": [
+        "hw_id",
+        "os",
+        "cpu",
+        "ram_gb",
+        "runtime"
+      ],
+      "title": "HardwareProfile",
+      "type": "object"
+    },
+    "ModelEntryView": {
+      "description": "What the console shows of a ModelEntry; no api_key_env, no base_url path.",
+      "properties": {
+        "alias": {
+          "$ref": "#/$defs/RoleAlias"
+        },
+        "chat_format": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Chat Format"
+        },
+        "ctx_tokens_configured": {
+          "title": "Ctx Tokens Configured",
+          "type": "integer"
+        },
+        "licence": {
+          "title": "Licence",
+          "type": "string"
+        },
+        "location": {
+          "enum": [
+            "LOCAL",
+            "CLOUD"
+          ],
+          "title": "Location",
+          "type": "string"
+        },
+        "model_id": {
+          "title": "Model Id",
+          "type": "string"
+        },
+        "provider": {
+          "title": "Provider",
+          "type": "string"
+        },
+        "quant": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Quant"
+        },
+        "server_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Server Version"
+        },
+        "weights_sha256": {
+          "anyOf": [
+            {
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Weights Sha256"
+        }
+      },
+      "required": [
+        "alias",
+        "location",
+        "provider",
+        "model_id",
+        "ctx_tokens_configured",
+        "licence"
+      ],
+      "title": "ModelEntryView",
+      "type": "object"
+    },
+    "RoleAlias": {
+      "description": "Model role aliases (§2.13 model providers; §2.15 B).",
+      "enum": [
+        "small",
+        "mid",
+        "strong",
+        "reviewer",
+        "vlm",
+        "checker"
+      ],
+      "title": "RoleAlias",
+      "type": "string"
+    }
+  },
+  "properties": {
+    "allowlist_count": {
+      "title": "Allowlist Count",
+      "type": "integer"
+    },
+    "allowlist_entries": {
+      "items": {
+        "$ref": "#/$defs/AllowEntry"
+      },
+      "title": "Allowlist Entries",
+      "type": "array"
+    },
+    "class_registry_version": {
+      "title": "Class Registry Version",
+      "type": "string"
+    },
+    "compose_file": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Compose File"
+    },
+    "hardware": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/HardwareProfile"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "manifest_hashes": {
+      "additionalProperties": {
+        "pattern": "^sha256:[0-9a-f]{64}$",
+        "type": "string"
+      },
+      "title": "Manifest Hashes",
+      "type": "object"
+    },
+    "model_registry": {
+      "items": {
+        "$ref": "#/$defs/ModelEntryView"
+      },
+      "title": "Model Registry",
+      "type": "array"
+    },
+    "profile_hash": {
+      "anyOf": [
+        {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Profile Hash"
+    },
+    "profile_id": {
+      "anyOf": [
+        {
+          "pattern": "^[a-z][a-z0-9_]{1,31}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Profile Id"
+    },
+    "profile_kind": {
+      "enum": [
+        "cloud",
+        "hybrid",
+        "private"
+      ],
+      "title": "Profile Kind",
+      "type": "string"
+    },
+    "run_key": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Run Key"
+    },
+    "version": {
+      "title": "Version",
+      "type": "integer"
+    },
+    "web_mode": {
+      "enum": [
+        "ONLINE",
+        "OFFLINE_SNAPSHOT",
+        "OFFLINE_SNAPSHOT_ONLY"
+      ],
+      "title": "Web Mode",
+      "type": "string"
+    }
+  },
+  "required": [
+    "profile_kind",
+    "version",
+    "web_mode",
+    "allowlist_count",
+    "allowlist_entries",
+    "model_registry",
+    "class_registry_version",
+    "manifest_hashes"
+  ],
+  "title": "ProfileActivePayload",
+  "type": "object"
+}

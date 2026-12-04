@@ -1,7 +1,7 @@
 """Scoped document access for the pre-qualification pipeline."""
 
 import json
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
@@ -15,6 +15,11 @@ from amber.core.domain import name_match
 from amber.core.llm import LlmError
 from amber.core.specialist import RunContext
 from amber.core.store import ScopeViolation
+from amber.specialists.prequal.adapters.sam_exclusions import (
+    SAM_EXCLUSIONS,
+    ExclusionCoverage,
+    ExclusionRow,
+)
 from amber.specialists.prequal.facts_builder import CoverageCandidate, coverage_candidates
 from amber.specialists.prequal.prepass.classify_guess import FormLayout
 from amber.specialists.prequal.prepass.runner import PrepassResult, run_prepass
@@ -60,11 +65,13 @@ class CoverageReview:
 async def review_coverage(
     ctx: RunContext, vendor: VendorRef, prepass: PrepassResult
 ) -> CoverageReview:
-    candidates = coverage_candidates(ctx, vendor, prepass)
+    observed_terms = coverage_candidates(ctx, vendor, prepass)
+    claims = tuple(item for item in observed_terms if item.issue != "claims_made_trigger")
+    candidates = tuple(item for item in observed_terms if item.issue == "claims_made_trigger")
     if not candidates:
-        return CoverageReview()
+        return CoverageReview(claims)
     if ctx.budget.exhausted:
-        return CoverageReview(unverified=True)
+        return CoverageReview(claims, unverified=True)
     sample = [
         {
             "policy_line": item.policy_line,
@@ -93,12 +100,12 @@ async def review_coverage(
             temperature=0,
         )
     except LlmError:
-        return CoverageReview(unverified=True)
+        return CoverageReview(claims, unverified=True)
     ctx.budget.charge(tokens=result.tokens_in + result.tokens_out)
     try:
         response = CoverageResponse.model_validate(result.parsed)
     except ValidationError:
-        return CoverageReview(unverified=True)
+        return CoverageReview(claims, unverified=True)
 
     observed = {(item.policy_line, item.trigger.evidence_id): item for item in candidates}
     cited: set[tuple[str, str]] = set()
@@ -110,28 +117,20 @@ async def review_coverage(
         else:
             rejected = True
     valid = tuple(item for key, item in observed.items() if key in cited)
-    return CoverageReview(valid, unverified=rejected or cited != observed.keys())
+    return CoverageReview((*valid, *claims), unverified=rejected or cited != observed.keys())
 
 
-_SAM_EXCLUSIONS = "sam_exclusions"
-
-
-class ExclusionRow(StrictModel):
-    snapshot_id: str = Field(min_length=1)
-    record_ref: str = Field(min_length=1)
-    content_hash: str = Field(min_length=1)
-    uei: str = Field(pattern=r"^[A-Z0-9]{12}$")
-    legal_name: str | None = None
-    exclusion_status: Literal["active"]
-    effective_on: date
-    valid_until: date
+@dataclass(frozen=True)
+class VerifiedExclusionCoverage:
+    record: ExclusionCoverage
+    evidence: tuple[Evidence, ...]
 
 
 @dataclass(frozen=True)
 class VerifiedExclusion:
     record: ExclusionRow
     evidence: tuple[Evidence, ...]
-    source_id: str = _SAM_EXCLUSIONS
+    source_id: str = SAM_EXCLUSIONS
     name_score: Decimal | None = None
 
 
@@ -148,15 +147,21 @@ def _exclusion_evidence(
     }
     if name:
         fields["legal_name"] = name
+    return _verified_registry_fields(ctx, row.content_hash, fields)
+
+
+def _verified_registry_fields(
+    ctx: RunContext, content_hash: str, fields: Mapping[str, str]
+) -> tuple[Evidence, ...]:
     evidence = [
         Evidence(
-            evidence_id=ids.evidence_id([_SAM_EXCLUSIONS, row.content_hash, field, value]),
+            evidence_id=ids.evidence_id([SAM_EXCLUSIONS, content_hash, field, value]),
             tier=EvidenceTier.REGISTRY,
             side=EvidenceSide.REGISTRY,
             document_id=None,
             document_version_hash=None,
             locator=None,
-            content_hash=row.content_hash,
+            content_hash=content_hash,
             quote=value,
             verified=False,
             verifier_log={"field": field},
@@ -168,20 +173,50 @@ def _exclusion_evidence(
     return tuple(item.model_copy(update={"verified": True}) for item in evidence)
 
 
+def _verified_coverage(
+    ctx: RunContext, raw: Mapping[str, object], snapshot: str, uei: str, as_of: date
+) -> VerifiedExclusionCoverage | None:
+    try:
+        record = ExclusionCoverage.model_validate(raw)
+    except ValidationError:
+        return None
+    if (
+        record.snapshot_id != snapshot
+        or record.uei != uei
+        or not record.effective_on <= as_of <= record.valid_until
+    ):
+        return None
+    evidence = _verified_registry_fields(
+        ctx,
+        record.content_hash,
+        {
+            "snapshot_id": record.snapshot_id,
+            "registry_source_id": record.registry_source_id,
+            "uei": record.uei,
+            "query_basis": record.query_basis,
+            "outcome": record.outcome,
+            "coverage_note": record.coverage_note,
+            "effective_on": record.effective_on.isoformat(),
+            "valid_until": record.valid_until.isoformat(),
+        },
+    )
+    return VerifiedExclusionCoverage(record, evidence) if evidence else None
+
+
 async def exact_exclusions(
     ctx: RunContext, checks: RegistryChecks, vendor: VendorRef, as_of: date
-) -> tuple[VerifiedExclusion, ...]:
+) -> tuple[tuple[VerifiedExclusion, ...], VerifiedExclusionCoverage | None]:
     snapshot = ctx.request.snapshot_id
     uei = vendor.identifiers.uei
     if (
         checks.mode != "snapshot"
         or not snapshot
         or not uei
-        or _SAM_EXCLUSIONS not in checks.enabled
-        or _SAM_EXCLUSIONS not in ctx.registries.sources()
+        or SAM_EXCLUSIONS not in checks.enabled
+        or SAM_EXCLUSIONS not in ctx.registries.sources()
     ):
-        return ()
-    rows = await ctx.registries.query(_SAM_EXCLUSIONS, {"snapshot_id": snapshot, "uei": uei})
+        return (), None
+    rows = await ctx.registries.query(SAM_EXCLUSIONS, {"snapshot_id": snapshot, "uei": uei})
     matches: dict[str, VerifiedExclusion] = {}
     for raw in rows:
         try:
@@ -195,7 +230,12 @@ async def exact_exclusions(
         evidence = _exclusion_evidence(ctx, row)
         if evidence:
             matches.setdefault(row.record_ref, VerifiedExclusion(row, evidence))
-    return tuple(matches.values())
+    # An identifier query can return one coverage record in place of matching rows.
+    # A missing response or a mixture with ordinary rows cannot establish absence.
+    coverage = None
+    if set(checks.enabled) == {SAM_EXCLUSIONS} and len(rows) == 1:
+        coverage = _verified_coverage(ctx, rows[0], snapshot, uei, as_of)
+    return tuple(matches.values()), coverage
 
 
 async def possible_exclusions(
@@ -204,18 +244,18 @@ async def possible_exclusions(
     vendor: VendorRef,
     as_of: date,
     minimum: Decimal,
-) -> tuple[VerifiedExclusion, ...]:
+) -> tuple[tuple[VerifiedExclusion, ...], bool]:
     snapshot = ctx.request.snapshot_id
     if (
         checks.mode != "snapshot"
         or not snapshot
         or not vendor.legal_name
-        or _SAM_EXCLUSIONS not in checks.enabled
-        or _SAM_EXCLUSIONS not in ctx.registries.sources()
+        or SAM_EXCLUSIONS not in checks.enabled
+        or SAM_EXCLUSIONS not in ctx.registries.sources()
     ):
-        return ()
+        return (), False
     rows = await ctx.registries.query(
-        _SAM_EXCLUSIONS, {"snapshot_id": snapshot, "name": vendor.legal_name}
+        SAM_EXCLUSIONS, {"snapshot_id": snapshot, "name": vendor.legal_name}
     )
     matches: dict[str, VerifiedExclusion] = {}
     for raw in rows:
@@ -236,4 +276,4 @@ async def possible_exclusions(
         evidence = _exclusion_evidence(ctx, row, name=row.legal_name)
         if evidence:
             matches.setdefault(row.record_ref, VerifiedExclusion(row, evidence, name_score=score))
-    return tuple(matches.values())
+    return tuple(matches.values()), not rows

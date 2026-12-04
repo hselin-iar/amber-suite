@@ -37,6 +37,13 @@ from amber.specialists.vendor_discovery.pipeline import (
     ResolveState,
 )
 
+_VENDOR_FINDING_TYPES = frozenset(
+    {
+        "vendor_discovery.vendor_candidate",
+        "vendor_discovery.vendor_lead_unranked",
+    }
+)
+
 
 @register_specialist
 class VendorDiscoverySpecialist(BaseSpecialist):
@@ -45,7 +52,12 @@ class VendorDiscoverySpecialist(BaseSpecialist):
     tools: ClassVar[Mapping[str, ToolEntry]] = {
         "vendor_discovery.find_vendors": ToolEntry(
             FindVendorsTask,
-            ("vendor_discovery.vendor_candidate", "vendor_discovery.vendor_lead_unranked"),
+            (
+                "vendor_discovery.vendor_candidate",
+                "vendor_discovery.vendor_lead_unranked",
+                "vendor_discovery.entity_resolved",
+                "vendor_discovery.match_candidates",
+            ),
             "medium",
             "Find source-backed company leads for discovery.",
         ),
@@ -107,8 +119,28 @@ class VendorDiscoverySpecialist(BaseSpecialist):
             await record_vd_edges(staleness, ctx, outcome.findings, outcome.evidence)
 
     async def post_core(self, tool: str, outcome: CoreOutcome, ctx: RunContext) -> CoreOutcome:
-        if tool == "vendor_discovery.find_vendors" and outcome.findings:
-            outcome.gates.append(GateEffect("A3-H10", "partial"))
+        if tool == "vendor_discovery.find_vendors":
+            if any(item.type in _VENDOR_FINDING_TYPES for item in outcome.findings):
+                outcome.gates.append(GateEffect("A3-H10", "partial"))
+                await self._record_staleness(outcome, ctx)
+                return outcome
+            if not any(item.blocking for item in outcome.open_items):
+                missing = not ctx.request.snapshot_id
+                outcome.gates.append(
+                    GateEffect(
+                        "A3-H9" if missing else "A3-H10",
+                        "abstained",
+                        error=ErrorItem(
+                            code=ErrorCode.OFFLINE_NO_SNAPSHOT
+                            if missing
+                            else ErrorCode.INSUFFICIENT_EVIDENCE,
+                            message="No offline snapshot is available."
+                            if missing
+                            else "A verified vendor or lead is unavailable.",
+                            retryable=False,
+                        ),
+                    )
+                )
             await self._record_staleness(outcome, ctx)
             return outcome
         if tool == "vendor_discovery.recheck_entities" and outcome.checks_run:

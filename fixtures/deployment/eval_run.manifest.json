@@ -1,0 +1,31 @@
+{
+  "baseline_provider_model_pinned_on": null,
+  "case_set_hash": "sha256:a1b9590472a65a1ebb43294e01179c0354195a3174b6b48c90f688868adcbb13",
+  "created_at": "2026-12-04T12:00:00Z",
+  "eval_run_id": "EVAL-SYN-PRIVATE-1",
+  "hardware": {
+    "cpu": "SYN-CPU-16C",
+    "gpu": "SYN-GPU-24G",
+    "ram_mb": 65536,
+    "vram_mb": 24576
+  },
+  "models": [
+    {
+      "alias": "mid",
+      "family": null,
+      "location": "LOCAL",
+      "model_id": "syn-local-mid",
+      "provider": "llamacpp",
+      "quant": "Q4_K_M",
+      "weights_sha256": "sha256:d3188b48f41d786d8def90c23e1faf17d7ddef2bdc5259b1cee6f6990f21d9f1"
+    }
+  ],
+  "n_cases": 1,
+  "profile_hash": "sha256:1953f36f0c21419059700a01d2c454b917ccbbf82c79b3d2aca2cf4e33d858e0",
+  "protocol_hash": null,
+  "repeats": 1,
+  "specialists": [
+    "bid_leveling"
+  ],
+  "superseded_by": null
+}
