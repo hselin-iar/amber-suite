@@ -15,7 +15,7 @@ from amber.specialists.reviewer import ids
 from amber.specialists.reviewer.config import ReviewerConfig
 from amber.specialists.reviewer.domain.spans import build_spans
 from amber.specialists.reviewer.models import EvidenceView, ItemSession, ReviewItem
-from amber.specialists.reviewer.tools import SubmitArgs, build_toolset
+from amber.specialists.reviewer.tools import SubmitArgs, build_toolset, start_trial
 from tests.integration.reviewer.rv_model_harness import (
     DOC_QUOTE,
     DOC_SPEC,
@@ -251,3 +251,46 @@ async def test_a_spent_item_budget_refuses_the_next_call() -> None:
     await tools.call(ids.T_GET_FINDING, {"finding_id": TARGET}, ctx)
     with pytest.raises(BudgetExhausted):
         await tools.call(ids.T_GET_FINDING, {"finding_id": TARGET}, ctx)
+
+
+# --- private span budget per trial (§P.3.5 pre_core step 7) -------------------------------------
+
+
+def _budgeted(tokens: int) -> ItemSession:
+    session = _session(page=3, window=1)
+    item = session.item.model_copy(update={"span_tokens": tokens})
+    return ItemSession(item=item)
+
+
+@pytest.mark.asyncio
+async def test_read_page_text_is_trimmed_to_the_span_budget() -> None:
+    session, ctx = _budgeted(5), _ctx()
+    page = await _tools(session).call(ids.T_READ_PAGE, {"document_id": DOC_SPEC, "page_no": 4}, ctx)
+    assert page.model_dump()["text"] == "Enclosure: NEMA 1 in"  # 5 tokens = 20 chars
+
+
+@pytest.mark.asyncio
+async def test_two_read_pages_in_one_trial_share_the_span_budget() -> None:
+    session, ctx = _budgeted(20), _ctx()
+    tools = _tools(session)
+    a = await tools.call(ids.T_READ_PAGE, {"document_id": DOC_SPEC, "page_no": 4}, ctx)
+    b = await tools.call(ids.T_READ_PAGE, {"document_id": DOC_SPEC, "page_no": 2}, ctx)
+    shown = len(a.model_dump()["text"]) + len(b.model_dump()["text"])
+    assert shown <= 20 * 4
+    assert a.model_dump()["text"].endswith("drawing E-101.")  # the first page fits whole
+    assert b.model_dump()["text"]  # the second gets what is left, not a fresh budget
+
+
+@pytest.mark.asyncio
+async def test_brief_partial_trim_draws_once_per_trial_and_resets_for_trial_two() -> None:
+    session, ctx = _budgeted(5), _ctx()
+    tools = _tools(session)
+    first = (await tools.call(ids.T_GET_FINDING, {"finding_id": TARGET}, ctx)).model_dump()
+    assert ">>Short-circuit rating<</SPAN>>" in first["brief"]  # the quote cut to 20 chars
+    again = (await tools.call(ids.T_GET_FINDING, {"finding_id": TARGET}, ctx)).model_dump()
+    assert again["brief"] == first["brief"]  # the same spans, not drawn twice
+    page = await tools.call(ids.T_READ_PAGE, {"document_id": DOC_SPEC, "page_no": 3}, ctx)
+    assert page.model_dump()["text"] == ""  # the brief spent this trial's span budget
+    start_trial(session)
+    page = await tools.call(ids.T_READ_PAGE, {"document_id": DOC_SPEC, "page_no": 3}, ctx)
+    assert page.model_dump()["text"] == "Short-circuit rating"

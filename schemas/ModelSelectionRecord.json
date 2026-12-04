@@ -1,0 +1,95 @@
+{
+  "$defs": {
+    "RoleAlias": {
+      "description": "Model role aliases (§2.13 model providers; §2.15 B).",
+      "enum": [
+        "small",
+        "mid",
+        "strong",
+        "reviewer",
+        "vlm",
+        "checker"
+      ],
+      "title": "RoleAlias",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "DOC2 §S.11.3 step 5.",
+  "properties": {
+    "alias_scope": {
+      "items": {
+        "$ref": "#/$defs/RoleAlias"
+      },
+      "title": "Alias Scope",
+      "type": "array"
+    },
+    "candidate_id": {
+      "title": "Candidate Id",
+      "type": "string"
+    },
+    "hw_id": {
+      "title": "Hw Id",
+      "type": "string"
+    },
+    "model_id": {
+      "title": "Model Id",
+      "type": "string"
+    },
+    "protocol_hash": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Protocol Hash",
+      "type": "string"
+    },
+    "quant": {
+      "title": "Quant",
+      "type": "string"
+    },
+    "server_version": {
+      "title": "Server Version",
+      "type": "string"
+    },
+    "smoke_report_sha256": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Smoke Report Sha256",
+      "type": "string"
+    },
+    "source_repo": {
+      "title": "Source Repo",
+      "type": "string"
+    },
+    "source_revision": {
+      "title": "Source Revision",
+      "type": "string"
+    },
+    "variant": {
+      "enum": [
+        "one_step",
+        "two_step"
+      ],
+      "title": "Variant",
+      "type": "string"
+    },
+    "weights_sha256": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Weights Sha256",
+      "type": "string"
+    }
+  },
+  "required": [
+    "candidate_id",
+    "alias_scope",
+    "model_id",
+    "weights_sha256",
+    "source_repo",
+    "source_revision",
+    "quant",
+    "server_version",
+    "protocol_hash",
+    "smoke_report_sha256",
+    "variant",
+    "hw_id"
+  ],
+  "title": "ModelSelectionRecord",
+  "type": "object"
+}

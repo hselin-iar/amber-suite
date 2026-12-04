@@ -5,7 +5,9 @@
  * console's own origin, and this handler forwards the method, query, body, `Last-Event-ID` and
  * content type to `AMBER_API_URL` (default http://127.0.0.1:8765) with `AMBER_API_KEY` attached,
  * then streams the response back unchanged (SSE included). A non-local `AMBER_API_URL` is refused,
- * so the console stays inside the deployment's network boundary.
+ * so the console stays inside the deployment's network boundary; `AMBER_API_EXTRA_HOSTS`
+ * (comma-separated) adds single-label service names to that list (entries with `.` or `:` are
+ * ignored), which the private stack uses for its `api` service.
  */
 import type { NextRequest } from "next/server";
 
@@ -15,7 +17,11 @@ const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
 
 function upstream(): URL {
   const url = new URL(process.env.AMBER_API_URL ?? "http://127.0.0.1:8765");
-  if (!LOCAL_HOSTS.has(url.hostname)) {
+  const extra = (process.env.AMBER_API_EXTRA_HOSTS ?? "")
+    .split(",")
+    .map((h) => h.trim().toLowerCase())
+    .filter((h) => h !== "" && !h.includes(".") && !h.includes(":")); // service names only
+  if (!LOCAL_HOSTS.has(url.hostname) && !extra.includes(url.hostname)) {
     throw new Error(`AMBER_API_URL must be a local host, not ${url.hostname}`);
   }
   return url;

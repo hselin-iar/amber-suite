@@ -1,0 +1,101 @@
+{
+  "description": "Cloud and hybrid only.",
+  "properties": {
+    "call_kind": {
+      "enum": [
+        "model",
+        "fetch",
+        "search",
+        "registry",
+        "ocr",
+        "socket"
+      ],
+      "title": "Call Kind",
+      "type": "string"
+    },
+    "caller": {
+      "title": "Caller",
+      "type": "string"
+    },
+    "calls_allowed_external": {
+      "title": "Calls Allowed External",
+      "type": "integer"
+    },
+    "destination": {
+      "title": "Destination",
+      "type": "string"
+    },
+    "first_seq": {
+      "title": "First Seq",
+      "type": "integer"
+    },
+    "last_seq": {
+      "title": "Last Seq",
+      "type": "integer"
+    },
+    "max_data_class": {
+      "enum": [
+        "public",
+        "internal",
+        "confidential",
+        "unclassified"
+      ],
+      "title": "Max Data Class",
+      "type": "string"
+    },
+    "payload_bytes_total": {
+      "title": "Payload Bytes Total",
+      "type": "integer"
+    },
+    "profile_hash": {
+      "anyOf": [
+        {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Profile Hash"
+    },
+    "profile_id": {
+      "anyOf": [
+        {
+          "pattern": "^[a-z][a-z0-9_]{1,31}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Profile Id"
+    },
+    "run_key": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Run Key"
+    }
+  },
+  "required": [
+    "caller",
+    "call_kind",
+    "destination",
+    "calls_allowed_external",
+    "max_data_class",
+    "payload_bytes_total",
+    "first_seq",
+    "last_seq"
+  ],
+  "title": "EgressAllowedPayload",
+  "type": "object"
+}

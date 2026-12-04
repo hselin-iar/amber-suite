@@ -1,0 +1,53 @@
+{
+  "additionalProperties": false,
+  "description": "deployment.check_profile",
+  "properties": {
+    "include_runtime_checks": {
+      "default": true,
+      "title": "Include Runtime Checks",
+      "type": "boolean"
+    },
+    "profile_id": {
+      "anyOf": [
+        {
+          "pattern": "^[a-z][a-z0-9_]{1,31}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Profile Id"
+    },
+    "specialists": {
+      "anyOf": [
+        {
+          "items": {
+            "enum": [
+              "bid_leveling",
+              "spec_submittal_compliance",
+              "schedule_delivery_risk",
+              "lead_time_prediction",
+              "vendor_prequalification",
+              "product_discovery",
+              "vendor_discovery",
+              "reviewer_challenger",
+              "private_deployment"
+            ],
+            "type": "string"
+          },
+          "maxItems": 9,
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Specialists"
+    }
+  },
+  "title": "CheckProfileTask",
+  "type": "object"
+}

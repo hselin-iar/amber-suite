@@ -9,7 +9,12 @@ Stand-ins for what A8 does not serve yet (DOC4 A11 STUB/MOCK STRATEGY; each list
 in the A11 report), all behind this test server only:
 - `GET /v1/documents/{id}/original`: the cited PDF (`fixtures/ingest/table60.pdf`);
 - the `answer_open_item` control: appends the recorded answer events from `console_fixtures`;
-- the recorded review run and its envelope are preloaded into the log and the result lookup.
+- the recorded review run and its envelope are preloaded into the log and the result lookup;
+- the reviewer-challenged run (`console_fixtures.reviewer_run`: the real reviewer replaying its
+  recorded replies, inside a stand-in run) and its two envelopes are preloaded the same way;
+  answering its REVIEW_CHALLENGE appends `reviewer_answer_events` and stores the target with
+  `dispute_state="resolved"` (what `reviewer_trigger.resolve_by_human` writes through the review
+  store; no coordinator serves `answer_open_item` yet).
 Test hooks: `POST /e2e/live` starts a held Medium run (bid_leveling -> lead_time) and returns its
 run id once the first node is in flight; `POST /e2e/release` lets that node finish.
 
@@ -77,14 +82,18 @@ def build() -> tuple[FastAPI, Live]:
     )
     log = MemoryEventLog()
     env = fx.review_envelope()
+    producer, reviewer, reviewer_own = fx.reviewer_run()
+    rv_item = fx.reviewer_challenge_item(reviewer)
+    recorded = {e.result_id: e for e in (env, producer, reviewer)}
     coord = ConsoleCoordinator(
         ToyWiring(),
         log=log,
         active_profile="cloud",
         registry={s.id: s for s in (bl, lt)},
-        recorded={env.result_id: env},
+        recorded=recorded,
     )
     fx.review_events(log, env)
+    fx.reviewer_run_events(log, producer, reviewer, reviewer_own)
     live = Live(coord, log)
     live.hold = hold
     answered: dict[str, dict[str, Any]] = {}
@@ -101,7 +110,8 @@ def build() -> tuple[FastAPI, Live]:
         if cid in answered:
             return JSONResponse(answered[cid])
         args: dict[str, Any] = body.get("args") or {}
-        if args.get("open_item_id") != fx.OPEN_ITEM_ID or not isinstance(args.get("answer"), dict):
+        item = args.get("open_item_id")
+        if item not in (fx.OPEN_ITEM_ID, rv_item) or not isinstance(args.get("answer"), dict):
             result: dict[str, Any] = {
                 "command_id": cid,
                 "command": "answer_open_item",
@@ -110,13 +120,28 @@ def build() -> tuple[FastAPI, Live]:
                 "detail": {},
             }
             return JSONResponse(result)
-        fx.answer_events(log, env, "human:e2e")
+        if item == rv_item:
+            target = fx.reviewer_answer_events(log, reviewer, "human:e2e")
+            recorded[producer.result_id] = producer.model_copy(
+                update={
+                    "findings": [
+                        f.model_copy(update={"dispute_state": "resolved"})
+                        if f.finding_id == target
+                        else f
+                        for f in producer.findings
+                    ]
+                }
+            )
+            decision = fx.RV_DECISION_ID
+        else:
+            fx.answer_events(log, env, "human:e2e")
+            decision = fx.DECISION_ID
         result = {
             "command_id": cid,
             "command": "answer_open_item",
             "state": "applied",
             "reason": None,
-            "detail": {"decision_id": fx.DECISION_ID, "stand_in": True},
+            "detail": {"decision_id": decision, "stand_in": True},
         }
         answered[cid] = result
         return JSONResponse(result)

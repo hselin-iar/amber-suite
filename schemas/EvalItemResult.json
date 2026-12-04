@@ -1,0 +1,159 @@
+{
+  "$defs": {
+    "EvalFieldScore": {
+      "additionalProperties": false,
+      "properties": {
+        "field_type": {
+          "title": "Field Type",
+          "type": "string"
+        },
+        "score": {
+          "enum": [
+            "exact",
+            "tolerance_ok",
+            "wrong",
+            "omitted",
+            "hallucinated"
+          ],
+          "title": "Score",
+          "type": "string"
+        }
+      },
+      "required": [
+        "field_type",
+        "score"
+      ],
+      "title": "EvalFieldScore",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "One emitted finding, or one gold key with no finding (`finding_type` None).",
+  "properties": {
+    "claims_first_pass_verified": {
+      "default": 0,
+      "title": "Claims First Pass Verified",
+      "type": "integer"
+    },
+    "claims_total": {
+      "default": 0,
+      "title": "Claims Total",
+      "type": "integer"
+    },
+    "correct": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Correct"
+    },
+    "dangerous_error": {
+      "default": false,
+      "title": "Dangerous Error",
+      "type": "boolean"
+    },
+    "field_scores": {
+      "items": {
+        "$ref": "#/$defs/EvalFieldScore"
+      },
+      "title": "Field Scores",
+      "type": "array"
+    },
+    "finding_type": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Finding Type"
+    },
+    "json_valid_after_repair": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Json Valid After Repair"
+    },
+    "json_valid_first_try": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Json Valid First Try"
+    },
+    "outcome_digest": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Outcome Digest"
+    },
+    "severity": {
+      "anyOf": [
+        {
+          "enum": [
+            "info",
+            "review",
+            "blocking"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Severity"
+    },
+    "subject_key": {
+      "title": "Subject Key",
+      "type": "string"
+    },
+    "unsupported_claims": {
+      "default": 0,
+      "title": "Unsupported Claims",
+      "type": "integer"
+    },
+    "wrong_valid_schema": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Wrong Valid Schema"
+    }
+  },
+  "required": [
+    "subject_key",
+    "finding_type",
+    "severity",
+    "outcome_digest",
+    "correct"
+  ],
+  "title": "EvalItemResult",
+  "type": "object"
+}
