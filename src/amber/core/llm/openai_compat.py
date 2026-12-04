@@ -15,7 +15,7 @@ from typing import Any, cast
 
 import openai
 
-from amber.core.llm.egress_stub import EgressBlocked, GetHttpClient
+from amber.core.llm.egress_stub import GetHttpClient, egress_refusal
 from amber.core.llm.errors import EgressDenied, ModelUnavailable
 from amber.core.llm.models import ModelEntry
 from amber.core.llm.replay import ReplayMismatch
@@ -131,13 +131,15 @@ class OpenAICompatAdapter:
                 mismatch = _in_chain(exc, ReplayMismatch)
                 if mismatch is not None:
                     raise mismatch from None  # a test fixture problem, not an outage
-                blocked = _in_chain(exc, EgressBlocked)
+                blocked = egress_refusal(exc)
                 if blocked is not None:
                     raise EgressDenied(str(blocked), role=entry.alias) from exc
                 raise ModelUnavailable(
                     f"{entry.alias}: {entry.provider} unreachable", role=entry.alias, retryable=True
                 ) from exc
-            except EgressBlocked as exc:
+            except PermissionError as exc:
+                if egress_refusal(exc) is None:
+                    raise
                 raise EgressDenied(str(exc), role=entry.alias) from exc
         return self._completion(entry, response)
 

@@ -220,3 +220,19 @@ ignore_imports =
     amber.specialists.schedule_risk.adapters.jvm -> jpype
     amber.specialists.schedule_risk.adapters.jvm -> jpype1
 unmatched_ignore_imports_alerting = none
+
+# DOC3-private_deployment §P.3.11 (A12 12c): the checker service runs as a standalone file in its
+# own image (stdlib + MiniCheck), so it imports nothing from amber. A contract cannot forbid the
+# module's own ancestor amber.deployment, so tests/unit/deployment/test_checker_service.py checks
+# the source for any `amber` import and loads the file standalone.
+[importlinter:contract:checker-service-standalone]
+name = deployment.local.checker_service imports nothing from amber
+type = forbidden
+source_modules =
+    amber.deployment.local.checker_service
+forbidden_modules =
+    amber.core
+    amber.specialists
+    amber.servers
+    amber.generator
+    amber.eval

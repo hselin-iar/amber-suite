@@ -2,14 +2,17 @@
 
 A verdict is released only with at least one of the reviewer's own quotes that passed V1-V2
 (E15), and, for a negative first verdict or a blocking target, only when the second trial maps
-to the same verdict (E17). There is no third trial (E20). RC-18 (model unavailable) is 10f.
+to the same verdict (E17). There is no third trial (E20).
+
+RC-18: a model item whose model was unavailable after the gateway's retry (its unit, or its
+second trial) releases no verdict either; the target goes to a person (§P.3.4, §P.6).
 """
 
 from __future__ import annotations
 
 from amber.core.contract.tasks.reviewer import InconclusiveReason
 
-__all__ = ["NEGATIVE", "needs_second_trial", "on_quote_or_trials"]
+__all__ = ["NEGATIVE", "needs_second_trial", "on_model_unavailable", "on_quote_or_trials"]
 
 NEGATIVE = frozenset({"not_supported", "partial", "inconsistent"})
 
@@ -49,3 +52,10 @@ def on_quote_or_trials(
         if second_verdict != verdict:
             return "trials_disagree"
     return None
+
+
+def on_model_unavailable(
+    *, first_unavailable: bool, second_unavailable: bool = False
+) -> InconclusiveReason | None:
+    """RC-18: `model_unavailable` when the item's trial 1 or trial 2 call found no model."""
+    return "model_unavailable" if first_unavailable or second_unavailable else None

@@ -42,7 +42,7 @@ describe("ControlBar", () => {
     render(<ControlBar runId="RUN-1" state={stateOf("pause_resume")} onCommand={vi.fn()} />);
     expect(screen.getByRole("button", { name: "Pause" })).toBeDisabled();
     expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
-    expect(screen.getByText(/Cancel and/)).toHaveTextContent("not served yet");
+    expect(screen.getByText(/Cancel and/)).toHaveTextContent("not available yet");
   });
 
   it("releases or denies a gated handoff by its id", async () => {

@@ -1,0 +1,109 @@
+{
+  "properties": {
+    "call_kind": {
+      "enum": [
+        "model",
+        "fetch",
+        "search",
+        "registry",
+        "ocr",
+        "socket"
+      ],
+      "title": "Call Kind",
+      "type": "string"
+    },
+    "caller": {
+      "title": "Caller",
+      "type": "string"
+    },
+    "calls_blocked": {
+      "title": "Calls Blocked",
+      "type": "integer"
+    },
+    "counts_by_reason": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "title": "Counts By Reason",
+      "type": "object"
+    },
+    "counts_by_rule": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "title": "Counts By Rule",
+      "type": "object"
+    },
+    "destination": {
+      "title": "Destination",
+      "type": "string"
+    },
+    "destination_class": {
+      "enum": [
+        "local",
+        "external"
+      ],
+      "title": "Destination Class",
+      "type": "string"
+    },
+    "first_seq": {
+      "title": "First Seq",
+      "type": "integer"
+    },
+    "last_seq": {
+      "title": "Last Seq",
+      "type": "integer"
+    },
+    "profile_hash": {
+      "anyOf": [
+        {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Profile Hash"
+    },
+    "profile_id": {
+      "anyOf": [
+        {
+          "pattern": "^[a-z][a-z0-9_]{1,31}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Profile Id"
+    },
+    "run_key": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Run Key"
+    }
+  },
+  "required": [
+    "caller",
+    "call_kind",
+    "destination",
+    "destination_class",
+    "calls_blocked",
+    "counts_by_rule",
+    "counts_by_reason",
+    "first_seq",
+    "last_seq"
+  ],
+  "title": "EgressBlockedPayload",
+  "type": "object"
+}

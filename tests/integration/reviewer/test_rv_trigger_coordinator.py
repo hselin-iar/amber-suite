@@ -19,8 +19,9 @@ from amber.core.contract.envelope import Envelope
 from amber.core.contract.finding import Confidence, Finding
 from amber.core.contract.ids import finding_id, subject_key
 from amber.core.contract.tasks.reviewer import ReviewFindingsTask
-from amber.core.coordinator import Coordinator, scheduler
+from amber.core.coordinator import Coordinator
 from amber.core.specialist import BaseSpecialist, CorePlan, Phase, RunContext, ToolEntry
+from tests.integration.coordinator import harness
 from tests.integration.coordinator.harness import (
     OPERATOR,
     ToyWiring,
@@ -60,7 +61,7 @@ class FakeReviewer(ToySpecialist):
         return CorePlan(phases=[review], units=[])  # an empty unit list is legal (§P.3.5)
 
 
-def _run(coord: Coordinator, *, size: Any) -> Envelope:
+def run_sc(coord: Coordinator, *, size: Any) -> Envelope:
     return asyncio.run(
         coord.run(
             request(size_hint=size),
@@ -79,7 +80,7 @@ def _fresh() -> type[FakeReviewer]:
 def test_large_run_asks_the_reviewer_after_the_producers() -> None:
     reviewer = _fresh()
     coord, _ = coordinator(toy("spec_submittal_compliance"), reviewer)
-    env = _run(coord, size="large")
+    env = run_sc(coord, size="large")
     assert env.status in ("complete", "needs_human"), env.errors
     (task,) = reviewer.tasks
     produced = [f.finding_id for f in env.findings if f.type == "toy_value"]
@@ -94,26 +95,27 @@ def test_large_run_asks_the_reviewer_after_the_producers() -> None:
 def test_small_run_never_triggers_the_reviewer() -> None:
     reviewer = _fresh()
     coord, _ = coordinator(toy("spec_submittal_compliance"), reviewer)
-    _run(coord, size="small")
+    run_sc(coord, size="small")
     assert reviewer.tasks == []
 
 
 def test_a_recall_replays_the_review_node() -> None:
     reviewer = _fresh()
     coord, _ = coordinator(toy("spec_submittal_compliance"), reviewer)
-    _run(coord, size="large")
-    _run(coord, size="large")
+    run_sc(coord, size="large")
+    run_sc(coord, size="large")
     assert len(reviewer.tasks) == 1  # same request id: the completed node is replayed (F3)
 
 
 def test_reviewer_disabled_sends_targets_to_a_person() -> None:
-    """A2: `reviewer.enabled=false` -> triggered targets become open items, no review run."""
+    """A2: `reviewer.enabled=false` -> triggered targets become open items; the reviewer still
+    runs its code-lane checks (10d), planning no model unit."""
     reviewer = _fresh()
     wiring = ToyWiring()
     wiring.profiles["cloud"] = profile().model_copy(update={"flags": {"reviewer.enabled": False}})
     coord, _ = coordinator(toy("spec_submittal_compliance"), reviewer, wiring=wiring)
-    env = _run(coord, size="large")
-    assert reviewer.tasks == []
+    env = run_sc(coord, size="large")
+    assert len(reviewer.tasks) == 1
     items = [o for o in env.open_items if o.reason_code == "REVIEW_CHALLENGE"]
     assert len(items) == 1
     assert items[0].finding_ids == [f.finding_id for f in env.findings]
@@ -167,9 +169,23 @@ class MemoryReviewStore:
     ) -> bool:
         return False
 
+    async def dispute_if_open(self, review_finding_id: str, target_finding_id: str) -> bool:
+        await self.set_dispute_state(target_finding_id, "disputed")
+        return True
+
+    def links(self, target_finding_id: str) -> list[Any]:
+        return []
+
+    async def settle_link(self, review_finding_id: str, target_finding_id: str, state: Any) -> bool:
+        if not await self.set_link_state(review_finding_id, target_finding_id, state):
+            return False
+        if not self.open_links(target_finding_id):
+            await self.set_dispute_state(target_finding_id, "resolved")
+        return True
+
 
 def _rules(settings: dict[str, Any]) -> Callable[[str], Any]:
-    """`load_rulepack` for the scheduler, with reviewer rule values overridden."""
+    """`load_rulepack` for the wiring's run context, with reviewer rule values overridden."""
     return lambda _folder: rulepack(settings)
 
 
@@ -200,12 +216,12 @@ def test_a_recall_does_not_reapply_review_effects() -> None:
     coord, _ = coordinator(
         toy("spec_submittal_compliance"), DisputingReviewer, review_store=lambda _s: store
     )
-    first = _run(coord, size="large")
+    first = run_sc(coord, size="large")
     (target,) = [f.finding_id for f in first.findings if f.type == "toy_value"]
     assert store.dispute == {target: "disputed"}
     store.dispute[target] = "resolved"  # a person resolves the dispute between the calls
     writes = store.writes
-    _run(coord, size="large")
+    run_sc(coord, size="large")
     assert len(DisputingReviewer.tasks) == 1
     assert store.dispute == {target: "resolved"}
     assert store.writes == writes
@@ -216,11 +232,11 @@ def test_a_failing_review_write_is_recorded_and_the_run_goes_on(
 ) -> None:
     """W4: 41 spot-checked targets make two review chunks (40 + 1); every review write raises,
     each failure is an error item and both chunks still finish."""
-    monkeypatch.setattr(scheduler, "load_rulepack", _rules({"spot_check.rate": 1}))
+    monkeypatch.setattr(harness, "load_rulepack", _rules({"spot_check.rate": 1}))
     DisputingReviewer.tasks = []
     store = MemoryReviewStore(fail=True)
     coord, _ = coordinator(_producer(41), DisputingReviewer, review_store=lambda _s: store)
-    env = _run(coord, size="large")
+    env = run_sc(coord, size="large")
     assert sorted(len(t["target_finding_ids"]) for t in DisputingReviewer.tasks) == [1, 40]
     flags = [f for f in env.findings if f.type == "cross_specialist_inconsistency"]
     assert len(flags) == 2
@@ -231,10 +247,10 @@ def test_a_failing_review_write_is_recorded_and_the_run_goes_on(
 
 @pytest.mark.parametrize("rate", [None, "often", "1.5"])
 def test_a_broken_spot_check_rate_skips_tr8(monkeypatch: pytest.MonkeyPatch, rate: Any) -> None:
-    monkeypatch.setattr(scheduler, "load_rulepack", _rules({"spot_check.rate": rate}))
+    monkeypatch.setattr(harness, "load_rulepack", _rules({"spot_check.rate": rate}))
     reviewer = _fresh()
     coord, _ = coordinator(toy("spec_submittal_compliance"), reviewer)
-    env = _run(coord, size="large")
+    env = run_sc(coord, size="large")
     assert not env.errors, env.errors
     assert reviewer.tasks == []  # TR-8 was the only trigger
     (check,) = [c for c in env.checks_run if c.check_id == "TR-8"]

@@ -1,0 +1,33 @@
+{
+  "access": {
+    "price_view": false,
+    "roles": [
+      "it_security_owner"
+    ]
+  },
+  "caller": "amber",
+  "correlation_id": "COR-SYN-DP-COMPARE_RUNS-1",
+  "deployment_profile_id": "private",
+  "document_ids": [],
+  "item_ids": [],
+  "jurisdiction_profile_id": "private_us_conservative",
+  "mode": "OFFLINE_SNAPSHOT",
+  "options": {
+    "cursor": null,
+    "max_findings": null,
+    "response_format": "concise",
+    "size_hint": null
+  },
+  "package_id": "SYN-DC1-GEN",
+  "project_id": "P-SYN-DC1",
+  "request_id": "REQ-SYN-DP-COMPARE_RUNS-1",
+  "schema_version": "1.0.0",
+  "snapshot_id": null,
+  "task": {
+    "baseline_eval_run_id": "EVAL-SYN-CLOUD-1",
+    "bootstrap_resamples": 2000,
+    "candidate_eval_run_id": "EVAL-SYN-PRIVATE-1",
+    "case_set_hash": "sha256:a1b9590472a65a1ebb43294e01179c0354195a3174b6b48c90f688868adcbb13",
+    "comparison_kind": "cloud_vs_private"
+  }
+}

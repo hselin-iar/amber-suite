@@ -1,12 +1,14 @@
 import { definePanel, domainKinds, PANELS, panelFor } from "./index";
 
 describe("panel registry", () => {
-  it("registers Track B specialist panels", () => {
+  it("registers Reviewer and Track B specialist panels", () => {
     expect(PANELS.map((p) => p.specialist)).toEqual([
+      "reviewer_challenger",
       "spec_submittal_compliance",
       "schedule_delivery_risk",
       "bid_leveling",
     ]);
+    expect(panelFor("reviewer_challenger")?.title).toBe("Reviewer challenges");
     expect(panelFor("spec_submittal_compliance")?.title).toBe("Compliance matrix");
     expect(panelFor("schedule_delivery_risk")?.title).toBe("Schedule & delivery risk");
     expect(panelFor("bid_leveling")?.title).toBe("Leveling grid");

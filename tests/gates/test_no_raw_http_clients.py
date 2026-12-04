@@ -1,10 +1,11 @@
 """Gate `no_raw_http_clients` (DOC3-overall §3.9 egress invariant).
 
-No module opens a network socket except through `core/fetch` or `core/llm`. Two checks:
+No module opens a network socket except through `core/fetch`, `core/llm` or the egress guard's
+`deployment/guard` (DOC3-private_deployment §P.3.2). Two checks:
 1. Runtime: `tests/conftest.py` monkeypatches `socket.connect` for every test; importing every
    `amber` module under that patch must not try to connect.
-2. Static: outside `core/fetch` and `core/llm` no module imports an HTTP client or raw socket
-   library; outside `core/llm` no module imports an LLM SDK.
+2. Static: outside `core/fetch`, `core/llm` and `deployment/guard` no module imports an HTTP
+   client or raw socket library; outside `core/llm` no module imports an LLM SDK.
 """
 
 from __future__ import annotations
@@ -43,7 +44,11 @@ LLM_SDKS = (
     "ollama",
     "litellm",
 )
-HTTP_ALLOWED = (AMBER_ROOT / "core" / "fetch", AMBER_ROOT / "core" / "llm")
+HTTP_ALLOWED = (
+    AMBER_ROOT / "core" / "fetch",
+    AMBER_ROOT / "core" / "llm",
+    AMBER_ROOT / "deployment" / "guard",
+)
 LLM_ALLOWED = (AMBER_ROOT / "core" / "llm",)
 
 

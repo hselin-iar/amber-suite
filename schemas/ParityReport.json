@@ -1,0 +1,597 @@
+{
+  "$defs": {
+    "HardwareProfile": {
+      "description": "Host hardware and runtime facts (DOC2 §S.6).",
+      "properties": {
+        "cpu": {
+          "title": "Cpu",
+          "type": "string"
+        },
+        "cuda_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cuda Version"
+        },
+        "docker_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Docker Version"
+        },
+        "driver_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Driver Version"
+        },
+        "gpu_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Gpu Name"
+        },
+        "hw_id": {
+          "title": "Hw Id",
+          "type": "string"
+        },
+        "notes": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Notes",
+          "type": "array"
+        },
+        "os": {
+          "title": "Os",
+          "type": "string"
+        },
+        "os_build": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Os Build"
+        },
+        "ram_gb": {
+          "title": "Ram Gb",
+          "type": "integer"
+        },
+        "runtime": {
+          "enum": [
+            "docker_desktop_wsl2",
+            "docker_linux_nvidia_ctk",
+            "native"
+          ],
+          "title": "Runtime",
+          "type": "string"
+        },
+        "vram_total_mb": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Vram Total Mb"
+        }
+      },
+      "required": [
+        "hw_id",
+        "os",
+        "cpu",
+        "ram_gb",
+        "runtime"
+      ],
+      "title": "HardwareProfile",
+      "type": "object"
+    },
+    "ModelEntryView": {
+      "description": "What the console shows of a ModelEntry; no api_key_env, no base_url path.",
+      "properties": {
+        "alias": {
+          "$ref": "#/$defs/RoleAlias"
+        },
+        "chat_format": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Chat Format"
+        },
+        "ctx_tokens_configured": {
+          "title": "Ctx Tokens Configured",
+          "type": "integer"
+        },
+        "licence": {
+          "title": "Licence",
+          "type": "string"
+        },
+        "location": {
+          "enum": [
+            "LOCAL",
+            "CLOUD"
+          ],
+          "title": "Location",
+          "type": "string"
+        },
+        "model_id": {
+          "title": "Model Id",
+          "type": "string"
+        },
+        "provider": {
+          "title": "Provider",
+          "type": "string"
+        },
+        "quant": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Quant"
+        },
+        "server_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Server Version"
+        },
+        "weights_sha256": {
+          "anyOf": [
+            {
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Weights Sha256"
+        }
+      },
+      "required": [
+        "alias",
+        "location",
+        "provider",
+        "model_id",
+        "ctx_tokens_configured",
+        "licence"
+      ],
+      "title": "ModelEntryView",
+      "type": "object"
+    },
+    "ParityRow": {
+      "description": "One parity cell (DOC2 §S.6 ParityRow, plus counts for agreement_2x2).",
+      "properties": {
+        "baseline_value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Baseline Value"
+        },
+        "candidate_value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Candidate Value"
+        },
+        "cold": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cold"
+        },
+        "counts": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "integer"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Counts"
+        },
+        "delta": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Delta"
+        },
+        "delta_ci95": {
+          "anyOf": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string"
+                    }
+                  ]
+                },
+                {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string"
+                    }
+                  ]
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Delta Ci95"
+        },
+        "field_type": {
+          "title": "Field Type",
+          "type": "string"
+        },
+        "flag": {
+          "enum": [
+            "none",
+            "review",
+            "blocking"
+          ],
+          "title": "Flag",
+          "type": "string"
+        },
+        "metric": {
+          "enum": [
+            "per_field_accuracy",
+            "hallucinated_field_rate",
+            "per_item_agreement",
+            "agreement_2x2",
+            "abstention_rate_answerable",
+            "abstention_rate_unanswerable",
+            "dangerous_error_rate",
+            "unsupported_claim_rate",
+            "verifier_pass_rate",
+            "json_valid_first_try",
+            "json_valid_after_repair",
+            "wrong_valid_schema_rate",
+            "pass3_rate",
+            "latency_p50_ms",
+            "latency_p95_ms",
+            "tokens_per_s",
+            "vram_peak_mb",
+            "ctx_tokens",
+            "tool_calls_per_item",
+            "repairs_per_item",
+            "budget_tokens_used",
+            "cost_estimate_usd"
+          ],
+          "title": "Metric",
+          "type": "string"
+        },
+        "n_items": {
+          "title": "N Items",
+          "type": "integer"
+        },
+        "scope": {
+          "anyOf": [
+            {
+              "enum": [
+                "per_llm_call",
+                "per_specialist_run",
+                "end_to_end"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Scope"
+        },
+        "specialist": {
+          "enum": [
+            "bid_leveling",
+            "spec_submittal_compliance",
+            "schedule_delivery_risk",
+            "lead_time_prediction",
+            "vendor_prequalification",
+            "product_discovery",
+            "vendor_discovery",
+            "reviewer_challenger",
+            "private_deployment"
+          ],
+          "title": "Specialist",
+          "type": "string"
+        },
+        "tolerance": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Tolerance"
+        }
+      },
+      "required": [
+        "specialist",
+        "field_type",
+        "metric",
+        "baseline_value",
+        "candidate_value",
+        "delta",
+        "delta_ci95",
+        "n_items",
+        "tolerance",
+        "flag"
+      ],
+      "title": "ParityRow",
+      "type": "object"
+    },
+    "ReportSide": {
+      "properties": {
+        "eval_run_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Eval Run Id"
+        },
+        "hardware": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HardwareProfile"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "models": {
+          "items": {
+            "$ref": "#/$defs/ModelEntryView"
+          },
+          "title": "Models",
+          "type": "array"
+        },
+        "profile_hash": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Profile Hash",
+          "type": "string"
+        },
+        "prompt_versions": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Prompt Versions",
+          "type": "object"
+        },
+        "rule_pack_versions": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Rule Pack Versions",
+          "type": "object"
+        },
+        "run_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Run Id"
+        }
+      },
+      "required": [
+        "eval_run_id",
+        "run_id",
+        "profile_hash",
+        "models",
+        "prompt_versions",
+        "rule_pack_versions"
+      ],
+      "title": "ReportSide",
+      "type": "object"
+    },
+    "RoleAlias": {
+      "description": "Model role aliases (§2.13 model providers; §2.15 B).",
+      "enum": [
+        "small",
+        "mid",
+        "strong",
+        "reviewer",
+        "vlm",
+        "checker"
+      ],
+      "title": "RoleAlias",
+      "type": "string"
+    }
+  },
+  "description": "reports/parity_<report_id>.json (DOC2 §S.10.3 format).",
+  "properties": {
+    "baseline": {
+      "$ref": "#/$defs/ReportSide"
+    },
+    "candidate": {
+      "$ref": "#/$defs/ReportSide"
+    },
+    "case_set_hash": {
+      "title": "Case Set Hash",
+      "type": "string"
+    },
+    "comparison_kind": {
+      "enum": [
+        "cloud_vs_private",
+        "agentic_vs_pipeline",
+        "prompt_versions",
+        "model_versions"
+      ],
+      "title": "Comparison Kind",
+      "type": "string"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "disclosure_text": {
+      "title": "Disclosure Text",
+      "type": "string"
+    },
+    "pd20_fired": {
+      "title": "Pd20 Fired",
+      "type": "boolean"
+    },
+    "pd20_specialists": {
+      "items": {
+        "enum": [
+          "bid_leveling",
+          "spec_submittal_compliance",
+          "schedule_delivery_risk",
+          "lead_time_prediction",
+          "vendor_prequalification",
+          "product_discovery",
+          "vendor_discovery",
+          "reviewer_challenger",
+          "private_deployment"
+        ],
+        "type": "string"
+      },
+      "title": "Pd20 Specialists",
+      "type": "array"
+    },
+    "report_id": {
+      "title": "Report Id",
+      "type": "string"
+    },
+    "report_sha256": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Report Sha256",
+      "type": "string"
+    },
+    "rows": {
+      "items": {
+        "$ref": "#/$defs/ParityRow"
+      },
+      "title": "Rows",
+      "type": "array"
+    }
+  },
+  "required": [
+    "report_id",
+    "comparison_kind",
+    "case_set_hash",
+    "baseline",
+    "candidate",
+    "rows",
+    "pd20_fired",
+    "disclosure_text",
+    "created_at",
+    "report_sha256"
+  ],
+  "title": "ParityReport",
+  "type": "object"
+}

@@ -1,0 +1,82 @@
+{
+  "baseline": {
+    "eval_run_id": "EVAL-SYN-CLOUD-1",
+    "hardware": null,
+    "models": [
+      {
+        "alias": "mid",
+        "chat_format": null,
+        "ctx_tokens_configured": 16384,
+        "licence": "apache-2.0",
+        "location": "LOCAL",
+        "model_id": "syn-local-mid",
+        "provider": "llamacpp",
+        "quant": "Q4_K_M",
+        "server_version": null,
+        "weights_sha256": "sha256:d3188b48f41d786d8def90c23e1faf17d7ddef2bdc5259b1cee6f6990f21d9f1"
+      }
+    ],
+    "profile_hash": "sha256:22d338a02c171776b095ed014037488d70325195139e6e029ec8c11038ef0c07",
+    "prompt_versions": {
+      "bid_leveling": "bl@v1"
+    },
+    "rule_pack_versions": {
+      "bid_leveling": "bl-0.1.0"
+    },
+    "run_id": null
+  },
+  "candidate": {
+    "eval_run_id": "EVAL-SYN-PRIVATE-1",
+    "hardware": null,
+    "models": [
+      {
+        "alias": "mid",
+        "chat_format": null,
+        "ctx_tokens_configured": 16384,
+        "licence": "apache-2.0",
+        "location": "LOCAL",
+        "model_id": "syn-local-mid",
+        "provider": "llamacpp",
+        "quant": "Q4_K_M",
+        "server_version": null,
+        "weights_sha256": "sha256:d3188b48f41d786d8def90c23e1faf17d7ddef2bdc5259b1cee6f6990f21d9f1"
+      }
+    ],
+    "profile_hash": "sha256:1953f36f0c21419059700a01d2c454b917ccbbf82c79b3d2aca2cf4e33d858e0",
+    "prompt_versions": {
+      "bid_leveling": "bl@v1"
+    },
+    "rule_pack_versions": {
+      "bid_leveling": "bl-0.1.0"
+    },
+    "run_id": null
+  },
+  "case_set_hash": "sha256:a1b9590472a65a1ebb43294e01179c0354195a3174b6b48c90f688868adcbb13",
+  "comparison_kind": "cloud_vs_private",
+  "created_at": "2026-12-04T12:00:00Z",
+  "disclosure_text": "Synthetic cases only. Parity is measured on this case set and this hardware; other inputs may differ.",
+  "pd20_fired": false,
+  "pd20_specialists": [],
+  "report_id": "PR-SYN-1",
+  "report_sha256": "sha256:bf41af54c59b04249c9991701ca197bb2245697cab8c6dfa857606edc6e31a34",
+  "rows": [
+    {
+      "baseline_value": "0.92",
+      "candidate_value": "0.90",
+      "cold": null,
+      "counts": null,
+      "delta": "-0.02",
+      "delta_ci95": [
+        "-0.05",
+        "0.01"
+      ],
+      "field_type": "_all",
+      "flag": "none",
+      "metric": "per_field_accuracy",
+      "n_items": 120,
+      "scope": null,
+      "specialist": "bid_leveling",
+      "tolerance": "0.03"
+    }
+  ]
+}

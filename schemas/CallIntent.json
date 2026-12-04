@@ -1,0 +1,241 @@
+{
+  "$defs": {
+    "RoleAlias": {
+      "description": "Model role aliases (§2.13 model providers; §2.15 B).",
+      "enum": [
+        "small",
+        "mid",
+        "strong",
+        "reviewer",
+        "vlm",
+        "checker"
+      ],
+      "title": "RoleAlias",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Built by core.llm / core.fetch / GuardedTransport, never by a specialist.",
+  "properties": {
+    "call_kind": {
+      "enum": [
+        "model",
+        "fetch",
+        "search",
+        "registry",
+        "ocr",
+        "socket"
+      ],
+      "title": "Call Kind",
+      "type": "string"
+    },
+    "caller": {
+      "anyOf": [
+        {
+          "enum": [
+            "bid_leveling",
+            "spec_submittal_compliance",
+            "schedule_delivery_risk",
+            "lead_time_prediction",
+            "vendor_prequalification",
+            "product_discovery",
+            "vendor_discovery",
+            "reviewer_challenger",
+            "private_deployment"
+          ],
+          "type": "string"
+        },
+        {
+          "enum": [
+            "coordinator",
+            "eval",
+            "deployment",
+            "ingest"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "Caller"
+    },
+    "channel": {
+      "enum": [
+        "core.llm",
+        "core.fetch",
+        "core.ingest",
+        "guarded_client",
+        "socket_hook"
+      ],
+      "title": "Channel",
+      "type": "string"
+    },
+    "correlation_id": {
+      "title": "Correlation Id",
+      "type": "string"
+    },
+    "destination": {
+      "pattern": "^([A-Za-z0-9.-]+:[0-9]{1,5}|local:[a-z_]+)$",
+      "title": "Destination",
+      "type": "string"
+    },
+    "doc_types": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 20,
+      "title": "Doc Types",
+      "type": "array"
+    },
+    "field_paths": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 200,
+      "title": "Field Paths",
+      "type": "array"
+    },
+    "max_output_tokens": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Max Output Tokens"
+    },
+    "model_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Model Id"
+    },
+    "node_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Node Id"
+    },
+    "parent_span_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Parent Span Id"
+    },
+    "path": {
+      "anyOf": [
+        {
+          "maxLength": 256,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Path"
+    },
+    "payload_bytes": {
+      "minimum": 0,
+      "title": "Payload Bytes",
+      "type": "integer"
+    },
+    "payload_hash": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Payload Hash",
+      "type": "string"
+    },
+    "project_id": {
+      "title": "Project Id",
+      "type": "string"
+    },
+    "prompt_tokens_est": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Prompt Tokens Est"
+    },
+    "purpose": {
+      "title": "Purpose",
+      "type": "string"
+    },
+    "request_id": {
+      "title": "Request Id",
+      "type": "string"
+    },
+    "role_alias": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RoleAlias"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "run_id": {
+      "title": "Run Id",
+      "type": "string"
+    },
+    "scope_id": {
+      "title": "Scope Id",
+      "type": "string"
+    },
+    "span_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Span Id"
+    }
+  },
+  "required": [
+    "run_id",
+    "request_id",
+    "correlation_id",
+    "project_id",
+    "scope_id",
+    "caller",
+    "channel",
+    "call_kind",
+    "destination",
+    "purpose",
+    "payload_hash",
+    "payload_bytes"
+  ],
+  "title": "CallIntent",
+  "type": "object"
+}

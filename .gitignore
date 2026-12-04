@@ -16,6 +16,7 @@ data/
 # Local secrets and OS noise
 .env
 .env.*
+!deploy/.env.example
 .DS_Store
 
 # UI

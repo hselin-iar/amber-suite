@@ -1,0 +1,93 @@
+{
+  "properties": {
+    "call_kind": {
+      "enum": [
+        "model",
+        "fetch",
+        "search",
+        "registry",
+        "ocr",
+        "socket"
+      ],
+      "title": "Call Kind",
+      "type": "string"
+    },
+    "caller": {
+      "title": "Caller",
+      "type": "string"
+    },
+    "count": {
+      "title": "Count",
+      "type": "integer"
+    },
+    "destination": {
+      "title": "Destination",
+      "type": "string"
+    },
+    "first_seq": {
+      "title": "First Seq",
+      "type": "integer"
+    },
+    "last_seq": {
+      "title": "Last Seq",
+      "type": "integer"
+    },
+    "profile_hash": {
+      "anyOf": [
+        {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Profile Hash"
+    },
+    "profile_id": {
+      "anyOf": [
+        {
+          "pattern": "^[a-z][a-z0-9_]{1,31}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Profile Id"
+    },
+    "rule_id": {
+      "enum": [
+        "PD-2",
+        "PD-6"
+      ],
+      "title": "Rule Id",
+      "type": "string"
+    },
+    "run_key": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Run Key"
+    }
+  },
+  "required": [
+    "caller",
+    "call_kind",
+    "destination",
+    "count",
+    "first_seq",
+    "last_seq",
+    "rule_id"
+  ],
+  "title": "ManifestUndeclaredCallPayload",
+  "type": "object"
+}

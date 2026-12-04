@@ -14,6 +14,7 @@ import {
   OctagonX,
   RefreshCw,
   type LucideIcon,
+  type LucideProps,
 } from "lucide-react";
 
 export type Tone = "ok" | "run" | "warn" | "bad" | "quiet" | "stale";
@@ -57,6 +58,16 @@ const STATUS: Record<string, [Tone, LucideIcon, string]> = {
 
 export function statusTone(status: string): Tone {
   return STATUS[status]?.[0] ?? "quiet";
+}
+
+/** The status's icon alone, for drawings that place it themselves (the line plan). */
+export function StatusIcon({ status, ...props }: { status: string } & LucideProps) {
+  const [, Icon] = STATUS[status] ?? (["quiet", CircleDot, status] as const);
+  return <Icon {...props} />;
+}
+
+export function statusWord(status: string): string {
+  return STATUS[status]?.[2] ?? status;
 }
 
 export function StatusChip({ status, label }: { status: string; label?: string }) {
