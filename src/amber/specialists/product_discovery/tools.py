@@ -1,9 +1,10 @@
 """Read and cite scoped product evidence."""
 
 import re
-from collections.abc import AsyncIterator, Callable, Iterator, Sequence
+from collections.abc import AsyncIterator, Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from decimal import Decimal
+from pathlib import Path
 from typing import Any, Literal
 
 from pydantic import Field, TypeAdapter, ValidationError
@@ -1076,6 +1077,14 @@ class _PdProposeCandidateArgs(StrictModel):
     quote: str
 
 
+_PROPOSED_CANDIDATES: dict[tuple[str, str], tuple[str, str]] = {}
+
+
+def proposed_candidate_for(run_id: str, evidence_id: str) -> tuple[str, str] | None:
+    """Return validated ``(maker_entity_text, model)`` recorded by ``propose_candidate``."""
+    return _PROPOSED_CANDIDATES.get((run_id, evidence_id))
+
+
 class _PdProposeCandidateTool(Tool[_PdProposeCandidateArgs, _PdToolResult]):
     name = "propose_candidate"
     description = (
@@ -1087,7 +1096,14 @@ class _PdProposeCandidateTool(Tool[_PdProposeCandidateArgs, _PdToolResult]):
 
     async def run(self, args: _PdProposeCandidateArgs, ctx: RunContext) -> _PdToolResult:
         Tool.check_document(ctx, args.document_id)
+        maker = args.maker_entity_text.strip()
+        model = args.model.strip()
+        if not maker or not model:
+            return _PdToolResult(status="rejected")
         page = ctx.docs.page(args.document_id, args.page_no)
+        folded_page = page.text.casefold()
+        if maker.casefold() not in folded_page or model.casefold() not in folded_page:
+            return _PdToolResult(status="rejected")
         idx = page.text.find(args.quote)
         span = (idx, idx + len(args.quote)) if idx >= 0 else None
         try:
@@ -1099,6 +1115,7 @@ class _PdProposeCandidateTool(Tool[_PdProposeCandidateArgs, _PdToolResult]):
             )
         except CiteError:
             return _PdToolResult(status="rejected")
+        _PROPOSED_CANDIDATES[(ctx.run_id, ev.evidence_id)] = (maker, model)
         record_evidence(ev)
         return _PdToolResult(
             status="ok", evidence_ids=[ev.evidence_id], document_ids=[args.document_id]
@@ -1146,6 +1163,9 @@ class _PdRecordClauseFlat(StrictModel):
     quote: str
 
 
+LOCAL_SCHEMA_DIR = Path(__file__).resolve().parents[4] / "schemas" / "local"
+
+
 def flat_schemas() -> dict[str, dict[str, Any]]:
     """Local-safe flat JSON schemas for product_discovery format steps and tools."""
     models: dict[str, type[StrictModel]] = {
@@ -1157,6 +1177,27 @@ def flat_schemas() -> dict[str, dict[str, Any]]:
         "product_discovery_fetch_page": _PdFetchPageArgs,
     }
     return {name: to_local_safe(model.model_json_schema()) for name, model in models.items()}
+
+
+def _render_schema(schema: Mapping[str, Any]) -> str:
+    import json
+
+    return json.dumps(schema, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
+
+
+def write_local_schemas(out_dir: Path = LOCAL_SCHEMA_DIR, *, check: bool = False) -> list[Path]:
+    """Write (or compare when ``check=True``) local-safe schemas; return stale paths."""
+    stale: list[Path] = []
+    for name, schema in sorted(flat_schemas().items()):
+        path = out_dir / f"{name}.json"
+        text = _render_schema(schema)
+        if path.exists() and path.read_text(encoding="utf-8") == text:
+            continue
+        stale.append(path)
+        if not check:
+            out_dir.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+    return stale
 
 
 def build_toolset(ctx: RunContext) -> ToolSet:

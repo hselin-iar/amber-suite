@@ -12,6 +12,7 @@ from amber.core.agent import CLAIMS, AgentClaim, PipelineSpec, Step, UnitState
 from amber.core.contract import CheckRun, Confidence, DataClass, Evidence, Finding, OpenItem, ids
 from amber.core.contract.registries import OpenItemReason
 from amber.core.contract.tasks.product_discovery import (
+    CandidateByProduct,
     CandidateByText,
     CandidateProductPayload,
     CandidateVerificationPayload,
@@ -41,6 +42,7 @@ from .domain.identity import product_id
 from .domain.normalize import find_model_span, normalize_text
 from .findings import FindingFactory
 from .open_items import evidence_open_item
+from .repo import ProductDiscoveryRepo
 from .tools import (
     QuarantineSignal,
     SearchUnavailable,
@@ -53,6 +55,7 @@ from .tools import (
     inline_requirements,
     located_clauses,
     mention_terms,
+    proposed_candidate_for,
     quarantine_reason,
     read_offers,
     resolve_datasheet,
@@ -116,32 +119,39 @@ def _quarantine(
     )
 
 
-def _compare_by_text(ctx: RunContext, state: UnitState, ref: CandidateByText) -> Finding | None:
-    doc_id = ref.datasheet_document_id
+def _emit_candidate_from_datasheet(
+    ctx: RunContext,
+    state: UnitState,
+    *,
+    doc_id: str,
+    maker_text: str,
+    model_text: str,
+    gate_prefix: str = "compare",
+) -> Finding | None:
     doc_record = ctx.docs.document(doc_id)
     if doc_record.scope_id not in ctx.scope_ids:
         raise EvidenceScopeViolation(f"Document {doc_id} is outside candidate scope")
     evidence = resolve_datasheet(
         ctx,
         [doc_id],
-        ref.maker_text,
-        ref.model_text,
+        maker_text,
+        model_text,
         on_quarantine=lambda qdoc, reason: _quarantine(state, ctx, qdoc, reason),
     )
     if evidence is None:
         return None
-    maker = normalize_text(ref.maker_text)
-    ident = product_id(maker, ref.model_text, None)
+    maker = normalize_text(maker_text)
+    ident = product_id(maker, model_text, None)
     payload = CandidateProductPayload(
         product_id=ident,
         product_version=doc_record.document_version_hash,
-        maker_entity_text=ref.maker_text,
-        model=ref.model_text,
+        maker_entity_text=maker_text,
+        model=model_text,
         identity_status="VERIFIED_USER_DOCUMENT",
         verify_span_evidence_id=evidence.evidence_id,
         source_kind="USER_DOCUMENT",
         source_document_id=doc_id,
-        gate_report_ref=f"blob://compare/{ident}",
+        gate_report_ref=f"blob://{gate_prefix}/{ident}",
     )
     finding = FindingFactory().build(
         "candidate_product",
@@ -164,6 +174,110 @@ def _compare_by_text(ctx: RunContext, state: UnitState, ref: CandidateByText) ->
         )
     )
     return finding
+
+
+def _compare_by_text(ctx: RunContext, state: UnitState, ref: CandidateByText) -> Finding | None:
+    return _emit_candidate_from_datasheet(
+        ctx,
+        state,
+        doc_id=ref.datasheet_document_id,
+        maker_text=ref.maker_text,
+        model_text=ref.model_text,
+        gate_prefix="compare",
+    )
+
+
+def _compare_by_product(
+    ctx: RunContext, state: UnitState, ref: CandidateByProduct
+) -> Finding | None:
+    task = state.data
+    origin_ids = (
+        task.origin_finding_ids
+        if isinstance(task, FindAlternativesTask | CompareCandidatesTask)
+        else ()
+    )
+    upstream_payload: CandidateProductPayload | None = None
+    for finding_id in dict.fromkeys(origin_ids):
+        try:
+            upstream = ctx.findings.get(finding_id)
+        except KeyError:
+            continue
+        if (
+            upstream.type == "product_discovery.candidate_product"
+            and upstream.payload.get("product_id") == ref.product_id
+        ):
+            upstream_payload = CandidateProductPayload.model_validate(upstream.payload)
+            break
+    doc_id = upstream_payload.source_document_id if upstream_payload else None
+    maker_text = upstream_payload.maker_entity_text if upstream_payload else None
+    model_text = upstream_payload.model if upstream_payload else None
+
+    if doc_id is None:
+        try:
+            repo = ctx.store.repo(ProductDiscoveryRepo)
+        except (AttributeError, KeyError, NotImplementedError, TypeError):
+            repo = None
+        if repo is not None:
+            for sid in sorted(ctx.scope_ids):
+                rec = repo.load_candidate_by_product(ref.product_id, scope_id=sid)
+                if rec is not None and isinstance(rec.get("source_document_id"), str):
+                    doc_id = cast("str", rec["source_document_id"])
+                    break
+
+    if doc_id and maker_text and model_text:
+        return _emit_candidate_from_datasheet(
+            ctx,
+            state,
+            doc_id=doc_id,
+            maker_text=maker_text,
+            model_text=model_text,
+            gate_prefix="product",
+        )
+    if doc_id:
+        doc_record = ctx.docs.document(doc_id)
+        if doc_record.scope_id not in ctx.scope_ids:
+            raise EvidenceScopeViolation(f"Document {doc_id} is outside candidate scope")
+        if reason := quarantine_reason(ctx, doc_id):
+            _quarantine(state, ctx, doc_id, reason)
+            return None
+        if ctx.docs.page_count(doc_id) >= 1:
+            page_text = ctx.docs.page(doc_id, 1).text
+            matched = re.search(
+                r"^(?P<maker>.+?)\s+Model\s+(?P<model>[A-Za-z0-9_-]+)", page_text, re.M | re.I
+            )
+            if matched is not None:
+                return _emit_candidate_from_datasheet(
+                    ctx,
+                    state,
+                    doc_id=doc_id,
+                    maker_text=matched.group("maker").strip(),
+                    model_text=matched.group("model").strip(),
+                    gate_prefix="product",
+                )
+
+    state.checks_run.append(
+        CheckRun(
+            check_id="PD-PRODUCT-RESOLVE",
+            result="fail",
+            location=ref.product_id,
+            message=(
+                f"Stored candidate product {ref.product_id} has no readable in-scope datasheet."
+            ),
+        )
+    )
+    reason = OpenItemReason.DOCUMENT_MISSING
+    state.open_items.append(
+        evidence_open_item(
+            "OI-" + ids.digest26([ctx.run_id, ref.product_id, reason]),
+            reason,
+            needed=f"Supply an in-scope datasheet for candidate product {ref.product_id}.",
+            question=f"Where is the datasheet for candidate product {ref.product_id}?",
+            owner="spec_author",
+            blocking=False,
+            finding_ids=[],
+        )
+    )
+    return None
 
 
 async def _find_preflight(ctx: RunContext, state: UnitState) -> None:
@@ -758,45 +872,59 @@ async def _compare_candidates(ctx: RunContext, state: UnitState) -> None:
     for _, ref in selected:
         if isinstance(ref, CandidateByText):
             _compare_by_text(ctx, state, ref)
+        else:
+            _compare_by_product(ctx, state, ref)
+
+
+def _claim_maker_model(run_id: str, claim: AgentClaim, primary: Evidence) -> tuple[str, str] | None:
+    """Recover verified (maker, model) from proposal record or cited evidence quote."""
+    recorded = proposed_candidate_for(run_id, primary.evidence_id)
+    if recorded is not None:
+        return recorded[0][:200], recorded[1][:80]
+    quote = (primary.quote or "").strip()
+    match = re.match(r"^(?P<maker>.+?)\s+Model\s+(?P<model>\S+)$", quote, re.I)
+    if match:
+        return match.group("maker").strip()[:200], (claim.value or match.group("model")).strip()[
+            :80
+        ]
+    return None
 
 
 def _ingest_agent_claims(ctx: RunContext, state: UnitState) -> None:
     for check in list(state.checks_run):
         if check.check_id == "AGENT_CLAIM" and check.result == "fail":
-            msg = check.message or ""
-            if "not collected in pass 1" in msg or "cites no evidence" in msg:
-                state.checks_run.append(
-                    CheckRun(
-                        check_id="PD-V1",
-                        result="fail",
-                        location=check.location,
-                        message="Caught fabricated claim lacking verified pass-1 evidence.",
+            state.checks_run.append(
+                CheckRun(
+                    check_id="PD-V1",
+                    result="fail",
+                    location=check.location,
+                    message="Caught fabricated claim lacking verified pass-1 evidence.",
+                )
+            )
+            verification = CandidateVerificationPayload(
+                candidate_ref=check.location or "agent",
+                maker_text_hash=sha256(b"unverified").hexdigest(),
+                model_text="unverified",
+                fetch_receipt_id=None,
+                gates=[
+                    GateResultModel.model_validate(
+                        {
+                            "id": f"PD-V{idx}",
+                            "passed": False,
+                            "reason": "Caught fabricated claim lacking pass-1 evidence."
+                            if idx == 1
+                            else "Not evaluated: halted at PD-V1 gate failure.",
+                        }
                     )
-                )
-                verification = CandidateVerificationPayload(
-                    candidate_ref=check.location or "agent",
-                    maker_text_hash=sha256(b"agent").hexdigest(),
-                    model_text="unverified",
-                    fetch_receipt_id=None,
-                    gates=[
-                        GateResultModel.model_validate(
-                            {
-                                "id": f"PD-V{idx}",
-                                "passed": idx != 1,
-                                "reason": "Caught fabricated claim lacking pass-1 evidence."
-                                if idx == 1
-                                else "Verified.",
-                            }
-                        )
-                        for idx in range(1, 9)
-                    ],
-                    identity_status=None,
-                    released=False,
-                )
-                ctx.events.emit(
-                    "domain.product_discovery.candidate_verification",
-                    verification.model_dump(mode="json"),
-                )
+                    for idx in range(1, 9)
+                ],
+                identity_status=None,
+                released=False,
+            )
+            ctx.events.emit(
+                "domain.product_discovery.candidate_verification",
+                verification.model_dump(mode="json"),
+            )
     raw_claims = state.observations.get(CLAIMS)
     if not isinstance(raw_claims, list):
         return
@@ -821,8 +949,10 @@ def _ingest_agent_claims(ctx: RunContext, state: UnitState) -> None:
         doc_id = primary.document_id or ""
         if not doc_id or doc_id in seen_docs:
             continue
-        maker = "Synthetic Maker"
-        model = (claim.value or primary.quote or "SYN-MODEL").strip()[:80]
+        extracted = _claim_maker_model(ctx.run_id, claim, primary)
+        if extracted is None:
+            continue
+        maker, model = extracted
         ident = product_id(normalize_text(maker), model, None)
         payload = CandidateProductPayload(
             product_id=ident,

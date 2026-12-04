@@ -109,6 +109,7 @@ async def test_pd_agentic_find_alternatives_pipeline_parity() -> None:
     assert env.run.mode == "agentic"
     assert "pd_lead@v1#" in env.run.prompt_version
     (cand,) = [f for f in env.findings if f.type == "product_discovery.candidate_product"]
+    assert cand.payload["maker_entity_text"] == "Maker Alpha"
     assert cand.payload["model"] == "ALP-2000"
     assert all(ev.verified for ev in env.evidence)
 
@@ -221,6 +222,90 @@ async def test_pd_agentic_fabrication_gate_catches_ungrounded_claim() -> None:
         c.check_id == "PD-V1" and c.result == "fail" and c.location == "pd-fake"
         for c in env.checks_run
     )
-    assert any(e.kind == "domain.product_discovery.candidate_verification" for e in sink.events)
+    verifications = [
+        e for e in sink.events if e.kind == "domain.product_discovery.candidate_verification"
+    ]
+    assert verifications
+    assert all(not gate["passed"] for event in verifications for gate in event.payload["gates"])
     assert [f.payload["model"] for f in env.findings] == ["ALP-2000"]
     assert not any("XYZ-999" in str(f.payload) for f in env.findings)
+
+
+@pytest.mark.asyncio
+async def test_pd_compare_candidates_by_product_isolates_scopes() -> None:
+    from amber.core.contract import Finding
+    from amber.core.contract.tasks.product_discovery import CandidateProductPayload
+    from amber.specialists.product_discovery.domain.identity import product_id as _product_id
+    from amber.specialists.product_discovery.domain.normalize import normalize_text as _norm_text
+
+    class _LocalFindings:
+        def __init__(self, findings: dict[str, Finding]) -> None:
+            self._findings = findings
+
+        def get(self, finding_id: str) -> Finding:
+            return self._findings[finding_id]
+
+        def for_result(self, result_id: str) -> list[Finding]:
+            del result_id
+            return []
+
+    docs = _spec_and_docs()
+    prod_id = _product_id(_norm_text("Maker Alpha"), "ALP-2000", None)
+    task: dict[str, object] = {
+        "item_id": "ITEM-SYN-PROD",
+        "equipment_class": "generator_diesel",
+        "spec_ref": {"document_id": DOC_SPEC, "section": "26 32 13"},
+        "reason": "LATE",
+        "origin_finding_ids": ["F-UP-PD-1"],
+        "candidates": [{"product_id": prod_id}],
+        "requested_followups": [],
+    }
+    ctx, _replay, _sink = _build_ctx(
+        "pd_agentic_parity", "product_discovery.compare_candidates", task, docs
+    )
+    upstream_finding = Finding.model_validate(
+        {
+            "finding_id": "F-UP-PD-1",
+            "specialist": "product_discovery",
+            "type": "product_discovery.candidate_product",
+            "subject_key": f"product:{prod_id}",
+            "severity": "info",
+            "statement": "Maker Alpha datasheet verified in prior run.",
+            "evidence_ids": ["E-UP-1"],
+            "confidence": {
+                "band": "medium",
+                "kind": "extraction",
+                "calibration": "uncalibrated",
+                "method": "product_document_text",
+            },
+            "payload": CandidateProductPayload(
+                product_id=prod_id,
+                product_version="v1",
+                maker_entity_text="Maker Alpha",
+                model="ALP-2000",
+                identity_status="VERIFIED_USER_DOCUMENT",
+                verify_span_evidence_id="E-UP-1",
+                source_kind="USER_DOCUMENT",
+                source_document_id=DOC_M1,
+                gate_report_ref="blob://upstream/1",
+            ).model_dump(mode="json"),
+        }
+    )
+    ctx_pipe = replace(
+        ctx,
+        mode="pipeline",
+        findings=_LocalFindings({"F-UP-PD-1": upstream_finding}),
+    )
+    spec = ProductDiscoverySpecialist()
+    plan = spec.plan_core(ctx_pipe)
+    assert plan.units is not None
+    assert len(plan.units) == 1
+    assert plan.units[0].scope_ids == frozenset({SCOPE_SPEC, SCOPE_A})
+    assert SCOPE_B not in plan.units[0].scope_ids
+
+    env = await spec.run(ctx_pipe.tool, ctx_pipe.request, ctx_pipe)
+    assert env.status == "partial", env.errors
+    cands = [f for f in env.findings if f.type == "product_discovery.candidate_product"]
+    assert len(cands) == 1
+    assert cands[0].payload["product_id"] == prod_id
+    assert cands[0].payload["maker_entity_text"] == "Maker Alpha"

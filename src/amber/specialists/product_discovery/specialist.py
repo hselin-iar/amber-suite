@@ -1,6 +1,6 @@
 """Published product discovery entry points for fixed pipeline mode."""
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from decimal import Decimal
 from typing import Any, ClassVar
 
@@ -44,7 +44,39 @@ from amber.specialists.product_discovery.pipeline import (
     RESOLVE_PIPELINE,
 )
 from amber.specialists.product_discovery.prompts import PD_PROMPTS
+from amber.specialists.product_discovery.repo import ProductDiscoveryRepo
 from amber.specialists.product_discovery.tools import build_toolset
+
+
+def _resolve_product_scope(
+    ctx: RunContext, prod_id: str, origin_finding_ids: Sequence[str] = ()
+) -> str | None:
+    """Resolve the single document/storage scope for a stored CandidateByProduct."""
+    for finding_id in dict.fromkeys(origin_finding_ids):
+        try:
+            finding = ctx.findings.get(finding_id)
+        except KeyError:
+            continue
+        if (
+            finding.type == "product_discovery.candidate_product"
+            and finding.payload.get("product_id") == prod_id
+        ):
+            doc_id = finding.payload.get("source_document_id")
+            if isinstance(doc_id, str) and doc_id:
+                return ctx.docs.document(doc_id).scope_id
+    try:
+        repo = ctx.store.repo(ProductDiscoveryRepo)
+    except (AttributeError, KeyError, NotImplementedError, TypeError):
+        return None
+    for sid in sorted(ctx.scope_ids):
+        rec = repo.load_candidate_by_product(prod_id, scope_id=sid)
+        if rec is None:
+            continue
+        doc_id = rec.get("source_document_id")
+        if isinstance(doc_id, str) and doc_id:
+            return ctx.docs.document(doc_id).scope_id
+        return sid
+    return None
 
 
 @register_specialist
@@ -136,7 +168,11 @@ class ProductDiscoverySpecialist(BaseSpecialist):
                 if isinstance(candidate, CandidateByText):
                     cand_scopes.add(ctx.docs.document(candidate.datasheet_document_id).scope_id)
                 else:
-                    cand_scopes.update(ctx.scope_ids)
+                    prod_scope = _resolve_product_scope(
+                        ctx, candidate.product_id, task.origin_finding_ids
+                    )
+                    if prod_scope is not None:
+                        cand_scopes.add(prod_scope)
                 units.append(
                     CoreUnit(
                         unit_id=f"cand-{idx}",
