@@ -84,3 +84,21 @@ datasets:
   - {name: prequal_synthetic_registry, path: fixtures/prequal/synthetic_registry.csv, committable: true, provenance: "Hand-authored synthetic fixture"}
   - {name: vendor_discovery_synthetic_registry, path: fixtures/vendor_discovery/synthetic_registry.csv, committable: true, provenance: "Hand-authored synthetic fixture"}
   - {name: bid_leveling_synthetic_ppi_snapshot, path: data/snapshots/ppi/syn_ppi_2026_11.json, committable: true, provenance: "Hand-authored synthetic BLS PPI snapshot fixture"}
+  # reviewer_challenger (Track A, A10 10d; DOC3-reviewer_challenger §P.12, DOC2-reviewer §S.12).
+  # Public eval sets are never committed here: the external loader reads a local JSONL path.
+  - {name: contractnli, licence: CC-BY-4.0, committable: true, use: "reviewer eval (external loader)", provenance: "Stanford NLP ContractNLI"}
+  - {name: vitaminc, licence: CC-BY-SA-3.0, committable: false, use: "reviewer eval only, eval directory, never in fixtures", provenance: "VitaminC (Schuster et al.)"}
+  - {name: tabfact, licence: MIT, committable: true, use: "reviewer eval (external loader)", provenance: "TabFact (Chen et al.)"}
+  - {name: llm-aggrefact, licence: CC-BY-ND-4.0, committable: false, use: "reviewer eval only, runtime download, never modified or committed", provenance: "LLM-AggreFact benchmark"}
+
+# --- reviewer_challenger checker weights (Track A, A10 10d; DOC3-RC §P.12, CR-overall-16) ----------
+# Weights are baked into the `checker` image (HF_HUB_OFFLINE=1), never committed (root AGENTS.md).
+weights:
+  - {name: MiniCheck-Flan-T5-Large, licence: MIT, status: shipped, use: "checker second signal (RC-19), provider minicheck", caveat: "card says fine-tuned on ANLI (CC BY-NC 4.0) plus synthetic data (DOC3-RC M-7)"}
+  - {name: HHEM-2.1-Open, licence: Apache-2.0, status: alternate, use: "checker alternate; not shipped"}
+  - {name: Granite-Guardian-3.3-8B, licence: Apache-2.0, status: trial, use: "checker TRIAL only; not shipped"}
+
+rejected:
+  - {name: Bespoke-MiniCheck-7B, licence: CC-BY-NC-4.0, kind: weights, reason: "non-commercial licence: cannot ship in a commercial deployment"}
+  - {name: anli, licence: CC-BY-NC-4.0, kind: dataset, reason: "non-commercial licence"}
+  - {name: scifact, licence: non-commercial, kind: dataset, reason: "non-commercial licence"}

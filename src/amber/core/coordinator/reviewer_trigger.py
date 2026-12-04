@@ -12,9 +12,9 @@ coordinator decides what it reviews and owns every write a review causes:
 - `readiness_cap` is RC-15: a read-time cap (an open review link makes the target band `Check`
   and not ready); nothing is written on the target.
 
-Pure functions except `apply_review_effects`, which writes only through `ReviewEffectsStore`.
-TR-6 arrives as a sender's handoff (routed by `handoffs.route`); TR-4 and TR-5 tasks need the
-senders' seam payloads and are built at the seams (A10 10d), so here they are reported, not run.
+Pure functions except the effect writers (`apply_review_effects`, `clear_by_rerun`,
+`resolve_by_human`), which write only through `ReviewEffectsStore`. TR-6 arrives as a sender's
+handoff (routed by `handoffs.route`); `round_for` reads the target's earlier links (RC-6).
 """
 
 from __future__ import annotations
@@ -37,6 +37,7 @@ __all__ = [
     "MAX_TARGETS",
     "REVIEWER",
     "RULE_TRIGGER_ORDER",
+    "LinkRow",
     "ProducedFinding",
     "ProducerModel",
     "ReviewEffects",
@@ -46,10 +47,15 @@ __all__ = [
     "apply_review_effects",
     "clear_by_rerun",
     "complete_review_task",
+    "consistency_task",
     "evaluate_triggers",
+    "pairwise_tasks",
+    "planned_effects",
     "readiness_cap",
+    "readiness_caps",
     "resolve_by_human",
     "reviewer_enabled",
+    "round_for",
     "sample_spot_checks",
 ]
 
@@ -156,7 +162,7 @@ def evaluate_triggers(
     consumed = frozenset(
         ref
         for p in findings
-        if p.specialist == "schedule_risk"
+        if p.specialist == "schedule_delivery_risk"
         for ref in _upstream_refs(p.finding)
     )
     hits: list[TriggerHit] = []
@@ -199,11 +205,13 @@ def sample_spot_checks(
     seed: str,
     *,
     large: bool,
+    min_one: bool = True,
     already_reviewed: Iterable[str] = (),
 ) -> list[str]:
     """RC-8 (TR-8): `ceil(rate x n)` of the verified-band (`high`) findings and earlier
-    `no_challenge_raised` targets, at least one on a Large package; the same seed gives the
-    same sample (the reviewer's `domain.sampling.spot_check_pick` algorithm)."""
+    `no_challenge_raised` targets (`already_reviewed`), at least one on a Large package when
+    `min_one` (`spot_check.min_one_large`); the same seed gives the same sample (the reviewer's
+    `domain.sampling.spot_check_pick` algorithm)."""
     if not large:
         return []
     pool = sorted(
@@ -216,9 +224,58 @@ def sample_spot_checks(
     )
     if not pool:
         return []
-    n = max(math.ceil(rate * len(pool)), 1)
+    n = math.ceil(rate * len(pool))
+    if min_one:
+        n = max(n, 1)
+    if n == 0:
+        return []
     rng = random.Random(int(hashlib.sha256(seed.encode()).hexdigest()[:16], 16))
     return sorted(rng.sample(pool, min(n, len(pool))))
+
+
+# --- TR-4 / TR-5 tasks (built from the producers' payloads; §P.14 seam registry) ---------------
+
+
+def pairwise_tasks(p: ProducedFinding) -> list[dict[str, Any]]:
+    """TR-4: `challenge_pairwise` tasks for a bid_leveling `ordering_statement`, one per
+    driving line (§P.2.6): its `driving_finding_ids` read as consecutive (left, right)
+    line_mapping pairs, question `same_scope`. An unpaired trailing id is not asked."""
+    driving: Any = p.finding.payload.get("driving_finding_ids")
+    ids = [str(d) for d in cast(list[Any], driving)] if isinstance(driving, list) else []
+    ids = list(dict.fromkeys(ids))
+    return [
+        {
+            "comparison_finding_id": p.finding.finding_id,
+            "left_ref": {"finding_id": ids[i]},
+            "right_ref": {"finding_id": ids[i + 1]},
+            "question": "same_scope",
+            "trigger_codes": ["TR-4"],
+        }
+        for i in range(0, len(ids) - 1, 2)
+    ]
+
+
+def consistency_task(
+    lead_time: ProducedFinding, findings: Sequence[ProducedFinding]
+) -> dict[str, Any] | None:
+    """TR-5: a `check_consistency` task over a lead_time finding and the schedule_risk findings
+    that consumed it (subject: the lead_time item, else its subject key). None when no consumer
+    is found (the task needs two specialists)."""
+    fid = lead_time.finding.finding_id
+    consumers = [
+        p.finding.finding_id
+        for p in findings
+        if p.specialist == "schedule_delivery_risk" and fid in _upstream_refs(p.finding)
+    ]
+    if not consumers:
+        return None
+    item: Any = lead_time.finding.payload.get("item_id")
+    ref = str(item) if isinstance(item, str) and item else lead_time.finding.subject_key
+    return {
+        "subject": {"kind": "item", "ref_id": ref[:128]},
+        "finding_ids": [fid, *consumers][:20],
+        "trigger_codes": ["TR-5"],
+    }
 
 
 # --- task completion ----------------------------------------------------------------------------
@@ -280,6 +337,19 @@ def complete_review_task(
 LinkState = Literal["open", "resolved_by_human", "cleared_by_rerun", "superseded"]
 
 
+@dataclass(frozen=True)
+class LinkRow:
+    """One stored review link of a target (any state)."""
+
+    review_finding_id: str
+    round_no: int
+    state: LinkState
+    correlation_id: str
+    target_output_hash: str
+    check_kind: str = ""
+    target_subject_key: str = ""
+
+
 class ReviewEffectsStore(Protocol):
     """The coordinator's writes after a review. `dispute_state` and `ReviewLink.state` have
     exactly one writer (this port); `ReviewerRepo` only creates links as `open`."""
@@ -302,6 +372,24 @@ class ReviewEffectsStore(Protocol):
         """Move an open link out of `open`; False (nothing written) if it already left it."""
         ...
 
+    async def dispute_if_open(self, review_finding_id: str, target_finding_id: str) -> bool:
+        """In one transaction: write `dispute_state='disputed'` on the target unless this
+        review finding's link has left `open` (a settled challenge never reopens). True when
+        written."""
+        ...
+
+    def links(self, target_finding_id: str) -> list[LinkRow]:
+        """Every stored link of the target, any state, oldest round first."""
+        ...
+
+    async def settle_link(
+        self, review_finding_id: str, target_finding_id: str, state: LinkState
+    ) -> bool:
+        """In one transaction: move an open link to `state` and, when no link of the target
+        stays open, write `dispute_state='resolved'`. False (nothing written) when the link
+        already left `open`."""
+        ...
+
 
 @dataclass
 class ReviewEffects:
@@ -316,57 +404,74 @@ class ReviewEffects:
     follow_up_allowed: bool = True
 
 
-async def apply_review_effects(
-    env: Envelope, store: ReviewEffectsStore, *, round_info: RoundInfo = RoundInfo()
-) -> ReviewEffects:
-    """The coordinator-owned effects of one reviewer envelope (§P.3.6). RC-15 is not written:
-    readiness reads the open links (`readiness_cap`)."""
+def planned_effects(env: Envelope, *, round_info: RoundInfo = RoundInfo()) -> ReviewEffects:
+    """The effects one reviewer envelope implies, with no store access: RC-5 paused items, RC-4
+    struck equivalence wording and RC-6 escalation. The same envelope always gives the same
+    effects, so a replayed node rebuilds its package notes without writing again."""
     fx = ReviewEffects()
     flagged: set[str] = set()
     for f in env.findings:
-        targets = list(f.target_finding_ids)
-        if f.type in DISPUTING:
-            for t in targets:
-                if t in fx.disputed:
-                    continue
-                if store.link_state(f.finding_id, t) not in (None, "open"):
-                    # this review finding's challenge was already settled (resolved, cleared or
-                    # superseded): it never reopens the target's dispute
-                    continue
-                await store.set_dispute_state(t, "disputed")
-                fx.disputed.append(t)
         if f.type in NOT_FLAGS:
             continue
+        targets = list(f.target_finding_ids)
         flagged.update(targets)
         if f.severity == "blocking":
             fx.paused_items.extend(t for t in targets if t not in fx.paused_items)
         if f.type == "equivalence_unsupported" and f.payload.get("cause") == "one_side_uncited":
             fx.struck_equivalence.extend(t for t in targets if t not in fx.struck_equivalence)
-    current = {f.finding_id for f in env.findings}
-    for t in sorted(flagged):
-        for review_id, _round in store.open_links(t):
-            if review_id in current:
-                continue
-            # an earlier round's link on a target this round flagged again
-            if await store.set_link_state(review_id, t, "superseded"):
-                fx.superseded_links.append((review_id, t))
     if round_info.round_no >= 2:
         fx.escalated = sorted(flagged)
         fx.follow_up_allowed = False
     return fx
 
 
+async def apply_review_effects(
+    env: Envelope, store: ReviewEffectsStore, *, round_info: RoundInfo = RoundInfo()
+) -> ReviewEffects:
+    """The coordinator-owned effects of one reviewer envelope (§P.3.6): `planned_effects` plus
+    the store writes (RC-21 disputes, superseded links). RC-15 is not written: readiness reads
+    the open links (`readiness_cap`)."""
+    fx = planned_effects(env, round_info=round_info)
+    for f in env.findings:
+        if f.type not in DISPUTING:
+            continue
+        for t in f.target_finding_ids:
+            if t in fx.disputed:
+                continue
+            # a challenge already settled (resolved, cleared or superseded) never reopens
+            # the target's dispute; the check and the write are one transaction
+            if await store.dispute_if_open(f.finding_id, t):
+                fx.disputed.append(t)
+    flagged = {t for f in env.findings if f.type not in NOT_FLAGS for t in f.target_finding_ids}
+    current = {f.finding_id for f in env.findings}
+    for t in sorted(flagged):
+        rows = store.links(t)
+        kinds = {r.check_kind for r in rows if r.review_finding_id in current}
+        for r in rows:
+            # only an earlier round's open link of the same check kind is superseded (rounds
+            # are keyed by target and check kind, DOC3 §P.5); a TR-1 and a TR-5 review of the
+            # same target in one round leave each other's links alone
+            if (
+                r.state != "open"
+                or r.review_finding_id in current
+                or r.round_no >= round_info.round_no
+                or (kinds and r.check_kind not in kinds)
+            ):
+                continue
+            if await store.set_link_state(r.review_finding_id, t, "superseded"):
+                fx.superseded_links.append((r.review_finding_id, t))
+    return fx
+
+
 async def clear_by_rerun(store: ReviewEffectsStore, target_finding_id: str) -> list[str]:
     """A re-run of the producer that clears the challenge: its open links become
-    `cleared_by_rerun` and `dispute_state` becomes `resolved`."""
-    cleared = [
+    `cleared_by_rerun` and `dispute_state` becomes `resolved` (each link and the dispute in
+    one transaction, so a failure leaves the link open to settle again)."""
+    return [
         rid
         for rid, _ in store.open_links(target_finding_id)
-        if await store.set_link_state(rid, target_finding_id, "cleared_by_rerun")
+        if await store.settle_link(rid, target_finding_id, "cleared_by_rerun")
     ]
-    if cleared:
-        await store.set_dispute_state(target_finding_id, "resolved")
-    return cleared
 
 
 async def resolve_by_human(
@@ -374,11 +479,45 @@ async def resolve_by_human(
 ) -> bool:
     """A `HumanDecision` of kind dispute_resolution on the link. Returns False, writing
     nothing, when the link is no longer open (superseded or cleared meanwhile)."""
-    if not await store.set_link_state(review_finding_id, target_finding_id, "resolved_by_human"):
-        return False
-    if not store.open_links(target_finding_id):
-        await store.set_dispute_state(target_finding_id, "resolved")
-    return True
+    return await store.settle_link(review_finding_id, target_finding_id, "resolved_by_human")
+
+
+def round_for(
+    store: ReviewEffectsStore,
+    target_finding_id: str,
+    *,
+    correlation_id: str,
+    rounds_max: int,
+    output_hash: str | None,
+    check_kind: str | None = None,
+) -> RoundInfo | None:
+    """RC-6: the round this request's review of the target is, keyed by target and check kind.
+    Links of this correlation id (a re-call of the same request) do not count. The next round
+    starts only after a producer re-run that changed the target (`output_hash` differs from
+    the last round's); an unchanged re-run is the same round. None: no further review (round
+    `rounds_max` already reached, or the target is unchanged since a round past 1)."""
+    earlier = [
+        r
+        for r in store.links(target_finding_id)
+        if r.correlation_id != correlation_id and (check_kind is None or r.check_kind == check_kind)
+    ]
+    if not earlier:
+        return RoundInfo()
+    last = max(earlier, key=lambda r: (r.round_no, r.review_finding_id))
+    if output_hash is not None and output_hash == last.target_output_hash:
+        return RoundInfo() if last.round_no == 1 else None
+    if last.round_no >= rounds_max:
+        return None
+    return RoundInfo(last.round_no + 1, last.correlation_id)
+
+
+def readiness_caps(
+    findings: Sequence[Finding], store: ReviewEffectsStore
+) -> dict[str, Literal["Check"]]:
+    """RC-15 over the store's open links (read time, nothing written)."""
+    return readiness_cap(
+        findings, (f.finding_id for f in findings if store.open_links(f.finding_id))
+    )
 
 
 def readiness_cap(

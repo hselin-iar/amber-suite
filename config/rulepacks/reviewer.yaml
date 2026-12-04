@@ -21,6 +21,7 @@ settings:
   heterogeneity.cap_band: {value: medium, basis: "DOC3-RC RC-10"}
   pairwise.trials_per_order: {value: 1, basis: tune on dev}
   second_signal.enabled: {value: false, basis: "DOC3-RC RC-19 default off"}
+  severity.reviewer_disagreement_rc19: {value: blocking, basis: "DOC3-RC D-6 default (DOC2 S.2); review if A3 shows checker noise; tune on dev"}
   second_signal.max_sentences: {value: 3, basis: "DOC3-RC RC-20"}
   second_signal.max_span_tokens: {value: null, basis: no_public_default}
   injection.context_chars: {value: 40, basis: "RC-12 quote context before the match; tune on dev"}

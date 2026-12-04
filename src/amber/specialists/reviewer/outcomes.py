@@ -297,7 +297,8 @@ class _Builder:
         trials: int,
     ) -> None:
         """RC-19: the checker's label differs from the verdict. The verdict is shown, never
-        changed; the checker never raises severity above `review` (no `source_mismatch`)."""
+        changed; the finding's severity is capped at `severity.reviewer_disagreement_rc19` (D-6)
+        and the checker creates no other flag (no `source_mismatch`)."""
         item = session.item
         payload = {
             **base,
@@ -323,7 +324,7 @@ class _Builder:
             trials=trials,
             agree=trials >= 2,
             checker_label=signal["label"],
-            severity_cap=second_signal.RC19_SEVERITY_CAP,
+            severity_cap=self.cfg.settings["severity.reviewer_disagreement_rc19"],
         )
 
     def _judged(

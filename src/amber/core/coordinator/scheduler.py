@@ -63,24 +63,34 @@ from amber.core.coordinator.handoffs import (
 )
 from amber.core.coordinator.plans import CycleRejected, Node, Plan, node_id_for
 from amber.core.coordinator.reviewer_trigger import (
+    CHALLENGE_PAIRWISE,
+    NOT_FLAGS,
     REVIEW_FINDINGS,
     REVIEWER,
     ProducedFinding,
     ReviewEffects,
     ReviewEffectsStore,
+    RoundInfo,
     TriggerHit,
     apply_review_effects,
+    clear_by_rerun,
     complete_review_task,
+    consistency_task,
     evaluate_triggers,
+    pairwise_tasks,
+    planned_effects,
+    readiness_caps,
     reviewer_enabled,
+    round_for,
     sample_spot_checks,
 )
 from amber.core.errors import map_exception
 from amber.core.events.emit import Emitter
 from amber.core.events.reducer import NODE_STEP_PREFIX
 from amber.core.specialist import BaseSpecialist, EventHandle, ProfileView, RunContext
+from amber.core.store import output_hash
 from amber.core.store.ledger import StepKey
-from amber.core.wiring import RunEvents, load_rulepack
+from amber.core.wiring import RulePackView, RunEvents
 
 if TYPE_CHECKING:
     from amber.core.coordinator.api import RunWiring
@@ -113,6 +123,8 @@ class RequestMemory:
     verdicts: dict[str, Literal["released", "denied"]] = field(default_factory=lambda: {})
     """handoff id -> the operator's verdict."""
     calls: int = 0
+    effects_applied: set[str] = field(default_factory=lambda: set[str]())
+    """Reviewer node ids whose review effects were written (a replay re-applies the others)."""
 
 
 # --- live run state -------------------------------------------------------------------------------
@@ -158,8 +170,6 @@ class LiveRun:
     review_scheduled: bool = False
     """The coordinator's reviewer trigger ran for this run (once, after the producers)."""
     review_effects: list[ReviewEffects] = field(default_factory=lambda: [])
-    replayed_nodes: set[str] = field(default_factory=lambda: set())
-    """Node ids whose envelope came from the node ledger (completed by an earlier call)."""
     finished: bool = False
     status: Status | None = None
     started_at: datetime | None = None
@@ -252,19 +262,19 @@ class Scheduler:
                             live.notes.errors.append(error_item(exc))
                             continue
                         self._finish_node(live, node_id, env)
-                        if (
-                            live.plan.nodes[node_id].specialist == REVIEWER
-                            and node_id not in live.replayed_nodes
-                        ):
-                            # a replayed review was applied by the call that ran it
+                        if live.plan.nodes[node_id].specialist == REVIEWER:
+                            # package notes always; store writes once per node (a replay
+                            # whose writes landed does not write again)
                             try:
-                                await self._apply_review(live, env)
+                                await self._apply_review(live, live.plan.nodes[node_id], env)
                             except Exception as exc:
-                                # a failed review write is recorded; the run goes on
+                                # a failed review write is recorded; the run goes on and a
+                                # re-call re-applies the replayed node's effects
                                 live.notes.errors.append(error_item(exc))
         finally:
             for task in running.values():
                 task.cancel()
+        self._readiness_rows(live)
         self._close_gates(live)
 
     # --- reviewer trigger (DOC3-reviewer_challenger §P.3.6) -------------------------------------
@@ -284,7 +294,7 @@ class Scheduler:
             if live.plan.nodes[nid].specialist != REVIEWER
         ]
         hits = evaluate_triggers(produced, live.size, live.profile)
-        rules = load_rulepack("reviewer")
+        rules = self._review_rules(live)
         rate = _spot_check_rate(rules.get("spot_check.rate"))
         if rate is None:
             live.notes.checks.append(
@@ -297,8 +307,22 @@ class Scheduler:
                 )
             )
         else:
+            # earlier `no_challenge_raised` targets of this run (sender-requested reviews)
+            cleared = {
+                t
+                for nid, env in live.envelopes.items()
+                if live.plan.nodes[nid].specialist == REVIEWER
+                for f in env.findings
+                if f.type == "no_challenge_raised"
+                for t in f.target_finding_ids
+            }
             sampled = sample_spot_checks(
-                produced, rate, live.request.correlation_id, large=live.size == "large"
+                produced,
+                rate,
+                live.request.correlation_id,
+                large=live.size == "large",
+                min_one=rules.get("spot_check.min_one_large") is True,
+                already_reviewed=cleared,
             )
             hits.extend(TriggerHit("TR-8", fid) for fid in sampled)
         asked: set[str] = set()
@@ -307,40 +331,165 @@ class Scheduler:
                 sent = cast(list[Any], node.task.get("target_finding_ids") or [])
                 asked.update(str(t) for t in sent)
         review = [h for h in hits if h.tool == REVIEW_FINDINGS and h.finding_id not in asked]
-        for h in hits:
-            if h.tool != REVIEW_FINDINGS:
-                # TR-4 / TR-5 tasks carry the senders' seam payloads: routed at the seams
-                live.notes.checks.append(
-                    CheckRun(
-                        check_id=h.code,
-                        result="skipped",
-                        location=h.finding_id,
-                        message=f"{h.tool} is requested by the sender's handoff, not the trigger",
-                    )
-                )
-        if not review:
+        extra = self._seam_tasks(live, hits, produced)
+        if not review and not extra:
             return False
         if not reviewer_enabled(live.profile):
+            # A2: the targets go to a person; the reviewer still runs its code-lane checks
+            # (RC-13, RC-4, RC-8) and plans no model unit under the same flag
             for fid in sorted({h.finding_id for h in review}):
                 live.notes.open_items.append(
                     _not_reviewed(fid, [h for h in review if h.finding_id == fid])
                 )
-            return False
-        tasks = complete_review_task(
-            {}, review, producers={}, current_rubric=str(rules.get("rubric.current"))
-        )
-        after = tuple(sorted(live.envelopes))
-        for task in tasks:
-            node = Node(
-                node_id_for(REVIEWER, REVIEW_FINDINGS, task), REVIEWER, REVIEW_FINDINGS, task, after
+        rounds: dict[RoundInfo, list[TriggerHit]] = {}
+        store = self._store_for(live)
+        rounds_max = int(rules["rounds.max"])  # no default in code: a missing value fails
+        for h in review:
+            info = (
+                RoundInfo()
+                if store is None
+                else round_for(
+                    store,
+                    h.finding_id,
+                    correlation_id=live.request.correlation_id,
+                    rounds_max=rounds_max,
+                    output_hash=_output_hash(live, h.finding_id),
+                )
             )
-            live.plan.add(node)
+            if info is None:
+                live.notes.checks.append(
+                    CheckRun(
+                        check_id="RC-6",
+                        result="skipped",
+                        location=h.finding_id,
+                        message="no further review round: the target already had "
+                        f"{rounds_max} round(s), or is unchanged since its last round",
+                    )
+                )
+                continue
+            rounds.setdefault(info, []).append(h)
+        tasks = [
+            task
+            for info, group in sorted(rounds.items(), key=lambda kv: kv[0].round_no)
+            for task in complete_review_task(
+                {},
+                group,
+                producers={},
+                current_rubric=str(rules.get("rubric.current")),
+                round_info=info,
+            )
+        ]
+        planned = [(REVIEW_FINDINGS, t) for t in tasks] + extra
+        if not planned:
+            return False
+        after = tuple(sorted(live.envelopes))
+        for tool, task in planned:
+            live.plan.add(Node(node_id_for(REVIEWER, tool, task), REVIEWER, tool, task, after))
         self.plan_event(live)
         return True
 
-    async def _apply_review(self, live: LiveRun, env: Envelope) -> None:
-        """RC-21/RC-5/RC-4/RC-6: the coordinator-owned writes after a reviewer envelope."""
+    def _seam_tasks(
+        self, live: LiveRun, hits: list[TriggerHit], produced: list[ProducedFinding]
+    ) -> list[tuple[str, dict[str, Any]]]:
+        """TR-4 (`challenge_pairwise`) and TR-5 (`check_consistency`) tasks built from the
+        producers' payloads; a comparison or finding a sender already asked about (TR-6) is
+        not asked again. TR-4 is a model check, so `reviewer.enabled=false` skips it (A2)."""
+        sent: set[str] = set()
+        for node in live.plan.nodes.values():
+            if node.specialist == REVIEWER and node.tool != REVIEW_FINDINGS:
+                for key in ("comparison_finding_id", "finding_ids"):
+                    value: Any = node.task.get(key)
+                    items = cast(list[Any], value) if isinstance(value, list) else [value]
+                    sent.update(str(v) for v in items if v)
+        by_id = {p.finding.finding_id: p for p in produced}
+        enabled = reviewer_enabled(live.profile)
+        out: list[tuple[str, dict[str, Any]]] = []
+        for h in hits:
+            if h.tool == REVIEW_FINDINGS or h.finding_id in sent:
+                continue
+            if not enabled:
+                # A2: the target goes to a person; RC-13 (code) still runs for TR-5
+                live.notes.open_items.append(_not_reviewed(h.finding_id, [h]))
+            p = by_id[h.finding_id]
+            if h.tool == CHALLENGE_PAIRWISE:
+                tasks = pairwise_tasks(p) if enabled else []
+                why = "no driving line pair to compare, or the reviewer is disabled (A2)"
+            else:
+                one = consistency_task(p, produced)
+                tasks = [] if one is None else [one]
+                why = "no schedule_delivery_risk finding consumed it"
+            if not tasks:
+                live.notes.checks.append(
+                    CheckRun(check_id=h.code, result="skipped", location=h.finding_id, message=why)
+                )
+                continue
+            sent.add(h.finding_id)
+            out.extend((h.tool, t) for t in tasks)
+        return out
+
+    def _review_rules(self, live: LiveRun) -> Mapping[str, Any]:
+        """The reviewer's rule pack as its run would see it (`ctx.rulepack` from the wiring)."""
+        request = live.request.model_copy(update={"task": {}, "access": live.access})
+        emitter = live.emitter.child(specialist=REVIEWER)
+        ctx = self._wiring.context(
+            request=request,
+            specialist_id=REVIEWER,
+            tool=REVIEW_FINDINGS,
+            size=live.size,
+            mode=self._wiring.mode(REVIEWER, live.profile),
+            access=live.access,
+            scope_ids=self._wiring.scopes(request, live.access),
+            profile=live.profile,
+            run_id="RUN-" + digest26([live.run_id, "review_rules"]),
+            events=RunEvents(emitter.context, emitter.writer()),
+            budget=BudgetHandle(live.caps, clock=self._wiring.clock),
+            follow_up_parent=None,
+            depth=0,
+        )
+        pack: RulePackView = ctx.rulepack
+        return pack.values
+
+    def _store_for(self, live: LiveRun) -> ReviewEffectsStore | None:
+        if self._review_store is None:
+            return None
+        return self._review_store(self._wiring.scopes(live.request, live.access))
+
+    async def _apply_review(self, live: LiveRun, node: Node, env: Envelope) -> None:
+        """RC-21/RC-5/RC-4/RC-6 and the rerun path after a reviewer envelope. The package notes
+        (RC-5/RC-4 rows, summary strike, RC-6 escalation) are derived from the envelope on every
+        call, so a re-call's package keeps them; the store writes and their events happen once
+        per node (`RequestMemory.effects_applied`)."""
         if env.status == "error":
+            return
+        info = RoundInfo(
+            int(node.task.get("round_no") or 1),
+            cast(str | None, node.task.get("parent_correlation_id")),
+        )
+        fx = planned_effects(env, round_info=info)
+        for t in fx.paused_items:
+            live.notes.checks.append(
+                CheckRun(
+                    check_id="RC-5",
+                    result="fail",
+                    location=t,
+                    message="item paused: a blocking reviewer flag waits for a person",
+                )
+            )
+        for t in fx.struck_equivalence:
+            live.notes.checks.append(
+                CheckRun(
+                    check_id="RC-4",
+                    result="fail",
+                    location=t,
+                    message="equivalence wording struck from the package summary (one side "
+                    "uncited)",
+                )
+            )
+            live.notes.summary_notes.append(f"equivalence wording struck for {t}")
+        escalations = [_escalation(t) for t in fx.escalated]
+        live.notes.open_items.extend(escalations)
+        if node.node_id in live.memory.effects_applied:
+            live.review_effects.append(fx)
             return
         if self._review_store is None:
             live.notes.checks.append(
@@ -353,7 +502,53 @@ class Scheduler:
             )
             return
         store = self._review_store(self._wiring.scopes(live.request, live.access))
-        live.review_effects.append(await apply_review_effects(env, store))
+        live.review_effects.append(await apply_review_effects(env, store, round_info=info))
+        emitter = live.emitter.child(node_id=node.node_id, specialist=REVIEWER)
+        for item in escalations:
+            self._emit_open_item(emitter, item)
+        if info.round_no >= 2:
+            # a re-run of the producer that this round no longer challenges clears its links
+            flagged = {
+                t for f in env.findings if f.type not in NOT_FLAGS for t in f.target_finding_ids
+            }
+            reviewed = cast(list[str], node.task.get("target_finding_ids") or [])
+            for t in reviewed:
+                if t in flagged:
+                    continue
+                before = {r.review_finding_id: r for r in store.links(t)}
+                for rid in await clear_by_rerun(store, t):
+                    emitter.emit(
+                        "finding.recomputed",
+                        {
+                            "finding_id": t,
+                            "output_hash_before": before[rid].target_output_hash,
+                            "output_hash_after": _output_hash(live, t) or "unknown",
+                            "early_cutoff": False,
+                        },
+                    )
+        live.memory.effects_applied.add(node.node_id)
+
+    def _readiness_rows(self, live: LiveRun) -> None:
+        """RC-15, once at assembly: one row per finding of the package with an open review
+        link (read from the store; nothing written on the target)."""
+        if self._review_store is None or REVIEWER not in self._registry:
+            return
+        store = self._review_store(self._wiring.scopes(live.request, live.access))
+        findings = [f for e in live.envelopes.values() for f in e.findings]
+        try:
+            capped = readiness_caps(findings, store)
+        except Exception as exc:
+            live.notes.errors.append(error_item(exc))
+            return
+        for fid in capped:
+            live.notes.checks.append(
+                CheckRun(
+                    check_id="RC-15",
+                    result="fail",
+                    location=fid,
+                    message="open review link: band Check, not counted towards ready",
+                )
+            )
 
     def _ready(self, live: LiveRun) -> list[Node]:
         out: list[Node] = []
@@ -389,7 +584,6 @@ class Scheduler:
         done = live.memory.nodes.get(key)
         if done is not None:
             # Completed by an earlier call or before a pause: never run twice (F3).
-            live.replayed_nodes.add(node.node_id)
             node_emitter.emit(
                 "step.finished",
                 {
@@ -744,6 +938,45 @@ def _not_reviewed(finding_id: str, hits: list[TriggerHit]) -> OpenItem:
         finding_ids=[finding_id],
         owner_role="procurement_manager",
     )
+
+
+def _escalation(finding_id: str) -> OpenItem:
+    """RC-6: flagged again in round 2 -> a person decides; no third round."""
+    return OpenItem(
+        open_item_id="OI-" + digest26(["review_escalated", finding_id]),
+        reason_code=OpenItemReason.REVIEW_CHALLENGE,
+        needed=f"A decision on {finding_id}: the reviewer flagged it again in review round 2, "
+        "after the producer re-ran it.",
+        from_role="coordinator",
+        question="Flagged again after the re-run (no third review round): does it hold?",
+        answer_schema={
+            "type": "object",
+            "properties": {
+                "decision": {
+                    "type": "string",
+                    "oneOf": [
+                        {"const": "upheld", "title": "The finding holds"},
+                        {"const": "rejected", "title": "The finding does not hold"},
+                    ],
+                }
+            },
+            "required": ["decision"],
+        },
+        blocking=True,
+        deadline=None,
+        finding_ids=[finding_id],
+        owner_role="procurement_manager",
+    )
+
+
+def _output_hash(live: LiveRun, finding_id: str) -> str | None:
+    """The target finding's current `output_hash` (core's, as the reviewer stores it on its
+    links), or None when the finding is not in this run's package."""
+    for env in live.envelopes.values():
+        for f in env.findings:
+            if f.finding_id == finding_id:
+                return output_hash(f)
+    return None
 
 
 def _spot_check_rate(value: Any) -> Decimal | None:
