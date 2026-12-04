@@ -34,9 +34,9 @@ const DISPUTE: Record<Dispute, [string, LucideIcon, string]> = {
   resolved: ["ok", CircleCheck, "Resolved"],
 };
 
-/** The target's `dispute_state` as its stored result says, or "not read" when it was not returned. */
+/** The target's `dispute_state` as its stored result says, or "not read" when the result or field is absent. */
 export function DisputeChip({ state }: { state: Dispute | null }) {
-  const [tone, Icon, word] = state === null ? ["quiet", CircleQuestionMark, "Target not read"] as const : DISPUTE[state];
+  const [tone, Icon, word] = state === null ? ["quiet", CircleQuestionMark, "Dispute state not read"] as const : DISPUTE[state];
   return (
     <span className="chip" data-tone={tone} data-dispute={state ?? "unread"}>
       <Icon size={13} strokeWidth={2.25} aria-hidden="true" />

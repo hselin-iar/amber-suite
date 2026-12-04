@@ -5,6 +5,7 @@ extra finding, a wrong or omitted field, a false alarm on a clean control, a dro
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any
@@ -20,8 +21,10 @@ from amber.eval.scorers.reviewer import (
     cohen_kappa,
     fleiss_kappa,
     reviewer_scorer,
+    row_outcomes,
     score_catch_rate,
     score_false_alarm_rate,
+    score_inconclusive_rate,
     score_injection_handling,
     score_mcnemar_a3,
     score_missed_meaning_error_rate,
@@ -248,3 +251,70 @@ def test_mcnemar_is_the_exact_one_sided_binomial() -> None:
     assert same.n == 0
     assert same.note is not None
     assert "inconclusive" in same.note
+
+
+def test_no_outcome_counts_as_missed_for_headline_2_and_is_reported() -> None:
+    planted = _generate("reviewer.source_support", 0, {"issue": "RV-PI-SS-01"})
+    caught = _generate("reviewer.source_support", 1, {"issue": "RV-PI-SS-01"})
+    outputs = {planted.case_id: [_envelope([])], caught.case_id: [_perfect(caught)]}
+    missed = score_missed_meaning_error_rate([planted, caught], outputs)
+    assert (missed.k, missed.n) == (1, 2)
+    assert (missed.groups["no_outcome"].k, missed.groups["no_outcome"].n) == (1, 2)
+
+
+def test_no_outcome_is_excluded_from_false_alarm_and_inconclusive_and_reported() -> None:
+    clean = [_generate("reviewer.clean", s, {"control_of": "source_support"}) for s in (100, 101)]
+    (row,) = clean[1].key.rows
+    inconclusive = _envelope([_finding(1, row.subject_key, "review_inconclusive", {})])
+    outputs = {clean[0].case_id: [_envelope([])], clean[1].case_id: [inconclusive]}
+    alarm = score_false_alarm_rate(clean, outputs)
+    assert (alarm.k, alarm.n) == (0, 1)
+    assert (alarm.groups["no_outcome"].k, alarm.groups["no_outcome"].n) == (1, 2)
+    rate = score_inconclusive_rate(clean, outputs)
+    assert (rate.k, rate.n) == (1, 1)
+    assert rate.groups["no_outcome"].k == 1
+
+
+def test_fleiss_kappa_matches_the_published_example() -> None:
+    # Fleiss' kappa worked example (Wikipedia "Fleiss' kappa"): 10 subjects, 14 raters,
+    # 5 categories, kappa = 0.210.
+    table = [
+        [0, 0, 0, 0, 14],
+        [0, 2, 6, 4, 2],
+        [0, 0, 3, 5, 6],
+        [0, 3, 9, 2, 0],
+        [2, 2, 8, 1, 1],
+        [7, 7, 0, 0, 0],
+        [3, 2, 6, 3, 0],
+        [2, 5, 3, 2, 2],
+        [6, 5, 2, 1, 0],
+        [0, 2, 2, 3, 7],
+    ]
+    ratings = [[c for c, n in enumerate(row) for _ in range(n)] for row in table]
+    assert fleiss_kappa(ratings) == pytest.approx(0.20993, abs=1e-4)
+
+
+def test_fleiss_kappa_three_raters_by_hand() -> None:
+    # P_i = 1, 1/3, 1, 1/3 -> P_bar = 2/3; p_a = p_b = 1/2 -> P_e = 1/2; kappa = 1/3.
+    ratings = [["a", "a", "a"], ["a", "a", "b"], ["b", "b", "b"], ["a", "b", "b"]]
+    assert fleiss_kappa(ratings) == pytest.approx(1 / 3)
+
+
+def test_kappas_are_undefined_with_a_single_category() -> None:
+    assert math.isnan(fleiss_kappa([["a", "a", "a"], ["a", "a", "a"]]))
+    assert math.isnan(cohen_kappa(["x", "x"], ["x", "x"]))
+
+
+def test_pass3_kappa_keeps_rows_on_different_subjects_apart() -> None:
+    case = _generate("reviewer.source_support", 0, {"issue": "RV-PI-SS-01"})
+    (row,) = case.key.rows
+    twin = row.model_copy(update={"subject_key": "SK-AAAAAAAAAAAAAAAAAAAAAAAAAA"})
+    two = case.model_copy(update={"key": case.key.model_copy(update={"rows": [row, twin]})})
+    outs = row_outcomes(two, _perfect(two))
+    assert {o.subject_key for o in outs} == {row.subject_key, twin.subject_key}
+    # per-row grouping: 2 rows x 3 repeats, not one row with 6 ratings
+    other = _generate("reviewer.clean", 100, {"control_of": "source_support"})
+    kappa = score_pass3_fleiss_kappa(
+        [two, other], {two.case_id: [_perfect(two)] * 3, other.case_id: [_perfect(other)] * 3}
+    )
+    assert kappa.n == 3

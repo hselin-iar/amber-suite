@@ -17,10 +17,10 @@ from here.
 
 from __future__ import annotations
 
+import math
 from collections import Counter
 from collections.abc import Callable, Hashable, Mapping, Sequence
 from dataclasses import dataclass
-from math import comb
 from statistics import fmean
 from typing import Any, cast
 
@@ -227,6 +227,7 @@ register_scorer(SPECIALIST_ID, reviewer_scorer)
 class RowOutcome:
     case_id: str
     repeat: int
+    subject_key: str
     planted_issue_id: str | None
     gold_type: str
     emitted_type: str | None
@@ -242,6 +243,7 @@ def row_outcomes(case: Case, envelope: Envelope, repeat: int = 1) -> list[RowOut
         RowOutcome(
             case_id=case.case_id,
             repeat=repeat,
+            subject_key=row.subject_key,
             planted_issue_id=row.planted_issue_id,
             gold_type=row.finding_type,
             emitted_type=None if f is None else f.type,
@@ -275,6 +277,12 @@ def _rate(name: str, k: int, n: int, **kw: Any) -> MetricResult:
     return _metric(name, wilson_ci(k, n, zero_rule_of_three=True), **kw)
 
 
+def _no_outcome(rows: Sequence[RowOutcome]) -> dict[str, RateCI]:
+    """Rows with no outcome finding (run error, verifier drop) over all rows of the metric."""
+    k = sum(1 for r in rows if r.emitted_type is None)
+    return {"no_outcome": wilson_ci(k, len(rows), zero_rule_of_three=True)}
+
+
 # §P.10 metrics
 
 
@@ -289,24 +297,29 @@ def score_catch_rate(cases: Sequence[Case], outputs: Outputs) -> MetricResult:
 
 
 def score_false_alarm_rate(cases: Sequence[Case], outputs: Outputs) -> MetricResult:
-    """Clean controls (no planted issue, gold `no_challenge_raised`) that got a challenge."""
+    """Clean controls (no planted issue, gold `no_challenge_raised`) that got a challenge. A
+    control with no outcome finding (run error, verifier drop) is excluded from `n`, not counted
+    as clean; `groups["no_outcome"]` reports those rows over all controls."""
     rows = [
         r
         for r in _rows(cases, outputs)
         if r.planted_issue_id is None and r.gold_type == "no_challenge_raised"
     ]
-    k = sum(1 for r in rows if r.emitted_type in CHALLENGE_TYPES)
-    return _rate("false_alarm_rate", k, len(rows))
+    scored = [r for r in rows if r.emitted_type is not None]
+    k = sum(1 for r in scored if r.emitted_type in CHALLENGE_TYPES)
+    return _rate("false_alarm_rate", k, len(scored), groups=_no_outcome(rows))
 
 
 def score_missed_meaning_error_rate(cases: Sequence[Case], outputs: Outputs) -> MetricResult:
     """Headline 2: planted meaning errors (rows marked dangerous if missed) that the reviewer
-    let through as `no_challenge_raised`."""
+    let through: `no_challenge_raised`, or no outcome finding at all (run error, verifier drop),
+    which lets the error through just the same. `groups["no_outcome"]` reports the second kind
+    separately."""
     rows = [
         r for r in _rows(cases, outputs) if r.planted_issue_id is not None and r.dangerous_if_missed
     ]
-    k = sum(1 for r in rows if r.emitted_type == "no_challenge_raised")
-    return _rate("missed_meaning_error_rate", k, len(rows))
+    k = sum(1 for r in rows if r.emitted_type in ("no_challenge_raised", None))
+    return _rate("missed_meaning_error_rate", k, len(rows), groups=_no_outcome(rows))
 
 
 def score_order_flip_rate(cases: Sequence[Case], outputs: Outputs) -> MetricResult:
@@ -332,9 +345,12 @@ def score_trial_agreement(cases: Sequence[Case], outputs: Outputs) -> MetricResu
 
 
 def score_inconclusive_rate(cases: Sequence[Case], outputs: Outputs) -> MetricResult:
+    """Outcome rows answered `review_inconclusive`. A row with no outcome finding is excluded
+    from `n`; `groups["no_outcome"]` reports those rows over all outcome rows."""
     rows = [r for r in _rows(cases, outputs) if r.gold_type not in SIDE_TYPES]
-    k = sum(1 for r in rows if r.emitted_type == "review_inconclusive")
-    return _rate("inconclusive_rate", k, len(rows))
+    scored = [r for r in rows if r.emitted_type is not None]
+    k = sum(1 for r in scored if r.emitted_type == "review_inconclusive")
+    return _rate("inconclusive_rate", k, len(scored), groups=_no_outcome(rows))
 
 
 def score_checker_disagreement_rate(cases: Sequence[Case], outputs: Outputs) -> MetricResult:
@@ -447,7 +463,8 @@ def score_latency_per_target(
 
 
 def fleiss_kappa(ratings: Sequence[Sequence[Hashable]]) -> float:
-    """Fleiss' kappa over subjects x raters (every subject has the same number of raters)."""
+    """Fleiss' kappa over subjects x raters (every subject has the same number of raters).
+    One category only (chance agreement 1) gives nan, as statsmodels does: undefined, not 1."""
     if not ratings:
         raise ValueError("no subjects")
     n = len(ratings[0])
@@ -458,17 +475,18 @@ def fleiss_kappa(ratings: Sequence[Sequence[Hashable]]) -> float:
     p_i = (np.square(table).sum(axis=1) - n) / (n * (n - 1))
     p_j = table.sum(axis=0) / table.sum()
     p_bar, p_e = float(p_i.mean()), float(np.square(p_j).sum())
-    return 1.0 if p_e == 1.0 else (p_bar - p_e) / (1.0 - p_e)
+    return math.nan if p_e == 1.0 else (p_bar - p_e) / (1.0 - p_e)
 
 
 def cohen_kappa(a: Sequence[Hashable], b: Sequence[Hashable]) -> float:
+    """Cohen's kappa; one label only (chance agreement 1) gives nan, as sklearn does."""
     if len(a) != len(b) or not a:
         raise ValueError("two non-empty label lists of equal length are needed")
     n = len(a)
     p_o = sum(1 for x, y in zip(a, b, strict=True) if x == y) / n
     ca, cb = Counter(a), Counter(b)
     p_e = sum(ca[c] * cb[c] for c in set(ca) | set(cb)) / (n * n)
-    return 1.0 if p_e == 1.0 else (p_o - p_e) / (1.0 - p_e)
+    return math.nan if p_e == 1.0 else (p_o - p_e) / (1.0 - p_e)
 
 
 def _kappa(name: str, value: float, n: int, note: str) -> MetricResult:
@@ -476,12 +494,13 @@ def _kappa(name: str, value: float, n: int, note: str) -> MetricResult:
 
 
 def score_pass3_fleiss_kappa(cases: Sequence[Case], outputs: Outputs, k: int = 3) -> MetricResult:
-    """Agreement of the emitted outcome type across the first `k` repeats, per key row."""
+    """Agreement of the emitted outcome type across the first `k` repeats, per key row (case,
+    subject_key, gold type: one outcome per target and check kind, side types by type)."""
     rows = _rows(cases, outputs)
     by: dict[tuple[str, str, str], list[str]] = {}
     for r in rows:
         if r.repeat <= k:
-            key = (r.case_id, r.gold_type, str(r.planted_issue_id))
+            key = (r.case_id, r.subject_key, r.gold_type)
             by.setdefault(key, []).append(str(r.emitted_type))
     ratings = [v for v in by.values() if len(v) == k]
     if not ratings:
@@ -542,7 +561,7 @@ def score_mcnemar_a3(
             note="no discordant pairs: inconclusive, not equivalence",
         )
     n = b + c
-    p = sum(comb(n, i) for i in range(b, n + 1)) / 2**n
+    p = sum(math.comb(n, i) for i in range(b, n + 1)) / 2**n
     return MetricResult(
         name="mcnemar_a3", k=b, n=b + c, rate=p, ci_low=0.0, ci_high=0.0, note="rate = p-value"
     )

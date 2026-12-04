@@ -64,7 +64,27 @@ describe("ReviewerPanel", () => {
 
   it("says a target was not read when its stored result is not on the page", () => {
     render(<ReviewerPanel {...props(envelope("rf_agentic_mismatch"))} />);
-    expect(screen.getByText("Target not read")).toBeInTheDocument();
+    expect(screen.getByText("Dispute state not read")).toBeInTheDocument();
+  });
+
+  it("shows a read target without a recorded dispute_state as not read, not as no dispute", () => {
+    const reviewer = envelope("review_run.reviewer");
+    const producer = envelope("review_run.producer");
+    const bare = { ...producer, findings: producer.findings.map((f) => ({ ...f, dispute_state: undefined })) };
+    render(<ReviewerPanel {...props(reviewer, { runEnvelopes: [bare, reviewer] })} />);
+    const row = screen.getByTestId(`rv-row-${reviewer.findings[0]!.finding_id}`);
+    expect(within(row).getByText("Dispute state not read")).toBeInTheDocument();
+    fireEvent.click(within(row).getByRole("button", { name: /Source mismatch/ }));
+    expect(within(screen.getByTestId("rv-drawer")).getByText("Dispute state not read")).toBeInTheDocument();
+    expect(screen.queryByText("No dispute")).toBeNull();
+  });
+
+  it("shows the run badge only when the rows agree, else mixed", () => {
+    const a = envelope("rf_agentic_mismatch");
+    const f = a.findings[0]!;
+    const other = { ...f, finding_id: "F-RVMIXED00000000000000000000", payload: { ...f.payload, heterogeneity: "same_model" } };
+    render(<ReviewerPanel {...props({ ...a, findings: [f, other] })} />);
+    expect(screen.getByText("Mixed heterogeneity across rows")).toBeInTheDocument();
   });
 
   it("labels no challenge as such and never as verified", () => {

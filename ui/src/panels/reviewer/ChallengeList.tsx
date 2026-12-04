@@ -70,7 +70,7 @@ export function ChallengeList({
               {r.targets.map((t) => (
                 <span key={t.findingId}>
                   <span className="mono">{t.findingId}</span>{" "}
-                  <DisputeChip state={t.finding ? (t.finding.dispute_state ?? "none") : null} />
+                  <DisputeChip state={t.finding?.dispute_state ?? null} />
                 </span>
               ))}
             </span>

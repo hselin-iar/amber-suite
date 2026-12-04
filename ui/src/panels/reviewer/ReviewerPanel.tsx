@@ -34,6 +34,8 @@ export function ReviewerPanel({ envelope, events, state, evidenceHref, runEnvelo
   const current = rows.find((r) => r.finding.finding_id === selected) ?? null;
   const models = useMemo(() => runModels(events), [events]);
   const runId = envelope.run.run_id;
+  const recorded = new Set(rows.flatMap((r) => (r.payload.heterogeneity ? [r.payload.heterogeneity] : [])));
+  const heterogeneity = recorded.size > 1 ? "mixed" : ([...recorded][0] ?? null);
   const targetIds = new Set(rows.flatMap((r) => r.targets.map((t) => t.findingId)));
   const after = current
     ? current.targets.flatMap((t) => targetEvents(events, t.findingId, current.openItems.map((o) => o.open_item_id)))
@@ -43,7 +45,7 @@ export function ReviewerPanel({ envelope, events, state, evidenceHref, runEnvelo
     <div className="rv-panel" data-testid="reviewer-panel">
       <div className="rv-head">
         <HeterogeneityBadge
-          value={(current ?? rows[0])?.payload.heterogeneity}
+          value={current ? current.payload.heterogeneity : heterogeneity}
           reviewer={models.reviewer}
           producers={models.producers}
         />

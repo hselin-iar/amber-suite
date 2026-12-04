@@ -3,7 +3,7 @@
  * icon + text; the tooltip names the models the run's `llm.call` events recorded on both sides.
  * Plain CSS badge (the console does not use shadcn).
  */
-import { CircleQuestionMark, Copy, GitFork, Split } from "lucide-react";
+import { CircleQuestionMark, Copy, GitFork, Shuffle, Split } from "lucide-react";
 import type { JudgedPayload } from "@/contract";
 import type { ModelRef } from "./selectors";
 
@@ -23,11 +23,17 @@ export function HeterogeneityBadge({
   reviewer,
   producers,
 }: {
-  value: Heterogeneity | null | undefined;
+  /** One recorded value, "mixed" when the rows record different values, null when none do. */
+  value: Heterogeneity | "mixed" | null | undefined;
   reviewer: readonly ModelRef[];
   producers: readonly ModelRef[];
 }) {
-  const [Icon, text] = value ? LABEL[value] : [CircleQuestionMark, "Heterogeneity not recorded"];
+  const [Icon, text] =
+    value === "mixed"
+      ? [Shuffle, "Mixed heterogeneity across rows"]
+      : value
+        ? LABEL[value]
+        : [CircleQuestionMark, "Heterogeneity not recorded"];
   const tip = `Reviewer: ${names(reviewer)} · Producer: ${names(producers)}`;
   return (
     <span className="rv-badge" data-heterogeneity={value ?? "none"} title={tip}>

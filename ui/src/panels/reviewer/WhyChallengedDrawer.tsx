@@ -39,7 +39,7 @@ function Target({ t }: { t: TargetRead }) {
     <div data-testid={`rv-target-${t.findingId}`}>
       <p>{t.finding.statement}</p>
       <p>
-        <DisputeChip state={t.finding.dispute_state ?? "none"} />{" "}
+        <DisputeChip state={t.finding.dispute_state ?? null} />{" "}
         {first && <Link href={evidenceHref(resultId, first, t.findingId)}>Open the producer finding</Link>}
       </p>
       {values.length > 0 && (
