@@ -2,7 +2,9 @@
 
 `Finding.dispute_state` and `reviewer_review_link.state` have exactly one writer: the
 coordinator, through this repo (it satisfies `coordinator.reviewer_trigger.ReviewEffectsStore`).
-`ReviewerRepo` only creates links with `state = 'open'`.
+`ReviewerRepo` only creates links with `state = 'open'`. A link is a flag unless its verdict is
+`supported` (`NO_FLAG_VERDICT`): open no-challenge links never cap readiness (RC-15) and never
+keep a dispute from settling.
 """
 
 from __future__ import annotations
@@ -11,7 +13,7 @@ from typing import Literal, cast
 
 from sqlalchemy import Connection, select, update
 
-from amber.core.coordinator.reviewer_trigger import LinkRow, LinkState
+from amber.core.coordinator.reviewer_trigger import NO_FLAG_VERDICT, LinkRow, LinkState
 from amber.core.store import schema as t
 from amber.core.store.engine import Store
 from amber.core.store.repos.results import FindingRepo
@@ -35,8 +37,11 @@ class ReviewLinkRepo:
         await self._findings.set_dispute_state(self._guard, finding_id, state)
 
     def open_links(self, target_finding_id: str) -> list[tuple[str, int]]:
+        """The target's open flag links (verdict other than `supported`)."""
         q = select(link.c.review_finding_id, link.c.round_no, link.c.scope_id).where(
-            link.c.target_finding_id == target_finding_id, link.c.state == "open"
+            link.c.target_finding_id == target_finding_id,
+            link.c.state == "open",
+            link.c.verdict != NO_FLAG_VERDICT,
         )
         with self._store.read() as conn:
             rows = conn.execute(q.order_by(link.c.round_no, link.c.review_finding_id)).all()
@@ -67,6 +72,7 @@ class ReviewLinkRepo:
             link.c.target_output_hash,
             link.c.check_kind,
             link.c.target_subject_key,
+            link.c.verdict,
             link.c.scope_id,
         ).where(link.c.target_finding_id == target_finding_id)
         with self._store.read() as conn:
@@ -83,6 +89,7 @@ class ReviewLinkRepo:
                     str(r.target_output_hash),
                     str(r.check_kind),
                     str(r.target_subject_key),
+                    str(r.verdict),
                 )
             )
         return out
@@ -120,8 +127,9 @@ class ReviewLinkRepo:
     async def settle_link(
         self, review_finding_id: str, target_finding_id: str, state: LinkState
     ) -> bool:
-        """Move an open link to `state` and, if the target has no open link left, write its
-        `dispute_state='resolved'`, in one transaction (all or nothing)."""
+        """Move an open link to `state` and, if the target has no open flag link left (an open
+        `supported` link does not count), write its `dispute_state='resolved'`, in one
+        transaction (all or nothing)."""
         if state == "open":
             raise ValueError("a review link only moves out of 'open'")
 
@@ -130,7 +138,9 @@ class ReviewLinkRepo:
                 return False
             still_open = conn.execute(
                 select(link.c.review_finding_id).where(
-                    link.c.target_finding_id == target_finding_id, link.c.state == "open"
+                    link.c.target_finding_id == target_finding_id,
+                    link.c.state == "open",
+                    link.c.verdict != NO_FLAG_VERDICT,
                 )
             ).first()
             if still_open is None:

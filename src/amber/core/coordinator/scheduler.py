@@ -64,7 +64,6 @@ from amber.core.coordinator.handoffs import (
 from amber.core.coordinator.plans import CycleRejected, Node, Plan, node_id_for
 from amber.core.coordinator.reviewer_trigger import (
     CHALLENGE_PAIRWISE,
-    NOT_FLAGS,
     REVIEW_FINDINGS,
     REVIEWER,
     ProducedFinding,
@@ -74,9 +73,12 @@ from amber.core.coordinator.reviewer_trigger import (
     TriggerHit,
     apply_review_effects,
     clear_by_rerun,
+    clears_target,
     complete_review_task,
     consistency_task,
+    earlier_flags,
     evaluate_triggers,
+    is_flag_finding,
     pairwise_tasks,
     planned_effects,
     readiness_caps,
@@ -465,7 +467,16 @@ class Scheduler:
             int(node.task.get("round_no") or 1),
             cast(str | None, node.task.get("parent_correlation_id")),
         )
-        fx = planned_effects(env, round_info=info)
+        # RC-6: a round-2 flag escalates only where an earlier round flagged the target too;
+        # without a readable store that is unknown and every round-2 flag escalates
+        earlier: set[str] | None = None
+        reader = self._store_for(live) if info.round_no >= 2 else None
+        if reader is not None:
+            try:
+                earlier = earlier_flags(env, reader, round_info=info)
+            except Exception as exc:
+                live.notes.errors.append(error_item(exc))
+        fx = planned_effects(env, round_info=info, flagged_before=earlier)
         for t in fx.paused_items:
             live.notes.checks.append(
                 CheckRun(
@@ -502,21 +513,32 @@ class Scheduler:
             )
             return
         store = self._review_store(self._wiring.scopes(live.request, live.access))
-        live.review_effects.append(await apply_review_effects(env, store, round_info=info))
+        # the same escalation as the package notes above (no second store read)
+        live.review_effects.append(
+            await apply_review_effects(env, store, round_info=info, flagged_before=fx.escalated)
+        )
         emitter = live.emitter.child(node_id=node.node_id, specialist=REVIEWER)
         for item in escalations:
             self._emit_open_item(emitter, item)
         if info.round_no >= 2:
-            # a re-run of the producer that this round no longer challenges clears its links
+            # a re-run of the producer clears its links only where this round released
+            # `no_challenge_raised` for the target and no flag, and only the links of that
+            # finding's check kind (an inconclusive round decides nothing and clears nothing)
             flagged = {
-                t for f in env.findings if f.type not in NOT_FLAGS for t in f.target_finding_ids
+                t for f in env.findings if is_flag_finding(f.type) for t in f.target_finding_ids
             }
+            cleared: dict[str, set[str]] = {}
+            for f in env.findings:
+                kind = f.payload.get("check_kind")
+                if clears_target(f.type) and kind:
+                    for t in f.target_finding_ids:
+                        cleared.setdefault(t, set()).add(str(kind))
             reviewed = cast(list[str], node.task.get("target_finding_ids") or [])
             for t in reviewed:
-                if t in flagged:
+                if t in flagged or t not in cleared:
                     continue
                 before = {r.review_finding_id: r for r in store.links(t)}
-                for rid in await clear_by_rerun(store, t):
+                for rid in await clear_by_rerun(store, t, check_kinds=cleared[t]):
                     emitter.emit(
                         "finding.recomputed",
                         {
