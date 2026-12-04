@@ -50,7 +50,14 @@ from amber.deployment.egress_types import (
     EgressLogRow,
 )
 
-__all__ = ["GENESIS_HASH", "ChainWriter", "row_hash", "to_store_row"]
+__all__ = [
+    "GENESIS_HASH",
+    "ChainWriter",
+    "row_hash",
+    "to_store_row",
+    "verify_chain",
+    "verify_log",
+]
 
 _ROW_FIELDS = tuple(f.name for f in fields(EgressLogRow))
 
@@ -287,64 +294,8 @@ class ChainWriter:
     # --- verification -------------------------------------------------------------------------
 
     def verify_chain(self, first_seq: int, last_seq: int) -> ChainReport:
-        """Recompute hashes and contiguity of DB rows `first_seq+1..last_seq`, anchored on the
-        stored `row_hash` of row `first_seq` (`first_seq=0` anchors on genesis; audit_run calls
-        it with `first_seq - 1`, §P.3.6), and compare them with the mirror line by line. In
-        mirror-only mode the mirror lines are the rows.
-
-        Mirror lines that do not decode, and a second line for a seq, are `mirror_mismatch`
-        (an undecodable line is reported at the seq after the line before it)."""
-        if first_seq < 0 or last_seq < first_seq:
-            raise ValueError("need 0 <= first_seq <= last_seq")
-        mirror, issues = _mirror_lines(self._path, first_seq, last_seq)
-        if self._repo is None:
-            records: dict[int, dict[str, Any]] = {s: _parse_ok(line) for s, line in mirror.items()}
-        else:
-            after = first_seq - 1 if first_seq > 0 else 0
-            records = {
-                r.seq: _stored_record(r)
-                for r in self._repo.rows(after_seq=after, until_seq=last_seq)
-            }
-        prev: str | None = GENESIS_HASH
-        if first_seq > 0:
-            anchor = records.get(first_seq)
-            anchor_hash = None if anchor is None else anchor.get("row_hash")
-            if not isinstance(anchor_hash, str):
-                issues.append(ChainIssue(first_seq, "seq_gap"))
-                prev = None
-            else:
-                prev = anchor_hash
-        checked = 0
-        expected = first_seq + 1
-        body = sorted(s for s in records if s > first_seq)
-        for seq in body:
-            issues.extend(ChainIssue(s, "seq_gap") for s in range(expected, seq))
-            rec = records[seq]
-            rec_prev, rec_hash = rec.get("prev_hash"), rec.get("row_hash")
-            if not isinstance(rec_prev, str) or (prev is not None and rec_prev != prev):
-                issues.append(ChainIssue(seq, "prev_hash_mismatch"))
-            if (
-                not isinstance(rec_prev, str)
-                or not isinstance(rec_hash, str)
-                or _digest(rec_prev, rec) != rec_hash
-            ):
-                issues.append(ChainIssue(seq, "row_hash_mismatch"))
-            if self._repo is not None:
-                line = mirror.get(seq)
-                if line is None:
-                    issues.append(ChainIssue(seq, "mirror_missing"))
-                elif line != canonical_json(rec).encode("utf-8"):
-                    issues.append(ChainIssue(seq, "mirror_mismatch"))
-            prev = rec_hash if isinstance(rec_hash, str) else None
-            expected = seq + 1
-            checked += 1
-        if self._repo is not None:
-            db_last = body[-1] if body else first_seq
-            issues.extend(ChainIssue(s, "db_behind") for s in sorted(mirror) if s > db_last)
-        issues.sort(key=lambda i: i.seq)
-        return ChainReport(
-            first_seq=first_seq, last_seq=last_seq, rows_checked=checked, issues=tuple(issues)
-        )
+        """`verify_chain` over this writer's mirror and repo."""
+        return verify_chain(self._path, self._repo, first_seq, last_seq)
 
 
 def _open_mirror(path: Path) -> BinaryIO:
@@ -467,3 +418,72 @@ def _mirror_lines(
                 continue
             out[seq] = raw.rstrip(b"\n")
     return out, issues
+
+
+def verify_chain(
+    jsonl_path: Path, repo: EgressLogRepo | None, first_seq: int, last_seq: int
+) -> ChainReport:
+    """Recompute hashes and contiguity of DB rows `first_seq+1..last_seq`, anchored on the
+    stored `row_hash` of row `first_seq` (`first_seq=0` anchors on genesis; audit_run calls
+    it with `first_seq - 1`, §P.3.6), and compare them with the mirror line by line. With
+    `repo=None` (mirror-only) the mirror lines are the rows.
+
+    Mirror lines that do not decode, and a second line for a seq, are `mirror_mismatch`
+    (an undecodable line is reported at the seq after the line before it). Read only: takes no
+    lock and writes nothing."""
+    if first_seq < 0 or last_seq < first_seq:
+        raise ValueError("need 0 <= first_seq <= last_seq")
+    mirror, issues = _mirror_lines(jsonl_path, first_seq, last_seq)
+    if repo is None:
+        records: dict[int, dict[str, Any]] = {s: _parse_ok(line) for s, line in mirror.items()}
+    else:
+        after = first_seq - 1 if first_seq > 0 else 0
+        records = {r.seq: _stored_record(r) for r in repo.rows(after_seq=after, until_seq=last_seq)}
+    prev: str | None = GENESIS_HASH
+    if first_seq > 0:
+        anchor = records.get(first_seq)
+        anchor_hash = None if anchor is None else anchor.get("row_hash")
+        if not isinstance(anchor_hash, str):
+            issues.append(ChainIssue(first_seq, "seq_gap"))
+            prev = None
+        else:
+            prev = anchor_hash
+    checked = 0
+    expected = first_seq + 1
+    body = sorted(s for s in records if s > first_seq)
+    for seq in body:
+        issues.extend(ChainIssue(s, "seq_gap") for s in range(expected, seq))
+        rec = records[seq]
+        rec_prev, rec_hash = rec.get("prev_hash"), rec.get("row_hash")
+        if not isinstance(rec_prev, str) or (prev is not None and rec_prev != prev):
+            issues.append(ChainIssue(seq, "prev_hash_mismatch"))
+        if (
+            not isinstance(rec_prev, str)
+            or not isinstance(rec_hash, str)
+            or _digest(rec_prev, rec) != rec_hash
+        ):
+            issues.append(ChainIssue(seq, "row_hash_mismatch"))
+        if repo is not None:
+            line = mirror.get(seq)
+            if line is None:
+                issues.append(ChainIssue(seq, "mirror_missing"))
+            elif line != canonical_json(rec).encode("utf-8"):
+                issues.append(ChainIssue(seq, "mirror_mismatch"))
+        prev = rec_hash if isinstance(rec_hash, str) else None
+        expected = seq + 1
+        checked += 1
+    if repo is not None:
+        db_last = body[-1] if body else first_seq
+        issues.extend(ChainIssue(s, "db_behind") for s in sorted(mirror) if s > db_last)
+    issues.sort(key=lambda i: i.seq)
+    return ChainReport(
+        first_seq=first_seq, last_seq=last_seq, rows_checked=checked, issues=tuple(issues)
+    )
+
+
+def verify_log(jsonl_path: Path, repo: EgressLogRepo) -> ChainReport:
+    """The whole chain (genesis to the last seq in the DB or the mirror, an undecodable mirror
+    line included), read only: `amber-deploy verify-log`."""
+    mirror, issues = _mirror_lines(jsonl_path, 0, sys.maxsize)
+    last = max([repo.last_seq(), *mirror, *(i.seq for i in issues)])
+    return verify_chain(jsonl_path, repo, 0, last)

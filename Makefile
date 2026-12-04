@@ -1,5 +1,5 @@
 # Amber Specialist Suite. Targets named in DOC4.md §4.3/§4.4.
-# Built: setup, test, gates, schemas, test-contract, test-integration, test-seams, demo, db-upgrade, gen, eval, eval-sealed, ui, ui-api, ui-demo-run, ui-check, ui-e2e. Every other target exits non-zero until its step lands.
+# Built: setup, test, gates, schemas, test-contract, test-integration, test-seams, demo, db-upgrade, gen, eval, eval-sealed, ui, ui-api, ui-demo-run, ui-check, ui-e2e, private-build, private-up, private-down, private-check, private-egress-rule. Every other target (private-proof, private-smoke, private-parity: A13) exits non-zero until its step lands.
 
 SHELL := /bin/bash
 .SHELLFLAGS := -eu -o pipefail -c
@@ -7,7 +7,9 @@ UV ?= uv
 RUN := $(UV) run --frozen
 
 .PHONY: setup test gates schemas test-contract test-integration test-seams eval eval-sealed \
-        gen ui ui-api ui-demo-run ui-check ui-install ui-e2e demo db-upgrade private-up private-check private-proof lt-select-pool
+        gen ui ui-api ui-demo-run ui-check ui-install ui-e2e demo db-upgrade lt-select-pool \
+        private-build private-up private-down private-check private-proof private-smoke private-parity \
+        private-egress-rule
 
 define not_built
 	@echo "make $@: not built (step $(1))" >&2; exit 1
@@ -103,12 +105,38 @@ demo:
 # Store migrations to head (A3). AMBER_DB_URL overrides the default sqlite:///data/amber.db.
 db-upgrade:
 	$(RUN) python -m amber.core.store.migrate upgrade
+# Private deployment (A12 12e; DOC3-private_deployment §P.3.10). Scripts in deploy/host and
+# deploy/egress only start, stop and record facts; `amber.deployment.cli` inside api decides.
+# Settings come from deploy/.env (template deploy/.env.example). On macOS private-up/down/check run
+# DEV MODE (deploy/private.macos.yml, native llama-server, no host rule): NOT A PROOF.
+# `make private-build CANDIDATE=<id>` (connected host): pinned weights, image build,
+# reports/build_manifest.json. `make private-down [KEEP_RULE=1]`. Profile switch (PD-22):
+# `deploy/host/switch-profile.sh <target>` (only `private` has a compose file).
+# `make private-egress-rule ACTION=install|remove|status [DRY_RUN=1]`: the Linux host rule (sudo).
+SUDO ?= sudo
+private-build:
+	deploy/host/private-build.sh
 private-up:
-	$(call not_built,A13)
+	deploy/host/private-up.sh
+private-down:
+	deploy/host/private-down.sh
 private-check:
-	$(call not_built,A12)
-private-proof:
+	deploy/host/private-check.sh
+private-egress-rule:
+	@case "$(ACTION)" in install|remove|status) ;; *) echo "make private-egress-rule: ACTION=install|remove|status" >&2; exit 2 ;; esac
+	$(if $(DRY_RUN),deploy/egress/edge_rule.sh $(ACTION) --dry-run,$(SUDO) deploy/egress/edge_rule.sh $(ACTION))
+# A13: the proof, the GPU smoke test and the parity run. On macOS (DEV MODE) none of them writes
+# a decision report.
+define not_built_a13
+	@if [ "$$(uname -s)" = Darwin ]; then echo "make $@: DEV MODE (macOS): no decision report is written on this host" >&2; fi
 	$(call not_built,A13)
+endef
+private-proof:
+	$(not_built_a13)
+private-smoke:
+	$(not_built_a13)
+private-parity:
+	$(not_built_a13)
 
 # C2 development-only pool selection.
 lt-select-pool:

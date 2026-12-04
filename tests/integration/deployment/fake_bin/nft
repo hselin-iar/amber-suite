@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Fake nft: a loaded table is a copy of the file passed to `nft -f`.
+printf '%s %s\n' "$(basename "$0")" "$*" >> "$FAKE_DIR/calls.log"
+state="$FAKE_DIR/nft.loaded"
+case "$*" in
+  "list ruleset")
+    echo "table ip filter {"
+    echo "  chain FORWARD { type filter hook forward priority filter; policy drop; }" ;;
+  "-c -f "*) cp "$3" "$FAKE_DIR/nft.checked"; exit "${FAKE_NFT_CHECK_RC:-0}" ;;
+  "-f "*) cp "$2" "$state" ;;
+  "list table inet amber_edge") [ -f "$state" ] ;;
+  "delete table inet amber_edge") rm -f "$state" ;;
+  "list chain inet amber_edge forward")
+    [ -f "$state" ] || exit 1
+    subnet=$(grep -oE 'ip saddr [0-9./]+' "$state" | head -1 | cut -d' ' -f3)
+    echo "table inet amber_edge {"
+    echo "  chain forward {"
+    echo "    ip saddr $subnet ct state != { established, related } counter name \"edge_drop\" drop"
+    echo "  }"
+    echo "}" ;;
+  "list counter inet amber_edge edge_drop") [ -f "$state" ] && echo "counter edge_drop { packets 9 bytes 540 }" ;;
+  "list counter inet amber_edge edge_log") [ -f "$state" ] && echo "counter edge_log { packets 2 bytes 120 }" ;;
+esac
