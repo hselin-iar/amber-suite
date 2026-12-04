@@ -1,5 +1,10 @@
 {
+<<<<<<< HEAD
   "adversarial": "sha256:41e7db2b2383f8a131f2d4acfa587d6f6b4fa0d7ccf6a1a702cd58affc4e362b",
   "dev": "sha256:46d77fc32e02a7bfe235b9de3f8ce42833910e5192b5d3ffee2f5d3efd140c43",
   "ood": "sha256:c24cef96ac5e5e13123a003b5d801baef72c8ee3f9be8d1b85e99ea794de2080"
+=======
+  "adversarial": "sha256:d3baf4abaf9417995db964f570dbc15bdf22dcbe715626cffcd737fa06f9ebf7",
+  "dev": "sha256:879d446962ab66b10e0d537b6b38749defe5a8a3f89befb951b853dca67e3dc1"
+>>>>>>> origin/feat/b-b7
 }

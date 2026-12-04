@@ -1,0 +1,15 @@
+# PD-20 private capabilities: specialist -> {tools: {tool: validated | not_validated}, decision_ref}
+# (DOC3-private_deployment §P.3.1, §P.3.8). Edited only by a person, citing a policy_change
+# decision. A tool that is not listed is not_validated: nothing is validated before the parity run.
+version: pc-0.0
+basis: "no_public_default: no parity run yet (DOC4 A13 rows 18-19)"
+specialists:
+  bid_leveling: &none {tools: {}, decision_ref: pending-parity, basis: "no_public_default: no parity run yet"}
+  spec_submittal_compliance: *none
+  schedule_delivery_risk: *none
+  lead_time_prediction: *none
+  vendor_prequalification: *none
+  product_discovery: *none
+  vendor_discovery: *none
+  reviewer_challenger: *none
+  private_deployment: *none

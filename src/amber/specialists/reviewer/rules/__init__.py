@@ -2,8 +2,9 @@
 after the verifier: it keeps the reviewer a leaf (no handoff request is ever released) and sets
 the envelope status from the released findings (`status.decide_envelope_status`).
 
-Not here: RC-17/RC-18 (`abstain.py`) and RC-19/RC-20 (`second_signal.py`) come with the model lane
-(sub-PRs 10b/10c); RC-4 strike, RC-5 pause, RC-6, RC-15 and RC-21 are coordinator-side.
+Not here: RC-17/RC-18 (`abstain.py`) and RC-19/RC-20 (`second_signal.py`) run in `post_core`;
+RC-18 makes the run `needs_human` (§P.3.9). RC-4 strike, RC-5 pause, RC-6, RC-15 and RC-21 are
+coordinator-side.
 """
 
 from __future__ import annotations
@@ -11,7 +12,8 @@ from __future__ import annotations
 from amber.core.agent import CoreOutcome
 from amber.core.contract.envelope import CheckRun
 from amber.core.specialist import RunContext
-from amber.specialists.reviewer.ids import RULE_PACK_VERSION
+from amber.specialists.reviewer.ids import RC_18, RULE_PACK_VERSION
+from amber.specialists.reviewer.models import RunState
 from amber.specialists.reviewer.status import decide_envelope_status
 
 __all__ = ["RULEPACK", "RULE_ORDER", "ReviewerRulePack"]
@@ -29,6 +31,7 @@ RULE_ORDER: tuple[str, ...] = (
     "RC-10",
     "RC-11",
     "RC-17",
+    "RC-18",
     "RC-19",
     "RC-20",
     "RC-5",
@@ -57,7 +60,8 @@ class ReviewerRulePack:
                 )
             )
             outcome.handoff_requests = []
-        needs_human = any(i.blocking for i in outcome.open_items)
+        fired = outcome.data.fired if isinstance(outcome.data, RunState) else set[str]()
+        needs_human = any(i.blocking for i in outcome.open_items) or RC_18 in fired
         outcome.status = decide_envelope_status(
             outcome.findings,
             gate_blocked=any(g.effect == "blocked" for g in outcome.gates),

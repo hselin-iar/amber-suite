@@ -81,13 +81,48 @@ packages:
   - {name: lightningcss, licence: MPL-2.0, use: "transitive dev: Vite CSS in Vitest"}
 
   # Schedule risk runtime dependencies (Track B, B2; MPXJ per DOC4.md §4.5 default pending Nilesh)
-  - {name: mpxj, licence: LGPL-2.0-or-later, use: "schedule_risk adapters/mpxj_reader.py and adapters/mpxj_scheduler.py (dynamically via JPype)"}
-  - {name: JPype1, licence: Apache-2.0, use: "schedule_risk adapters/jvm.py JVM bridge"}
-  - {name: temurin-jre, licence: GPL-2.0-with-CPE, use: "headless JRE runtime for MPXJ"}
   - {name: networkx, licence: BSD-3-Clause, use: "schedule_risk domain/graph.py cycle detection"}
   - {name: scipy, licence: BSD-3-Clause, use: "schedule_risk domain/lognormal.py inverse normal CDF"}
+  - {name: temurin-jre, licence: GPL-2.0-with-CPE, use: "headless JRE runtime for MPXJ"}
+
+  # Private deployment images (Track A, A12 12c; DOC3-private_deployment §P.3.10-§P.3.11).
+  # Image-only: none of these is a pyproject dependency.
+  - {name: mpxj, licence: LGPL-2.0-or-later, use: "schedule_risk adapters & api image: schedule file parsing (A-DP-3 parser folded into api); unmodified, loaded dynamically via JPype"}
+  - {name: jpype1, licence: Apache-2.0, use: "schedule_risk adapters/jvm.py & api image: mpxj Python-Java bridge; licence read from the jpype1 1.8.1 wheel metadata"}
+  - {name: openjdk-jre, licence: GPL-2.0-only WITH Classpath-exception-2.0, use: "api image: Java runtime for mpxj; unmodified distribution runtime, accepted by Nilesh 2026-12-04"}
+  - {name: llama.cpp, licence: MIT, use: "llm image: llama-server built from a pinned tag (with llguidance)"}
+  - {name: minicheck, licence: Apache-2.0, use: "checker image: MiniCheck code, pip package pinned to commit b58b9fa69acbd1015ec970fa65dd752413a053d2, wrapped by Amber's deployment/local/checker_service.py; weights listed under weights"}
+  - {name: torch, licence: BSD-3-Clause, use: "checker image: MiniCheck runtime (CPU)", caveat: "torch 2.15.0 wheel metadata also lists bundled third-party code under Apache-2.0, Apache-2.0 WITH LLVM-exception, BSD-2-Clause, BSL-1.0, ISC, MIT, Zlib (all permissive)"}
+  - {name: transformers, licence: Apache-2.0, use: "checker image: MiniCheck model loading"}
+  - {name: accelerate, licence: Apache-2.0, use: "transitive: checker image (MiniCheck)"}
+  - {name: tokenizers, licence: Apache-2.0, use: "transitive: checker image (transformers)"}
+  - {name: safetensors, licence: Apache-2.0, use: "transitive: checker image (transformers)"}
+  - {name: huggingface_hub, licence: Apache-2.0, use: "transitive: checker image (transformers; HF_HUB_OFFLINE=1)"}
+  - {name: nltk, licence: Apache-2.0, use: "transitive: checker image (MiniCheck sentence splitting)"}
+  - {name: nltk punkt_tab, licence: unverified, use: "checker image: nltk sentence tokenizer data, baked at build", caveat: "licence not readable offline here; verify on a connected host before shipping (RT-11)"}
+  - {name: tqdm, licence: MPL-2.0 AND MIT, use: "transitive: checker image (transformers, huggingface_hub); unmodified"}
+  - {name: llguidance, licence: MIT, use: "llm image: constrained decoding built into llama-server (LLAMA_LLGUIDANCE=ON)"}
+  - {name: tesseract-ocr, licence: Apache-2.0, use: "api image: OCR for the parser folded into api (A-DP-3, U3)"}
 
 datasets:
   - {name: prequal_synthetic_registry, path: fixtures/prequal/synthetic_registry.csv, committable: true, provenance: "Hand-authored synthetic fixture"}
   - {name: vendor_discovery_synthetic_registry, path: fixtures/vendor_discovery/synthetic_registry.csv, committable: true, provenance: "Hand-authored synthetic fixture"}
   - {name: bid_leveling_synthetic_ppi_snapshot, path: data/snapshots/ppi/syn_ppi_2026_11.json, committable: true, provenance: "Hand-authored synthetic BLS PPI snapshot fixture"}
+  # reviewer_challenger (Track A, A10 10d; DOC3-reviewer_challenger §P.12, DOC2-reviewer §S.12).
+  # Public eval sets are never committed here: the external loader reads a local JSONL path.
+  - {name: contractnli, licence: CC-BY-4.0, committable: true, use: "reviewer eval (external loader)", provenance: "Stanford NLP ContractNLI"}
+  - {name: vitaminc, licence: CC-BY-SA-3.0, committable: false, use: "reviewer eval only, eval directory, never in fixtures", provenance: "VitaminC (Schuster et al.)"}
+  - {name: tabfact, licence: MIT, committable: true, use: "reviewer eval (external loader)", provenance: "TabFact (Chen et al.)"}
+  - {name: llm-aggrefact, licence: CC-BY-ND-4.0, committable: false, use: "reviewer eval only, runtime download, never modified or committed", provenance: "LLM-AggreFact benchmark"}
+
+# --- reviewer_challenger checker weights (Track A, A10 10d; DOC3-RC §P.12, CR-overall-16) ----------
+# Weights are baked into the `checker` image (HF_HUB_OFFLINE=1), never committed (root AGENTS.md).
+weights:
+  - {name: MiniCheck-Flan-T5-Large, licence: MIT, status: shipped, use: "checker second signal (RC-19), provider minicheck", caveat: "card says fine-tuned on ANLI (CC BY-NC 4.0) plus synthetic data (DOC3-RC M-7)"}
+  - {name: HHEM-2.1-Open, licence: Apache-2.0, status: alternate, use: "checker alternate; not shipped"}
+  - {name: Granite-Guardian-3.3-8B, licence: Apache-2.0, status: trial, use: "checker TRIAL only; not shipped"}
+
+rejected:
+  - {name: Bespoke-MiniCheck-7B, licence: CC-BY-NC-4.0, kind: weights, reason: "non-commercial licence: cannot ship in a commercial deployment"}
+  - {name: anli, licence: CC-BY-NC-4.0, kind: dataset, reason: "non-commercial licence"}
+  - {name: scifact, licence: non-commercial, kind: dataset, reason: "non-commercial licence"}

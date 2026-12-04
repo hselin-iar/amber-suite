@@ -32,12 +32,27 @@ from amber.generator.families.reviewer._targets import make_topic, producer_targ
 from amber.generator.families.reviewer.source_support import DEV_LAYOUTS
 from amber.generator.seed import rng
 
-__all__ = ["FAMILY", "PAIR_KINDS", "EquivalenceFamily", "EquivalenceParams", "PairKind"]
+__all__ = [
+    "FAMILY",
+    "PAIR_KINDS",
+    "SEALED_COUNTS",
+    "EquivalenceFamily",
+    "EquivalenceParams",
+    "PairKind",
+]
 
 PairKind = Literal[
     "rating_category", "coverage_form", "quantity_type", "scope_boundary", "one_side_uncited"
 ]
 PAIR_KINDS: tuple[PairKind, ...] = get_args(PairKind)
+SEALED_COUNTS: dict[str, int] = {
+    "RV-PI-EQ-01": 3,
+    "RV-PI-EQ-02": 3,
+    "RV-PI-EQ-03": 2,
+    "RV-PI-EQ-04": 3,
+    "RV-PI-EQ-05": 2,
+}
+"""Sealed planted count per issue (DOC3-reviewer_challenger §P.10 table, in parentheses)."""
 SPEC_DOC_ID, SUBMITTAL_DOC_ID = "D-SPEC", "D-SUB"
 _RATING_CLASS = {"emergency standby": "EGSA_emergency_standby", "prime": "EGSA_prime"}
 

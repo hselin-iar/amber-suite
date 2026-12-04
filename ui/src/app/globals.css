@@ -1,36 +1,50 @@
-/* Amber operator console. A surveyor's level book at a desk: tan cover rail, pale ruled page,
-   graphite ink, survey-blue ruling and one vermilion station rule. System faces only (offline). */
+/* Amber operator console. Locate Marks: an asphalt rail beside a cool poured-concrete page; each
+   specialist runs as a painted locate line, planned work is chalk, and the call plan reads like a
+   transit diagram. Status keeps its own tones, always with an icon and a word, never a lane paint.
+   System faces only (offline). */
 
 :root {
-  /* cover and page */
-  --rail: #47321f;
-  --rail-2: #5a4129;
-  --rail-ink: #f4ead6;
-  --rail-ink-2: #d9c6a3;
-  --page: #f3f6f1;
-  --sheet: #fbfcfa;
-  --sheet-2: #e8eee6;
-  --ink: #202624;
-  --ink-2: #4a5652;
-  --ink-3: #66726e;
-  --rule: #c5d6da;
-  --rule-strong: #93b0b8;
-  --station: #c2412a;
+  /* asphalt rail and concrete page */
+  --rail: #1e2225;
+  --rail-2: #2e3438;
+  --rail-ink: #eef0ee;
+  --rail-ink-2: #aeb5b4;
+  --page: #dfe2e0;
+  --sheet: #f3f4f2;
+  --sheet-2: #e7e9e6;
+  --ink: #1b1f21;
+  --ink-2: #454c4f;
+  --ink-3: #565d60;
+  --rule: #c7cccb;
+  --rule-strong: #8f9799;
+  --station: #1b1f21;
+
+  /* locate paints: one per specialist lane, never a status */
+  --paint-blue: #0067b1;
+  --paint-green: #2e8540;
+  --paint-purple: #7b3fa0;
+  --paint-orange: #d95f14;
+  --paint-pink: #cf2f69;
+  --paint-yellow: #b88a00;
+  --chalk: #ffffff;
+  --chalk-casing: #a9b0b1;
 
   /* actions and state (colour always with an icon and a word) */
-  --act: #1c5870;
+  --act: #1b1f21;
   --act-ink: #ffffff;
-  --act-soft: #dcebf0;
-  --ok: #2c6a3a;
-  --ok-soft: #dcefdf;
-  --run: #1c5870;
-  --run-soft: #dcebf0;
-  --warn: #7f5300;
-  --warn-soft: #f5e7c6;
-  --bad: #a4251c;
-  --bad-soft: #f6dcd8;
-  --quiet: #55615d;
-  --quiet-soft: #e4e9e3;
+  --act-soft: #d6dde3;
+  --link: #08508a;
+  --ok: #1f6230;
+  --ok-soft: #d5e9d8;
+  --run: #08508a;
+  --run-soft: #d6e4f0;
+  --warn: #6e4a00;
+  --warn-soft: #f2e2b8;
+  --bad: #9b1f17;
+  --bad-soft: #f3d5d0;
+  --quiet: #4d5558;
+  --quiet-soft: #e0e4e3;
+  --attn: #9b1f17;
 
   --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
@@ -73,12 +87,12 @@ body {
 }
 
 ::selection {
-  background: #f1c9bf;
+  background: #f2d98a;
   color: var(--ink);
 }
 
 :focus-visible {
-  outline: 2px solid var(--act);
+  outline: 2px solid var(--link);
   outline-offset: 2px;
 }
 
@@ -88,7 +102,7 @@ body {
 }
 
 a {
-  color: var(--act);
+  color: var(--link);
   text-underline-offset: 3px;
   text-decoration-thickness: 1px;
 }
@@ -137,6 +151,7 @@ code,
   min-height: 100vh;
   /* the cover runs the full height of the page, however long the sheet */
   background: linear-gradient(to right, var(--rail) 228px, var(--page) 228px);
+  caret-color: var(--ink);
 }
 
 .rail {
@@ -203,12 +218,12 @@ code,
   text-align: center;
   padding: 0 6px;
   border-radius: 999px;
-  background: var(--station);
+  background: var(--attn);
   color: #fff;
 }
 
 .rail a[aria-current="page"] .count {
-  background: var(--station);
+  background: var(--attn);
 }
 
 .rail-foot {
@@ -335,34 +350,30 @@ main.page {
 }
 
 .ledger tbody tr:hover td {
-  background: #eef4f0;
+  background: var(--sheet-2);
 }
 
 .ledger tr[aria-selected="true"] td {
   background: var(--act-soft);
 }
 
-/* The station column: ids booked behind a double vermilion rule (the level book's red rule). */
+/* The id column: ids booked behind a 1px asphalt rule, readings to the right. */
 .ledger .station {
   font-family: var(--font-mono);
   font-size: var(--t-sm);
   white-space: nowrap;
   color: var(--ink);
   padding-right: 14px;
-  background-image:
-    linear-gradient(var(--station), var(--station)),
-    linear-gradient(var(--station), var(--station));
-  background-size:
-    1px 100%,
-    1px 100%;
-  background-position:
-    right 3px top,
-    right 0 top;
+  background-image: linear-gradient(var(--station), var(--station));
+  background-size: 1px 100%;
+  background-position: right 0 top;
   background-repeat: no-repeat;
 }
 
 .ledger th.station {
   background-color: var(--sheet-2);
+  font-family: var(--font-sans);
+  font-size: var(--t-xs);
 }
 
 .ledger .num {
@@ -498,7 +509,7 @@ a.btn {
 }
 
 .btn[data-variant="primary"]:hover:not(:disabled) {
-  background: #154a5f;
+  background: var(--rail-2);
 }
 
 .btn[data-variant="danger"] {
@@ -528,7 +539,7 @@ select.input {
 }
 
 .input:focus-visible {
-  outline: 2px solid var(--act);
+  outline: 2px solid var(--link);
   outline-offset: 0;
   border-color: var(--act);
 }
@@ -619,7 +630,7 @@ select.input {
   overflow-wrap: anywhere;
 }
 
-/* The side column is one ruled column: sections sit on survey-blue hairlines, no boxes. */
+/* The side column is one ruled column: sections sit on hairline rules, no boxes. */
 .side-card {
   border-top: 1px solid var(--rule-strong);
   padding: var(--s-3) 0 var(--s-2);

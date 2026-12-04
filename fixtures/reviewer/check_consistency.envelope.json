@@ -19,7 +19,7 @@
   "created_at": "2026-11-28T12:00:00Z",
   "depends_on": [
     {
-      "content_hash": "63966e59f76dbf04f54d30928da6314b4acf50b24bd4abee03543f2bea1b5709",
+      "content_hash": "c4960fd3877bdf1eda9418b6d7dd138d7e41aeb21a574e6eef2f9c673021f60b",
       "kind": "config",
       "ref_id": "rulepack:reviewer",
       "version": "rc-0.3"
@@ -79,7 +79,7 @@
       "version": "rc-rubric-0.3"
     },
     {
-      "content_hash": "63966e59f76dbf04f54d30928da6314b4acf50b24bd4abee03543f2bea1b5709",
+      "content_hash": "c4960fd3877bdf1eda9418b6d7dd138d7e41aeb21a574e6eef2f9c673021f60b",
       "kind": "config",
       "ref_id": "config/rulepacks/reviewer.yaml",
       "version": null
@@ -390,7 +390,8 @@
                 "const": "neither_holds",
                 "title": "Neither holds"
               }
-            ]
+            ],
+            "type": "string"
           }
         },
         "required": [

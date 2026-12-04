@@ -25,10 +25,17 @@ from amber.core.contract.registries import EvidenceSide
 from amber.core.contract.tasks.reviewer import CheckKind, RubricItemId, StatementAnswer, Verdict
 from amber.core.tools import Tool, ToolSet, record_evidence
 from amber.specialists.reviewer import ids
-from amber.specialists.reviewer.domain.spans import cited_pages, datamark, datamark_claim
+from amber.specialists.reviewer.domain.spans import (
+    CHARS_PER_TOKEN,
+    cited_pages,
+    datamark,
+    datamark_claim,
+    trim_spans,
+    trim_text,
+)
 from amber.specialists.reviewer.domain.units import Incompatible
 from amber.specialists.reviewer.domain.units import convert as convert_units
-from amber.specialists.reviewer.models import ItemSession, Submitted
+from amber.specialists.reviewer.models import ItemSession, Span, Submitted
 from amber.specialists.reviewer.rubric import Rubric
 
 if TYPE_CHECKING:
@@ -49,6 +56,7 @@ __all__ = [
     "TableResult",
     "build_toolset",
     "item_brief",
+    "start_trial",
     "statement_lines",
     "submit",
 ]
@@ -150,8 +158,9 @@ def statement_lines(rubric: Rubric, kind: CheckKind) -> str:
 
 
 def item_brief(session: ItemSession, rubric: Rubric, *, order: list[Any] | None = None) -> str:
-    """CLAIM/MEMO blocks, then the spans (in `order` if given; the reviewer's own evidence id
-    replaces the producer's once `quote_span` minted it), then the statements."""
+    """CLAIM/MEMO blocks, then the spans (in `order` if given, trimmed to the item's private span
+    budget; the reviewer's own evidence id replaces the producer's once `quote_span` minted it),
+    then the statements."""
     item = session.item
     blocks: list[str] = []
     if item.memo_line_id is not None and item.memo_text is not None:
@@ -163,12 +172,46 @@ def item_brief(session: ItemSession, rubric: Rubric, *, order: list[Any] | None 
         if item.check_kind == "pairwise" and len(item.targets) == 2:
             side = "left" if i == 0 else "right"
         blocks.append(datamark_claim(t, side=side))  # type: ignore[arg-type]
-    for span in order if order is not None else item.spans:
+    shown_spans = list(order) if order is not None else item.spans
+    if item.span_tokens is not None:
+        shown_spans = _brief_spans(session, shown_spans)  # private: span budget per trial
+    for span in shown_spans:
         own = session.minted_for.get(span.evidence_id)
         shown = span if own is None else span.model_copy(update={"evidence_id": own})
         blocks.append(datamark(shown))
     blocks.append("STATEMENTS:\n" + statement_lines(rubric, item.check_kind))
     return "\n".join(blocks)
+
+
+# --- private span budget per trial ---------------------------------------------------------------
+
+
+def start_trial(session: ItemSession) -> None:
+    """A new trial (the RC-17 second trial): the item's span budget is whole again."""
+    session.span_left = None
+    session.brief_spans = None
+
+
+def _span_left(session: ItemSession) -> int:
+    tokens = session.item.span_tokens
+    assert tokens is not None
+    if session.span_left is None:
+        session.span_left = tokens
+    return session.span_left
+
+
+def _draw(session: ItemSession, chars: int) -> None:
+    session.span_left = max(0, _span_left(session) - -(-chars // CHARS_PER_TOKEN))
+
+
+def _brief_spans(session: ItemSession, spans: list[Span]) -> list[Span]:
+    """The trial's brief spans, trimmed to what is left of its span budget; drawn once per trial
+    (a later brief in the same trial shows the same spans and draws nothing)."""
+    if session.brief_spans is None:
+        kept = trim_spans(spans, _span_left(session))
+        session.brief_spans = kept
+        _draw(session, sum(len(s.quote) for s in kept))
+    return session.brief_spans
 
 
 # --- the tools ----------------------------------------------------------------------------------
@@ -212,10 +255,14 @@ class ReadPage(_ItemTool[PageArgs, PageResult]):
             return PageResult(document_id=args.document_id, page_no=args.page_no, error=refused)
         self.check_document(ctx, args.document_id)
         page = ctx.docs.page(args.document_id, args.page_no)
+        text = page.text
+        if self.session.item.span_tokens is not None:
+            text = trim_text(text, _span_left(self.session))  # what is left of this trial's
+            _draw(self.session, len(text))
         return PageResult(
             document_id=args.document_id,
             page_no=args.page_no,
-            text=page.text,
+            text=text,
             table_ids=[t.table_id for t in page.tables],
         )
 
