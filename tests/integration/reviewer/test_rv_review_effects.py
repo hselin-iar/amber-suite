@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any, ClassVar
 
@@ -19,7 +20,7 @@ from amber.core.contract.finding import Confidence, Finding
 from amber.core.contract.ids import finding_id, subject_key
 from amber.core.contract.registries import DecisionKind
 from amber.core.coordinator import Coordinator
-from amber.core.coordinator.reviewer_trigger import LinkRow
+from amber.core.coordinator.reviewer_trigger import LinkRow, is_flag_verdict
 from amber.core.specialist import RunContext
 from amber.core.store import output_hash
 from amber.core.wiring import RulePackView
@@ -82,8 +83,13 @@ class LinkStore:
         self.dispute[finding_id] = state
 
     def open_links(self, target_finding_id: str) -> list[tuple[str, int]]:
+        """Open flag links only, like `ReviewLinkRepo` (a `supported` link is no flag)."""
         rows = self.rows.get(target_finding_id, [])
-        return [(r.review_finding_id, r.round_no) for r in rows if r.state == "open"]
+        return [
+            (r.review_finding_id, r.round_no)
+            for r in rows
+            if r.state == "open" and is_flag_verdict(r.verdict)
+        ]
 
     def link_state(self, review_finding_id: str, target_finding_id: str) -> Any:
         row = self._find(review_finding_id, target_finding_id)
@@ -96,9 +102,7 @@ class LinkStore:
         if row is None or row.state != "open":
             return False
         rows = self.rows[target_finding_id]
-        rows[rows.index(row)] = LinkRow(
-            row.review_finding_id, row.round_no, state, row.correlation_id, row.target_output_hash
-        )
+        rows[rows.index(row)] = replace(row, state=state)
         return True
 
     async def dispute_if_open(self, review_finding_id: str, target_finding_id: str) -> bool:
@@ -177,6 +181,41 @@ def test_an_open_link_caps_readiness_at_check() -> None:
     assert f.confidence.band == "high"
 
 
+def test_an_open_no_challenge_link_does_not_cap_readiness() -> None:
+    """RC-15 caps only on an open flag: a round-1 `supported` link stays open, no RC-15 row."""
+    coord, _ = _coord(_scripted(), LinkStore())
+    first = run_sc(coord, size="large")
+    target = _target(first)
+    rows = {
+        target: [
+            LinkRow("RF-OK", 1, "open", first.correlation_id, "sha256:old", verdict="supported")
+        ]
+    }
+    coord, _ = _coord(_scripted(("spot_check_selected", "info", {})), LinkStore(rows))
+    env = run_sc(coord, size="large")
+    assert [c for c in env.checks_run if c.check_id == "RC-15"] == []
+
+
+def test_round_two_flag_after_a_no_challenge_round_does_not_escalate() -> None:
+    """RC-6: round 2 is counted (a `supported` round-1 link is a round), but the flag is not
+    escalated: the target was not flagged in round 1."""
+    target = _target_id()
+    reviewer = _scripted(("source_mismatch", "review", {}))
+    earlier = {
+        target: [LinkRow("RF-OLD", 1, "open", "COR-EARLIER", "sha256:old", verdict="supported")]
+    }
+    coord, _ = _coord(reviewer, LinkStore(earlier))
+    env = run_sc(coord, size="large")
+    (task,) = reviewer.tasks
+    assert (task["round_no"], task["parent_correlation_id"]) == (2, "COR-EARLIER")
+    escalated = [
+        o
+        for o in env.open_items
+        if o.from_role == "coordinator" and o.reason_code == "REVIEW_CHALLENGE"
+    ]
+    assert escalated == []
+
+
 def test_round_info_comes_from_earlier_links() -> None:
     """RC-6: an earlier request's round-1 link makes this review round 2, with its parent."""
     target = _target_id()
@@ -214,14 +253,56 @@ def test_a_clearing_rerun_settles_the_link_and_recomputes_the_target() -> None:
     """Round 2 raises no challenge: the earlier link is cleared_by_rerun, the dispute resolved
     and `finding.recomputed` is emitted for the target."""
     target = _target_id()
-    store = LinkStore(_earlier(target))
-    coord, log = _coord(_scripted(("no_challenge_raised", "info", {})), store)
+    earlier = {
+        target: [
+            LinkRow("RF-OLD", 1, "open", "COR-EARLIER", "sha256:old", check_kind="source_support")
+        ]
+    }
+    store = LinkStore(earlier)
+    clear = ("no_challenge_raised", "info", {"check_kind": "source_support"})
+    coord, log = _coord(_scripted(clear), store)
     env = run_sc(coord, size="large")
     assert store.link_state("RF-OLD", target) == "cleared_by_rerun"
     assert store.dispute[target] == "resolved"
     events = [e for e in log.list(env.run.run_id) if e.kind == "finding.recomputed"]
     assert [e.payload["finding_id"] for e in events] == [target]
     assert events[0].payload["output_hash_before"] == "sha256:old"
+
+
+def test_a_clearing_rerun_clears_only_its_own_check_kind() -> None:
+    """N-a: round 2 raises no challenge on source_support and is inconclusive on equivalence.
+    Only the source_support link is cleared; the round-1 equivalence flag stays open, so the
+    dispute is not resolved."""
+    target = _target_id()
+    earlier = {
+        target: [
+            LinkRow("RF-SS", 1, "open", "COR-EARLIER", "sha256:old", check_kind="source_support"),
+            LinkRow("RF-EQ", 1, "open", "COR-EARLIER", "sha256:old", check_kind="equivalence"),
+        ]
+    }
+    store = LinkStore(earlier)
+    reviewer = _scripted(
+        ("no_challenge_raised", "info", {"check_kind": "source_support"}),
+        ("review_inconclusive", "info", {"check_kind": "equivalence"}),
+    )
+    coord, _ = _coord(reviewer, store)
+    run_sc(coord, size="large")
+    assert store.link_state("RF-SS", target) == "cleared_by_rerun"
+    assert store.link_state("RF-EQ", target) == "open"
+    assert store.dispute.get(target) != "resolved"
+
+
+def test_an_inconclusive_round_two_does_not_clear_the_challenge() -> None:
+    """B2: only a released `no_challenge_raised` clears a target by rerun. A round-2 review that
+    released `review_inconclusive` (e.g. budget cut) leaves the round-1 challenge open and the
+    dispute as it was; nothing is recomputed."""
+    target = _target_id()
+    store = LinkStore(_earlier(target))
+    coord, log = _coord(_scripted(("review_inconclusive", "info", {})), store)
+    env = run_sc(coord, size="large")
+    assert store.link_state("RF-OLD", target) == "open"
+    assert target not in store.dispute
+    assert [e for e in log.list(env.run.run_id) if e.kind == "finding.recomputed"] == []
 
 
 def _decision(target: str, *, by: str = "human:pm", subject: str | None = None) -> HumanDecision:

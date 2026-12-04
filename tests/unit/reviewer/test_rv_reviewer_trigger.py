@@ -27,6 +27,7 @@ from amber.core.coordinator.reviewer_trigger import (
     complete_review_task,
     consistency_task,
     evaluate_triggers,
+    is_flag_verdict,
     pairwise_tasks,
     readiness_cap,
     readiness_caps,
@@ -173,6 +174,7 @@ class FakeStore:
         self.dispute: dict[str, str] = {}
         self.link_states: dict[tuple[str, str], str] = {}
         self.kinds: dict[str, str] = {}
+        self.verdicts: dict[str, str] = {}
 
     async def set_dispute_state(self, finding_id: str, state: Any) -> None:
         self.dispute[finding_id] = state
@@ -182,6 +184,7 @@ class FakeStore:
             (r, n)
             for r, n in self.rounds.get(target_finding_id, [])
             if (r, target_finding_id) not in self.link_states
+            and is_flag_verdict(self.verdicts.get(r, "not_supported"))
         ]
 
     def link_state(self, review_finding_id: str, target_finding_id: str) -> Any:
@@ -214,6 +217,7 @@ class FakeStore:
                 f"COR-{n}",
                 f"h-{r}",
                 self.kinds.get(r, "source_support"),
+                verdict=self.verdicts.get(r, "not_supported"),
             )
             for r, n in self.rounds.get(target_finding_id, [])
         ]
@@ -262,17 +266,38 @@ async def test_effects_dispute_pause_strike_and_supersede() -> None:
 
 @pytest.mark.asyncio
 async def test_round_two_flag_escalates_and_stops() -> None:
-    """RC-6: flagged in round 2 -> escalate to procurement_manager; no third round."""
+    """RC-6: flagged in round 1 and again in round 2 -> escalate to procurement_manager; no
+    third round."""
     env = _env([_f("RF-9", type_="source_mismatch", targets=["F-A"], severity="blocking")])
-    fx = await apply_review_effects(env, FakeStore(), round_info=RoundInfo(2, "COR-0"))
+    store = FakeStore({"F-A": [("RF-1", 1)]})
+    fx = await apply_review_effects(env, store, round_info=RoundInfo(2, "COR-0"))
     assert fx.escalated == ["F-A"]
     assert fx.follow_up_allowed is False
 
 
 @pytest.mark.asyncio
+async def test_round_two_flag_after_a_round_one_no_challenge_does_not_escalate() -> None:
+    """RC-6 needs the same target flagged in both rounds: a round-1 `supported` link (or no
+    earlier link at all) is a round, not a flag. Still no third round."""
+    env = _env([_f("RF-9", type_="source_mismatch", targets=["F-A"], severity="blocking")])
+    store = FakeStore({"F-A": [("RF-1", 1)]})
+    store.verdicts["RF-1"] = "supported"
+    fx = await apply_review_effects(env, store, round_info=RoundInfo(2, "COR-0"))
+    assert fx.escalated == []
+    assert fx.follow_up_allowed is False
+    fx = await apply_review_effects(env, FakeStore(), round_info=RoundInfo(2, "COR-0"))
+    assert fx.escalated == []
+
+
+def test_flag_rule() -> None:
+    assert not is_flag_verdict("supported")
+    assert all(is_flag_verdict(v) for v in ("not_supported", "partial", "cannot_assess", ""))
+
+
+@pytest.mark.asyncio
 async def test_link_resolution_paths() -> None:
     store = FakeStore({"F-A": [("RF-1", 1)], "F-B": [("RF-2", 1)]})
-    assert await clear_by_rerun(store, "F-A") == ["RF-1"]
+    assert await clear_by_rerun(store, "F-A", check_kinds={"source_support"}) == ["RF-1"]
     assert store.link_states[("RF-1", "F-A")] == "cleared_by_rerun"
     assert store.dispute["F-A"] == "resolved"
     await resolve_by_human(store, "F-B", review_finding_id="RF-2")

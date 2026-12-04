@@ -3,6 +3,12 @@
  "assumptions": [],
  "checks_run": [
   {
+   "check_id": "RC-14",
+   "location": "run",
+   "message": "store unavailable (RuntimeError)",
+   "result": "skipped"
+  },
+  {
    "check_id": "RC-17",
    "location": "F-SYNLT0000000000000000000101:source_support",
    "message": "second trial: not_supported then not_supported",

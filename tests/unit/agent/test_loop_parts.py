@@ -9,13 +9,13 @@ from typing import Any, ClassVar
 import pytest
 from pydantic import BaseModel
 
+from amber.core.agent import loop
 from amber.core.agent.loop import (
     AgentSpec,
     RunControl,
     _harvest_ids,  # pyright: ignore[reportPrivateUsage]
     _target_values,  # pyright: ignore[reportPrivateUsage]
     agent_spec_for,
-    clear_agent_specs,
     register_agent_spec,
 )
 from amber.core.agent.repair import MAX_REPAIRS, RepairLedger, failure_of
@@ -183,17 +183,17 @@ def test_targets_are_id_arguments_and_ids_come_only_from_id_fields() -> None:
     assert _harvest_ids(result) == {"D-2", "T-3", "F-1"}
 
 
-def test_agent_specs_resolve_phase_then_specialist_then_default() -> None:
-    clear_agent_specs()
-    try:
-        base, phase = AgentSpec(role="mid"), AgentSpec(role="small")
-        register_agent_spec("compliance", base)
-        register_agent_spec("compliance", phase, phase="claims")
-        assert agent_spec_for("compliance", "claims") is phase
-        assert agent_spec_for("compliance", "build") is base
-        assert agent_spec_for("prequal", "core").role == "strong"
-    finally:
-        clear_agent_specs()
+def test_agent_specs_resolve_phase_then_specialist_then_default(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # an empty registry for this test only: the specialists' import-time specs stay registered
+    monkeypatch.setattr(loop, "_SPECS", {})
+    base, phase = AgentSpec(role="mid"), AgentSpec(role="small")
+    register_agent_spec("compliance", base)
+    register_agent_spec("compliance", phase, phase="claims")
+    assert agent_spec_for("compliance", "claims") is phase
+    assert agent_spec_for("compliance", "build") is base
+    assert agent_spec_for("prequal", "core").role == "strong"
 
 
 def test_run_control_waits_until_resumed() -> None:

@@ -23,7 +23,7 @@ import hashlib
 import math
 import random
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from typing import Any, Literal, Protocol, cast
@@ -35,6 +35,7 @@ from amber.core.specialist import ProfileView
 
 __all__ = [
     "MAX_TARGETS",
+    "NO_FLAG_VERDICT",
     "REVIEWER",
     "RULE_TRIGGER_ORDER",
     "LinkRow",
@@ -46,9 +47,13 @@ __all__ = [
     "TriggerHit",
     "apply_review_effects",
     "clear_by_rerun",
+    "clears_target",
     "complete_review_task",
     "consistency_task",
+    "earlier_flags",
     "evaluate_triggers",
+    "is_flag_finding",
+    "is_flag_verdict",
     "pairwise_tasks",
     "planned_effects",
     "readiness_cap",
@@ -75,10 +80,38 @@ ToolName = Literal[
 DISPUTING = frozenset(
     {"cross_specialist_inconsistency", "memo_status_mismatch", "reviewer_disagreement"}
 )
-# Reviewer outcome types that are flags (an open ReviewLink); the rest are not
+# --- the flag predicate (one rule, at two levels) -------------------------------------------
+# Envelope level: a reviewer finding is a flag unless its type is in NOT_FLAGS; only
+# `no_challenge_raised` clears a target. Link level: a stored ReviewLink is a flag unless its
+# verdict is `supported`. They agree because the reviewer stores `supported` only for
+# `no_challenge_raised` and stores no link for `review_inconclusive` (or the code-lane
+# `spot_check_selected` / `instruction_text_quoted`): for every stored link,
+# is_flag_verdict(link.verdict) == is_flag_finding(its finding's type).
 NOT_FLAGS = frozenset(
     {"no_challenge_raised", "review_inconclusive", "spot_check_selected", "instruction_text_quoted"}
 )
+CLEARING_TYPE = "no_challenge_raised"
+NO_FLAG_VERDICT = "supported"
+"""The one link verdict that is not a flag (stored only for `no_challenge_raised`)."""
+
+
+def is_flag_finding(finding_type: str) -> bool:
+    """Envelope level: the reviewer finding challenges its targets (RC-5, RC-6, RC-21)."""
+    return finding_type not in NOT_FLAGS
+
+
+def clears_target(finding_type: str) -> bool:
+    """Envelope level: the reviewer found nothing to challenge, so a re-run that releases it
+    clears the target's open challenge. `review_inconclusive` does not (nothing was decided)."""
+    return finding_type == CLEARING_TYPE
+
+
+def is_flag_verdict(verdict: str) -> bool:
+    """Link level: a review link is a flag unless its verdict is `supported` (RC-15, RC-6,
+    settle). `cannot_assess` and an unknown verdict count as flags."""
+    return verdict != NO_FLAG_VERDICT
+
+
 # TR-5: lead_time types schedule_risk consumes that need a cross-specialist check
 TR5_LEAD_TIME_TYPES = frozenset({"quote_optimistic", "quote_conflict", "evidence_conflict"})
 _AGREEMENT = re.compile(r"agreement\s*[=:]\s*([0-9]*\.?[0-9]+)")
@@ -348,6 +381,8 @@ class LinkRow:
     target_output_hash: str
     check_kind: str = ""
     target_subject_key: str = ""
+    verdict: str = ""
+    """The link's verdict; anything but `supported` is a flag (`is_flag_verdict`)."""
 
 
 class ReviewEffectsStore(Protocol):
@@ -359,7 +394,8 @@ class ReviewEffectsStore(Protocol):
     ) -> None: ...
 
     def open_links(self, target_finding_id: str) -> list[tuple[str, int]]:
-        """(review_finding_id, round_no) of the target's open review links."""
+        """(review_finding_id, round_no) of the target's open flag links: open, with a verdict
+        other than `supported` (a no-challenge link is never a flag)."""
         ...
 
     def link_state(self, review_finding_id: str, target_finding_id: str) -> LinkState | None:
@@ -385,9 +421,10 @@ class ReviewEffectsStore(Protocol):
     async def settle_link(
         self, review_finding_id: str, target_finding_id: str, state: LinkState
     ) -> bool:
-        """In one transaction: move an open link to `state` and, when no link of the target
-        stays open, write `dispute_state='resolved'`. False (nothing written) when the link
-        already left `open`."""
+        """In one transaction: move an open link to `state` and, when no flag link of the
+        target stays open (an open `supported` link does not count), write
+        `dispute_state='resolved'`. False (nothing written) when the link already left
+        `open`."""
         ...
 
 
@@ -404,14 +441,23 @@ class ReviewEffects:
     follow_up_allowed: bool = True
 
 
-def planned_effects(env: Envelope, *, round_info: RoundInfo = RoundInfo()) -> ReviewEffects:
+def planned_effects(
+    env: Envelope,
+    *,
+    round_info: RoundInfo = RoundInfo(),
+    flagged_before: Collection[str] | None = None,
+) -> ReviewEffects:
     """The effects one reviewer envelope implies, with no store access: RC-5 paused items, RC-4
-    struck equivalence wording and RC-6 escalation. The same envelope always gives the same
-    effects, so a replayed node rebuilds its package notes without writing again."""
+    struck equivalence wording and RC-6 escalation. The same inputs always give the same
+    effects, so a replayed node rebuilds its package notes without writing again.
+
+    RC-6 escalates a round-2 flag only on a target an earlier round also flagged
+    (`flagged_before`, from `earlier_flags`). None = not known (no review store): every
+    round-2 flag escalates, so the target still goes to a person."""
     fx = ReviewEffects()
     flagged: set[str] = set()
     for f in env.findings:
-        if f.type in NOT_FLAGS:
+        if not is_flag_finding(f.type):
             continue
         targets = list(f.target_finding_ids)
         flagged.update(targets)
@@ -420,18 +466,52 @@ def planned_effects(env: Envelope, *, round_info: RoundInfo = RoundInfo()) -> Re
         if f.type == "equivalence_unsupported" and f.payload.get("cause") == "one_side_uncited":
             fx.struck_equivalence.extend(t for t in targets if t not in fx.struck_equivalence)
     if round_info.round_no >= 2:
-        fx.escalated = sorted(flagged)
+        before = flagged if flagged_before is None else flagged & set(flagged_before)
+        fx.escalated = sorted(before)
         fx.follow_up_allowed = False
     return fx
 
 
+def earlier_flags(env: Envelope, store: ReviewEffectsStore, *, round_info: RoundInfo) -> set[str]:
+    """RC-6 input: targets this envelope flags that an earlier round flagged too, with the same
+    check kind (DOC3 RC-6: same target and kind flagged in round 1 and round 2). Links of any
+    state count (an earlier flag stays a fact after it is superseded), so a replay gives the
+    same set. Round counting itself (`round_for`) uses every link: a no-challenge review was a
+    round too."""
+    out: set[str] = set()
+    if round_info.round_no < 2:
+        return out
+    for f in env.findings:
+        if not is_flag_finding(f.type):
+            continue
+        kind = str(f.payload.get("check_kind") or "")
+        for t in f.target_finding_ids:
+            if t in out:
+                continue
+            if any(
+                r.round_no < round_info.round_no
+                and is_flag_verdict(r.verdict)
+                and (not kind or not r.check_kind or r.check_kind == kind)
+                for r in store.links(t)
+            ):
+                out.add(t)
+    return out
+
+
 async def apply_review_effects(
-    env: Envelope, store: ReviewEffectsStore, *, round_info: RoundInfo = RoundInfo()
+    env: Envelope,
+    store: ReviewEffectsStore,
+    *,
+    round_info: RoundInfo = RoundInfo(),
+    flagged_before: Collection[str] | None = None,
 ) -> ReviewEffects:
     """The coordinator-owned effects of one reviewer envelope (§P.3.6): `planned_effects` plus
     the store writes (RC-21 disputes, superseded links). RC-15 is not written: readiness reads
-    the open links (`readiness_cap`)."""
-    fx = planned_effects(env, round_info=round_info)
+    the open flag links (`readiness_cap`). `flagged_before` None: read from the store
+    (`earlier_flags`)."""
+    if flagged_before is None:
+        flagged_before = earlier_flags(env, store, round_info=round_info)
+    fx = planned_effects(env, round_info=round_info, flagged_before=flagged_before)
     for f in env.findings:
         if f.type not in DISPUTING:
             continue
@@ -442,7 +522,7 @@ async def apply_review_effects(
             # the target's dispute; the check and the write are one transaction
             if await store.dispute_if_open(f.finding_id, t):
                 fx.disputed.append(t)
-    flagged = {t for f in env.findings if f.type not in NOT_FLAGS for t in f.target_finding_ids}
+    flagged = {t for f in env.findings if is_flag_finding(f.type) for t in f.target_finding_ids}
     current = {f.finding_id for f in env.findings}
     for t in sorted(flagged):
         rows = store.links(t)
@@ -463,14 +543,20 @@ async def apply_review_effects(
     return fx
 
 
-async def clear_by_rerun(store: ReviewEffectsStore, target_finding_id: str) -> list[str]:
-    """A re-run of the producer that clears the challenge: its open links become
-    `cleared_by_rerun` and `dispute_state` becomes `resolved` (each link and the dispute in
-    one transaction, so a failure leaves the link open to settle again)."""
+async def clear_by_rerun(
+    store: ReviewEffectsStore, target_finding_id: str, *, check_kinds: Collection[str]
+) -> list[str]:
+    """A re-run of the producer that clears the challenge: the target's open flag links of the
+    cleared `check_kinds` (the kinds of the `no_challenge_raised` findings released for it)
+    become `cleared_by_rerun`, and `dispute_state` becomes `resolved` once no flag link stays
+    open (each link and the dispute in one transaction, so a failure leaves the link open to
+    settle again). A flag of another kind stays open."""
+    kinds = {r.review_finding_id: r.check_kind for r in store.links(target_finding_id)}
     return [
         rid
         for rid, _ in store.open_links(target_finding_id)
-        if await store.settle_link(rid, target_finding_id, "cleared_by_rerun")
+        if kinds.get(rid) in check_kinds
+        and await store.settle_link(rid, target_finding_id, "cleared_by_rerun")
     ]
 
 
@@ -492,6 +578,8 @@ def round_for(
     check_kind: str | None = None,
 ) -> RoundInfo | None:
     """RC-6: the round this request's review of the target is, keyed by target and check kind.
+    Every link counts, flag or not: a no-challenge review was a round too (escalation, not
+    counting, needs an earlier flag: `earlier_flags`).
     Links of this correlation id (a re-call of the same request) do not count. The next round
     starts only after a producer re-run that changed the target (`output_hash` differs from
     the last round's); an unchanged re-run is the same round. None: no further review (round
@@ -514,7 +602,8 @@ def round_for(
 def readiness_caps(
     findings: Sequence[Finding], store: ReviewEffectsStore
 ) -> dict[str, Literal["Check"]]:
-    """RC-15 over the store's open links (read time, nothing written)."""
+    """RC-15 over the store's open flag links (read time, nothing written); an open
+    `supported` (no-challenge) link does not cap."""
     return readiness_cap(
         findings, (f.finding_id for f in findings if store.open_links(f.finding_id))
     )
@@ -523,7 +612,7 @@ def readiness_caps(
 def readiness_cap(
     findings: Sequence[Finding], open_link_targets: Iterable[str]
 ) -> dict[str, Literal["Check"]]:
-    """RC-15 (read time): a finding with an open review link shows band `Check` and does not
+    """RC-15 (read time): a finding with an open flag link shows band `Check` and does not
     count towards "ready". Returns the capped finding ids; the findings are not changed."""
     open_ids = set(open_link_targets)
     return {f.finding_id: "Check" for f in findings if f.finding_id in open_ids}

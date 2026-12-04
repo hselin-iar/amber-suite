@@ -16,12 +16,15 @@ from dataclasses import replace
 from decimal import Decimal
 from typing import Any, ClassVar, Literal
 
+from sqlalchemy.exc import SQLAlchemyError
+
 from amber.core.agent import (
     AgentSpec,
     Budget,
     CoreOutcome,
     PipelineSpec,
     UnitResult,
+    prompt_version,
     register_agent_spec,
 )
 from amber.core.contract.base import Severity, SpecialistId, StrictModel
@@ -32,6 +35,8 @@ from amber.core.contract.envelope import (
     ErrorItem,
     Review,
 )
+from amber.core.contract.evidence import Evidence
+from amber.core.contract.finding import Finding
 from amber.core.contract.ids import digest26
 from amber.core.contract.registries import ErrorCode, RoleAlias
 from amber.core.contract.tasks.reviewer import (
@@ -45,16 +50,19 @@ from amber.core.contract.tasks.reviewer import (
     ReviewFindingType,
     Tolerance,
 )
+from amber.core.llm import LlmError
 from amber.core.specialist import (
     BaseSpecialist,
     CorePlan,
     CoreUnit,
+    FindingEvidenceReader,
     Phase,
     RulePack,
     RunContext,
     ToolEntry,
     register_specialist,
 )
+from amber.core.store import ScopeGuard, ScopeViolation, Store
 from amber.core.tools import ToolSet
 from amber.specialists.reviewer import ids, prompts
 from amber.specialists.reviewer.asking import prompt_id_for
@@ -64,6 +72,7 @@ from amber.specialists.reviewer.config import ReviewerConfig
 from amber.specialists.reviewer.consistency.extractors import pair_row
 from amber.specialists.reviewer.consistency.registry import ConsistencyRow
 from amber.specialists.reviewer.domain.atomize import atomize_claim
+from amber.specialists.reviewer.domain.cache_key import review_cache_key
 from amber.specialists.reviewer.domain.check_kinds import applicable, derive_check_kinds
 from amber.specialists.reviewer.domain.compare import compare_pair
 from amber.specialists.reviewer.domain.heterogeneity import label
@@ -82,14 +91,21 @@ from amber.specialists.reviewer.models import (
     ItemSession,
     PairResult,
     ReviewItem,
+    ReviewLinkRow,
     RunState,
     Span,
     TargetView,
 )
 from amber.specialists.reviewer.open_items import open_item
-from amber.specialists.reviewer.outcomes import build_model_outcomes, memo_sha
+from amber.specialists.reviewer.outcomes import (
+    build_model_outcomes,
+    memo_sha,
+    owner_role,
+    record_outcome,
+)
 from amber.specialists.reviewer.pipeline import PIPELINES
 from amber.specialists.reviewer.reader import ReviewerFindingReader
+from amber.specialists.reviewer.repo import CachedReview, ReviewerRepo
 from amber.specialists.reviewer.rules import RULEPACK, abstain, gates, second_signal
 from amber.specialists.reviewer.rules.consistency import FieldOutcome, code_compare
 from amber.specialists.reviewer.rules.injection import scan
@@ -258,8 +274,12 @@ class ReviewerSpecialist(BaseSpecialist):
                     )
                 )
             state.items.clear()
+        state.round_no = int(getattr(task, "round_no", 1))
+        state.parent_correlation_id = getattr(task, "parent_correlation_id", None)
         if state.items:
             state.heterogeneity = self._heterogeneity(task, ctx, state)
+            if isinstance(task, ReviewFindingsTask):
+                self._cache_lookup(cfg, ctx, state)
         return state
 
     def plan_core(self, ctx: RunContext) -> CorePlan:
@@ -332,6 +352,7 @@ class ReviewerSpecialist(BaseSpecialist):
             assert state.factory is not None
             result = build_model_outcomes(state, cfg, state.factory, partial_units=partial)
             state.reviewed += result.reviewed
+            await self._save_links(result.by_item, state, ctx)
             refused = sum(s.refusals for s in state.sessions.values())
             if refused:
                 state.checks_run.append(
@@ -514,6 +535,149 @@ class ReviewerSpecialist(BaseSpecialist):
                 "review": review,
             }
         )
+
+    # --- RC-14 review cache --------------------------------------------------------------------
+
+    def _cache_lookup(self, cfg: ReviewerConfig, ctx: RunContext, state: RunState) -> None:
+        """RC-14 (§P.3.5 step 4): a single-target item whose identical review is stored is served
+        from the store (no unit, no model call); anything else stays a model item. Store trouble
+        never fails the run: it is a skipped check and the model is asked."""
+        cacheable = [state.items[k] for k in sorted(state.items) if _cacheable(state.items[k])]
+        if not cacheable:
+            return
+        guard = ScopeGuard.for_run(ctx.scope_ids, ctx.access)
+
+        def build_repo(store: Store) -> ReviewerRepo:
+            return ReviewerRepo(store, ctx.clock, guard)
+
+        try:
+            repo = ctx.store.repo(build_repo)
+        except (RuntimeError, NotImplementedError) as exc:  # what a store with no tables raises
+            state.checks_run.append(
+                _check(ids.RC_14, "skipped", "run", f"store unavailable ({type(exc).__name__})")
+            )
+            return
+        state.review_repo = repo
+        reviewer = ctx.llm.runtime(RoleAlias.REVIEWER)
+        checker = _checker_id(cfg, ctx)
+        for item in cacheable:
+            key = review_cache_key(
+                target_output_hash=item.targets[0].output_hash,
+                check_kind=item.check_kind,
+                rubric_sha256=cfg.rubric.sha256,
+                rule_pack_hash=ctx.rulepack.hash,
+                prompt_version=_item_prompt_version(item, local=reviewer.location == "LOCAL"),
+                reviewer_model_id=reviewer.model_id,
+                checker=checker if item.check_kind == "source_support" else None,
+                order=item.order,
+                trial_policy=f"neg={cfg.settings['trials.negative']}",
+            )
+            try:
+                cached = repo.get_cached_review(key, scope_id=ctx.store.write_scope)
+            except _STORE_ERRORS as exc:
+                state.checks_run.append(
+                    _check(
+                        ids.RC_14,
+                        "skipped",
+                        item.item_id,
+                        f"lookup failed ({type(exc).__name__}) key={key[:8]}",
+                    )
+                )
+                state.cache_keys[item.item_id] = _noserve_key(key, ctx.run_id)
+                continue
+            # only a clean "no stored review" keeps the real key; otherwise a flag is still
+            # linked for the coordinator, under a key the cache never serves
+            state.cache_keys[item.item_id] = (
+                key if cached is None else _noserve_key(key, ctx.run_id)
+            )
+            readable = _read_cached(cached, ctx)
+            found = {fid: f for fid, (f, _) in readable.items()}
+            served = gates.cache_lookup(cached, found, heterogeneity=state.heterogeneity)
+            if served is None:
+                why = gates.cache_miss_reason(cached, found, heterogeneity=state.heterogeneity)
+                state.checks_run.append(
+                    _check(ids.RC_14, "skipped", item.item_id, f"miss key={key[:8]}: {why}")
+                )
+                continue
+            del state.items[item.item_id]
+            for finding in served:
+                for ev in readable[finding.finding_id][1]:
+                    state.evidence[ev.evidence_id] = ev
+                # coordinator-owned fields start fresh: the coordinator re-applies its effects
+                fresh = finding.model_copy(
+                    update={"dispute_state": "none", "freshness": "fresh", "check_status": None}
+                )
+                record_outcome(
+                    state,
+                    fresh,
+                    item_id=item.item_id,
+                    check_kind=item.check_kind,
+                    target_ids=item.target_ids,
+                    owner_role=owner_role(item),
+                )
+                state.reviewed += 1
+            state.fired.add(ids.RC_14)
+            state.checks_run.append(
+                _check(ids.RC_14, "pass", item.item_id, f"cache_hit key={key[:8]}")
+            )
+
+    async def _save_links(
+        self, by_item: Mapping[str, Finding], state: RunState, ctx: RunContext
+    ) -> None:
+        """§P.3.5 post_core step 7: one open `ReviewLink` per (review finding, target) of each
+        cacheable item the model answered. The real cache key only after a clean "no stored
+        review" lookup with a working checker; otherwise (lookup failed, the key had rows, the
+        checker call failed) only a flag is linked, under `_noserve_key`, so the coordinator
+        sees it (RC-15, RC-6) and the cache never serves it. No link at all for
+        `review_inconclusive` (nothing decided; its open item still goes to a person). A failed
+        write is a check row; the run goes on."""
+        if state.review_repo is None:
+            return
+        links: list[ReviewLinkRow] = []
+        for item_id, key in sorted(state.cache_keys.items()):
+            finding = by_item.get(item_id)
+            session = state.sessions.get(item_id)
+            if finding is None or session is None or finding.type == "review_inconclusive":
+                continue
+            if _checker_failed(session.signal):
+                key = _noserve_key(key, ctx.run_id)
+            verdict = _link_verdict(finding)
+            if _NOSERVE in key and verdict == "supported":
+                continue  # nothing to show the coordinator, nothing the cache may serve
+            item = session.item
+            view = item.targets[0]
+            links.append(
+                ReviewLinkRow(
+                    review_finding_id=finding.finding_id,
+                    target_finding_id=view.finding_id,
+                    # stand-in: post_core runs before the envelope's result_id exists (D2)
+                    result_id=ctx.run_id,
+                    target_subject_key=view.subject_key,
+                    target_output_hash=view.output_hash,
+                    check_kind=item.check_kind,
+                    verdict=verdict,
+                    rubric_version=state.rubric_version,
+                    heterogeneity=state.heterogeneity,
+                    round_no=state.round_no,
+                    correlation_id=ctx.request.correlation_id,
+                    parent_correlation_id=state.parent_correlation_id,
+                    cache_key=key,
+                )
+            )
+        if not links:
+            return
+        try:
+            await state.review_repo.save_review(links, [], [], scope_id=ctx.store.write_scope)
+        except _STORE_ERRORS as exc:
+            state.checks_run.append(
+                _check(
+                    ids.RC_14,
+                    "fail",
+                    "run",
+                    f"{len(links)} review link(s) not saved ({type(exc).__name__}); "
+                    "the cache will not serve them",
+                )
+            )
 
     # --- pre_core per tool --------------------------------------------------------------------
 
@@ -1315,6 +1479,87 @@ def _compared(pairs: tuple[PairResult, ...]) -> list[ComparedValue]:
 
 def _check(check_id: str, result: Any, location: str, message: str) -> CheckRun:
     return CheckRun(check_id=check_id, result=result, location=location, message=message)
+
+
+_STORE_ERRORS = (SQLAlchemyError, ScopeViolation, ValueError)
+"""Store failures RC-14 records as a check row instead of failing the run."""
+
+
+def _cacheable(item: ReviewItem) -> bool:
+    """RC-14 covers single-target review kinds only (no memo line, pairwise or consistency)."""
+    return (
+        item.memo_line_id is None
+        and len(item.targets) == 1
+        and item.check_kind
+        in (
+            "source_support",
+            "equivalence",
+            "assumption",
+            "scope_creep",
+        )
+    )
+
+
+def _item_prompt_version(item: ReviewItem, *, local: bool) -> str:
+    """The prompts an item's review can use: its item prompt, `rv_core` (the RC-17 second
+    trial's statements-only text) and `rv_format`."""
+    used = {prompt_id_for(item.check_kind, local=local), prompts.CORE, prompts.FORMAT}
+    return prompt_version(prompts.PROMPTS.get(p) for p in sorted(used))
+
+
+def _checker_id(cfg: ReviewerConfig, ctx: RunContext) -> str | None:
+    """`checker_id@version` when the second signal is on; "none" when it is on but no checker
+    model resolves (ResolvedModel carries no weights_sha256)."""
+    if not bool(cfg.settings["second_signal.enabled"]):
+        return None
+    try:
+        model = ctx.llm.runtime(RoleAlias.CHECKER)
+    except (LlmError, KeyError):
+        return "none"
+    return f"{model.model_id}@{model.version or 'n/a'}"
+
+
+def _read_cached(
+    cached: CachedReview | None, ctx: RunContext
+) -> dict[str, tuple[Finding, list[Evidence]]]:
+    """The cached review findings readable back through `ctx.findings` with every evidence they
+    cite; a finding missing any of them is left out (served, the verifier would drop it)."""
+    if cached is None or not isinstance(ctx.findings, FindingEvidenceReader):
+        return {}
+    out: dict[str, tuple[Finding, list[Evidence]]] = {}
+    for finding_id in cached.review_finding_ids:
+        try:
+            finding = ctx.findings.get(finding_id)
+            evidence = [ctx.findings.evidence(e) for e in finding.evidence_ids]
+        except (LookupError, ScopeViolation, ValueError, SQLAlchemyError):
+            continue  # not readable: `cache_miss_reason` names it, the model is asked
+        out[finding_id] = (finding, evidence)
+    return out
+
+
+def _link_verdict(finding: Finding) -> Any:
+    """The verdict a link records. `supported` (the coordinator's one no-flag verdict) only for
+    `no_challenge_raised`; any other outcome is a flag, so it keeps its own non-supported
+    verdict, else `cannot_assess` (an RC-19 disagreement over a `supported` reviewer verdict:
+    the reviewer and the checker disagree, a person decides)."""
+    if finding.type == "no_challenge_raised":
+        return "supported"
+    own = finding.payload.get("verdict") or finding.payload.get("reviewer_verdict")
+    return own if own not in (None, "supported") else "cannot_assess"
+
+
+_NOSERVE = ":noserve:"
+
+
+def _noserve_key(key: str, run_id: str) -> str:
+    """A link key the cache can never serve: `get_cached_review` matches the exact 64-hex
+    key, and the run id keeps it from colliding with another run's. Idempotent."""
+    return key if _NOSERVE in key else f"{key}{_NOSERVE}{run_id}"
+
+
+def _checker_failed(signal: Any) -> bool:
+    """The second-signal call itself failed (egress denied: `error`; checker down)."""
+    return signal is not None and (signal.error is not None or signal.reason == "checker_down")
 
 
 def _target_base(view: TargetView, kind: CheckKind, rubric_version: str) -> dict[str, Any]:

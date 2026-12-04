@@ -108,7 +108,7 @@ async def test_a_rerun_clears_open_links_and_resolves_the_dispute(store: Store) 
     await _link(store, "RF-1", target)
     repo = ReviewLinkRepo(store, _guard(OWNER))
     await repo.set_dispute_state(target, "disputed")
-    assert await clear_by_rerun(repo, target) == ["RF-1"]
+    assert await clear_by_rerun(repo, target, check_kinds={"source_support"}) == ["RF-1"]
     assert _states(store) == {"RF-1": "cleared_by_rerun"}
     assert _dispute(store, target) == "resolved"
     assert repo.open_links(target) == []
