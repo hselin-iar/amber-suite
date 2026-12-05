@@ -33,6 +33,7 @@ from amber.deployment import cli, serve
 from amber.deployment.audit import bind_audit_sources
 from amber.deployment.hooks import DeploymentCoordinatorHooks
 from amber.deployment.runtime import bind_runtime
+from amber.deployment.steps.compare_runs import current_eval_root
 from tests.unit.deployment.dp_helpers import REPO_ROOT, copy_config
 from tests.unit.deployment.dp_runtime import CORE_SUBNET
 
@@ -556,3 +557,95 @@ def test_cli_exit_is_zero_only_for_complete(
         assert "SCHEMA_INVALID: run_ref unknown" in res["stderr"]
     if code:
         assert res["stderr"]
+
+
+# --- eval report root (compare_runs) ---------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_serve_binds_the_eval_root_from_amber_eval_dir_and_unbinds_at_shutdown(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, sock_path: Path
+) -> None:
+    monkeypatch.setattr(serve, "install_runtime", _noop_install)
+    eval_dir = tmp_path / "reports-eval"
+    eval_dir.mkdir()
+    env = _cloud_env(tmp_path, sock_path)
+    env["AMBER_EVAL_DIR"] = str(eval_dir)
+    serving = _Serving(env)
+    try:
+        await _wait_for_socket(serving.task, sock_path)
+        assert current_eval_root() == eval_dir
+    finally:
+        assert await serving.finish() == serve.EXIT_OK
+    assert current_eval_root() is None
+
+
+@pytest.mark.asyncio
+async def test_serve_without_amber_eval_dir_leaves_compare_unbound(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, sock_path: Path
+) -> None:
+    monkeypatch.setattr(serve, "install_runtime", _noop_install)
+    env = _cloud_env(tmp_path, sock_path)
+    env.pop("AMBER_EVAL_DIR", None)
+    serving = _Serving(env)
+    try:
+        await _wait_for_socket(serving.task, sock_path)
+        assert current_eval_root() is None  # no silent default: compare_runs stays blocked
+    finally:
+        assert await serving.finish() == serve.EXIT_OK
+
+
+@pytest.mark.parametrize("kind", ["missing", "file"])
+def test_an_amber_eval_dir_that_is_not_a_directory_refuses(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], kind: str
+) -> None:
+    sock = Path("/tmp") / f"amb-ctrl-eval-{os.getpid()}.sock"
+    monkeypatch.setattr(serve, "install_runtime", _noop_install)
+    target = tmp_path / "not-there"
+    if kind == "file":
+        target.write_text("x", encoding="utf-8")
+    env = _cloud_env(tmp_path, sock)
+    env["AMBER_EVAL_DIR"] = str(target)
+    served: list[str] = []
+
+    async def serve_once(app: Any, host: str, port: int) -> None:
+        served.append(host)  # returns at once: a missing refusal ends the test, never hangs
+
+    async def run() -> int:
+        try:
+            return await serve.serve(env, http_serve=serve_once)
+        except serve._Refused as exc:  # pyright: ignore[reportPrivateUsage]
+            sys.stderr.write(str(exc))
+            return serve.EXIT_REFUSED
+
+    try:
+        rc = asyncio.run(run())
+    finally:
+        sock.unlink(missing_ok=True)
+        bind_runtime(None)
+        bind_audit_sources(None)
+    assert rc == serve.EXIT_REFUSED
+    assert served == []
+    assert "AMBER_EVAL_DIR" in capsys.readouterr().err
+    assert current_eval_root() is None
+
+
+@pytest.mark.asyncio
+async def test_serve_gives_the_coordinator_the_rule_pack_control_wait(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, sock_path: Path
+) -> None:
+    monkeypatch.setattr(serve, "install_runtime", _noop_install)
+    seen: dict[str, object] = {}
+    real = serve.Coordinator
+
+    def recording(*args: Any, **kwargs: Any) -> Any:
+        seen.update(kwargs)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(serve, "Coordinator", recording)
+    serving = _Serving(_cloud_env(tmp_path, sock_path))
+    try:
+        await _wait_for_socket(serving.task, sock_path)
+        assert seen["control_wait_s"] == 30.0  # a stuck switch must not block every control
+    finally:
+        assert await serving.finish() == serve.EXIT_OK

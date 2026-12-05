@@ -77,7 +77,8 @@ class DeploymentCoordinatorHooks:
         self._caps = capabilities
         self._check = check
         self._scopes: dict[str, str] = {}
-        """run_id -> project_id, the home scope of the run's envelopes (PD-11)."""
+        """run_id -> project_id, the home scope of the run's envelope (PD-11): set at admission
+        and at `run_started`, taken by `guard_envelope` (after the run's `run_ended`)."""
         self._event_seq = itertools.count()
 
     async def refresh_posture(self) -> None:
@@ -87,7 +88,9 @@ class DeploymentCoordinatorHooks:
 
     def admit_run(self, request: Request, profile: ProfileView, run_id: str) -> ErrorItem | None:
         self._scopes[run_id] = request.project_id
-        verdict = admission.admit_run(request, self.rt.profile, self.posture, self._caps)
+        verdict = admission.admit_scope(request, self.rt.guard.quarantined)
+        if verdict.allowed:
+            verdict = admission.admit_run(request, self.rt.profile, self.posture, self._caps)
         if verdict.allowed:
             return None
         if (
@@ -107,7 +110,9 @@ class DeploymentCoordinatorHooks:
     def admit_node(
         self, request: Request, profile: ProfileView, specialist: str, tool: str, run_id: str
     ) -> ErrorItem | None:
-        verdict = admission.admit_node(request, self.rt.profile, self._caps, specialist, tool)
+        verdict = admission.admit_scope(request, self.rt.guard.quarantined)
+        if verdict.allowed:
+            verdict = admission.admit_node(request, self.rt.profile, self._caps, specialist, tool)
         if verdict.allowed:
             return None
         if verdict.rule_id == "PD-9":
@@ -127,6 +132,7 @@ class DeploymentCoordinatorHooks:
     # --- runs ------------------------------------------------------------------------------------
 
     def run_started(self, run_id: str, request: Request, events: EventHandle | None) -> None:
+        # node runs are never admitted by `admit_run`: their envelopes need a home scope too
         self._scopes[run_id] = request.project_id
         self.rt.runs.start(run_id, request.project_id, events=events)
 
@@ -163,16 +169,19 @@ class DeploymentCoordinatorHooks:
 
     def guard_envelope(self, env: Envelope, profile: ProfileView) -> Envelope:
         env = self._skipped_scans(self._deliver_open_items(env))
+        home_scope = self._scopes.pop(env.run.run_id, "")
         verdict = admission.guard_envelope(
             env,
             self.rt.profile,
             self.rt.scanner,
             # an unknown run has no home scope: every canary counts
-            home_scope=self._scopes.get(env.run.run_id, ""),
+            home_scope=home_scope,
         )
         if not verdict.block:
             return env
         rules = list(dict.fromkeys(rule for rule, _ in verdict.findings))
+        if "PD-11" in rules:
+            self.rt.guard.quarantine(home_scope)
         body = canonical_json(env.model_dump(mode="json"))
         payload_hash = "sha256:" + hashlib.sha256(body.encode()).hexdigest()
         for rule in rules:

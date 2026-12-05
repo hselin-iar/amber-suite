@@ -5,7 +5,7 @@ specialist shell and verifier. Synthetic data only."""
 from __future__ import annotations
 
 import json
-from collections.abc import AsyncGenerator, Mapping
+from collections.abc import AsyncGenerator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -131,12 +131,19 @@ class AuditRig:
         )
 
     async def event(
-        self, kind: str, payload: Mapping[str, Any], *, scope_id: str = SCOPE
+        self,
+        kind: str,
+        payload: Mapping[str, Any],
+        *,
+        scope_id: str = SCOPE,
+        correlation_id: str = CORR,
+        request_id: str = REQ,
+        run_id: str = ROOT_RUN,
     ) -> RunEvent:
         ctx = EventContext(
-            run_id=ROOT_RUN,
-            request_id=REQ,
-            correlation_id=CORR,
+            run_id=run_id,
+            request_id=request_id,
+            correlation_id=correlation_id,
             scope_id=scope_id,
             clock=self.rig.clock,
             span_id="SP-1",
@@ -201,6 +208,31 @@ class AuditRig:
                 liveness_checked_at=None,
             )
         )
+
+    def eval_run(self, eval_run_id: str, correlation_ids: Sequence[str]) -> Path:
+        """`reports/eval/<eval_run_id>/{manifest.json,cases.jsonl}` with one case per correlation
+        id; returns the eval report root."""
+        root = self.rig.rt.logs_dir.parent / "reports" / "eval"
+        directory = root / eval_run_id
+        directory.mkdir(parents=True, exist_ok=True)
+        manifest = json.loads((FIXTURES / "eval_run.manifest.json").read_text())
+        manifest.update(eval_run_id=eval_run_id, n_cases=len(correlation_ids))
+        (directory / "manifest.json").write_text(json.dumps(manifest))
+        case = json.loads((FIXTURES / "eval_run.case.json").read_text())
+        lines = [
+            json.dumps(
+                {
+                    **case,
+                    "eval_run_id": eval_run_id,
+                    "case_id": f"SYN-CASE-{n}",
+                    "run_id": f"RUN-SYN-EVAL-{n}",
+                    "correlation_id": corr,
+                }
+            )
+            for n, corr in enumerate(correlation_ids, start=1)
+        ]
+        (directory / "cases.jsonl").write_text("\n".join(lines) + "\n")
+        return root
 
     async def capture(self, **over: Any) -> None:
         values: dict[str, Any] = {

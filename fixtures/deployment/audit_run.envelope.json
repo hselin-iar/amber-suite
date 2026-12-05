@@ -39,6 +39,12 @@
       "result": "pass"
     },
     {
+      "check_id": "RT-10-file",
+      "location": "capture:SYN-CAP-1",
+      "message": "capture file not re-hashed: the summary records no file path",
+      "result": "skipped"
+    },
+    {
       "check_id": "RT-10",
       "location": "capture:SYN-CAP-1",
       "message": "no non-local packet",
@@ -67,7 +73,7 @@
   "created_at": "2026-12-04T12:00:01Z",
   "depends_on": [
     {
-      "content_hash": "55b85e6b60b1da69d061fd7d6c99c424a180baf5e1315a6e29ae3ef4039007aa",
+      "content_hash": "d953b8cbb77e778b05c968f1cd15256d89cd38b6f4952f3a4c2c9e25e8bdc5e1",
       "kind": "config",
       "ref_id": "rulepack:deployment",
       "version": "dp-0.1"
@@ -218,7 +224,7 @@
     "profile_hash": "sha256:5c14d2ba8285b82385141f15b638d8496d20f1a35a38a85f5f52ce4e7314ac43",
     "prompt_version": "n/a",
     "reviewer_same_family": false,
-    "rule_pack_version": "PD-1.1+55b85e6b",
+    "rule_pack_version": "PD-1.1+d953b8cb",
     "run_id": "RUN-SYN-DP-AUDIT_RUN-1",
     "weights_sha256": null
   },
