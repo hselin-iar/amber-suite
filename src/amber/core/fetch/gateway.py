@@ -217,6 +217,13 @@ class FetchGateway:
         snapshot = snapshots.get(request.snapshot_id)
         if snapshot is None:
             return None
+        manifest = snapshot.manifest
+        if (
+            "pages" not in manifest
+            and "source_id" in manifest
+            and any(k in manifest for k in ("records_path", "path", "records", "rows"))
+        ):
+            return None
 
         def register(
             receipt: FetchReceipt, archive: bytes, body: bytes, media_type: str

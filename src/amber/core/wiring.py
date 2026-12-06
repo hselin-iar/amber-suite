@@ -474,16 +474,19 @@ def _source_policies(config_dir: Path) -> dict[str, Any]:
             if host and host not in policies:
                 storage = node.get("storage_allowed", False)
                 storage_allowed: Literal[True, False, "transient"] = (
-                    cast("Literal[True, False, 'transient']", storage)
-                    if storage in (True, False, "transient")
-                    else False
+                    "transient"
+                    if storage == "transient"
+                    else bool(storage == "snapshot" or storage is True)
                 )
-                policies[host] = SourcePolicy(
-                    host=host,
-                    source_id=source_id,
-                    automation_allowed=node.get("automation_allowed") is True,
-                    storage_allowed=storage_allowed,
-                    benchmark_allowed=node.get("benchmark_allowed") is True,
+                policies[host] = SourcePolicy.model_validate(
+                    {
+                        "host": host,
+                        "source_id": source_id,
+                        "terms_checked_at": node.get("terms_checked_at"),
+                        "automation_allowed": node.get("automation_allowed") is True,
+                        "storage_allowed": storage_allowed,
+                        "benchmark_allowed": node.get("benchmark_allowed") is True,
+                    }
                 )
         for key, child in node.items():
             if isinstance(child, dict):
