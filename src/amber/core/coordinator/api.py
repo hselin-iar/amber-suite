@@ -311,7 +311,9 @@ class Coordinator:
                             retryable=False,
                         )
                     )
-        refused = self._hooks.admit_run(request, profile, live.run_id)
+        refused = self._hooks.admit_run(
+            request, profile, live.run_id, entry_specialist=entry_specialist
+        )
         if refused is not None:
             errors.append(refused)
         try:
@@ -360,7 +362,9 @@ class Coordinator:
         )
         live.plan = _single(ref.specialist, ref.tool, child_request.task)
         # A child starts later than its parent was admitted: admit it like a top-level run.
-        refused = self._hooks.admit_run(child_request, live.profile, live.run_id)
+        refused = self._hooks.admit_run(
+            child_request, live.profile, live.run_id, entry_specialist=ref.specialist
+        )
         env = await self._execute(live, ref.specialist, [refused] if refused is not None else [])
         parent.child_runs.extend(live.fact_runs)
         return env

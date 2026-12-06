@@ -6,6 +6,7 @@ from __future__ import annotations
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -15,6 +16,7 @@ from amber.core.contract.tasks.deployment import DecisionReason, ModelEntry
 from amber.deployment import admission, deployment_hooks
 from amber.deployment.admission import PostureCache
 from amber.deployment.config import load_private_capabilities
+from amber.deployment.guard.client import SYSTEM_RUN_PREFIX
 from tests.integration.coordinator.harness import coordinator, request, tool_of, toy
 from tests.unit.deployment.dp_runtime import PROBE_SHA, Rig, build, opened_store
 from tests.unit.deployment.egress_fakes import FakeClock
@@ -60,6 +62,101 @@ async def test_pd20_blocks_not_validated_except_private_deployment(tmp_path: Pat
         assert admission.admit_node(req, rt.profile, caps, *own).allowed
         rig.clock.advance(91)  # the exemption is from PD-20 only
         assert admission.admit_run(req, rt.profile, cache, caps).rule_id == "PD-15"
+
+
+def _validated_caps(rt: Any) -> Any:
+    """The shipped capability list with one tool of `bid_leveling` validated, so PD-20 passes and
+    a node's refusal can only come from PD-15."""
+    caps = load_private_capabilities(rt.config_root / "deployment" / "private_capabilities.yaml")
+    entry = caps.specialists["bid_leveling"]
+    caps.specialists["bid_leveling"] = entry.model_copy(
+        update={"tools": {tool_of("bid_leveling"): "validated"}}
+    )
+    return caps
+
+
+@pytest.mark.asyncio
+async def test_a_run_entering_through_a_private_deployment_tool_skips_only_the_pd15_run_gate(
+    tmp_path: Path,
+) -> None:
+    async with hooked(tmp_path) as (rig, _):
+        rt = rig.rt
+        caps = _validated_caps(rt)
+        stale = PostureCache(lambda: [admission_pass()], rig.clock, 90.0)  # never refreshed
+        req = request(deployment_profile_id="private")
+        own = "private_deployment"
+        assert admission.admit_run(req, rt.profile, stale, caps, own).allowed
+        # no entry, or any other entry, is still gated
+        for entry in (None, "bid_leveling"):
+            verdict = admission.admit_run(req, rt.profile, stale, caps, entry)
+            assert (verdict.allowed, verdict.rule_id) == (False, "PD-15")
+        # the rest of admission still refuses an exempt run
+        mismatch = request(deployment_profile_id="cloud")
+        refused = admission.admit_run(mismatch, rt.profile, stale, caps, own)
+        assert refused.reason == DecisionReason.PROFILE_MISMATCH
+        policy = request(deployment_profile_id="private", task={"allowlist": ["x"]})
+        assert admission.admit_run(policy, rt.profile, stale, caps, own).rule_id == "PD-9"
+        system = req.model_copy(update={"project_id": SYSTEM_RUN_PREFIX + "X"})
+        assert admission.admit_run(system, rt.profile, stale, caps, own).rule_id == "PD-1"
+
+
+@pytest.mark.asyncio
+async def test_admit_node_applies_pd15_to_a_non_exempt_node_only_when_given_the_posture(
+    tmp_path: Path,
+) -> None:
+    async with hooked(tmp_path) as (rig, _):
+        rt = rig.rt
+        caps = _validated_caps(rt)
+        stale = PostureCache(lambda: [admission_pass()], rig.clock, 90.0)  # never refreshed
+        req = request(deployment_profile_id="private")
+        node = ("bid_leveling", tool_of("bid_leveling"))
+        assert admission.admit_node(req, rt.profile, caps, *node).allowed
+        gated = admission.admit_node(req, rt.profile, caps, *node, stale)
+        assert (gated.allowed, gated.rule_id) == (False, "PD-15")
+        exempt = ("private_deployment", "deployment.check_profile")
+        assert admission.admit_node(req, rt.profile, caps, *exempt, stale).allowed
+        await stale.refresh()
+        assert admission.admit_node(req, rt.profile, caps, *node, stale).allowed
+
+
+@pytest.mark.asyncio
+async def test_hooks_gate_the_other_nodes_of_a_run_that_skipped_the_run_gate(
+    tmp_path: Path,
+) -> None:
+    async with opened_store(tmp_path) as store:
+        rig = build(tmp_path, store)
+        try:
+            hooks = deployment_hooks(
+                rig.rt,
+                store=store,
+                requests_dir=tmp_path / "requests",
+                capabilities=_validated_caps(rig.rt),
+            )
+            profile = SimpleNamespace(id="private")
+            req = request(deployment_profile_id="private")
+            node = ("bid_leveling", tool_of("bid_leveling"))
+            # the posture cache was never refreshed, so every PD-15 gate refuses
+            plain = hooks.admit_run(req, profile, "RUN-PLAIN")  # type: ignore[arg-type]
+            assert plain is not None
+            assert "PD-15" in plain.message
+            entry = hooks.admit_run(
+                req,
+                profile,  # type: ignore[arg-type]
+                "RUN-OWN",
+                entry_specialist="private_deployment",
+            )
+            assert entry is None
+            refused = hooks.admit_node(req, profile, *node, "RUN-OWN")  # type: ignore[arg-type]
+            assert refused is not None
+            assert "PD-15" in refused.message
+            own = ("private_deployment", "deployment.check_profile")
+            assert hooks.admit_node(req, profile, *own, "RUN-OWN") is None  # type: ignore[arg-type]
+            # a run that was admitted the ordinary way is not re-gated per node
+            assert hooks.admit_node(req, profile, *node, "RUN-OTHER") is None  # type: ignore[arg-type]
+            await hooks.run_ended("RUN-OWN")
+            assert hooks.admit_node(req, profile, *node, "RUN-OWN") is None  # type: ignore[arg-type]
+        finally:
+            await rig.rt.close()
 
 
 def admission_pass() -> Any:

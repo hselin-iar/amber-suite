@@ -34,7 +34,11 @@ __all__ = [
 ]
 
 CAPABILITY_EXEMPT = "private_deployment"
-"""Exempt from PD-20 only: its tools call no model and are how a blocked stack is diagnosed."""
+"""Its tools call no model and no web source and are how a blocked stack is diagnosed. Exempt
+from PD-20, and a run that ENTERS through one is exempt from the run-start PD-15 gate (RT-06
+cannot pass until `RegistryReader` carries a snapshot manifest hash, so PD-15 would otherwise
+refuse `check_profile` and `audit_run` too). Every other node of such a run is still gated by
+PD-15 in `admit_node`; PD-1, PD-9, PD-11, the profile and the web mode still apply."""
 CAPABILITY_MESSAGE = "private_capability_not_validated"
 _ZERO_SHA = "0" * 64
 
@@ -120,9 +124,11 @@ def admit_run(
     profile: LoadedProfile,
     posture: PostureCache,
     caps: PrivateCapabilities,
+    entry_specialist: str | None = None,
 ) -> Admission:
     """The first rule that refuses the run, else allowed. PD-20 is per node (`admit_node`):
-    `Request` names no specialist or tool."""
+    `Request` names no specialist or tool. `entry_specialist` is the first node's; only
+    `CAPABILITY_EXEMPT` skips the PD-15 gate here (see there), and `None` never does."""
     key = pd.refuse_policy_edit(request.task)
     if key is not None:
         return _blocked(
@@ -148,7 +154,7 @@ def admit_run(
             reason=DecisionReason.WEB_MODE_FORBIDDEN,
             field="/mode",
         )
-    if profile.file.kind != "private":
+    if profile.file.kind != "private" or entry_specialist == CAPABILITY_EXEMPT:
         return Admission(allowed=True)
     gate = pd.pd15_posture_gate(posture.results())
     if gate is not None:
@@ -162,9 +168,12 @@ def admit_node(
     caps: PrivateCapabilities,
     specialist: str,
     tool: str,
+    posture: PostureCache | None = None,
 ) -> Admission:
     """One node of an admitted run: PD-9 on its task (a handoff's task comes from a specialist),
-    then PD-20 in `private`."""
+    then PD-20 in `private`, then PD-15 when `posture` is given: it is, for a run that skipped
+    the run-start gate by entering through a `CAPABILITY_EXEMPT` tool, for each node that is not
+    itself exempt."""
     key = pd.refuse_policy_edit(request.task)
     if key is not None:
         return _blocked(
@@ -182,6 +191,10 @@ def admit_node(
             rule_id="PD-20",
             reason=DecisionReason.CAPABILITY_NOT_VALIDATED,
         )
+    if profile.file.kind == "private" and posture is not None and specialist != CAPABILITY_EXEMPT:
+        gate = pd.pd15_posture_gate(posture.results())
+        if gate is not None:
+            return _blocked(f"{gate[0]}: {gate[1]}", rule_id=gate[0])
     return Admission(allowed=True)
 
 
