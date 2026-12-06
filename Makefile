@@ -1,5 +1,5 @@
 # Amber Specialist Suite. Targets named in DOC4.md §4.3/§4.4.
-# Built: setup, test, gates, schemas, test-contract, test-integration, test-seams, demo, db-upgrade, gen, eval, eval-sealed, ui, ui-api, ui-demo-run, ui-check, ui-e2e, private-build, private-up, private-down, private-check, private-egress-rule, redteam. private-proof and private-parity (A13) refuse a decision report on macOS; private-smoke (A13) exits non-zero until its step lands.
+# Built: setup, test, gates, schemas, test-contract, test-integration, test-seams, demo, db-upgrade, gen, eval, eval-sealed, ui, ui-api, ui-demo-run, ui-check, ui-e2e, private-build, private-up, private-down, private-check, private-egress-rule, redteam, private-proof, private-smoke, private-parity. A13 targets refuse a decision report on macOS.
 
 SHELL := /bin/bash
 .SHELLFLAGS := -eu -o pipefail -c
@@ -8,7 +8,7 @@ RUN := $(UV) run --frozen
 PY ?= $(RUN) python
 
 .PHONY: setup test gates schemas test-contract test-integration test-seams eval eval-sealed \
-        gen ui ui-api ui-demo-run ui-check ui-install ui-e2e demo db-upgrade lt-select-pool \
+        gen gen-hero ui ui-api ui-demo-run ui-check ui-install ui-e2e demo db-upgrade lt-select-pool \
         private-build private-up private-down private-check private-proof private-smoke private-parity \
         private-egress-rule redteam
 
@@ -18,6 +18,10 @@ endef
 
 setup:
 	$(UV) sync --frozen
+	$(RUN) python -m amber.generator.hero --out fixtures/hero --seed 2026
+
+gen-hero:
+	$(RUN) python -m amber.generator.hero --out fixtures/hero --seed 2026
 
 test:
 	$(RUN) pytest
@@ -145,8 +149,16 @@ else
 	@if [ -z "$(DURATION)" ]; then echo "make $@: needs DURATION=<seconds> covering the network-off run" >&2; exit 2; fi
 	deploy/proof/capture_linux.sh --duration "$(DURATION)"
 endif
+# GPU smoke screening (A13; DOC3-private_deployment §P.3.13). Requires pinned candidates &
+# protocol.lock on a Linux/WSL NVIDIA host; DRY_RUN=1 prints the readiness summary and shortlist.
 private-smoke:
-	$(not_built_a13)
+	@if [ "$$(uname -s)" = Darwin ]; then echo "make $@: DEV MODE (macOS): no decision report is written on this host" >&2; fi
+ifdef DRY_RUN
+	$(PY) -m amber.deployment.cli smoke --dry-run --no-require-lock --host-os "$$(uname -s)"
+else
+	@if [ "$$(uname -s)" = Darwin ]; then exit 2; fi
+	$(PY) -m amber.deployment.cli smoke --register
+endif
 # Compare step of the parity run (A13 row 16). The two eval runs (cloud with BYOK keys, private on
 # the reference box GPU) are produced by `make eval` there; this target never starts or fakes them.
 # DRY_RUN=1 compares the recorded synthetic fixtures and writes no report.

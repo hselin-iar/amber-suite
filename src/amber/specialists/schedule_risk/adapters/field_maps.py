@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+from dataclasses import replace
 from typing import Literal
 
 from amber.core.contract.tasks.schedule_risk import (
@@ -10,8 +12,10 @@ from amber.core.contract.tasks.schedule_risk import (
     ProgressedMode,
     TotalFloatMode,
 )
+from amber.specialists.schedule_risk.models import Activity, Relationship
 
 __all__ = [
+    "classify_mspdi_milestones",
     "map_mspdi_constraint",
     "map_mspdi_rel_type",
     "map_progressed_mode",
@@ -95,7 +99,7 @@ def map_xer_activity_type(
     raw: str | None,
 ) -> Literal["task", "start_milestone", "finish_milestone", "loe", "wbs_summary"]:
     key = (raw or "").strip().upper()
-    if key == "TT_MILE":
+    if key in {"TT_MILE", "TT_STARTMILE"}:
         return "start_milestone"
     if key == "TT_FINMILE":
         return "finish_milestone"
@@ -133,3 +137,14 @@ def map_total_float_mode(raw: str | None) -> TotalFloatMode:
     if "small" in key or "min" in key:
         return TotalFloatMode.smallest
     return TotalFloatMode.finish
+
+
+def classify_mspdi_milestones(
+    activities: dict[str, Activity], relationships: Sequence[Relationship]
+) -> None:
+    """Refine MSPDI root milestones with successors and no predecessors to `start_milestone`."""
+    has_pred = {rel.succ_ref for rel in relationships}
+    has_succ = {rel.pred_ref for rel in relationships}
+    for ref, act in list(activities.items()):
+        if act.activity_type == "finish_milestone" and ref not in has_pred and ref in has_succ:
+            activities[ref] = replace(act, activity_type="start_milestone")

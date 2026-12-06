@@ -304,3 +304,30 @@ def test_checker_is_offline_pinned_and_runs_the_standalone_service() -> None:
     assert cmd[:2] == ["bash", "-c"]
     assert "probe.sh --watch-pid $$ &" in cmd[2]
     assert "exec python /app/checker_service.py --host 0.0.0.0 --port 8081" in cmd[2]
+
+
+def test_checker_bakes_one_weights_hash_and_reverifies_it_at_start() -> None:
+    build = _stages("checker")[0].text
+    assert "COPY src/amber/deployment/local/weights_manifest.py /app/weights_manifest.py" in build
+    assert "python /app/weights_manifest.py" in build
+    assert "--write-manifest /models/minicheck/WEIGHTS.manifest" in build
+    assert "> /models/minicheck/WEIGHTS.sha256" in build
+    final = _final("checker")
+    copies = [ln for ln in final.lines if ln.upper().startswith("COPY ")]
+    assert any("weights_manifest.py" in c and "/app/" in c for c in copies)
+    assert any("checker-entrypoint.sh" in c and "probe.sh" in c for c in copies)
+    assert _exec_form(final, "ENTRYPOINT") == ["/usr/local/bin/checker-entrypoint.sh"]
+    assert "USER 10001:10001" in final.text
+    script = (IMAGES / "checker-entrypoint.sh").read_text(encoding="utf-8")
+    assert "/app/weights_manifest.py" in script
+    assert 'BAKED="$CACHE_DIR/WEIGHTS.sha256"' in script
+    for var in (
+        "PROBE_WEIGHTS_FILE",
+        "PROBE_WEIGHTS_SHA256",
+        "PROBE_WEIGHTS_SIZE",
+        "PROBE_WEIGHTS_MTIME",
+        "PROBE_WEIGHTS_MATCH=1",
+        "PROBE_WEIGHTS_MATCH=0",
+    ):
+        assert var in script, var
+    assert script.rstrip().endswith('exec "$@"')
