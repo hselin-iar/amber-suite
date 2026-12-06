@@ -503,12 +503,11 @@ def test_ipv6_default_route_reaches_rt02(probes: Host, v6: str | None, default_r
 # --- Makefile (A13 targets) ------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("target", ["private-smoke"])
 @pytest.mark.parametrize("os_name", ["Darwin", "Linux"])
-def test_a13_targets_are_not_built(tmp_path: Path, target: str, os_name: str) -> None:
+def test_private_smoke_dry_run_and_refusals(tmp_path: Path, os_name: str) -> None:
     host = Host(tmp_path, os_name)
-    proc = subprocess.run(
-        ["make", "-s", target],
+    dry = subprocess.run(
+        ["make", "-s", "private-smoke", "DRY_RUN=1", f"PY={sys.executable}"],
         cwd=REPO_ROOT,
         env=host.env,
         capture_output=True,
@@ -516,9 +515,23 @@ def test_a13_targets_are_not_built(tmp_path: Path, target: str, os_name: str) ->
         check=False,
         timeout=60,
     )
-    assert proc.returncode != 0
-    assert "not built (step A13)" in proc.stderr
-    assert ("no decision report is written" in proc.stderr) is (os_name == "Darwin")
+    assert dry.returncode == 0, dry.stderr
+    assert '"dry_run": true' in dry.stdout
+    assert "DRY RUN" in dry.stderr
+    assert ("no decision report is written" in dry.stderr) is (os_name == "Darwin")
+
+    live = subprocess.run(
+        ["make", "-s", "private-smoke", f"PY={sys.executable}"],
+        cwd=REPO_ROOT,
+        env=host.env,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+    assert live.returncode != 0
+    assert ("no decision report is written" in live.stderr) is (os_name == "Darwin")
+    assert ("protocol.lock is missing" in live.stderr) is (os_name == "Linux")
 
 
 @pytest.mark.parametrize("os_name", ["Darwin", "Linux"])
