@@ -158,6 +158,9 @@ class ReviewItem(_Frozen):
     """Payload fields known before the model answers (consistency row, memo ids, pair ids)."""
     window: int = 0
     """Pages either side of a cited page that `read_page` may open (rule pack `page_window`)."""
+    span_tokens: int | None = None
+    """Private profile: the span budget per trial (tokens, estimated as chars/4) that the brief
+    and `read_page` text are trimmed to; None = no trim (cloud)."""
 
     @property
     def target_ids(self) -> list[str]:
@@ -198,6 +201,15 @@ class ItemSession:
     second_answers: dict[str, str] = field(default_factory=lambda: dict[str, str]())
     second_cut: bool = False
     """The item's budget had no tool call left for the second trial."""
+    span_left: int | None = None
+    """Private: span tokens left in this trial for the brief and `read_page` (None = the trial has
+    not drawn yet; `tools.start_trial` resets it)."""
+    brief_spans: list[Span] | None = None
+    """Private: the spans this trial's brief shows (drawn from the budget once per trial)."""
+    unavailable: bool = False
+    """RC-18: the item's unit ended on MODEL_UNAVAILABLE before it submitted."""
+    second_unavailable: bool = False
+    """RC-18: the second trial's call ended on MODEL_UNAVAILABLE."""
     signal: Any = None
     """`checker.CheckerRun` of the second signal (RC-19/RC-20), when the checker was consulted."""
     signal_skip: str | None = None

@@ -1,0 +1,53 @@
+# syntax=docker/dockerfile:1.7
+# llm: llama-server with CUDA + llguidance (DOC3-private_deployment §P.3.11). linux/amd64 only
+# (the reference box); macOS dev mode runs llama.cpp natively instead (deploy/private.macos.yml).
+# Build on a connected host: docker compose -f deploy/private.yml build llm
+# Stage 1 holds git, cmake, compilers and Rust; stage 2 holds the binary, bash and the two scripts:
+# no curl, wget, compiler or package manager (E2).
+
+FROM nvidia/cuda:12.9.2-devel-ubuntu24.04@sha256:16656a1ef115bca9e1f820c6349876f1486d2b3c9a0e615773799fe402960dc5 AS build
+ARG LLAMA_CPP_TAG=b12981
+ARG LLAMA_CPP_COMMIT=df636cd876f25b5be76f37db0f40e37a42d5ca5b
+ARG RUSTUP_VERSION=1.29.3
+ARG RUSTUP_SHA256=b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55
+ARG RUST_TOOLCHAIN=1.100.1
+# Empty: llama.cpp's own default CUDA architecture list; set e.g. "86;89" to shorten the build.
+ARG CUDA_ARCHITECTURES=""
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends build-essential cmake git ca-certificates curl \
+    && rm -rf /var/lib/apt/lists/*
+ENV RUSTUP_HOME=/opt/rustup CARGO_HOME=/opt/cargo PATH=/opt/cargo/bin:${PATH}
+RUN curl -fsSLo /tmp/rustup-init "https://static.rust-lang.org/rustup/archive/${RUSTUP_VERSION}/x86_64-unknown-linux-gnu/rustup-init" \
+    && echo "${RUSTUP_SHA256}  /tmp/rustup-init" | sha256sum -c - \
+    && chmod +x /tmp/rustup-init \
+    && /tmp/rustup-init -y --no-modify-path --profile minimal --default-toolchain "${RUST_TOOLCHAIN}" \
+    && rm /tmp/rustup-init
+WORKDIR /src
+RUN git clone --depth 1 --branch "${LLAMA_CPP_TAG}" https://github.com/ggml-org/llama.cpp.git \
+    && test "$(git -C llama.cpp rev-parse HEAD)" = "${LLAMA_CPP_COMMIT}"
+WORKDIR /src/llama.cpp
+# Static llama libraries (one binary to copy); no OpenMP (no libgomp in the runtime image); no
+# HTTPS client and no prebuilt web UI download; libcuda resolves at run time (driver stub).
+RUN cmake -B build -DCMAKE_BUILD_TYPE=Release -DGGML_CUDA=ON -DLLAMA_LLGUIDANCE=ON -DGGML_NATIVE=OFF \
+        -DGGML_OPENMP=OFF -DBUILD_SHARED_LIBS=OFF -DLLAMA_OPENSSL=OFF -DLLAMA_BUILD_UI=OFF \
+        -DLLAMA_USE_PREBUILT_UI=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF \
+        -DCMAKE_EXE_LINKER_FLAGS=-Wl,--allow-shlib-undefined \
+        ${CUDA_ARCHITECTURES:+-DCMAKE_CUDA_ARCHITECTURES=${CUDA_ARCHITECTURES}} \
+    && cmake --build build --config Release --target llama-server -j"$(nproc)"
+
+FROM nvidia/cuda:12.9.2-runtime-ubuntu24.04@sha256:6d2a0dabc50c3bf14d27fc66822b6b1f94a325807ace17bd1997762307790587 AS runtime
+ARG LLAMA_CPP_TAG=b12981
+ARG LLAMA_CPP_COMMIT=df636cd876f25b5be76f37db0f40e37a42d5ca5b
+LABEL org.opencontainers.image.title="amber-llm" \
+      org.opencontainers.image.version="llama.cpp-${LLAMA_CPP_TAG}" \
+      org.opencontainers.image.revision="${LLAMA_CPP_COMMIT}"
+COPY --from=build /src/llama.cpp/build/bin/llama-server /usr/local/bin/llama-server
+COPY --chmod=0755 deploy/images/llm-entrypoint.sh deploy/images/probe.sh /usr/local/bin/
+# A user for the server, then remove the package manager from the final image (E2).
+RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin amber \
+    && rm -rf /usr/bin/apt* /usr/bin/dpkg* /usr/lib/apt /var/lib/apt /var/cache/apt /etc/apt
+# Some hosts mount the driver libraries here (as the upstream llama.cpp CUDA image notes).
+ENV LD_LIBRARY_PATH=/usr/local/nvidia/lib64:/usr/local/nvidia/lib:${LD_LIBRARY_PATH}
+USER 10001:10001
+EXPOSE 8080
+ENTRYPOINT ["/usr/local/bin/llm-entrypoint.sh"]

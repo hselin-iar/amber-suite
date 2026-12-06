@@ -136,10 +136,12 @@ class VerifierContext:
 
 
 def evidence_kind(ev: Evidence) -> EvidenceKind:
-    if ev.tier == EvidenceTier.COMPUTED or ev.side == EvidenceSide.COMPUTED:
-        return "computed"
+    # System tiers first: SYS- evidence carries side="computed" (DOC3 §P.2.4, CR-01) but
+    # is resolved through the artefact hook, not re-run as a calc.
     if ev.tier in _SYSTEM_TIERS or (ev.document_id or "").startswith("SYS-"):
         return "system"
+    if ev.tier == EvidenceTier.COMPUTED or ev.side == EvidenceSide.COMPUTED:
+        return "computed"
     if ev.tier == EvidenceTier.REGISTRY or ev.side == EvidenceSide.REGISTRY:
         return "registry"
     if ev.document_id is not None:

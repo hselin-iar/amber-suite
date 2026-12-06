@@ -1,6 +1,6 @@
 [importlinter]
 root_package = amber
-include_external_packages = False
+include_external_packages = True
 
 # DOC3-overall §3.0 Dependency Rule: contract and domain import nothing from infrastructure.
 [importlinter:contract:contract-domain-pure]
@@ -185,3 +185,78 @@ forbidden_modules =
     amber.core.verifier
     amber.core.evidence
     amber.core.ingest
+
+# DOC3-schedule_delivery_risk §P.12 (B2): domain/rules do not import adapters or tools;
+# adapters do not import rules.
+[importlinter:contract:schedule_risk-layers]
+name = schedule_risk domain and rules do not import adapters or tools; adapters do not import rules
+type = forbidden
+allow_indirect_imports = True
+source_modules =
+    amber.specialists.schedule_risk.domain
+    amber.specialists.schedule_risk.rules
+forbidden_modules =
+    amber.specialists.schedule_risk.adapters
+    amber.specialists.schedule_risk.tools
+
+[importlinter:contract:schedule_risk-adapters-no-rules]
+name = schedule_risk adapters do not import rules
+type = forbidden
+allow_indirect_imports = True
+source_modules =
+    amber.specialists.schedule_risk.adapters
+forbidden_modules =
+    amber.specialists.schedule_risk.rules
+
+[importlinter:contract:schedule_risk-jpype-adapter-only]
+name = only schedule_risk adapters.jvm imports jpype
+type = forbidden
+source_modules =
+    amber
+forbidden_modules =
+    jpype
+    jpype1
+ignore_imports =
+    amber.specialists.schedule_risk.adapters.jvm -> jpype
+    amber.specialists.schedule_risk.adapters.jvm -> jpype1
+unmatched_ignore_imports_alerting = none
+
+# DOC3-private_deployment §P.3.11 (A12 12c): the checker service runs as a standalone file in its
+# own image (stdlib + MiniCheck), so it imports nothing from amber. A contract cannot forbid the
+# module's own ancestor amber.deployment, so tests/unit/deployment/test_checker_service.py checks
+# the source for any `amber` import and loads the file standalone.
+[importlinter:contract:checker-service-standalone]
+name = deployment.local.checker_service imports nothing from amber
+type = forbidden
+source_modules =
+    amber.deployment.local.checker_service
+forbidden_modules =
+    amber.core
+    amber.specialists
+    amber.servers
+    amber.generator
+    amber.eval
+
+# DOC3-private_deployment §P.12 (A12 12d): the deployment layer never imports a specialist
+# (specialists add their own config/egress_manifests/<id>.yaml instead).
+[importlinter:contract:deployment-no-specialists]
+name = amber.deployment never imports amber.specialists
+type = forbidden
+source_modules =
+    amber.deployment
+forbidden_modules =
+    amber.specialists
+
+# DOC3-private_deployment §P.12 (A12 12d-1): core.wiring is the one core module that receives the
+# deployment runtime (it injects the guarded client and call contexts into core/llm and
+# core/fetch); every other core module stays free of amber.deployment.
+[importlinter:contract:core-deployment-only-via-wiring]
+name = core imports amber.deployment only from core.wiring
+type = forbidden
+source_modules =
+    amber.core
+forbidden_modules =
+    amber.deployment
+ignore_imports =
+    amber.core.wiring -> amber.deployment
+    amber.core.wiring -> amber.deployment.runtime

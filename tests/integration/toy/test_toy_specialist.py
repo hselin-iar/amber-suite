@@ -5,14 +5,23 @@ from __future__ import annotations
 import asyncio
 from decimal import Decimal
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, ClassVar
 
 import pytest
 
-from amber.core.agent.pipeline import GateEffect, PipelineSpec, Step, UnitState, current_phase
+from amber.core.agent.pipeline import (
+    CoreOutcome,
+    GateEffect,
+    PipelineSpec,
+    Step,
+    UnitResult,
+    UnitState,
+    current_phase,
+)
 from amber.core.contract.base import StrictModel
 from amber.core.contract.envelope import Envelope
 from amber.core.contract.registries import ErrorCode
+from amber.core.llm.errors import ModelUnavailable
 from amber.core.specialist import DEFAULT_PHASE, BaseSpecialist, CorePlan, Phase, RunContext
 from amber.core.tools.base import ToolSet
 from tests.integration.toy.toy import (
@@ -214,6 +223,89 @@ def test_units_respect_max_parallel_units() -> None:
     units = [e.payload["unit_id"] for e in h.sink.events if e.kind == "step.started"]
     # with one slot the first unit finishes all four steps before the second starts
     assert units == [SCOPE_A] * 4 + [SCOPE_B] * 4
+
+
+class DownUnitToy(UnitToySpecialist):
+    """Unit SCOPE_B's model is down: its first step raises ModelUnavailable."""
+
+    def __init__(self) -> None:
+        super().__init__({SCOPE_A: 3, SCOPE_B: 3})
+        self.units: list[UnitResult] = []
+
+    def pipeline(self, tool: str) -> PipelineSpec:
+        def down(ctx: RunContext, state: UnitState) -> None:
+            if state.unit_id == SCOPE_B:
+                raise ModelUnavailable("reviewer: local model is down", retryable=True)
+
+        base = super().pipeline(tool)
+        return PipelineSpec(steps=(Step("down", down), *base.steps))
+
+    async def post_core(self, tool: str, outcome: CoreOutcome, ctx: RunContext) -> CoreOutcome:
+        self.units = list(outcome.units)
+        return await super().post_core(tool, outcome, ctx)
+
+
+class IsolatingDownUnitToy(DownUnitToy):
+    isolate_model_unavailable: ClassVar[bool] = True
+
+
+def test_a_unit_model_unavailable_without_isolation_is_model_unavailable_not_other() -> None:
+    h = make_context({"label": "x"})
+    env = run(DownUnitToy(), h)
+    assert env.status == "error"
+    (error,) = env.errors
+    assert (error.code, error.retryable) == (ErrorCode.MODEL_UNAVAILABLE, True)
+    assert error.message.startswith("ModelUnavailable: reviewer: local model is down")
+
+
+def test_isolated_model_unavailable_ends_only_that_unit() -> None:
+    h = make_context({"label": "x"})
+    toy = IsolatingDownUnitToy()
+    env = run(toy, h)
+    # the sibling ran to the end and its finding is released; the run is partial, never a silent
+    # complete, and carries the unit's MODEL_UNAVAILABLE once
+    assert env.status == "partial", env.errors
+    assert [f.values[0].value for f in env.findings] == ["rated 480 V"]
+    (error,) = env.errors
+    assert (error.code, error.retryable) == (ErrorCode.MODEL_UNAVAILABLE, True)
+    by_unit = {u.unit_id: u for u in toy.units}
+    assert by_unit[SCOPE_A].status == "complete"
+    down = by_unit[SCOPE_B]
+    assert down.status == "unavailable"
+    assert down.error is not None
+    assert (down.error.code, down.error.retryable) == (ErrorCode.MODEL_UNAVAILABLE, True)
+
+
+class TwoDownUnitToy(IsolatingDownUnitToy):
+    """Both units' model is down with the same message."""
+
+    def pipeline(self, tool: str) -> PipelineSpec:
+        def down(ctx: RunContext, state: UnitState) -> None:
+            raise ModelUnavailable("reviewer: local model is down", retryable=True)
+
+        base = super().pipeline(tool)
+        return PipelineSpec(steps=(Step("down", down), *base.steps[1:]))
+
+
+def test_every_isolated_unit_unavailable_is_abstained_with_one_error() -> None:
+    env = run(TwoDownUnitToy(), make_context({"label": "x"}))
+    assert env.status == "abstained"  # partial with nothing verified to release
+    assert [e.code for e in env.errors] == [ErrorCode.MODEL_UNAVAILABLE]
+
+
+class PresetDownUnitToy(IsolatingDownUnitToy):
+    """A specialist that handles the outage itself and presets the status (as RC-18 does)."""
+
+    async def post_core(self, tool: str, outcome: CoreOutcome, ctx: RunContext) -> CoreOutcome:
+        outcome = await super().post_core(tool, outcome, ctx)
+        outcome.status = "needs_human"
+        return outcome
+
+
+def test_a_preset_status_still_wins_over_the_unavailable_partial() -> None:
+    env = run(PresetDownUnitToy(), make_context({"label": "x"}))
+    assert env.status == "needs_human"
+    assert [e.code for e in env.errors] == [ErrorCode.MODEL_UNAVAILABLE]
 
 
 # --- run provenance (R10) -------------------------------------------------------------------------

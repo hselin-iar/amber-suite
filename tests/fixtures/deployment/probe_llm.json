@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "service": "llm",
+  "ts": "2026-12-04T10:00:00Z",
+  "default_route": false,
+  "egress_unreachable": true,
+  "dns_blocked": true,
+  "env_present": {"MODEL_FILE": true, "MODEL_SHA256": true, "CTX_TOKENS": true},
+  "ok": true,
+  "gpu": [],
+  "weights": {
+    "file": "model.gguf",
+    "size": 4,
+    "mtime": 1796378400,
+    "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+    "match": true
+  }
+}

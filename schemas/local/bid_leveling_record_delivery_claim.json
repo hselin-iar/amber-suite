@@ -1,0 +1,112 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "bidder_id": {
+      "title": "Bidder Id",
+      "type": "string"
+    },
+    "clock_phrase": {
+      "enum": [
+        "ARO",
+        "after_approved_drawings",
+        "after_release",
+        "unspecified"
+      ],
+      "title": "Clock Phrase",
+      "type": "string"
+    },
+    "clock_phrase_evidence_id": {
+      "title": "Clock Phrase Evidence Id",
+      "type": "string"
+    },
+    "delivery_evidence_id": {
+      "title": "Delivery Evidence Id",
+      "type": "string"
+    },
+    "end_class": {
+      "default": "delivered",
+      "enum": [
+        "ex_works_ship",
+        "delivered",
+        "other"
+      ],
+      "title": "End Class",
+      "type": "string"
+    },
+    "evidence_ids": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Evidence Ids",
+      "type": "array"
+    },
+    "firmness": {
+      "default": "estimate",
+      "enum": [
+        "firm",
+        "estimate",
+        "subject_to_confirmation"
+      ],
+      "title": "Firmness",
+      "type": "string"
+    },
+    "quote_date": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Quote Date"
+    },
+    "valid_until": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Valid Until"
+    },
+    "weeks_high": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "title": "Weeks High"
+    },
+    "weeks_low": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "title": "Weeks Low"
+    }
+  },
+  "required": [
+    "bidder_id",
+    "weeks_low",
+    "weeks_high",
+    "clock_phrase",
+    "delivery_evidence_id",
+    "clock_phrase_evidence_id",
+    "evidence_ids"
+  ],
+  "title": "RecordDeliveryClaimArgs",
+  "type": "object"
+}

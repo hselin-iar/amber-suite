@@ -524,6 +524,7 @@ egress_log = Table(
     Column("model_id", String),
     Column("profile_hash", String),
     Column("latency_ms", Integer),
+    Column("channel", String),
     Index(None, "run_id"),
 )
 """Hash-chained (CR private_deployment-02); append-only like human_decision."""
@@ -619,8 +620,10 @@ lt_quote_staging = Table(
 from amber.core.store import (  # noqa: E402
     schema_bid_leveling,  # noqa: F401  # pyright: ignore[reportUnusedImport]
     schema_compliance,  # noqa: F401  # pyright: ignore[reportUnusedImport]
+    schema_deployment,  # noqa: F401  # pyright: ignore[reportUnusedImport]
     schema_prequal,  # noqa: F401  # pyright: ignore[reportUnusedImport]
     schema_product_discovery,  # noqa: F401  # pyright: ignore[reportUnusedImport]
     schema_reviewer,  # noqa: F401  # pyright: ignore[reportUnusedImport]
+    schema_schedule_risk,  # noqa: F401  # pyright: ignore[reportUnusedImport]
     schema_vendor_discovery,  # noqa: F401  # pyright: ignore[reportUnusedImport]
 )

@@ -1,0 +1,79 @@
+# syntax=docker/dockerfile:1.7
+# checker: CPU-only MiniCheck service on core:8081 (DOC3-private_deployment §P.3.11,
+# DOC3-reviewer_challenger §P.12). Code: Apache-2.0; weights MiniCheck-Flan-T5-Large: MIT (model
+# card, copied into the image). Weights and NLTK data are baked at build; nothing is fetched at
+# run time. Build on a connected host: docker compose -f deploy/private.yml build checker
+
+FROM python:3.12.16-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS build
+ARG TORCH_VERSION=2.15.0
+ARG TRANSFORMERS_VERSION=4.57.6
+ARG ACCELERATE_VERSION=1.16.0
+ARG NLTK_VERSION=3.10.4
+ARG NUMPY_VERSION=2.5.5
+ARG TQDM_VERSION=4.70.1
+# Main transitive deps of transformers 4.57.6, pinned (versions only, no hashes); this set
+# resolved for linux x86_64 and aarch64 with uv pip compile on 2026-12-04.
+ARG HUGGINGFACE_HUB_VERSION=0.36.2
+ARG TOKENIZERS_VERSION=0.22.2
+ARG SAFETENSORS_VERSION=0.8.0
+ARG REGEX_VERSION=2026.12.2
+ARG REQUESTS_VERSION=2.34.2
+ARG MINICHECK_COMMIT=b58b9fa69acbd1015ec970fa65dd752413a053d2
+ARG MINICHECK_MODEL_REPO=lytang/MiniCheck-Flan-T5-Large
+ARG MINICHECK_MODEL_REVISION=96eafd01cee2d16cf81aaa2fb226b14f422a37b3
+ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends git ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+RUN python -m venv /opt/venv
+ENV PATH=/opt/venv/bin:${PATH}
+# CPU torch from the PyTorch index; minicheck without its deps (datasets, pandas, openai are not
+# imported by the flan-t5 path; vllm is only for the 7B models, which are rejected).
+RUN pip install --index-url https://download.pytorch.org/whl/cpu "torch==${TORCH_VERSION}" \
+    && pip install "transformers==${TRANSFORMERS_VERSION}" "accelerate==${ACCELERATE_VERSION}" \
+        "nltk==${NLTK_VERSION}" "numpy==${NUMPY_VERSION}" "tqdm==${TQDM_VERSION}" \
+        "huggingface_hub==${HUGGINGFACE_HUB_VERSION}" "tokenizers==${TOKENIZERS_VERSION}" \
+        "safetensors==${SAFETENSORS_VERSION}" "regex==${REGEX_VERSION}" "requests==${REQUESTS_VERSION}" \
+    && pip install --no-deps "minicheck @ git+https://github.com/Liyan06/MiniCheck.git@${MINICHECK_COMMIT}"
+# Weights at a pinned revision into the cache layout MiniCheck reads (cache_dir=/models/minicheck);
+# refs/main points at that revision so an offline from_pretrained(revision="main") resolves it.
+RUN python - <<'PY'
+import os
+from pathlib import Path
+
+import nltk
+from huggingface_hub import snapshot_download
+
+repo = os.environ["MINICHECK_MODEL_REPO"]
+rev = os.environ["MINICHECK_MODEL_REVISION"]
+cache = Path("/models/minicheck")
+path = Path(snapshot_download(
+    repo_id=repo, revision=rev, cache_dir=cache,
+    allow_patterns=["README.md", "config.json", "generation_config.json", "added_tokens.json",
+                    "special_tokens_map.json", "spiece.model", "tokenizer.json",
+                    "tokenizer_config.json", "pytorch_model.bin"],
+))
+assert path.name == rev, (path, rev)
+refs = cache / ("models--" + repo.replace("/", "--")) / "refs"
+refs.mkdir(parents=True, exist_ok=True)
+(refs / "main").write_text(rev)
+(cache / "MODEL_CARD.md").write_text((path / "README.md").read_text())
+assert nltk.download("punkt_tab", download_dir="/models/nltk_data", raise_on_error=True)
+PY
+
+FROM python:3.12.16-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS runtime
+RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin amber
+COPY --from=build /opt/venv /opt/venv
+COPY --from=build /models /models
+COPY src/amber/deployment/local/checker_service.py /app/checker_service.py
+COPY --chmod=0755 deploy/images/probe.sh /usr/local/bin/probe.sh
+ENV PATH=/opt/venv/bin:${PATH} PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \
+    HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 HF_DATASETS_OFFLINE=1 HF_HUB_DISABLE_TELEMETRY=1 \
+    HF_HUB_DISABLE_UPDATE_CHECK=1 HF_HUB_DISABLE_IMPLICIT_TOKEN=1 DO_NOT_TRACK=1 \
+    HF_HOME=/tmp/hf NLTK_DATA=/models/nltk_data \
+    CHECKER_MODEL=flan-t5-large CHECKER_CACHE_DIR=/models/minicheck \
+    PROBE_SERVICE=checker PROBE_REQUIRED_ENV="HF_HUB_OFFLINE TRANSFORMERS_OFFLINE"
+USER 10001:10001
+EXPOSE 8081
+# The self-probe loop runs beside the service and stops with it ($$ becomes python's pid on exec).
+CMD ["bash", "-c", "probe.sh --watch-pid $$ & exec python /app/checker_service.py --host 0.0.0.0 --port 8081"]

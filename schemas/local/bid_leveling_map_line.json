@@ -1,0 +1,119 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "agreement": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "default": "1.0",
+      "title": "Agreement"
+    },
+    "baseline_line_id": {
+      "title": "Baseline Line Id",
+      "type": "string"
+    },
+    "bid_line_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Bid Line Ids",
+      "type": "array"
+    },
+    "bidder_id": {
+      "title": "Bidder Id",
+      "type": "string"
+    },
+    "evidence_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Evidence Ids",
+      "type": "array"
+    },
+    "included_qty": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Included Qty"
+    },
+    "qty_unit": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Qty Unit"
+    },
+    "required_qty": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Required Qty"
+    },
+    "status": {
+      "enum": [
+        "included",
+        "excluded",
+        "silent",
+        "conditional",
+        "alternate",
+        "priced_differently"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "sweep_log_ref": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Sweep Log Ref"
+    },
+    "term_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Term Ids",
+      "type": "array"
+    }
+  },
+  "required": [
+    "baseline_line_id",
+    "bidder_id",
+    "status"
+  ],
+  "title": "MapLineArgs",
+  "type": "object"
+}
