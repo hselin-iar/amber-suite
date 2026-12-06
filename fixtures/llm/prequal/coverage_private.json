@@ -1,0 +1,156 @@
+{
+  "format": "amber.llm.replay/1",
+  "interactions": [
+    {
+      "request": {
+        "body": {
+          "messages": [
+            {
+              "content": "Report only explicit claims-made coverage terms. Copy each supporting evidence ID and its policy line. Do not decide coverage requirements.",
+              "role": "system"
+            },
+            {
+              "content": "[{\"policy_line\": \"gl\", \"term\": \"Claims-made\", \"evidence_id\": \"E-PPSLIGM2YKZTKANIN3KOSPAGL5\"}]",
+              "role": "user"
+            }
+          ],
+          "model": "local-mid-q4",
+          "temperature": 0
+        },
+        "method": "POST",
+        "path": "/v1/chat/completions"
+      },
+      "response": {
+        "body": {
+          "choices": [
+            {
+              "finish_reason": "stop",
+              "index": 0,
+              "message": {
+                "content": "Found claims-made trigger on gl line backed by E-PPSLIGM2YKZTKANIN3KOSPAGL5.",
+                "role": "assistant"
+              }
+            }
+          ],
+          "created": 0,
+          "id": "chatcmpl-1",
+          "model": "local-mid-q4",
+          "object": "chat.completion",
+          "usage": {
+            "completion_tokens": 7,
+            "prompt_tokens": 11,
+            "total_tokens": 18
+          }
+        },
+        "content_type": "application/json",
+        "status": 200
+      }
+    },
+    {
+      "request": {
+        "body": {
+          "chat_template_kwargs": {
+            "enable_thinking": false
+          },
+          "messages": [
+            {
+              "content": "You convert notes into JSON. Use only facts stated in the notes. Do not add values that the notes do not state; use null where the schema allows it. Reply with the JSON object only.",
+              "role": "system"
+            },
+            {
+              "content": "JSON Schema:\n{\"additionalProperties\": false, \"properties\": {\"claims\": {\"items\": {\"additionalProperties\": false, \"properties\": {\"evidence_ids\": {\"items\": {\"type\": \"string\"}, \"minItems\": 1, \"title\": \"Evidence Ids\", \"type\": \"array\"}, \"issue\": {\"const\": \"claims_made_trigger\", \"title\": \"Issue\", \"type\": \"string\"}, \"kind\": {\"const\": \"coverage_term\", \"title\": \"Kind\", \"type\": \"string\"}, \"policy_line\": {\"title\": \"Policy Line\", \"type\": \"string\"}}, \"required\": [\"kind\", \"issue\", \"policy_line\", \"evidence_ids\"], \"title\": \"CoverageTermClaim\", \"type\": \"object\"}, \"title\": \"Claims\", \"type\": \"array\"}}, \"required\": [\"claims\"], \"title\": \"CoverageResponse\", \"type\": \"object\"}\n\nNotes:\nFound claims-made trigger on gl line backed by E-PPSLIGM2YKZTKANIN3KOSPAGL5.",
+              "role": "user"
+            }
+          ],
+          "model": "local-mid-q4",
+          "response_format": {
+            "json_schema": {
+              "name": "CoverageResponse",
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "claims": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "evidence_ids": {
+                          "items": {
+                            "type": "string"
+                          },
+                          "minItems": 1,
+                          "title": "Evidence Ids",
+                          "type": "array"
+                        },
+                        "issue": {
+                          "const": "claims_made_trigger",
+                          "title": "Issue",
+                          "type": "string"
+                        },
+                        "kind": {
+                          "const": "coverage_term",
+                          "title": "Kind",
+                          "type": "string"
+                        },
+                        "policy_line": {
+                          "title": "Policy Line",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "issue",
+                        "policy_line",
+                        "evidence_ids"
+                      ],
+                      "title": "CoverageTermClaim",
+                      "type": "object"
+                    },
+                    "title": "Claims",
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "claims"
+                ],
+                "title": "CoverageResponse",
+                "type": "object"
+              },
+              "strict": false
+            },
+            "type": "json_schema"
+          },
+          "temperature": 0
+        },
+        "method": "POST",
+        "path": "/v1/chat/completions"
+      },
+      "response": {
+        "body": {
+          "choices": [
+            {
+              "finish_reason": "stop",
+              "index": 0,
+              "message": {
+                "content": "{\"claims\": [{\"kind\": \"coverage_term\", \"issue\": \"claims_made_trigger\", \"policy_line\": \"gl\", \"evidence_ids\": [\"E-PPSLIGM2YKZTKANIN3KOSPAGL5\"]}]}",
+                "role": "assistant"
+              }
+            }
+          ],
+          "created": 0,
+          "id": "chatcmpl-2",
+          "model": "local-mid-q4",
+          "object": "chat.completion",
+          "usage": {
+            "completion_tokens": 7,
+            "prompt_tokens": 11,
+            "total_tokens": 18
+          }
+        },
+        "content_type": "application/json",
+        "status": 200
+      }
+    }
+  ],
+  "name": "coverage_private",
+  "specialist": "prequal"
+}

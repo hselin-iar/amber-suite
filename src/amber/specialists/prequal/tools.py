@@ -21,7 +21,7 @@ from amber.core.contract import (
 )
 from amber.core.contract.tasks.prequal import RegistryChecks, VendorRef
 from amber.core.domain import name_match
-from amber.core.llm import LlmError, to_local_safe
+from amber.core.llm import LlmError, ModelUnavailable, to_local_safe
 from amber.core.specialist import RunContext
 from amber.core.store import ScopeViolation
 from amber.core.tools import Tool, ToolSet, shared_toolset
@@ -91,6 +91,7 @@ async def review_coverage(
         }
         for item in candidates
     ]
+    prompt_ver = "pq_coverage_local_v1" if _is_private(ctx) else "pq_coverage_v1"
     try:
         result = await ctx.llm.chat(
             "mid",
@@ -107,9 +108,11 @@ async def review_coverage(
             response_schema=CoverageResponse,
             ctx=ctx,
             purpose="prequal.record_coverage_term",
-            prompt_version="pq_coverage_v1",
+            prompt_version=prompt_ver,
             temperature=0,
         )
+    except ModelUnavailable:
+        raise
     except LlmError:
         return CoverageReview(claims, unverified=True)
     ctx.budget.charge(tokens=result.tokens_in + result.tokens_out)

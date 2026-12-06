@@ -740,6 +740,7 @@ async def _assess_vendors(ctx: RunContext, state: UnitState) -> None:
                 and not restricted
                 and not criterion.info_only
             ):
+                exclusion_coverage = None
                 if exclusions is None:
                     if (
                         data.task.registry_checks.mode == "live"

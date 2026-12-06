@@ -2,7 +2,7 @@
 
 from collections.abc import Mapping
 from decimal import Decimal
-from typing import ClassVar
+from typing import Any, ClassVar
 
 from amber.core.agent import (
     AgentSpec,
@@ -91,6 +91,15 @@ class VendorDiscoverySpecialist(BaseSpecialist):
             "Compare stored company records with verified registry evidence.",
         ),
     }
+
+    def pre_validate(self, raw_task: dict[str, Any], ctx: RunContext) -> Envelope | None:
+        if ctx.request.mode == "ONLINE" and (
+            ctx.profile.location_policy == "LOCAL_ONLY" or ctx.profile.kind == "private"
+        ):
+            return self.policy_blocked(
+                ctx, "Private LOCAL_ONLY profile prohibits ONLINE vendor discovery."
+            )
+        return None
 
     def toolset(self, ctx: RunContext) -> ToolSet:
         if ctx.tool in {"vendor_discovery.recheck_entities", "vendor_discovery.resolve_entity"}:
