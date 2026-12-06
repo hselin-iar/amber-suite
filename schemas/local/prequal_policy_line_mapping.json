@@ -1,0 +1,39 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "evidence_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Evidence Ids",
+      "type": "array"
+    },
+    "hard_hint": {
+      "default": false,
+      "title": "Hard Hint",
+      "type": "boolean"
+    },
+    "operator": {
+      "default": "",
+      "title": "Operator",
+      "type": "string"
+    },
+    "parameter": {
+      "default": "",
+      "title": "Parameter",
+      "type": "string"
+    },
+    "template": {
+      "default": "",
+      "title": "Template",
+      "type": "string"
+    },
+    "threshold_text": {
+      "default": "",
+      "title": "Threshold Text",
+      "type": "string"
+    }
+  },
+  "title": "_PolicyLineMappingArgs",
+  "type": "object"
+}

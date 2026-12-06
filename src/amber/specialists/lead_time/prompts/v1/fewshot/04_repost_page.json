@@ -1,0 +1,10 @@
+{
+  "id": "lt-fewshot-04-repost-page",
+  "judgment": "J4",
+  "input": "Trade Digest Q4 roundup: According to DOE OE Transformer Supply Report (2024), large step-up units run 80 to 120 weeks.",
+  "expected_dedupe": {
+    "original_source_key": "doe_oe_transformer_supply_2024",
+    "naming_quote": "DOE OE Transformer Supply Report (2024)"
+  },
+  "notes": "Cite the line naming the original report so code collapses the secondary repost."
+}

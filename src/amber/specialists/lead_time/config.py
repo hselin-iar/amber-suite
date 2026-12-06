@@ -8,6 +8,7 @@ import yaml
 from pydantic import Field
 
 from amber.core.contract import ClockStart, StrictModel
+from amber.core.contract.tasks.deployment import ProfileView
 from amber.core.contract.tasks.lead_time import EquipmentSubclass, PoolMethod, RatingUnit
 
 _RULES = "rulepacks/lead_time.yaml"
@@ -103,3 +104,10 @@ def load_config(root: Path) -> LeadTimeConfig:
         stage_defaults=_StagesFile.model_validate(documents[_STAGES]).stages,
         pool_method=PoolSelection.model_validate(documents[_POOL]),
     )
+
+
+def judgment_off(profile: ProfileView) -> frozenset[str]:
+    """Prompts disabled in private mode per DOC3-lead_time_prediction §P.4."""
+    if profile.kind == "private" or profile.location_policy == "LOCAL_ONLY":
+        return frozenset({"J4", "J6", "J10"})
+    return frozenset()

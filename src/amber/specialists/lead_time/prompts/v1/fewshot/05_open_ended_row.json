@@ -1,0 +1,7 @@
+{
+  "id": "lt-fewshot-05-open-ended-row",
+  "judgment": "J3",
+  "input": "Market Bulletin (2026): Dry-type MV transformers over 60+ weeks.",
+  "expected_action": "reject_open_ended",
+  "notes": "Report open-ended spans such as '60+ weeks' verbatim to lt_propose_row; code drops open-ended ranges from numeric pools."
+}
