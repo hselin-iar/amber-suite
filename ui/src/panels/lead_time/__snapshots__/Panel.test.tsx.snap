@@ -191,7 +191,7 @@ exports[`LeadTimePanel > renders all lead-time panel sections over the fixture e
               class="visx-line visx-axis-line"
               fill="transparent"
               shape-rendering="crispEdges"
-              stroke="#93b0b8"
+              stroke="#8f9799"
               stroke-width="1"
               x1="0.5"
               x2="416.5"
@@ -226,7 +226,7 @@ exports[`LeadTimePanel > renders all lead-time panel sections over the fixture e
       <figcaption
         class="note"
       >
-        Band: P50 to P80 as recorded · dashed vermilion tick: need-by
+        Band: P50 to P80 as recorded · dashed tick: need-by
       </figcaption>
     </figure>
   </div>

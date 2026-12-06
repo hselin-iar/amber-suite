@@ -366,7 +366,16 @@ async def test_plan_core_phases_by_tool(tmp_path: Path) -> None:
         assert st_fresh.needs_build is False
         plan_fresh = spec.plan_core(ctx_fresh)
         assert [p.name for p in plan_fresh.phases] == ["claims", "reread"]
-        assert plan_fresh.units is None
+        assert plan_fresh.units is not None
+        assert [u.unit_id for u in plan_fresh.units] == ["DOC-SUB"]
+        assert plan_fresh.phases[0].per_unit is True
+
+        # Small size keeps units=None even on check_submittal
+        import dataclasses
+
+        plan_small = spec.plan_core(dataclasses.replace(ctx_fresh, size="small"))
+        assert plan_small.units is None
+        assert plan_small.phases[0].per_unit is False
 
         # Mark stale -> build + claims + reread and CHECK_STALE_SET fail logged
         await set_repo.set_freshness(guard, "SCOPE-1", "RS-FRESH-1", "stale")
@@ -380,7 +389,9 @@ async def test_plan_core_phases_by_tool(tmp_path: Path) -> None:
         assert any(c.check_id == CHECK_STALE_SET and c.result == "fail" for c in st_stale.checks)
         plan_stale = spec.plan_core(ctx_stale)
         assert [p.name for p in plan_stale.phases] == ["build", "claims", "reread"]
-        assert plan_stale.units is None
+        assert plan_stale.units is not None
+        assert [u.unit_id for u in plan_stale.units] == ["DOC-SUB"]
+        assert plan_stale.phases[1].per_unit is True
     finally:
         await store.stop()
         store.close()

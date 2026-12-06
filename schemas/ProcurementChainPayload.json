@@ -1,0 +1,261 @@
+{
+  "$defs": {
+    "ChainStage": {
+      "enum": [
+        "SUBMITTAL_PREP",
+        "SUBMITTAL_REVIEW",
+        "APPROVAL",
+        "RELEASE_PO",
+        "FABRICATION",
+        "FAT",
+        "SHIP",
+        "DELIVER",
+        "RECEIVE_INSPECT",
+        "SET"
+      ],
+      "title": "ChainStage",
+      "type": "string"
+    },
+    "MilestonePairView": {
+      "properties": {
+        "calendar": {
+          "enum": [
+            "CALENDAR_DAYS",
+            "WORKING_DAYS"
+          ],
+          "title": "Calendar",
+          "type": "string"
+        },
+        "calendar_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Calendar Id"
+        },
+        "end_event": {
+          "enum": [
+            "RFQ_ISSUED",
+            "QUOTE_RECEIVED",
+            "SUBMITTAL_APPROVED",
+            "PO_PLACED",
+            "RELEASED_TO_PRODUCTION",
+            "READY_TO_SHIP",
+            "SHIPPED",
+            "DELIVERED_TO_SITE",
+            "ACCEPTED"
+          ],
+          "title": "End Event",
+          "type": "string"
+        },
+        "start_event": {
+          "enum": [
+            "RFQ_ISSUED",
+            "QUOTE_RECEIVED",
+            "SUBMITTAL_APPROVED",
+            "PO_PLACED",
+            "RELEASED_TO_PRODUCTION",
+            "READY_TO_SHIP",
+            "SHIPPED",
+            "DELIVERED_TO_SITE",
+            "ACCEPTED"
+          ],
+          "title": "Start Event",
+          "type": "string"
+        }
+      },
+      "required": [
+        "start_event",
+        "end_event",
+        "calendar"
+      ],
+      "title": "MilestonePairView",
+      "type": "object"
+    },
+    "StageRow": {
+      "properties": {
+        "activity_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Activity Ref"
+        },
+        "duration_p80_working_days": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Duration P80 Working Days"
+        },
+        "duration_working_days": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Duration Working Days"
+        },
+        "source": {
+          "enum": [
+            "schedule",
+            "lead_time",
+            "compliance",
+            "assumption"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "source_calendar": {
+          "anyOf": [
+            {
+              "enum": [
+                "CALENDAR_DAYS",
+                "WORKING_DAYS"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Calendar"
+        },
+        "source_p50_days": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source P50 Days"
+        },
+        "source_p80_days": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source P80 Days"
+        },
+        "source_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Ref"
+        },
+        "stage": {
+          "$ref": "#/$defs/ChainStage"
+        }
+      },
+      "required": [
+        "stage",
+        "duration_working_days",
+        "source"
+      ],
+      "title": "StageRow",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "gaps": {
+      "items": {
+        "$ref": "#/$defs/ChainStage"
+      },
+      "title": "Gaps",
+      "type": "array"
+    },
+    "item_id": {
+      "title": "Item Id",
+      "type": "string"
+    },
+    "lead_time_finding_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Lead Time Finding Id"
+    },
+    "lead_time_result_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Lead Time Result Id"
+    },
+    "milestone_pair": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/MilestonePairView"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "single_bar": {
+      "default": false,
+      "title": "Single Bar",
+      "type": "boolean"
+    },
+    "stages": {
+      "items": {
+        "$ref": "#/$defs/StageRow"
+      },
+      "title": "Stages",
+      "type": "array"
+    }
+  },
+  "required": [
+    "item_id",
+    "stages"
+  ],
+  "title": "ProcurementChainPayload",
+  "type": "object"
+}

@@ -1,0 +1,34 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "bidder_id": {
+      "title": "Bidder Id",
+      "type": "string"
+    },
+    "issue_finding_id": {
+      "title": "Issue Finding Id",
+      "type": "string"
+    },
+    "template_id": {
+      "default": "tpl_line_silent",
+      "title": "Template Id",
+      "type": "string"
+    },
+    "template_set_version": {
+      "default": "bl-clarify-1.0",
+      "title": "Template Set Version",
+      "type": "string"
+    },
+    "text": {
+      "title": "Text",
+      "type": "string"
+    }
+  },
+  "required": [
+    "bidder_id",
+    "issue_finding_id",
+    "text"
+  ],
+  "title": "DraftQuestionArgs",
+  "type": "object"
+}

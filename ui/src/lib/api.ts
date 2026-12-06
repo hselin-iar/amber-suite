@@ -208,6 +208,31 @@ export function useControl() {
   });
 }
 
+// --- tool routes --------------------------------------------------------------------------------
+
+/** The `Request` fields a caller chooses; ids are minted here and the server binds `caller`/`access`. */
+export interface ToolRequest {
+  schema_version: string;
+  project_id: string;
+  package_id: string | null;
+  jurisdiction_profile_id: string;
+  deployment_profile_id: string;
+  task: Record<string, unknown>;
+}
+
+/**
+ * One call of a generated tool route (`POST /v1/{specialist}/{tool}`); the answer is the run's
+ * envelope. `caller` is overwritten by the server with the authenticated caller.
+ */
+export async function postTool(specialist: string, tool: string, req: ToolRequest) {
+  const id = newCommandId().slice(4);
+  return getJson<Envelope>(`/${enc(specialist)}/${enc(tool)}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ ...req, request_id: `REQ-${id}`, correlation_id: `COR-${id}`, caller: "console" }),
+  });
+}
+
 // --- routes in the API table that A8 does not serve yet -----------------------------------------
 
 /** The cited document's original bytes (the console's proposal; A8 serves no document route). */

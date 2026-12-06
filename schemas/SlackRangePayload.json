@@ -1,0 +1,35 @@
+{
+  "properties": {
+    "item_id": {
+      "title": "Item Id",
+      "type": "string"
+    },
+    "scenario_label": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Scenario Label"
+    },
+    "slack_p50_working_days": {
+      "title": "Slack P50 Working Days",
+      "type": "integer"
+    },
+    "slack_p80_working_days": {
+      "title": "Slack P80 Working Days",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "item_id",
+    "slack_p50_working_days",
+    "slack_p80_working_days"
+  ],
+  "title": "SlackRangePayload",
+  "type": "object"
+}

@@ -1,0 +1,62 @@
+{
+  "properties": {
+    "base_computation_id": {
+      "title": "Base Computation Id",
+      "type": "string"
+    },
+    "computation_id": {
+      "title": "Computation Id",
+      "type": "string"
+    },
+    "delay_inserted_working_days": {
+      "title": "Delay Inserted Working Days",
+      "type": "integer"
+    },
+    "driving_path_activity_refs": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 40,
+      "title": "Driving Path Activity Refs",
+      "type": "array"
+    },
+    "finish_shift_working_days": {
+      "title": "Finish Shift Working Days",
+      "type": "integer"
+    },
+    "item_id": {
+      "title": "Item Id",
+      "type": "string"
+    },
+    "percentile": {
+      "enum": [
+        "p50",
+        "p80"
+      ],
+      "title": "Percentile",
+      "type": "string"
+    },
+    "scenario_label": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Scenario Label"
+    }
+  },
+  "required": [
+    "item_id",
+    "delay_inserted_working_days",
+    "finish_shift_working_days",
+    "percentile",
+    "computation_id",
+    "base_computation_id"
+  ],
+  "title": "FinishEffectPayload",
+  "type": "object"
+}
