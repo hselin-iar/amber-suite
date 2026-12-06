@@ -13,6 +13,7 @@ import hashlib
 import importlib
 import json
 import pkgutil
+import tempfile
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -29,6 +30,7 @@ from amber.eval.results import (
     LatencySample,
     ModelEntryView,
 )
+from amber.eval.splits import case_hash
 from amber.generator.case import Case, Split
 
 __all__ = [
@@ -166,6 +168,15 @@ def _dump(model: Any) -> str:
     return json.dumps(model.model_dump(mode="json"), sort_keys=True, separators=(",", ":"))
 
 
+def _write_checkpoint(path: Path, content: str) -> None:
+    with tempfile.NamedTemporaryFile(
+        mode="w", encoding="utf-8", dir=path.parent, delete=False
+    ) as stream:
+        temporary = Path(stream.name)
+        stream.write(content)
+    temporary.replace(path)
+
+
 async def run_eval(
     cases: Sequence[Case],
     *,
@@ -176,16 +187,71 @@ async def run_eval(
     reports: Path = Path("reports"),
     models: Sequence[ModelEntryView] = (),
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
+    checkpoint: Path | None = None,
+    expected_profile_hash: str | None = None,
+    execution_hash: str | None = None,
 ) -> EvalRun:
+    """Evaluate one locked selection. An optional dev checkpoint has one sequential writer.
+
+    The runner must raise on an interrupted repeat before returning a scoreable output.
+    """
     if not cases:
         raise ValueError(f"split {split} has no cases for this selection")
     eval_run_id = eval_run_id_for(case_set_hash, split, config, repeats)
+    ordered = sorted(cases, key=lambda c: c.case_id)
+    if checkpoint is not None:
+        if (
+            split != "dev"
+            or any(c.split != "dev" for c in ordered)
+            or not expected_profile_hash
+            or not execution_hash
+            or len({c.case_id for c in ordered}) != len(ordered)
+        ):
+            raise ValueError("Checkpointing requires dev cases and pinned profile/execution hashes")
+        identity = json.dumps(
+            {
+                "eval_run_id": eval_run_id,
+                "profile_hash": expected_profile_hash,
+                "execution_hash": execution_hash,
+                "cases": {c.case_id: case_hash(c) for c in ordered},
+                "models": [entry.model_dump(mode="json") for entry in models],
+                "repeats": repeats,
+            },
+            sort_keys=True,
+        )
+        checkpoint.mkdir(parents=True, exist_ok=True)
+        metadata = checkpoint / "identity.json"
+        if metadata.exists():
+            if metadata.read_text(encoding="utf-8") != identity:
+                raise ValueError("Dev checkpoint identity changed")
+        else:
+            if any(checkpoint.iterdir()):
+                raise ValueError("Dev checkpoint has rows without its identity")
+            _write_checkpoint(metadata, identity)
     results: list[EvalCaseResult] = []
-    for case in sorted(cases, key=lambda c: c.case_id):
+    for case in ordered:
         runner = get_runner(case.specialist)
         for repeat in range(1, repeats + 1):
-            output = await runner(case, config, repeat)
-            results.append(score_run(case, output, eval_run_id=eval_run_id, repeat=repeat))
+            path = checkpoint / f"{len(results):06d}.json" if checkpoint is not None else None
+            if path is not None and path.exists():
+                row = EvalCaseResult.model_validate_json(path.read_bytes())
+                if (
+                    row.eval_run_id != eval_run_id
+                    or row.case_id != case.case_id
+                    or row.repeat != repeat
+                    or row.specialist != case.specialist
+                    or row.mode != config.mode
+                    or row.profile_hash != expected_profile_hash
+                ):
+                    raise ValueError(f"Invalid dev checkpoint row: {case.case_id} repeat {repeat}")
+            else:
+                output = await runner(case, config, repeat)
+                row = score_run(case, output, eval_run_id=eval_run_id, repeat=repeat)
+                if path is not None:
+                    if row.profile_hash != expected_profile_hash:
+                        raise ValueError("Dev runner reported a different deployment profile")
+                    _write_checkpoint(path, _dump(row))
+            results.append(row)
     profile_hashes = sorted({r.profile_hash for r in results})
     if len(profile_hashes) != 1:
         raise ValueError(f"one eval run must use one deployment profile, got {profile_hashes}")

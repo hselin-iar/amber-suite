@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from amber.core.wiring import CONFIG_ROOT
-from amber.eval import prereg, splits
+from amber.eval import harness, prereg, splits
 from amber.eval.__main__ import main
 from amber.eval.ablations import RunConfig
 from amber.eval.harness import run_eval, score_run
@@ -122,6 +122,43 @@ def test_dev_run_writes_the_seam_files_and_the_scorecard(toy_config: Path, tmp_p
     )
     assert (again.out_dir / "cases.jsonl").read_text().count("\n") == len(run.results)
     assert [r.items for r in again.results] == [r.items for r in run.results]
+
+
+def test_dev_checkpoint_resumes_only_missing_repeats(
+    toy_config: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cases, digest = splits.materialise("dev", config_path=toy_config)
+    cases = cases[:1]
+    config = RunConfig(mode="pipeline")
+    first = asyncio.run(toy_runner(cases[0], config, 1))
+    profile_hash = score_run(cases[0], first, eval_run_id="test", repeat=1).profile_hash
+    attempts: list[int] = []
+
+    async def interrupted(case, config, repeat):
+        attempts.append(repeat)
+        if repeat == 2 and attempts.count(2) == 1:
+            raise RuntimeError("quota pause")
+        return await toy_runner(case, config, repeat)
+
+    monkeypatch.setattr(harness, "get_runner", lambda _: interrupted)
+    kwargs = dict(
+        split="dev",
+        case_set_hash=digest,
+        config=config,
+        reports=tmp_path / "reports",
+        checkpoint=tmp_path / "checkpoint",
+        expected_profile_hash=profile_hash,
+        execution_hash="pinned-inputs",
+    )
+    with pytest.raises(RuntimeError, match="quota pause"):
+        asyncio.run(run_eval(cases, **kwargs))
+    assert not (tmp_path / "reports").exists()
+    with pytest.raises(ValueError, match="identity changed"):
+        asyncio.run(run_eval(cases, **{**kwargs, "execution_hash": "changed"}))
+    run = asyncio.run(run_eval(cases, **kwargs))
+    assert attempts == [1, 2, 2, 3]
+    assert [row.repeat for row in run.results] == [1, 2, 3]
+    assert run.manifest.profile_hash == profile_hash
 
 
 def test_a_changed_case_set_is_refused_as_drift(toy_config: Path) -> None:
