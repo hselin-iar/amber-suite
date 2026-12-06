@@ -298,7 +298,7 @@ async def test_check_profile_unknown_profile_is_invalid(tmp_path: Path) -> None:
     assert env.status == "blocked"
 
 
-async def test_unbuilt_compare_runs_is_blocked_not_built(tmp_path: Path) -> None:
+async def test_compare_runs_run_pair_is_blocked_not_built(tmp_path: Path) -> None:
     run = await _run(
         tmp_path,
         tool="deployment.compare_runs",
@@ -308,7 +308,7 @@ async def test_unbuilt_compare_runs_is_blocked_not_built(tmp_path: Path) -> None
     assert env.status == "blocked"
     assert [e.code for e in env.errors] == ["POLICY_BLOCKED"]
     assert "not built" in env.errors[0].message
-    assert "row 16" in env.errors[0].message
+    assert "ledger fingerprint" in env.errors[0].message
     assert run.llm.calls == []
 
 

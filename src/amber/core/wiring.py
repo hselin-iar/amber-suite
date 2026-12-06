@@ -17,7 +17,7 @@ import os
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any, Literal, cast
 
 from pydantic import BaseModel
 
@@ -65,6 +65,7 @@ __all__ = [
     "CONFIG_ROOT",
     "SPECIALIST_MODULES",
     "GuardedFindings",
+    "ProductionRunWiring",
     "Registries",
     "RunBlobs",
     "RunEvents",
@@ -402,3 +403,271 @@ def build_run_context(
         follow_up_parent=follow_up_parent,
         depth=depth,
     )
+
+
+# --- production RunWiring -------------------------------------------------------------------------
+
+_RULEPACK_FOLDERS: dict[str, str] = {
+    "bid_leveling": "bid_leveling",
+    "spec_submittal_compliance": "compliance",
+    "schedule_delivery_risk": "schedule_risk",
+    "lead_time_prediction": "lead_time",
+    "vendor_prequalification": "prequal",
+    "product_discovery": "product_discovery",
+    "vendor_discovery": "vendor_discovery",
+    "reviewer_challenger": "reviewer",
+    "private_deployment": "deployment",
+}
+_DEFAULT_REGISTRY_SOURCES: tuple[str, ...] = (
+    "sam_exclusions",
+    "synthetic_vendor_discovery",
+    "doe_oe_transformer_supply_2024",
+    "bls_ppi",
+    "energystar_ups",
+)
+
+
+def _models_for_runtime(
+    config_dir: Path, runtime: DeploymentRuntime | None, profile_id: str
+) -> ModelsFile:
+    from amber.core.llm.capabilities import Capabilities
+    from amber.core.llm.models import ModelsFile, load_models
+
+    models = load_models(config_dir / "models.yaml")
+    if runtime is None or profile_id in models.profiles:
+        return models
+    caps = dict(models.capabilities)
+    profile_entries = {e.alias: e for e in runtime.profile.file.model_registry}
+    for entry in profile_entries.values():
+        if entry.provider not in caps:
+            caps[entry.provider] = Capabilities(
+                json_schema=True,
+                tools=entry.provider == "llamacpp",
+                logprobs=False,
+                vision=False,
+                max_context=entry.ctx_tokens,
+                reasoning=False,
+                basis=entry.basis,
+            )
+    return ModelsFile(
+        version=models.version,
+        capabilities=caps,
+        costs=list(models.costs),
+        profiles={**models.profiles, profile_id: profile_entries},
+    )
+
+
+def _source_policies(config_dir: Path) -> dict[str, Any]:
+    from urllib.parse import urlsplit
+
+    import yaml
+
+    from amber.core.fetch.terms import SourcePolicy
+
+    path = config_dir / "sources.yaml"
+    if not path.is_file():
+        return {}
+    raw_obj: Any = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if not isinstance(raw_obj, dict):
+        return {}
+    raw = cast("dict[Any, Any]", raw_obj)
+    policies: dict[str, SourcePolicy] = {}
+
+    def walk(node: Mapping[Any, Any], source_id: str) -> None:
+        url = node.get("url")
+        if isinstance(url, str) and url:
+            host = (urlsplit(url).hostname or "").lower().rstrip(".")
+            if host and host not in policies:
+                storage = node.get("storage_allowed", False)
+                storage_allowed: Literal[True, False, "transient"] = (
+                    cast("Literal[True, False, 'transient']", storage)
+                    if storage in (True, False, "transient")
+                    else False
+                )
+                policies[host] = SourcePolicy(
+                    host=host,
+                    source_id=source_id,
+                    automation_allowed=node.get("automation_allowed") is True,
+                    storage_allowed=storage_allowed,
+                    benchmark_allowed=node.get("benchmark_allowed") is True,
+                )
+        for key, child in node.items():
+            if isinstance(child, dict):
+                walk(cast("Mapping[Any, Any]", child), str(key))
+
+    walk(raw, "sources")
+    return policies
+
+
+class ProductionRunWiring:
+    """Production `RunWiring` composing store-backed adapters, guarded LLM & fetch, and
+    deployment runtime profile view (DOC3-overall §3.0, §3.9)."""
+
+    def __init__(
+        self,
+        *,
+        store: Store,
+        runtime: DeploymentRuntime | None = None,
+        config_dir: Path = CONFIG_ROOT,
+        data_dir: Path,
+        snapshots_dir: Path | None = None,
+        clock: Clock | None = None,
+        active_profile_id: str | None = None,
+        registry_source_ids: tuple[str, ...] = _DEFAULT_REGISTRY_SOURCES,
+    ) -> None:
+        from datetime import UTC, datetime
+
+        from amber.core.evidence import DocumentReader
+        from amber.core.ingest import OriginalStore, load_ingest_config
+        from amber.core.store import (
+            StoreBlobStore,
+            StoreDocumentRepoPort,
+            StoreSnapshotRegistrySource,
+        )
+        from amber.core.store import schema as st
+
+        load_specialists()
+
+        class _WallClock:
+            def now(self) -> datetime:
+                return datetime.now(UTC)
+
+            def today(self):  # type: ignore[no-untyped-def]
+                return self.now().date()
+
+        self._store = store
+        self._runtime = runtime
+        self._config_dir = config_dir
+        self._data_dir = data_dir
+        self._snapshots_dir = snapshots_dir
+        self._clock: Clock = clock or (runtime.clock if runtime is not None else _WallClock())
+        self._profile_id = active_profile_id or (
+            runtime.profile.file.profile_id if runtime is not None else "cloud"
+        )
+        self._blob_store = StoreBlobStore(store, self._clock)
+        self._docs_repo = StoreDocumentRepoPort(store)
+        originals_dir = data_dir / "originals"
+        originals_dir.mkdir(parents=True, exist_ok=True)
+        self._originals = OriginalStore(originals_dir)
+        self._ingest_config = load_ingest_config(config_dir / "ingest.yaml")
+        self._document_reader_cls = DocumentReader
+        self._scope_table = st.scope
+
+        models = _models_for_runtime(config_dir, runtime, self._profile_id)
+        self._llm = build_llm_gateway(models, self._profile_id, runtime=runtime)
+        self._registries = Registries(
+            {
+                sid: StoreSnapshotRegistrySource(store, source_id=sid, snapshots_dir=snapshots_dir)
+                for sid in registry_source_ids
+            }
+        )
+        self._policies = _source_policies(config_dir)
+
+    @property
+    def clock(self) -> Clock:
+        return self._clock
+
+    def profile(self, profile_id: str) -> ProfileView:
+        if self._runtime is not None and profile_id == self._runtime.profile.file.profile_id:
+            return self._runtime.profile.view
+        raise KeyError(f"profile {profile_id!r} is not active in this process")
+
+    def scopes(self, request: Request, access: Access) -> frozenset[str]:
+        _ = access
+        from sqlalchemy import select
+
+        found = {request.project_id}
+        with self._store.read() as conn:
+            rows = conn.execute(
+                select(self._scope_table.c.scope_id).where(
+                    self._scope_table.c.project_id == request.project_id
+                )
+            )
+            for row in rows:
+                found.add(str(row.scope_id))
+        return frozenset(found)
+
+    def mode(self, specialist_id: str, profile: ProfileView) -> Literal["agentic", "pipeline"]:
+        _ = specialist_id
+        if profile.flags.get("eval_mode") == "pipeline":
+            return "pipeline"
+        return "agentic"
+
+    def context(
+        self,
+        *,
+        request: Request,
+        specialist_id: SpecialistId,
+        tool: str,
+        size: TaskSize,
+        mode: Literal["agentic", "pipeline"],
+        access: Access,
+        scope_ids: frozenset[str],
+        profile: ProfileView,
+        run_id: str,
+        events: EventHandle,
+        budget: BudgetHandle,
+        follow_up_parent: SpecialistId | None,
+        depth: int,
+    ) -> RunContext:
+        from amber.core.fetch.gateway import FetchGateway
+        from amber.core.fetch.receipts import ReceiptLedger
+        from amber.core.store import SnapshotRepo
+        from amber.core.verifier import Verifier, load_prose_min_ratio
+
+        guard = ScopeGuard(scope_ids=frozenset(scope_ids), price_view=access.price_view)
+        docs = self._document_reader_cls(
+            self._docs_repo, self._originals, self._ingest_config, scope_ids=scope_ids
+        )
+        findings = GuardedFindings(
+            repo=FindingRepo(self._store),
+            guard=guard,
+            evidence_repo=EvidenceRepo(self._store),
+        )
+        store_handle = StoreHandle(store=self._store, guard=guard, write_scope=request.project_id)
+        blobs = RunBlobs(self._blob_store, scope_id=request.project_id)
+        prose_ratio = load_prose_min_ratio(self._config_dir / "ingest.yaml")
+        verifier = Verifier(docs, prose_min_ratio=prose_ratio)
+
+        fetch: FetchGateway | None = None
+        if self._snapshots_dir is not None:
+            fetch = FetchGateway.from_scoped_snapshot(
+                request,
+                snapshots=SnapshotRepo(self._store),
+                root=self._snapshots_dir,
+                policies=self._policies,
+                ledger=ReceiptLedger(),
+                documents=self._docs_repo,
+                originals=self._originals,
+                scope_id=request.project_id,
+                clock=self._clock.now,
+            )
+
+        return build_run_context(
+            request=request,
+            specialist_id=specialist_id,
+            tool=tool,
+            size=size,
+            mode=mode,
+            access=access,
+            scope_ids=scope_ids,
+            profile=profile,
+            jurisdiction=load_jurisdiction(request.jurisdiction_profile_id, root=self._config_dir),
+            rulepack=load_rulepack(
+                _RULEPACK_FOLDERS.get(specialist_id, specialist_id), root=self._config_dir
+            ),
+            clock=self._clock,
+            llm=self._llm,
+            docs=docs,
+            findings=findings,
+            store=store_handle,
+            registries=self._registries,
+            events=events,
+            blobs=blobs,
+            verifier=cast("VerifierHandle", verifier),
+            fetch=fetch,
+            budget=budget,
+            run_id=run_id,
+            follow_up_parent=follow_up_parent,
+            depth=depth,
+        )
