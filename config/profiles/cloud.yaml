@@ -12,37 +12,43 @@ kind: cloud
 version: 1
 web_mode: ONLINE
 model_registry:
-  # Same entries as config/models.yaml `cloud` (A5); the reviewer provider is still pending Nilesh.
+  # Same entries as config/models.yaml `cloud`. Gemini API free tier (OpenAI-compatible endpoint);
+  # every id was checked against a live models.list on 2026-12-06.
   - &tbd_small
     alias: small
     location: CLOUD
-    provider: byok:anthropic
-    base_url: https://api.anthropic.com/v1
-    api_key_env: AMBER_PRIMARY_API_KEY
-    model_id: claude-haiku-5-5
-    family: claude
-    ctx_tokens: 32000
-    licence: provider-terms (Anthropic commercial terms)
-    decision_ref: pending-nilesh-a5
-    basis: "Track A default for dev evaluation, issue #1, 2026-12-06; endpoint approval and prices still pending"
-  - {<<: *tbd_small, alias: mid, model_id: claude-sonnet-5-5}
-  - {<<: *tbd_small, alias: strong, model_id: claude-sonnet-5-5, ctx_tokens: 128000}
-  # reviewer must differ from strong in provider or family (§3.7 inv. 4): Gemini (free tier) for the demo.
-  - <<: *tbd_small
-    alias: reviewer
     provider: byok:google
     base_url: https://generativelanguage.googleapis.com/v1beta/openai
-    api_key_env: AMBER_REVIEWER_API_KEY
-    model_id: gemini-3.6-flash
+    api_key_env: AMBER_PRIMARY_API_KEY
+    model_id: gemini-3.5-flash-lite
     family: gemini
-    ctx_tokens: 128000
+    ctx_tokens: 32000
     licence: provider-terms (Google Gemini API free tier)
-    basis: "Demo default, issue #1, 6 Dec: Google Gemini free tier through its OpenAI-compatible endpoint, a different provider and family from `strong` (Claude); replace with a paid private key later. Free-tier prompts may be used by Google to improve its products: synthetic data only. Model id taken from Google docs, not checked against a live models.list yet"
-  - {<<: *tbd_small, alias: vlm, model_id: claude-sonnet-5-5}
+    decision_ref: pending-nilesh-a5
+    basis: "Live demo default, 2026-12-06: Google Gemini API free tier (OpenAI-compatible endpoint). Id verified against a live models.list on 2026-12-06; fastest measured (about 1 s on a trivial call) and weaker. Free-tier prompts may be used by Google: synthetic data only. Endpoint approval and prices still pending"
+  - &tbd_mid
+    <<: *tbd_small
+    alias: mid
+    model_id: gemini-3-flash-preview
+    ctx_tokens: 128000
+    basis: "Live demo default, 2026-12-06: Google Gemini API free tier. Id verified against a live models.list on 2026-12-06; chosen over gemini-3.5/3.6/3.7/3.8-flash, which took 37-93 s or answered 503 on the same day (docs/measurements/live-gemini-2026-12-06.md). Free-tier prompts may be used by Google: synthetic data only. Endpoint approval and prices still pending"
+  - {<<: *tbd_mid, alias: strong}
+  # reviewer must differ from strong in provider or family (§3.7 inv. 4): same provider, different
+  # family (gemma vs gemini), on a second key variable.
+  - <<: *tbd_small
+    alias: reviewer
+    api_key_env: AMBER_REVIEWER_API_KEY
+    model_id: gemma-4-26b-a4b-it
+    family: gemma
+    ctx_tokens: 128000
+    basis: "Live demo default, 2026-12-06: Gemma on the Google Gemini API free tier, a different family from `strong` (gemini). Id verified against a live models.list on 2026-12-06 (gemma-4-31b-it answered 503 that day). Its text content starts with a <thought> block, which the adapter strips. Free-tier prompts may be used by Google: synthetic data only. Replace with a paid private key later"
+  - {<<: *tbd_mid, alias: vlm}
 allowlist:
   # One entry per BYOK model host (INV-2 / §P.3.1 ModelEntry row). max_class is the most
-  # restrictive class until a person approves the endpoint (decision_ref pending).
-  - {entry_id: byok-primary, kind: model, host: api.anthropic.com, port: 443, path_prefix: /v1, max_class: public, decision_ref: pending-nilesh-a5}
+  # restrictive class until a person approves the endpoint (decision_ref pending). Both entries
+  # name the same Gemini host: byok-primary serves small/mid/strong/vlm, byok-reviewer the reviewer
+  # (the reviewer manifest names byok-reviewer); PD-2 tries every live entry for the host.
+  - {entry_id: byok-primary, kind: model, host: generativelanguage.googleapis.com, port: 443, path_prefix: /v1beta/openai, max_class: public, decision_ref: pending-nilesh-a5}
   - {entry_id: byok-reviewer, kind: model, host: generativelanguage.googleapis.com, port: 443, path_prefix: /v1beta/openai, max_class: public, decision_ref: pending-nilesh-a5}
 telemetry: {otel_endpoint: null, sinks: []}
 limits:

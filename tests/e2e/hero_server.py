@@ -30,8 +30,8 @@ PRINCIPAL = Principal(
 CONSOLE = "http://127.0.0.1:3000"
 
 
-def build_app(env: HeroEnv) -> FastAPI:
-    app = create_app(env.coordinator, ApiKeys.from_plain({HERO_KEY: PRINCIPAL}), heartbeat_s=5.0)
+def build_app(env: HeroEnv, key: str = HERO_KEY) -> FastAPI:
+    app = create_app(env.coordinator, ApiKeys.from_plain({key: PRINCIPAL}), heartbeat_s=5.0)
 
     @app.get("/v1/documents/{document_id}/original", include_in_schema=False)
     async def original(document_id: str) -> Response:

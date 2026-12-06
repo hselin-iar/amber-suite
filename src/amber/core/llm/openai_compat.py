@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, cast
@@ -46,6 +47,8 @@ class ToolCall:
     arguments_json: str
     arguments: dict[str, Any] | None
     """Parsed `arguments_json`; None when the model sent invalid JSON (the caller decides)."""
+    extra_content: dict[str, Any] | None = None
+    """Provider data the next turn must echo on this call (Gemini 3 `thought_signature`)."""
 
 
 @dataclass(frozen=True)
@@ -58,6 +61,29 @@ class Completion:
     finish_reason: str | None
     tokens_in: int
     tokens_out: int
+
+
+_THOUGHT_BLOCK = re.compile(r"\A\s*<thought>(.*?)</thought>\s*", re.DOTALL)
+
+
+def _split_thought(text: str | None) -> tuple[str | None, str | None]:
+    """`(content, thought)`: a closed `<thought>` block at the very start of `content` (Gemma on
+    the Gemini API puts its reasoning there) is moved out, so validation reads the answer only.
+    An unclosed block stays in the text and fails validation honestly."""
+    if text is None:
+        return None, None
+    found = _THOUGHT_BLOCK.match(text)
+    if found is None:
+        return text, None
+    return text[found.end() :], found.group(1).strip()
+
+
+def _extra_content(call: Any) -> dict[str, Any] | None:
+    """The SDK keeps unknown response fields in `model_extra`; `extra_content` carries Gemini's
+    `thought_signature`."""
+    extra = getattr(call, "model_extra", None) or {}
+    value = extra.get("extra_content")
+    return cast(dict[str, Any], value) if isinstance(value, dict) and value else None
 
 
 def _in_chain[E: BaseException](exc: BaseException, kind: type[E]) -> E | None:
@@ -175,11 +201,14 @@ class OpenAICompatAdapter:
             if function is None:
                 continue
             raw = cast(str, function.arguments or "")
-            calls.append(ToolCall(call.id, function.name, raw, _parse_arguments(raw)))
+            calls.append(
+                ToolCall(call.id, function.name, raw, _parse_arguments(raw), _extra_content(call))
+            )
         usage = response.usage
+        text, thought = _split_thought(message.content)
         return Completion(
-            text=message.content,
-            reasoning_text=getattr(message, "reasoning_content", None),
+            text=text,
+            reasoning_text=getattr(message, "reasoning_content", None) or thought,
             tool_calls=tuple(calls),
             model_id=response.model or entry.model_id,
             finish_reason=choice.finish_reason,

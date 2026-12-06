@@ -141,6 +141,7 @@ def build_llm_gateway(
     *,
     runtime: DeploymentRuntime | None = None,
     environ: Mapping[str, str] | None = None,
+    retries: int = 0,
 ) -> LLMGateway:
     """`ctx.llm`. With a deployment runtime every request goes through its egress guard (its
     client factory and call context, injected together) and a LOCAL alias whose service is not
@@ -161,7 +162,7 @@ def build_llm_gateway(
         try:
             installed()
         except GuardNotInstalled:
-            return LLMGateway(models, profile_id, environ=environ)
+            return LLMGateway(models, profile_id, environ=environ, retries=retries)
         raise RuntimeError("an egress guard is installed: pass its deployment runtime")
     return LLMGateway(
         models,
@@ -171,6 +172,7 @@ def build_llm_gateway(
         health=runtime.local_model_healthy,
         on_use=runtime.record_model_use,
         environ=environ,
+        retries=retries,
     )
 
 
@@ -511,6 +513,7 @@ class ProductionRunWiring:
         clock: Clock | None = None,
         active_profile_id: str | None = None,
         registry_source_ids: tuple[str, ...] = _DEFAULT_REGISTRY_SOURCES,
+        llm_retries: int = 0,
     ) -> None:
         from datetime import UTC, datetime
 
@@ -551,7 +554,9 @@ class ProductionRunWiring:
         self._scope_table = st.scope
 
         models = _models_for_runtime(config_dir, runtime, self._profile_id)
-        self._llm = build_llm_gateway(models, self._profile_id, runtime=runtime)
+        self._llm = build_llm_gateway(
+            models, self._profile_id, runtime=runtime, retries=llm_retries
+        )
         self._registries = Registries(
             {
                 sid: StoreSnapshotRegistrySource(store, source_id=sid, snapshots_dir=snapshots_dir)

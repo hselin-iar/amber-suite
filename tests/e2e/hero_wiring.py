@@ -11,7 +11,7 @@ import json
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, ClassVar, cast
 
 from amber.core.contract.base import SCHEMA_VERSION
 from amber.core.contract.tasks.deployment import ProfileView
@@ -56,10 +56,15 @@ class HeroEnv:
 class HeroWiring(ProductionRunWiring):
     """Production wiring forced to pipeline mode with an offline gateway (never a live model)."""
 
+    label: ClassVar[str] = PROFILE_LABEL
+    """The `/v1/profile` id; requests must name it (`deployment_profile_id`)."""
+    with_reviewer: ClassVar[bool] = False
+    """The keyless server leaves the reviewer out; it needs a model."""
+
     def profile(self, profile_id: str) -> ProfileView:
         _ = profile_id
         return toy_profile().model_copy(
-            update={"id": PROFILE_LABEL, "flags": {"eval_mode": "pipeline"}}
+            update={"id": self.label, "flags": {"eval_mode": "pipeline"}}
         )
 
     def context(self, **kwargs: Any) -> RunContext:
@@ -92,7 +97,7 @@ def _bid_leveling_scopes_and_types(
     return scopes, types
 
 
-async def build_env(data_dir: Path) -> HeroEnv:
+async def build_env(data_dir: Path, wiring_cls: type[HeroWiring] = HeroWiring) -> HeroEnv:
     """Temp store + scope rows + registered hero documents (flushed) + the real Coordinator."""
     store = await open_store(sqlite_url(data_dir / "amber.db"))
     repo = StoreDocumentRepoPort(store)
@@ -149,20 +154,24 @@ async def build_env(data_dir: Path) -> HeroEnv:
             "document_ids": request["document_ids"],
             "task": task,
             "jurisdiction_profile_id": "us_federal_default",
-            "deployment_profile_id": PROFILE_LABEL,
+            "deployment_profile_id": wiring_cls.label,
         }
         body["package_id"] = request.get("package_id") or f"PKG-{case_id}"
         cases.append(HeroCase(case_id, path, project_id, body))
     await store.write(lambda c: None)
 
-    wiring = HeroWiring(
+    wiring = wiring_cls(
         store=store,
         data_dir=data_dir / "data",
         clock=FakeClock(datetime(2026, 12, 5, 12, tzinfo=UTC)),
         active_profile_id="cloud",
     )
-    registry = {k: v for k, v in SPECIALISTS.items() if k != "reviewer_challenger"}
+    registry = {
+        k: v
+        for k, v in SPECIALISTS.items()
+        if wiring_cls.with_reviewer or k != "reviewer_challenger"
+    }
     coordinator = Coordinator(
-        wiring, log=StoreEventLog(store), active_profile=PROFILE_LABEL, registry=registry
+        wiring, log=StoreEventLog(store), active_profile=wiring_cls.label, registry=registry
     )
     return HeroEnv(store=store, coordinator=coordinator, originals=served, cases=cases)

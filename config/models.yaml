@@ -14,14 +14,6 @@
 version: 1
 
 capabilities:
-  byok:anthropic:
-    json_schema: false    # Anthropic's OpenAI-compatible endpoint does not enforce json_schema: the gateway asks for json_object and repairs
-    tools: true
-    logprobs: false
-    vision: true
-    max_context: 128000
-    reasoning: false
-    basis: "Track A default for dev evaluation, issue #1, 2026-12-06; capabilities not yet checked against a live call"
   byok:google:
     json_schema: true
     tools: true
@@ -29,46 +21,44 @@ capabilities:
     vision: true
     max_context: 128000
     reasoning: true
-    basis: "Demo default for the reviewer, issue #1, 6 Dec; capabilities from Google's OpenAI-compatibility docs, not yet checked against a live call (batch-mode json_schema is reported to fail; the gateway uses plain calls)"
+    basis: "Gemini API free tier through its OpenAI-compatible endpoint; checked against live calls on 2026-12-06 (json_object and tool calls answered by gemini-3.5-flash-lite, gemini-3-flash-preview and gemma-4-26b-a4b-it; json_schema, vision and logprobs per Google's OpenAI-compatibility docs, see docs/measurements/live-gemini-2026-12-06.md for what the hero runs exercised)"
 
-costs: []  # no prices recorded yet (no estimate is made without a row); one row per chosen model_id, with Sohan's cost limits in mind (DOC4 A5)
+costs: []  # no prices recorded (free tier, nothing billed; no estimate is made without a row)
 
 profiles:
   # --- cloud (Track A, A5) -------------------------------------------------------------------
+  # All ids below were checked against a live models.list of the Gemini OpenAI-compatible endpoint
+  # on 2026-12-06 and answered a live chat call that day.
   cloud:
     small: &tbd_small
       location: CLOUD
-      provider: byok:anthropic
-      base_url: https://api.anthropic.com/v1
-      api_key_env: AMBER_PRIMARY_API_KEY
-      model_id: claude-haiku-5-5
-      family: claude
-      ctx_tokens: 32000
-      licence: provider-terms (Anthropic commercial terms)
-      decision_ref: pending-nilesh-a5
-      basis: "Track A default for dev evaluation, issue #1, 2026-12-06; endpoint approval and prices still pending"
-    mid: &tbd_mid
-      <<: *tbd_small
-      model_id: claude-sonnet-5-5
-    strong: &tbd_strong
-      <<: *tbd_small
-      model_id: claude-sonnet-5-5
-      ctx_tokens: 128000
-    # reviewer must differ from strong in provider or family (§3.7 invariant 4): Gemini free tier
-    # for the demo; swap for a paid private key later.
-    reviewer: &tbd_reviewer
-      <<: *tbd_small
       provider: byok:google
       base_url: https://generativelanguage.googleapis.com/v1beta/openai
-      api_key_env: AMBER_REVIEWER_API_KEY
-      model_id: gemini-3.6-flash
+      api_key_env: AMBER_PRIMARY_API_KEY
+      model_id: gemini-3.5-flash-lite
       family: gemini
-      ctx_tokens: 128000
+      ctx_tokens: 32000
       licence: provider-terms (Google Gemini API free tier)
-      basis: "Demo default, issue #1, 6 Dec: Google Gemini free tier through its OpenAI-compatible endpoint, a different provider and family from `strong` (Claude); replace with a paid private key later. Free-tier prompts may be used by Google to improve its products: synthetic data only. Model id taken from Google docs, not checked against a live models.list yet"
-    vlm: &tbd_vlm
+      decision_ref: pending-nilesh-a5
+      basis: "Live demo default, 2026-12-06: Google Gemini API free tier (OpenAI-compatible endpoint). Id verified against a live models.list on 2026-12-06; fastest measured (about 1 s on a trivial call) and weaker. Free-tier prompts may be used by Google: synthetic data only. Endpoint approval and prices still pending"
+    mid: &tbd_mid
       <<: *tbd_small
-      model_id: claude-sonnet-5-5
+      model_id: gemini-3-flash-preview
+      ctx_tokens: 128000
+      basis: "Live demo default, 2026-12-06: Google Gemini API free tier. Id verified against a live models.list on 2026-12-06; chosen over gemini-3.5/3.6/3.7/3.8-flash, which took 37-93 s or answered 503 on the same day (docs/measurements/live-gemini-2026-12-06.md). Free-tier prompts may be used by Google: synthetic data only. Endpoint approval and prices still pending"
+    strong: &tbd_strong
+      <<: *tbd_mid
+    # reviewer must differ from strong in provider or family (§3.7 invariant 4): same provider,
+    # different family (gemma vs gemini) on a second key variable.
+    reviewer: &tbd_reviewer
+      <<: *tbd_small
+      api_key_env: AMBER_REVIEWER_API_KEY
+      model_id: gemma-4-26b-a4b-it
+      family: gemma
+      ctx_tokens: 128000
+      basis: "Live demo default, 2026-12-06: Gemma on the Google Gemini API free tier, a different family from `strong` (gemini). Id verified against a live models.list on 2026-12-06 (gemma-4-31b-it answered 503 that day). Its text content starts with a <thought> block, which the adapter strips. Free-tier prompts may be used by Google: synthetic data only. Replace with a paid private key later"
+    vlm: &tbd_vlm
+      <<: *tbd_mid
   # checker: no entry here; it changes only through the SP10 smoke decision (config/AGENTS.md).
 
   # --- hybrid (Track A, A5) ------------------------------------------------------------------

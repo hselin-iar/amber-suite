@@ -17,10 +17,12 @@ Specialists reach this only as `ctx.llm` (RunContext L-10) and name role aliases
 
 from __future__ import annotations
 
+import asyncio
 import json
+import logging
 import time
 import uuid
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any, Protocol, cast
@@ -39,7 +41,7 @@ from amber.core.llm.egress_stub import (
     call_context,
     stub_http_client_factory,
 )
-from amber.core.llm.errors import LlmError, ModelUnavailable, SchemaInvalid
+from amber.core.llm.errors import LlmError, ModelUnavailable, QuotaExceeded, SchemaInvalid
 from amber.core.llm.local_safe import post_validate, to_local_safe
 from amber.core.llm.models import Location, ModelEntry, ModelsFile
 from amber.core.llm.openai_compat import Completion, OpenAICompatAdapter
@@ -61,6 +63,13 @@ __all__ = [
 
 REVIEWER_SAME_FAMILY_CHECK_ID = "LLM_REVIEWER_SAME_FAMILY"
 """`checks_run` id of the §3.7 invariant-4 warning."""
+
+_LOG = logging.getLogger(__name__)
+
+RETRY_BASE_S = 2.0
+"""First backoff before a retried 5xx or connection failure; doubles per attempt."""
+RETRY_CAP_S = 30.0
+"""Longest wait before a retry (backoff cap, and the largest `Retry-After` honoured)."""
 
 _CONFIDENCE_KEYS = frozenset({"confidence"})
 _CHANNEL = "core.llm"
@@ -86,6 +95,8 @@ class ToolCallResult(OpenModel):
     name: str
     arguments_json: str
     arguments: dict[str, Any] | None
+    extra_content: dict[str, Any] | None = None
+    """Provider data to echo on this call in the next turn (Gemini 3 `thought_signature`)."""
 
 
 class ChatResult(OpenModel):
@@ -207,7 +218,14 @@ class LLMGateway:
         new_id: Callable[[], str] = lambda: uuid.uuid4().hex,
         repair_budget: int = 1,
         on_use: Callable[[str, ModelEntry], None] | None = None,
+        retries: int = 0,
+        sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     ) -> None:
+        """`retries`: how often a CLOUD alias's call is repeated on the SAME alias after a
+        retryable failure (5xx, connection, or a 429 whose `Retry-After` is within `RETRY_CAP_S`);
+        0 (the default) reports the first failure. Each attempt is its own `llm.call` event."""
+        if retries < 0:
+            raise ValueError(f"retries must be >= 0, got {retries}")
         if profile_id not in models.profiles:
             raise KeyError(f"profile {profile_id!r} is not in config/models.yaml")
         factory = get_http_client or stub_http_client_factory()
@@ -223,6 +241,8 @@ class LLMGateway:
         self._clock = clock
         self._new_id = new_id
         self._repair_budget = repair_budget
+        self._retries = retries
+        self._sleep = sleep
         self._costs = CostTable(models.costs)
         self.reviewer_same_family = self._reviewer_same_family()
 
@@ -426,7 +446,11 @@ class LLMGateway:
             parsed=parsed,
             tool_calls=[
                 ToolCallResult(
-                    id=c.id, name=c.name, arguments_json=c.arguments_json, arguments=c.arguments
+                    id=c.id,
+                    name=c.name,
+                    arguments_json=c.arguments_json,
+                    arguments=c.arguments,
+                    extra_content=c.extra_content,
                 )
                 for c in done.tool_calls
             ],
@@ -466,7 +490,34 @@ class LLMGateway:
             max_output_tokens=max_output_tokens,
         )
 
+    def _retry_delay(self, exc: ModelUnavailable, entry: ModelEntry, attempt: int) -> float | None:
+        """Seconds to wait before retry number `attempt + 1`, or None to report `exc`."""
+        if attempt >= self._retries or entry.location != "CLOUD" or not exc.retryable:
+            return None
+        if isinstance(exc, QuotaExceeded):
+            hint = exc.retry_after_s
+            return hint if hint is not None and hint <= RETRY_CAP_S else None
+        return min(RETRY_CAP_S, RETRY_BASE_S * 2**attempt)
+
     async def _call(
+        self, entry: ModelEntry, messages: Sequence[Mapping[str, Any]], **kwargs: Any
+    ) -> Completion:
+        """One model call, repeated on the same alias after a retryable failure (`retries`)."""
+        attempt = 0
+        while True:
+            try:
+                return await self._attempt(entry, messages, **kwargs)
+            except ModelUnavailable as exc:
+                delay = self._retry_delay(exc, entry, attempt)
+                if delay is None:
+                    raise
+                attempt += 1
+                _LOG.warning(
+                    "llm retry %d/%d in %.1f s: %s", attempt, self._retries, delay, exc.message
+                )
+                await self._sleep(delay)
+
+    async def _attempt(
         self,
         entry: ModelEntry,
         messages: Sequence[Mapping[str, Any]],
