@@ -1,13 +1,13 @@
 "use client";
 /** Needs you: every open item on the runs this desk follows, answerable inline. */
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useMemo } from "react";
 import type { Envelope } from "@/contract";
-import { NeedsYouInbox } from "@/components/NeedsYouInbox";
+import { ItemContext } from "@/components/ItemContext";
+import { SitRep, type SitCell } from "@/components/Intel";
+import { countdown, NeedsYouInbox } from "@/components/NeedsYouInbox";
 import { Loading } from "@/components/Notices";
 import { postControl, useResults } from "@/lib/api";
-import { runHref } from "@/lib/links";
 import { fold } from "@/lib/reducer";
 import { inboxItemsOf, resultIdsOf } from "@/lib/run-data";
 import { resumeRun, useEventStore, useRunStreams } from "@/lib/sse";
@@ -31,27 +31,34 @@ function NeedsYou() {
     const events = streams[id]?.events ?? [];
     return inboxItemsOf(id, events, fold(events, { runId: id }), envelopes);
   });
-  const open = items.filter((i) => i.state === "open").length;
+  const openItems = items.filter((i) => i.state === "open");
+  const open = openItems.length;
+  const blocking = openItems.filter((i) => i.blocking).length;
+  const overdue = openItems.filter((i) => countdown(i.deadline, new Date()).late).length;
+  const roles = new Set(openItems.map((i) => i.owner_role));
+  const answered = items.filter((i) => i.state === "answered").length;
+  const cells: SitCell[] = [
+    { id: "open", label: "Open", value: open, unit: open === 1 ? "item" : "items", sub: `across ${recent.length} run${recent.length === 1 ? "" : "s"}, ${roles.size} owner role${roles.size === 1 ? "" : "s"}` },
+    { id: "blocking", label: "Blocking", value: blocking, status: blocking > 0 ? "blocking" : "ok", statusLabel: blocking > 0 ? "a specialist is waiting" : "none blocking", sub: "Blocking items hold a run at needs you" },
+    { id: "overdue", label: "Overdue", value: overdue, status: overdue > 0 ? "expired" : "ok", statusLabel: overdue > 0 ? "past deadline" : "none overdue", sub: "Calendar days against each item's deadline" },
+    { id: "answered", label: "Answered", value: answered, sub: "Each is recorded as a decision with your name" },
+  ];
   return (
     <main className="page">
       <header className="page-head">
         <div>
           <h1>Needs you</h1>
           <p className="sub">
-            {open} open item{open === 1 ? "" : "s"} across {recent.length} run{recent.length === 1 ? "" : "s"}, grouped by
-            owner role, soonest deadline first. Each answer is recorded by the coordinator as a HumanDecision.
+            Where a specialist was not sure enough to answer, it stopped and asked. Grouped by owner role, soonest deadline
+            first. Each answer is recorded by the coordinator as a HumanDecision.
           </p>
         </div>
       </header>
+      <SitRep label="Needs you situation" cells={cells} />
       <NeedsYouInbox
         items={items}
         initialOpen={params.get("item")}
-        itemLink={(item) => (
-          <span className="note">
-            from run <Link href={runHref(item.run_id)} className="mono">{item.run_id}</Link>
-            {item.finding_ids.length > 0 && <> · about {item.finding_ids.map((f) => <code key={f}>{f} </code>)}</>}
-          </span>
-        )}
+        itemLink={(item) => <ItemContext runId={item.run_id} findingIds={item.finding_ids} envelopes={envelopes} />}
         onAnswer={async (item, answer) => {
           const res = await postControl({
             command: "answer_open_item",

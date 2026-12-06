@@ -95,6 +95,11 @@ function tsOf(e: RunEvent): number {
   return ms((e as unknown as { ts?: string }).ts);
 }
 
+/** The paint a specialist keeps across runs (undefined for an id with no preferred paint). */
+export function preferredPaint(specialist: string): Paint | undefined {
+  return PREFERRED[specialist];
+}
+
 function paintFor(specialist: string, taken: Set<Paint>): Paint {
   const want = PREFERRED[specialist];
   if (want && !taken.has(want)) return want;

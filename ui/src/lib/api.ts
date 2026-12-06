@@ -218,6 +218,12 @@ export interface ToolRequest {
   jurisdiction_profile_id: string;
   deployment_profile_id: string;
   task: Record<string, unknown>;
+  /** optional Request fields a caller may set (item and document ids, mode, options such as size_hint) */
+  item_ids?: string[];
+  document_ids?: string[];
+  mode?: string;
+  snapshot_id?: string | null;
+  options?: Record<string, unknown>;
 }
 
 /**
@@ -230,6 +236,19 @@ export async function postTool(specialist: string, tool: string, req: ToolReques
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ ...req, request_id: `REQ-${id}`, correlation_id: `COR-${id}`, caller: "console" }),
+  });
+}
+
+/**
+ * An index of the runs the API holds (`GET /v1/runs`). The A8 coordinator does not serve it, so a
+ * 404 surfaces as `RouteNotServed` and mission control falls back to the runs this desk opened.
+ */
+export function useRunIndex(): UseQueryResult<{ runs: { run_id: string }[] }> {
+  return useQuery({
+    queryKey: ["run-index"],
+    queryFn: () => getJson<{ runs: { run_id: string }[] }>("/runs"),
+    retry: false,
+    refetchInterval: 10_000,
   });
 }
 
