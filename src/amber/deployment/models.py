@@ -8,7 +8,13 @@ from datetime import datetime
 from pathlib import Path
 from typing import Literal
 
-from amber.core.contract.tasks.deployment import AllowEntry, ManifestEntry, ProfileView
+from amber.core.contract.registries import ErrorCode
+from amber.core.contract.tasks.deployment import (
+    AllowEntry,
+    DecisionReason,
+    ManifestEntry,
+    ProfileView,
+)
 from amber.deployment.config import ProfileFile
 
 
@@ -131,3 +137,49 @@ class PostureResult:
     fresh_until: datetime | None = None
     stale: bool = False
     """A fact file read was older than its window: the finding's values are `stale` (§P.2.4)."""
+
+
+# --- admission, envelope guard, profile switch (§P.3.7) -------------------------------------------
+
+
+@dataclass(frozen=True)
+class Admission:
+    """`admission.admit_run` outcome."""
+
+    allowed: bool
+    rule_id: str | None = None
+    """"PD-1" | "PD-9" | "PD-15" | "PD-20" | "PD-21"; None for E11 and the web mode."""
+    reason: DecisionReason | None = None
+    """None where the closed list has no reason (PD-9, PD-15, PD-21, SYS- ids)."""
+    error_code: ErrorCode | None = None
+    message: str = ""
+    field: str | None = None
+
+
+@dataclass(frozen=True)
+class EnvelopeVerdict:
+    """`admission.guard_envelope` outcome: `findings` are (rule_id, machine detail)."""
+
+    findings: tuple[tuple[str, str], ...] = ()
+
+    @property
+    def block(self) -> bool:
+        return bool(self.findings)
+
+
+@dataclass(frozen=True)
+class CheckResult:
+    """The target-profile check a switch needs (PD-22)."""
+
+    green: bool
+    profile_hash: str | None
+    detail: str
+
+
+@dataclass(frozen=True)
+class SwitchVerdict:
+    accepted: bool
+    reason: str
+    """Why it was refused; "ok" when accepted."""
+    target: str | None = None
+    profile_hash: str | None = None

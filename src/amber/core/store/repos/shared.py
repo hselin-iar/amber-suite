@@ -273,6 +273,13 @@ class FetchReceiptRepo:
             ).first()
         return None if row is None else _row_receipt(row)
 
+    def fetched_between(self, start: datetime, end: datetime) -> list[FetchReceipt]:
+        """Receipts with `start <= fetched_at <= end`, oldest first."""
+        c = t.fetch_receipt.c
+        q = select(t.fetch_receipt).where(c.fetched_at >= start, c.fetched_at <= end)
+        with self._store.read() as conn:
+            return [_row_receipt(r) for r in conn.execute(q.order_by(c.fetched_at, c.receipt_id))]
+
     async def mark_liveness(self, receipt_id: str, checked_at: datetime) -> FetchReceipt:
         def op(conn: Connection) -> FetchReceipt:
             n = conn.execute(

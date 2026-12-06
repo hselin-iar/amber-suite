@@ -1,9 +1,10 @@
 """`python -m amber.deployment.serve`: the `api` image's command (Dockerfile.api, user decision U1).
 
 Guard-only bootstrap (12d-1, user decision): it opens the store, builds the deployment runtime
-from `AMBER_PROFILE_PATH`, installs the egress guard and the socket hook, binds the runtime, then
-refuses to serve, because no production RunWiring is built yet: it flushes the runtime and exits
-2. So a private stack never serves, and never serves without the guard.
+from `AMBER_PROFILE_PATH`, installs the egress guard and the socket hook, binds the runtime and
+`audit_run`'s sources over the same store, then refuses to serve, because no production RunWiring
+is built yet: it flushes the runtime and exits 2. So a private stack never serves, and never serves
+without the guard.
 
 Environment: `AMBER_PROFILE_PATH` (required), `AMBER_PROFILE` (if set, must equal the profile's
 id), `AMBER_CORE_SUBNET` (a CIDR network; required for a `private` profile), `AMBER_DB_URL`
@@ -21,6 +22,7 @@ from pathlib import Path
 
 from amber.core.store import open_store
 from amber.core.store.migrate import default_url
+from amber.deployment.audit import StoreAuditSources, bind_audit_sources
 from amber.deployment.models import ProfileInvalidError
 from amber.deployment.runtime import (
     CoreSubnetInvalid,
@@ -73,6 +75,7 @@ async def _bootstrap(env: Mapping[str, str]) -> None:
                 )
             install_runtime(rt)
             bind_runtime(rt)
+            bind_audit_sources(StoreAuditSources.for_runtime(rt, store))
         finally:
             await rt.close()
     finally:

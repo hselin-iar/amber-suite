@@ -269,23 +269,27 @@ class ProbeFileWeights:
         self._lock = threading.Lock()
 
     def verified(self, alias: str) -> bool:
+        return self.verified_hash(alias) is not None
+
+    def verified_hash(self, alias: str) -> str | None:
+        """`sha256:<hex>` as the probe reported it when `alias` verifies now, else None."""
         entry = self._entries.get(alias)
         if entry is None or entry.location != "LOCAL" or entry.weights_sha256 is None:
-            return False
+            return None
         if urlsplit(entry.base_url).hostname != WEIGHTS_SERVICE:
-            return False
+            return None
         expected = _normalise_sha(entry.weights_sha256)
         if expected == _ZERO_SHA:
-            return False
+            return None
         weights = self._fresh_weights()
         if weights is None or _normalise_sha(weights.sha256) != expected:
-            return False
+            return None
         if entry.file_name is not None and Path(weights.file).name != entry.file_name:
-            return False
+            return None
         stat = (weights.file, weights.size, weights.mtime)
         with self._lock:
             baseline = self._baseline.setdefault(alias, stat)
-        return baseline == stat
+        return "sha256:" + _normalise_sha(weights.sha256) if baseline == stat else None
 
     def _fresh_weights(self) -> _Weights | None:
         probe = _read_probe(self._path)
