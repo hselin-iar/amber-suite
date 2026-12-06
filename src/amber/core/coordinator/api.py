@@ -154,9 +154,14 @@ class Coordinator:
         hooks: DeploymentHooks | None = None,
         factory: Any = None,
         review_store: Callable[[frozenset[str]], ReviewEffectsStore] | None = None,
+        control_wait_s: float | None = None,
     ) -> None:
         """`review_store(scope_ids)`: the coordinator's writer for review effects (RC-21,
-        `ReviewLink.state`); production passes `ReviewLinkRepo` bound to a run guard."""
+        `ReviewLink.state`); production passes `ReviewLinkRepo` bound to a run guard.
+        `control_wait_s`: how long a control waits for the one-at-a-time control lock before it
+        is rejected (None waits as long as the holder runs, the A8 behaviour)."""
+        if control_wait_s is not None and not control_wait_s > 0:
+            raise ValueError(f"control_wait_s must be > 0, got {control_wait_s!r}")
         self.wiring = wiring
         self.log = log
         self.registry: Mapping[str, type[BaseSpecialist]] = (
@@ -184,6 +189,8 @@ class Coordinator:
         # One control at a time: a switch awaits the deployment's durable write, and a repeat of
         # its command_id must not write a second one meanwhile.
         self._control_lock = asyncio.Lock()
+        self._control_in_flight: str | None = None
+        self._control_wait_s = control_wait_s
 
     # --- registry views (servers generate routes and MCP tools from these) --------------------
 
@@ -523,8 +530,45 @@ class Coordinator:
     async def control(
         self, cmd: ControlCommand, *, actor: str, roles: Sequence[str]
     ) -> ControlResult:
-        async with self._control_lock:
+        """A control that cannot take the control lock within `control_wait_s` (a stuck switch
+        holds it) is rejected and not recorded, so the same command_id can be sent again; the
+        holder keeps the lock."""
+        try:
+            await asyncio.wait_for(self._control_lock.acquire(), timeout=self._control_wait_s)
+        except TimeoutError:
+            return self._lock_timeout(cmd, actor)
+        self._control_in_flight = cmd.command_id
+        try:
             return await self._control(cmd, actor=actor, roles=roles)
+        finally:
+            self._control_in_flight = None
+            self._control_lock.release()
+
+    def _lock_timeout(self, cmd: ControlCommand, actor: str) -> ControlResult:
+        if cmd.command_id == self._control_in_flight:
+            # a resend of the holder's own command: it may still apply, so announce nothing
+            return ControlResult(
+                command_id=cmd.command_id,
+                command=cmd.command,
+                state="rejected",
+                reason="this command is still being applied; watch its control events",
+            )
+        reason = (
+            f"another control holds the control lock after {self._control_wait_s} s; "
+            "nothing was applied, send the command again"
+        )
+        emitter = self._control_emitter(cmd, actor)
+        emitter.emit(
+            "control.requested",
+            {"command_id": cmd.command_id, "command": cmd.command, "args": cmd.args},
+        )
+        emitter.emit(
+            "control.rejected",
+            {"command_id": cmd.command_id, "command": cmd.command, "reason": reason},
+        )
+        return ControlResult(
+            command_id=cmd.command_id, command=cmd.command, state="rejected", reason=reason
+        )
 
     async def _control(
         self, cmd: ControlCommand, *, actor: str, roles: Sequence[str]

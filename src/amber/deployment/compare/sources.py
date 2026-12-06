@@ -161,6 +161,11 @@ def _repeats(run: EvalRun, field: str) -> dict[tuple[str, str], list[int]]:
     return groups
 
 
+def check_complete(run: EvalRun, field: str) -> None:
+    """Refuse an eval run whose cases fall short of its own manifest (cases or repeats)."""
+    _repeats(run, field)
+
+
 def _is_gold(item: EvalItemResult) -> bool:
     return item.correct is not None or item.finding_type is None
 
