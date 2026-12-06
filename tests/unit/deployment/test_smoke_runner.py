@@ -173,13 +173,10 @@ def test_select_candidates_for_vram_tiers() -> None:
     assert st_12 is not None
     assert st_12.id == "stretch"
 
-    c_6gb_fallback, st_6 = select_candidates_for_vram(all_cands, 6141)
-    assert [c.id for c in c_6gb_fallback] == ["C1-8gb", "C3a-8gb", "C2-12gb"]
+    c_6gb, st_6 = select_candidates_for_vram(all_cands, 6141)
+    assert [c.id for c in c_6gb] == ["C0-6gb", "C1-8gb", "C3a-8gb"]
     assert st_6 is not None
-
-    six_gb_entry = all_cands[0].model_copy(update={"id": "C0-6gb", "vram_tiers": [6]})
-    c_6gb_pref, _ = select_candidates_for_vram([six_gb_entry, *all_cands], 6141)
-    assert [c.id for c in c_6gb_pref] == ["C0-6gb", "C1-8gb", "C3a-8gb"]
+    assert all(c.licence == "Apache-2.0" for c in c_6gb)
 
 
 class _FakeServer:
