@@ -21,7 +21,7 @@ from amber.core.contract.finding import Finding, Value
 from amber.core.contract.registries import DataClass
 from amber.core.store import schema as t
 from amber.core.store.engine import Store
-from amber.core.store.errors import SchemaInvalid
+from amber.core.store.errors import SchemaInvalid, ScopeViolation
 from amber.core.store.repos._rows import as_dict
 from amber.core.store.scope import ScopeGuard, price_quote_types
 from amber.core.store.staleness import output_hash
@@ -370,6 +370,24 @@ class ResultRepo:
             raise KeyError(result_id)
         guard.check(row.scope_id)
         return redact_envelope(guard, Envelope.model_validate(row.envelope))
+
+    def stored_by_ref(
+        self, guard: ScopeGuard, *, request_id: str | None = None, correlation_id: str | None = None
+    ) -> list[tuple[str, str, dict[str, Any]]]:
+        """Audit scan only (system guard): `(result_id, scope_id, stored envelope JSON)` of one
+        request or correlation id, unredacted and unvalidated, so a scanner sees every byte."""
+        if not guard.system:
+            raise ScopeViolation("stored envelopes are readable under system scope only")
+        if (request_id is None) == (correlation_id is None):
+            raise ValueError("give exactly one of request_id, correlation_id")
+        col, value = (
+            (t.result.c.request_id, request_id)
+            if request_id is not None
+            else (t.result.c.correlation_id, correlation_id)
+        )
+        q = select(t.result).where(col == value).order_by(t.result.c.result_id)
+        with self._store.read() as conn:
+            return [(r.result_id, r.scope_id, dict(r.envelope)) for r in conn.execute(q)]
 
 
 def redact_envelope(guard: ScopeGuard, env: Envelope) -> Envelope:

@@ -210,6 +210,8 @@ class EgressGuard:
         self._lock = threading.Lock()
         self._restricted = {e.caller for e in security_events.open_events(rule_id="PD-8")}
         self._open_items: dict[str, OpenItem] = {}
+        self._run_paths: dict[str, dict[str, None]] = {}
+        """run_id -> the open-item paths its calls hit (an ordered set)."""
         self._posture_recorded = False
         self._event_seq = 0
 
@@ -243,10 +245,13 @@ class EgressGuard:
             return decision
         return self._scan(intent, decision, body, payload_hash=_sha256(body))
 
-    def open_items(self) -> tuple[OpenItem, ...]:
-        """PD-4 `POLICY_DECISION_NEEDED` items raised so far, one per field path."""
+    def open_items(self, run_id: str | None = None) -> tuple[OpenItem, ...]:
+        """PD-4 `POLICY_DECISION_NEEDED` items raised so far, one per field path; with `run_id`,
+        those the run's calls hit (also a path an earlier run raised first)."""
         with self._lock:
-            return tuple(self._open_items.values())
+            if run_id is None:
+                return tuple(self._open_items.values())
+            return tuple(self._open_items[p] for p in self._run_paths.get(run_id, ()))
 
     @property
     def local(self) -> LocalServices:
@@ -355,7 +360,7 @@ class EgressGuard:
             )
             if hit is not None:
                 if hit.rule_id == "PD-4":
-                    self._raise_open_items(cls)
+                    self._raise_open_items(cls, intent.run_id)
                 return block(hit, cls)
         entry = pd.model_entry(intent, self._profile)
         if entry is not None and resolved.local_service is not None:
@@ -533,11 +538,12 @@ class EgressGuard:
             self._posture_recorded = True
         self._record_event(hit.rule_id, GUARD_CALLER, "review", None, None)
 
-    def _raise_open_items(self, cls: Classification) -> None:
+    def _raise_open_items(self, cls: Classification, run_id: str) -> None:
         for path in cls.unclassified_paths:
             if path.startswith("doc:"):
                 continue
             with self._lock:
+                self._run_paths.setdefault(run_id, {})[path] = None
                 if path in self._open_items:
                     continue
                 self._open_items[path] = OpenItem(

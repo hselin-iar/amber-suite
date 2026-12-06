@@ -166,6 +166,7 @@ def build_llm_gateway(
         get_http_client=runtime.http_client,
         call_context=runtime.llm_call_context,
         health=runtime.local_model_healthy,
+        on_use=runtime.record_model_use,
         environ=environ,
     )
 
