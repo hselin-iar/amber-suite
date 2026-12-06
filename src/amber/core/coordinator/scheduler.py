@@ -61,6 +61,7 @@ from amber.core.coordinator.handoffs import (
     complete_task,
     route,
 )
+from amber.core.coordinator.hooks import DeploymentHooks, apply_facts
 from amber.core.coordinator.plans import CycleRejected, Node, Plan, node_id_for
 from amber.core.coordinator.reviewer_trigger import (
     CHALLENGE_PAIRWISE,
@@ -165,6 +166,13 @@ class LiveRun:
     envelopes: dict[str, Envelope] = field(default_factory=lambda: {})
     budgets: dict[str, BudgetHandle] = field(default_factory=lambda: {})
     node_runs: dict[str, str] = field(default_factory=lambda: {})
+    hook_runs: list[str] = field(default_factory=lambda: [])
+    """Run ids of this run passed to `DeploymentHooks.run_started` (root, nodes, review rules)."""
+    fact_runs: list[str] = field(default_factory=lambda: [])
+    """Every run id whose facts belong to this run's package: `hook_runs`, the (also replayed)
+    nodes' run ids and the same of each follow-up child."""
+    child_runs: list[str] = field(default_factory=lambda: [])
+    """The `fact_runs` of this run's follow-up children."""
     gates: dict[str, Gate] = field(default_factory=lambda: {})
     notes: CoordinatorNotes = field(default_factory=CoordinatorNotes)
     resumed: asyncio.Event = field(default_factory=asyncio.Event)
@@ -219,7 +227,7 @@ class Scheduler:
         wiring: RunWiring,
         completion: CompletionSources,
         factory: SpecialistFactory,
-        guard_envelope: Callable[[Envelope, ProfileView], Envelope],
+        hooks: DeploymentHooks,
         run_child: Callable[[LiveRun, Node, FollowUp], Any],
         review_store: Callable[[frozenset[str]], ReviewEffectsStore] | None = None,
     ) -> None:
@@ -228,7 +236,7 @@ class Scheduler:
         self._wiring = wiring
         self._completion = completion
         self._factory = factory
-        self._guard = guard_envelope
+        self._hooks = hooks
         self._run_child = run_child
 
     # --- the loop ------------------------------------------------------------------------------
@@ -241,9 +249,20 @@ class Scheduler:
                     self._release_gates(live)
                     for node in self._ready(live):
                         live.started_nodes.add(node.node_id)
+                        refused = self._hooks.admit_node(
+                            live.request.model_copy(update={"task": dict(node.task)}),
+                            live.profile,
+                            node.specialist,
+                            node.tool,
+                            live.run_id,
+                        )
+                        if refused is not None:
+                            # no envelope: nodes depending on it never start
+                            live.notes.errors.append(refused)
+                            continue
                         running[node.node_id] = asyncio.create_task(self._run_node(live, node))
                 if not running and not live.paused:
-                    if self._schedule_review(live):
+                    if await self._schedule_review(live):
                         continue
                     break
                 live.wake.clear()
@@ -281,7 +300,7 @@ class Scheduler:
 
     # --- reviewer trigger (DOC3-reviewer_challenger §P.3.6) -------------------------------------
 
-    def _schedule_review(self, live: LiveRun) -> bool:
+    async def _schedule_review(self, live: LiveRun) -> bool:
         """Once per top-level run, after every producer node: evaluate TR-1..TR-5 and the TR-8
         sample over the package's findings and add `review_findings` nodes. Targets a sender
         already handed to the reviewer (TR-6) are not asked again. Returns True if nodes were
@@ -296,7 +315,7 @@ class Scheduler:
             if live.plan.nodes[nid].specialist != REVIEWER
         ]
         hits = evaluate_triggers(produced, live.size, live.profile)
-        rules = self._review_rules(live)
+        rules = await self._review_rules(live)
         rate = _spot_check_rate(rules.get("spot_check.rate"))
         if rate is None:
             live.notes.checks.append(
@@ -429,27 +448,35 @@ class Scheduler:
             out.extend((h.tool, t) for t in tasks)
         return out
 
-    def _review_rules(self, live: LiveRun) -> Mapping[str, Any]:
+    async def _review_rules(self, live: LiveRun) -> Mapping[str, Any]:
         """The reviewer's rule pack as its run would see it (`ctx.rulepack` from the wiring)."""
-        request = live.request.model_copy(update={"task": {}, "access": live.access})
+        access = self._hooks.narrow_access(REVIEWER, live.access)
+        request = live.request.model_copy(update={"task": {}, "access": access})
         emitter = live.emitter.child(specialist=REVIEWER)
-        ctx = self._wiring.context(
-            request=request,
-            specialist_id=REVIEWER,
-            tool=REVIEW_FINDINGS,
-            size=live.size,
-            mode=self._wiring.mode(REVIEWER, live.profile),
-            access=live.access,
-            scope_ids=self._wiring.scopes(request, live.access),
-            profile=live.profile,
-            run_id="RUN-" + digest26([live.run_id, "review_rules"]),
-            events=RunEvents(emitter.context, emitter.writer()),
-            budget=BudgetHandle(live.caps, clock=self._wiring.clock),
-            follow_up_parent=None,
-            depth=0,
-        )
-        pack: RulePackView = ctx.rulepack
-        return pack.values
+        events = RunEvents(emitter.context, emitter.writer())
+        run_id = "RUN-" + digest26([live.run_id, "review_rules"])
+        self._hooks.run_started(run_id, request, events)
+        live.hook_runs.append(run_id)
+        try:
+            ctx = self._wiring.context(
+                request=request,
+                specialist_id=REVIEWER,
+                tool=REVIEW_FINDINGS,
+                size=live.size,
+                mode=self._wiring.mode(REVIEWER, live.profile),
+                access=access,
+                scope_ids=self._wiring.scopes(request, access),
+                profile=live.profile,
+                run_id=run_id,
+                events=events,
+                budget=BudgetHandle(live.caps, clock=self._wiring.clock),
+                follow_up_parent=None,
+                depth=0,
+            )
+            pack: RulePackView = ctx.rulepack
+            return pack.values
+        finally:
+            await end_run(self._hooks, live, run_id)
 
     def _store_for(self, live: LiveRun) -> ReviewEffectsStore | None:
         if self._review_store is None:
@@ -653,7 +680,8 @@ class Scheduler:
         self, live: LiveRun, node: Node, task: dict[str, Any], node_emitter: Emitter
     ) -> Envelope:
         cls = self._registry[node.specialist]
-        node_request = live.request.model_copy(update={"task": task, "access": live.access})
+        access = self._hooks.narrow_access(node.specialist, live.access)
+        node_request = live.request.model_copy(update={"task": task, "access": access})
         run_id = "RUN-" + digest26([live.run_id, node.node_id])
         live.node_runs[node.node_id] = run_id
 
@@ -664,15 +692,17 @@ class Scheduler:
         live.budgets[node.node_id] = budget
         agent_emitter = node_emitter.child(node_id=node.node_id, actor="agent", span=run_id)
         events: EventHandle = RunEvents(agent_emitter.context, agent_emitter.writer())
+        self._hooks.run_started(run_id, node_request, events)
+        live.hook_runs.append(run_id)
         try:
-            scope_ids = self._wiring.scopes(node_request, live.access)
+            scope_ids = self._wiring.scopes(node_request, access)
             ctx: RunContext = self._wiring.context(
                 request=node_request,
                 specialist_id=node.specialist,
                 tool=node.tool,
                 size=live.size,
                 mode=self._wiring.mode(node.specialist, live.profile),
-                access=live.access,
+                access=access,
                 scope_ids=scope_ids,
                 profile=live.profile,
                 run_id=run_id,
@@ -686,7 +716,9 @@ class Scheduler:
             env = await self._factory(cls).run(node.tool, ctx.request, ctx)
         finally:
             live.budgets.pop(node.node_id, None)
-        return self._guard(env, live.profile)
+            await end_run(self._hooks, live, run_id)
+        env = apply_facts(env, self._hooks.run_facts([run_id]))
+        return self._hooks.guard_envelope(env, live.profile)
 
     # --- after a node --------------------------------------------------------------------------
 
@@ -1010,6 +1042,15 @@ def _spot_check_rate(value: Any) -> Decimal | None:
     except InvalidOperation:
         return None
     return rate if rate.is_finite() and Decimal(0) <= rate <= Decimal(1) else None
+
+
+async def end_run(hooks: DeploymentHooks, live: LiveRun, run_id: str) -> None:
+    """`run_ended` for one run id. A failure there (e.g. a lost egress.decision event) is
+    recorded on the package; it never replaces the node's result or breaks the request."""
+    try:
+        await hooks.run_ended(run_id)
+    except Exception as exc:
+        live.notes.errors.append(error_item(exc))
 
 
 def error_item(exc: BaseException) -> ErrorItem:

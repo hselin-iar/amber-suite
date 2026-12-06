@@ -47,6 +47,13 @@ const STATUS: Record<string, [Tone, LucideIcon, string]> = {
   fresh: ["ok", CircleCheck, "fresh"],
   stale: ["stale", RefreshCw, "stale"],
   superseded: ["quiet", CircleMinus, "superseded"],
+  // generic / check tones (e.g. SC-J1-COVERAGE pass/fail/skipped)
+  ok: ["ok", CircleCheck, "ok"],
+  bad: ["bad", CircleAlert, "bad"],
+  warn: ["warn", CircleAlert, "warn"],
+  pass: ["ok", CircleCheck, "pass"],
+  fail: ["bad", CircleX, "fail"],
+  skipped: ["quiet", CircleMinus, "skipped"],
 };
 
 export function statusTone(status: string): Tone {

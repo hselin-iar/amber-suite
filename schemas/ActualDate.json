@@ -1,0 +1,36 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "date": {
+      "format": "date",
+      "title": "Date",
+      "type": "string"
+    },
+    "event": {
+      "enum": [
+        "RFQ_ISSUED",
+        "QUOTE_RECEIVED",
+        "SUBMITTAL_APPROVED",
+        "PO_PLACED",
+        "RELEASED_TO_PRODUCTION",
+        "READY_TO_SHIP",
+        "SHIPPED",
+        "DELIVERED_TO_SITE",
+        "ACCEPTED"
+      ],
+      "title": "Event",
+      "type": "string"
+    },
+    "evidence_id": {
+      "title": "Evidence Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "event",
+    "date",
+    "evidence_id"
+  ],
+  "title": "ActualDate",
+  "type": "object"
+}

@@ -157,22 +157,29 @@ class StoreEventLog:
         self._repo = RunEventRepo(store)
         self._guard = read_guard or ScopeGuard.system_scan()
         self.hub = EventHub()
+        # `write` runs in the caller's thread (the egress guard emits from worker threads) and
+        # `_done` in the store writer's, so the set is only touched under the lock.
+        self._pending_lock = threading.Lock()
         self._pending: set[concurrent.futures.Future[RunEvent]] = set()
 
     def write(self, pending: PendingEvent) -> None:
         guard = ScopeGuard(scope_ids=frozenset({pending.scope_id}), price_view=False)
         future = self._repo.enqueue(guard, pending)
-        self._pending.add(future)
+        with self._pending_lock:
+            self._pending.add(future)
         future.add_done_callback(self._done)
 
     def _done(self, future: concurrent.futures.Future[RunEvent]) -> None:
-        self._pending.discard(future)
+        with self._pending_lock:
+            self._pending.discard(future)
         if future.exception() is None:
             self.hub.publish(future.result())
 
     def flush(self) -> None:
         """Wait for every enqueued write (tests and shutdown)."""
-        concurrent.futures.wait(list(self._pending))
+        with self._pending_lock:
+            pending = list(self._pending)
+        concurrent.futures.wait(pending)
 
     def list(self, run_id: str, *, after_seq: int = 0) -> list[RunEvent]:
         return self._repo.list(self._guard, run_id, after_seq=after_seq)

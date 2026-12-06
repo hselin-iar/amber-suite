@@ -1,0 +1,38 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "evidence_ids": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 2,
+      "title": "Evidence Ids",
+      "type": "array"
+    },
+    "line_ids": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Line Ids",
+      "type": "array"
+    },
+    "variant": {
+      "enum": [
+        "spec_vs_drawing",
+        "spec_vs_rfq",
+        "addendum_vs_base",
+        "internal"
+      ],
+      "title": "Variant",
+      "type": "string"
+    }
+  },
+  "required": [
+    "line_ids",
+    "variant",
+    "evidence_ids"
+  ],
+  "title": "RecordBaselineConflictArgs",
+  "type": "object"
+}

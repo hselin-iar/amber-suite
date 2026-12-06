@@ -1,0 +1,31 @@
+{
+  "target_specialist": "vendor_discovery",
+  "tool": "vendor_discovery.resolve_entity",
+  "task": {
+    "records": [
+      {
+        "record_ref": "BID-B",
+        "surface_name": "Beta Generators LLC",
+        "country": "US",
+        "identifiers": [
+          {
+            "scheme": "SEC_CIK",
+            "value": "0007654321"
+          }
+        ],
+        "source_ref": {
+          "document_id": "DOC-BID-B",
+          "locator": {
+            "page": 1,
+            "bbox": null
+          }
+        }
+      }
+    ]
+  },
+  "reason_code": "BL-HO-5",
+  "finding_ids": [
+    "F-BL-UNRES-1"
+  ],
+  "mode": "same_run"
+}

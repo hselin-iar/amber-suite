@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Fake iptables: DOCKER-USER rules kept one per line in $FAKE_DIR/iptables.rules.
+printf '%s %s\n' "$(basename "$0")" "$*" >> "$FAKE_DIR/calls.log"
+rules="$FAKE_DIR/iptables.rules"
+touch "$rules"
+op="$1"; shift; shift; rule="$*"
+case "$op" in
+  -S) exit "${FAKE_IPTABLES_S_RC:-0}" ;;
+  -C) grep -qxF -- "$rule" "$rules" ;;
+  -I) [ "${FAKE_IPTABLES_FAIL:-0}" = 0 ] || exit 1
+      { echo "$rule"; cat "$rules"; } > "$rules.new" && mv "$rules.new" "$rules" ;;
+  -D) grep -vxF -- "$rule" "$rules" > "$rules.new"; mv "$rules.new" "$rules" ;;
+  -L) echo "Chain DOCKER-USER (1 references)"
+      echo "    pkts      bytes target     prot opt in     out     source               destination"
+      while IFS= read -r r; do
+        src=$(echo "$r" | awk '{print $2}')
+        case "$r" in
+          *"-j LOG"*) echo "       3      180 LOG        all  --  *      *       $src       0.0.0.0/0            ! ctstate RELATED,ESTABLISHED limit: avg 5/min burst 5 LOG flags 0 level 4 prefix \"PD_EDGE_DROP \"" ;;
+          *"-j DROP"*) echo "      12      720 DROP       all  --  *      *       $src       0.0.0.0/0            ! ctstate RELATED,ESTABLISHED" ;;
+        esac
+      done < "$rules" ;;
+esac

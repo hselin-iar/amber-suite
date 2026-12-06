@@ -1,0 +1,29 @@
+{
+  "answerable": true,
+  "case_id": "SMK-04",
+  "doc_id": "DOC-SYN-SMK-04",
+  "doc_type": "spec",
+  "domain": "compliance",
+  "fields": [
+    {
+      "comparator": "min",
+      "description": "Minimum onboard sub-base fuel tank runtime at full rated load in hours.",
+      "expected": {
+        "found": true,
+        "numeric_value": "24",
+        "page": 1,
+        "quote": "Provide an integral double-wall sub-base tank sized for at least 24 h runtime at full load.",
+        "unit": "h",
+        "value_text": "24 h"
+      },
+      "field": "fuel_tank_runtime_min_h",
+      "tolerance": "0"
+    }
+  ],
+  "pages": [
+    {
+      "page": 1,
+      "text": "FUEL STORAGE\nProvide an integral double-wall sub-base tank sized for at least 24 h runtime at full load.\nLeak detection float switches shall wire to the local annunciator."
+    }
+  ]
+}

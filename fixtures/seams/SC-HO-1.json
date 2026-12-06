@@ -1,0 +1,18 @@
+{
+  "target_specialist": "schedule_delivery_risk",
+  "tool": "schedule_risk.assess_delivery_risk",
+  "task": {
+    "items": [
+      {
+        "item_id": "ITM-GEN-1",
+        "compliance_result_id": "RES-SC-1",
+        "submittal_id": "SUB-1"
+      }
+    ]
+  },
+  "reason_code": "SC-HO-1",
+  "finding_ids": [
+    "F-SC-DEV-1"
+  ],
+  "mode": "same_run"
+}

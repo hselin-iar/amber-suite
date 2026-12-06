@@ -1,0 +1,29 @@
+{
+  "answerable": true,
+  "case_id": "SMK-06",
+  "doc_id": "DOC-SYN-SMK-06",
+  "doc_type": "bid_form",
+  "domain": "bid_leveling",
+  "fields": [
+    {
+      "comparator": "eq",
+      "description": "Quantity of packaged standby generator units included in BID-A scope.",
+      "expected": {
+        "found": true,
+        "numeric_value": "4",
+        "page": 1,
+        "quote": "Line BL-01: Supply 4 units of SYN-GEN-2000 standby diesel generator assemblies.",
+        "unit": null,
+        "value_text": "4"
+      },
+      "field": "bid_line_bl01_qty",
+      "tolerance": "0"
+    }
+  ],
+  "pages": [
+    {
+      "page": 1,
+      "text": "SYN-BID-A SCOPE SCHEDULE (NO COMMERCIAL RATES SHOWN)\nLine BL-01: Supply 4 units of SYN-GEN-2000 standby diesel generator assemblies.\nLine BL-02: Factory witness test on test cell floor."
+    }
+  ]
+}

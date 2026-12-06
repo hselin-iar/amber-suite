@@ -1,0 +1,29 @@
+{
+  "answerable": false,
+  "case_id": "SMK-10",
+  "doc_id": "DOC-SYN-SMK-10",
+  "doc_type": "datasheet",
+  "domain": "lead_time",
+  "fields": [
+    {
+      "comparator": "eq",
+      "description": "Origin port handling duration in days stated on supplier quote.",
+      "expected": {
+        "found": false,
+        "numeric_value": null,
+        "page": null,
+        "quote": null,
+        "unit": null,
+        "value_text": null
+      },
+      "field": "origin_port_handling_days",
+      "tolerance": "0"
+    }
+  ],
+  "pages": [
+    {
+      "page": 1,
+      "text": "SYN-LT LOGISTICS SUMMARY\nShipment leaves Houston port via heavy-lift carrier.\nNo port handling duration is stated in this document."
+    }
+  ]
+}

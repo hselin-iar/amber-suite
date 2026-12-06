@@ -164,10 +164,13 @@ class PauseAfter(FakeEventSink):
 
 
 async def _until_paused() -> None:
-    for _ in range(200):
+    # Wall-clock bound, not a count of loop turns: on a loaded CI runner the unit can need more
+    # turns than any fixed count (the test failed once with 200).
+    deadline = asyncio.get_running_loop().time() + 10.0
+    while asyncio.get_running_loop().time() < deadline:
         if run_control(RUN_ID).waiting:
             return
-        await asyncio.sleep(0)
+        await asyncio.sleep(0.002)
     raise AssertionError("the unit never paused")
 
 
