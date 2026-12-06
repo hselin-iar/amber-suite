@@ -350,6 +350,7 @@ def test_a_follow_up_child_is_admitted_and_a_refusal_stops_it() -> None:
             entry_specialist: str | None = None,
         ) -> ErrorItem | None:
             self.admitted.append(run_id)
+            self.entries.append(entry_specialist)
             if request.caller == "amber":
                 return None
             return ErrorItem(
@@ -364,6 +365,7 @@ def test_a_follow_up_child_is_admitted_and_a_refusal_stops_it() -> None:
     assert env.status == "blocked"
     assert [e.message for e in env.errors] == ["PD-15"]
     assert not set(hooks.admitted[-1:]) & set(hooks.started)  # the child root never started
+    assert hooks.entries[-1] == "product_discovery"  # the child run is told its own entry
 
 
 class StuckSwitch(Recorder):
