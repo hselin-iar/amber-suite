@@ -106,7 +106,11 @@ def test_compose_override_and_hardware_probe() -> None:
     stretch = _pinned_entry("stretch", is_stretch=True)
     assert "--cpu-moe" in compose_override_yaml(stretch, 16384, amber_home="/var/amber")
 
-    placeholder = load_candidates(CANDIDATES_PATH).by_id("C1-12gb")
+    placeholder = (
+        load_candidates(CANDIDATES_PATH)
+        .by_id("C1-12gb")
+        .model_copy(update={"revision": "TBD", "sha256": None, "basis": "no_public_default: test"})
+    )
     with pytest.raises(ValueError, match="placeholder"):
         compose_override_yaml(placeholder, 16384, amber_home="/var/amber")
 

@@ -1,9 +1,9 @@
 # Smoke-test model shortlist (DOC3-private_deployment §P.3.13, DOC2 §S.11.3; A13 row 15).
 # Consumed by `deploy/weights/fetch_weights.py` and `amber.deployment.smoke`.
-# Revisions and sha256 values stay `no_public_default` placeholders until Nilesh finalises the
-# candidate pins; fetch_weights.py refuses to download placeholders. Never add non-commercial weights.
+# Revisions and sha256 values are pinned (6 Dec) from the public Hugging Face listing; fetch_weights.py
+# verifies the downloaded bytes against them and refuses placeholders. Never add non-commercial weights.
 version: 1
-basis: "no_public_default: DOC3 §P.3.13 shortlist; revisions and sha256 hashes pending candidate freeze by Nilesh"
+basis: "DOC3 §P.3.13 shortlist; revisions and sha256 pinned 2026-12-06 from the Hugging Face listing (see each entry); the gguf bytes are still verified by fetch_weights.py at download"
 candidates:
   - id: C0-6gb
     family: qwen3.5
@@ -12,12 +12,12 @@ candidates:
     quant: Q4_K_M
     size_gb: 2.74
     vram_tiers: [6]
-    revision: TBD
+    revision: e87f176479d0855a907a41277aca2f8ee7a09523
     licence: Apache-2.0
-    sha256: null
+    sha256: 00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4
     is_stretch: false
     notes: "6 GB card candidate (reference box 6141 MiB; ruling on issue #1, 6 Dec). 4B class, same family as C1; a lower score than the 8 GB tier is expected and is what smoke measures. select_candidates_for_vram fills the other two slots from the 8 GB tier."
-    basis: "no_public_default: revision and sha256 pending Nilesh candidate freeze (DOC4 A13)"
+    basis: "pinned 2026-12-06 by Track A on the standing instruction to take the recommended default: revision is the Hugging Face repo commit and sha256 the LFS object id of the file, both read from the public listing; reopen if the SP10 run rejects the candidate"
 
   - id: C1-8gb
     family: qwen3.5
@@ -26,12 +26,12 @@ candidates:
     quant: Q4_K_M
     size_gb: 5.68
     vram_tiers: [8]
-    revision: TBD
+    revision: 3885219b6810b007914f3a7950a8d1b469d598a5
     licence: Apache-2.0
-    sha256: null
+    sha256: 03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8
     is_stretch: false
     notes: "8 GB card candidate; supports thinking toggle via enable_thinking"
-    basis: "no_public_default: revision and sha256 pending Nilesh candidate freeze (DOC4 A13)"
+    basis: "pinned 2026-12-06 by Track A on the standing instruction to take the recommended default: revision is the Hugging Face repo commit and sha256 the LFS object id of the file, both read from the public listing; reopen if the SP10 run rejects the candidate"
 
   - id: C1-12gb
     family: qwen3.5
@@ -40,12 +40,12 @@ candidates:
     quant: Q5_K_M
     size_gb: 6.58
     vram_tiers: [12]
-    revision: TBD
+    revision: 3885219b6810b007914f3a7950a8d1b469d598a5
     licence: Apache-2.0
-    sha256: null
+    sha256: dc2a39aef291f91a9116ad214058da0d86eb648743a124bd8c333787c4b9c91c
     is_stretch: false
     notes: "12 GB card candidate"
-    basis: "no_public_default: revision and sha256 pending Nilesh candidate freeze (DOC4 A13)"
+    basis: "pinned 2026-12-06 by Track A on the standing instruction to take the recommended default: revision is the Hugging Face repo commit and sha256 the LFS object id of the file, both read from the public listing; reopen if the SP10 run rejects the candidate"
 
   - id: C2-12gb
     family: gemma4
@@ -54,12 +54,12 @@ candidates:
     quant: Q4_K_M
     size_gb: 7.66
     vram_tiers: [12]
-    revision: TBD
+    revision: 2ae7d41be21ca62de00a2d320ee9cec50daa3aa6
     licence: Apache-2.0
-    sha256: null
+    sha256: 3962624dcd25b947d889dc9ae1bf275b61db6cd4dbe694057f34fffef1671509
     is_stretch: false
     notes: "12 GB card candidate (8 GB only if context ladder reaches 16384)"
-    basis: "no_public_default: revision and sha256 pending Nilesh candidate freeze (DOC4 A13)"
+    basis: "pinned 2026-12-06 by Track A on the standing instruction to take the recommended default: revision is the Hugging Face repo commit and sha256 the LFS object id of the file, both read from the public listing; reopen if the SP10 run rejects the candidate"
 
   - id: C3a-8gb
     family: ministral3
@@ -68,12 +68,12 @@ candidates:
     quant: Q4_K_M
     size_gb: 5.20
     vram_tiers: [8]
-    revision: TBD
+    revision: ad82bf81321f4b22de70014ecd5135730115f6a8
     licence: Apache-2.0
-    sha256: null
+    sha256: 7deb50ecb3afca928f0aa6dccdb87ed4ce4ab3991797e5fc0e0dedb92754802a
     is_stretch: false
     notes: "8 GB card candidate; third family for heterogeneity"
-    basis: "no_public_default: revision and sha256 pending Nilesh candidate freeze (DOC4 A13)"
+    basis: "pinned 2026-12-06 by Track A on the standing instruction to take the recommended default: revision is the Hugging Face repo commit and sha256 the LFS object id of the file, both read from the public listing; reopen if the SP10 run rejects the candidate"
 
   - id: C3b-12gb
     family: ministral3
@@ -82,12 +82,12 @@ candidates:
     quant: Q4_K_M
     size_gb: 8.24
     vram_tiers: [12]
-    revision: TBD
+    revision: 9289ba93995b2a15fd72b1a9fe4f85697199ed1f
     licence: Apache-2.0
-    sha256: null
+    sha256: a95aea79c3043039306f9c3957aa091baf24d428507eb7596c59ddc54ff75b80
     is_stretch: false
     notes: "12 GB card candidate upper bound"
-    basis: "no_public_default: revision and sha256 pending Nilesh candidate freeze (DOC4 A13)"
+    basis: "pinned 2026-12-06 by Track A on the standing instruction to take the recommended default: revision is the Hugging Face repo commit and sha256 the LFS object id of the file, both read from the public listing; reopen if the SP10 run rejects the candidate"
 
   - id: stretch
     family: gpt-oss
@@ -96,9 +96,9 @@ candidates:
     quant: MXFP4
     size_gb: 12.1
     vram_tiers: [12]
-    revision: TBD
+    revision: 41e8a94d15d62070b36cf4553a0250717ecf46b8
     licence: Apache-2.0
-    sha256: null
+    sha256: 27cd6c432c7672cb812a92f611cf3ba7bbc35928262bb1e1253ff4ee6ae35901
     is_stretch: true
     notes: "Stretch candidate only if C1-C3 are all ineligible; requires CPU MoE offload"
-    basis: "no_public_default: revision and sha256 pending Nilesh candidate freeze (DOC4 A13)"
+    basis: "pinned 2026-12-06 by Track A on the standing instruction to take the recommended default: revision is the Hugging Face repo commit and sha256 the LFS object id of the file, both read from the public listing; reopen if the SP10 run rejects the candidate"
