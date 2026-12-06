@@ -1,0 +1,18 @@
+{
+  "target_specialist": "reviewer_challenger",
+  "tool": "reviewer.review_findings",
+  "task": {
+    "target_finding_ids": [
+      "F-SR-MIT-1"
+    ],
+    "check_kinds": [
+      "source_support",
+      "assumption"
+    ]
+  },
+  "reason_code": "REVIEW_REQUESTED",
+  "finding_ids": [
+    "F-SR-MIT-1"
+  ],
+  "mode": "same_run"
+}

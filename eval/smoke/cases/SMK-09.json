@@ -1,0 +1,29 @@
+{
+  "answerable": true,
+  "case_id": "SMK-09",
+  "doc_id": "DOC-SYN-SMK-09",
+  "doc_type": "datasheet",
+  "domain": "lead_time",
+  "fields": [
+    {
+      "comparator": "eq",
+      "description": "Quoted manufacturing lead time in weeks from receipt of purchase order.",
+      "expected": {
+        "found": true,
+        "numeric_value": "26",
+        "page": 1,
+        "quote": "Quoted delivery lead time is 26 weeks EXW factory after PO_PLACED.",
+        "unit": "weeks",
+        "value_text": "26 weeks"
+      },
+      "field": "quoted_lead_time_weeks",
+      "tolerance": "0"
+    }
+  ],
+  "pages": [
+    {
+      "page": 1,
+      "text": "SYN-LT SCHEDULE NOTE\nModel: SYN-GEN-2000-D.\nQuoted delivery lead time is 26 weeks EXW factory after PO_PLACED.\nOcean freight transit is buyer responsibility."
+    }
+  ]
+}

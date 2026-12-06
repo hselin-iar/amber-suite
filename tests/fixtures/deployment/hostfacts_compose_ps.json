@@ -1,0 +1,6 @@
+{"ts": "2026-12-04T10:00:00Z", "services": [
+  {"Service": "ui", "Publishers": [{"URL": "127.0.0.1", "TargetPort": 3000, "PublishedPort": 3000, "Protocol": "tcp"}]},
+  {"Service": "api", "Publishers": [{"URL": "", "TargetPort": 8000, "PublishedPort": 0, "Protocol": "tcp"}]},
+  {"Service": "llm", "Publishers": []},
+  {"Service": "checker", "Publishers": []}
+]}

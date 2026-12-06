@@ -1,0 +1,21 @@
+{
+  "properties": {
+    "cycle_activity_refs": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Cycle Activity Refs",
+      "type": "array"
+    },
+    "cycle_key": {
+      "title": "Cycle Key",
+      "type": "string"
+    }
+  },
+  "required": [
+    "cycle_activity_refs",
+    "cycle_key"
+  ],
+  "title": "LogicCyclePayload",
+  "type": "object"
+}

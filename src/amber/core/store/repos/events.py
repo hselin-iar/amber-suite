@@ -148,6 +148,27 @@ class RunEventRepo:
         with self._store.read() as conn:
             return [_row_event(r) for r in conn.execute(q.order_by(t.run_event.c.seq))]
 
+    def by_ref(
+        self, guard: ScopeGuard, *, request_id: str | None = None, correlation_id: str | None = None
+    ) -> list[RunEvent]:
+        """The events of one request or correlation id (exactly one), ordered by time, limited
+        to the guard's scopes (`deployment.audit_run` reads with `system_scan`)."""
+        if (request_id is None) == (correlation_id is None):
+            raise ValueError("give exactly one of request_id, correlation_id")
+        col, value = (
+            (t.run_event.c.request_id, request_id)
+            if request_id is not None
+            else (t.run_event.c.correlation_id, correlation_id)
+        )
+        q = select(t.run_event).where(col == value)
+        if not guard.system:
+            q = q.where(t.run_event.c.scope_id.in_(guard.scope_ids))
+        with self._store.read() as conn:
+            rows = conn.execute(
+                q.order_by(t.run_event.c.ts, t.run_event.c.run_id, t.run_event.c.seq)
+            )
+            return [_row_event(r) for r in rows]
+
     def by_kind(self, guard: ScopeGuard, kinds: list[str], *, since: datetime) -> list[RunEvent]:
         q = select(t.run_event).where(t.run_event.c.kind.in_(kinds), t.run_event.c.ts > since)
         if not guard.system:

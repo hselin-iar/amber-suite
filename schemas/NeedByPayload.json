@@ -1,0 +1,55 @@
+{
+  "properties": {
+    "basis": {
+      "enum": [
+        "set_late_start",
+        "deliver_late_finish",
+        "override"
+      ],
+      "title": "Basis",
+      "type": "string"
+    },
+    "computation_id": {
+      "title": "Computation Id",
+      "type": "string"
+    },
+    "controlling_activity_ref": {
+      "title": "Controlling Activity Ref",
+      "type": "string"
+    },
+    "data_date": {
+      "format": "date",
+      "title": "Data Date",
+      "type": "string"
+    },
+    "item_id": {
+      "title": "Item Id",
+      "type": "string"
+    },
+    "need_by_date": {
+      "format": "date",
+      "title": "Need By Date",
+      "type": "string"
+    },
+    "schedule_version_id": {
+      "title": "Schedule Version Id",
+      "type": "string"
+    },
+    "total_float_working_days": {
+      "title": "Total Float Working Days",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "item_id",
+    "need_by_date",
+    "controlling_activity_ref",
+    "total_float_working_days",
+    "basis",
+    "schedule_version_id",
+    "data_date",
+    "computation_id"
+  ],
+  "title": "NeedByPayload",
+  "type": "object"
+}

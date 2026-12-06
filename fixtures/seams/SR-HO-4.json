@@ -1,0 +1,36 @@
+{
+  "target_specialist": "product_discovery",
+  "tool": "product_discovery.find_alternatives",
+  "task": {
+    "item_id": "ITM-GEN-1",
+    "equipment_class": "generator_diesel",
+    "requirement_set_id": "RS-SYN-1",
+    "division01_document_ids": [],
+    "reason": "SCHEDULE_MITIGATION",
+    "unmet_requirement_ids": [],
+    "origin_finding_ids": [
+      "F-SR-4"
+    ],
+    "constraints": {
+      "quantity": 1,
+      "destination_region": {
+        "postal_code": "20147",
+        "iso_3166_2": "US-VA",
+        "country": "US"
+      },
+      "needed_by_date": "2027-06-01"
+    },
+    "requested_followups": [],
+    "search": {
+      "max_candidates": 5,
+      "exclude_makers": [],
+      "include_makers": [],
+      "source_tiers_allowed": []
+    }
+  },
+  "reason_code": "SR-HO-4",
+  "finding_ids": [
+    "F-SR-4"
+  ],
+  "mode": "same_run"
+}
