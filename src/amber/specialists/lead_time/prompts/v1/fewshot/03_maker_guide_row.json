@@ -1,0 +1,15 @@
+{
+  "id": "lt-fewshot-03-maker-guide-row",
+  "judgment": "J3",
+  "input": "SYN-MAKER Standby Generator Guide (2026 Q3): Standby diesel generator lead time is 42 to 54 weeks EXW factory.",
+  "expected_row": {
+    "figure_quote": "42 to 54 weeks",
+    "low": "42",
+    "high": "54",
+    "unit": "weeks",
+    "as_of_text": "2026 Q3",
+    "end_text": "EXW factory",
+    "original_source": "syn_maker_guide_2026"
+  },
+  "notes": "Copy EXW factory verbatim; code adds domestic shipping stages when computing delivered P50/P80."
+}
