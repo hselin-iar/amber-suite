@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, cast
 
 from amber.core.contract.base import SpecialistId
 from amber.core.contract.envelope import Access, Envelope, ErrorItem, ModelRuntime, Request
@@ -342,3 +342,76 @@ def test_a_follow_up_child_is_admitted_and_a_refusal_stops_it() -> None:
     assert env.status == "blocked"
     assert [e.message for e in env.errors] == ["PD-15"]
     assert not set(hooks.admitted[-1:]) & set(hooks.started)  # the child root never started
+
+
+class StuckSwitch(Recorder):
+    def __init__(self) -> None:
+        super().__init__()
+        self.entered = asyncio.Event()
+        self.release = asyncio.Event()
+
+    async def switch_profile(self, args: Mapping[str, Any], actor: str) -> SwitchOutcome | None:
+        self.switch_actors.append(actor)
+        self.entered.set()
+        await self.release.wait()
+        return SwitchOutcome(detail={"state": "awaiting_host_restart"})
+
+
+def test_a_control_waiting_on_a_stuck_switch_is_refused_and_the_holder_keeps_its_lock() -> None:
+    hooks = StuckSwitch()
+    coord = Coordinator(
+        ToyWiring(),
+        log=MemoryEventLog(),
+        active_profile="private",
+        registry={s.id: s for s in (toy("bid_leveling"),)},
+        hooks=hooks,
+        control_wait_s=0.05,
+    )
+
+    def cmd(command_id: str, command: str, **args: str) -> ControlCommand:
+        return ControlCommand(command_id=command_id, command=command, args=args)  # type: ignore[arg-type]
+
+    async def scenario() -> tuple[Any, Any, Any, Any]:
+        holder = asyncio.create_task(
+            coord.control(
+                cmd("S-1", "switch_profile", profile_id="cloud"), actor="human:op", roles=OP
+            )
+        )
+        await asyncio.wait_for(hooks.entered.wait(), timeout=5)
+        waiter = await asyncio.wait_for(
+            coord.control(
+                cmd("S-2", "switch_profile", profile_id="cloud"), actor="human:op", roles=OP
+            ),
+            timeout=5,  # never reached with the fix: the control is refused at 0.05 s
+        )
+        still_held = coord._control_lock.locked()  # pyright: ignore[reportPrivateUsage]
+        # a resend of the command in flight must not be announced as rejected: it may apply
+        resend = await asyncio.wait_for(
+            coord.control(
+                cmd("S-1", "switch_profile", profile_id="cloud"), actor="human:op", roles=OP
+            ),
+            timeout=5,
+        )
+        assert "still being applied" in (resend.reason or "")
+        events = cast("MemoryEventLog", coord.log).all()
+        assert not [
+            e for e in events if e.kind == "control.rejected" and e.payload["command_id"] == "S-1"
+        ]
+        hooks.release.set()
+        first = await asyncio.wait_for(holder, timeout=5)
+        # the refused command_id was not recorded: the same command runs once the lock is free
+        retried = await asyncio.wait_for(
+            coord.control(
+                cmd("S-2", "switch_profile", profile_id="cloud"), actor="human:op", roles=OP
+            ),
+            timeout=5,
+        )
+        return waiter, still_held, first, retried
+
+    waiter, still_held, first, retried = asyncio.run(scenario())
+    assert waiter.state == "rejected"
+    assert "control lock" in (waiter.reason or "")
+    assert still_held is True  # another holder's lock is never released by the waiter
+    assert first.state == "applied"
+    assert retried.state == "applied"
+    assert hooks.switch_actors == ["human:op", "human:op"]  # S-1 and the S-2 retry only

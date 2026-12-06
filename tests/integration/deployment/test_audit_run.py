@@ -24,6 +24,7 @@ from amber.core.store import schema as t
 from amber.core.store.repos import EgressRow
 from amber.deployment import artefacts
 from amber.deployment.audit import bind_audit_sources
+from amber.deployment.steps.compare_runs import bind_eval_root
 from tests.fakes import FakeEventSink
 from tests.integration.deployment.audit_rig import (
     CANARY,
@@ -242,6 +243,89 @@ async def test_calls_without_any_log_row_are_not_clean(tmp_path: Path, kind: str
     assert "no log row" in (check.message or "")
 
 
+async def _tool_call(rig: AuditRig, tool: str) -> None:
+    args: dict[str, Any] = {}
+    payload = {"call_id": "c", "tool": tool, "args": args, "result_ref": None, "duration_ms": 1}
+    await rig.event("tool.call", payload)
+
+
+async def test_offline_tool_calls_need_no_log_row(tmp_path: Path) -> None:
+    """§P.3.6 step 3: only outbound-capable tools must have a row; read_page/calc run in-process."""
+    async with audit_rig(tmp_path) as rig:
+        await _tool_call(rig, "read_page")
+        await _tool_call(rig, "calc")
+        env = await rig.run()
+    _clean(env)
+    assert env.status == "complete"
+    assert not [c for c in env.checks_run if c.check_id in ("JOIN-rows", "JOIN-tool")]
+
+
+async def test_unknown_tool_counts_as_outbound_capable(tmp_path: Path) -> None:
+    async with audit_rig(tmp_path) as rig:
+        await _tool_call(rig, "read_page")
+        await _tool_call(rig, "lt_registry_sources")
+        env = await rig.run()
+    assert env.status == "partial"
+    [rows] = [c for c in env.checks_run if c.check_id == "JOIN-rows"]
+    assert (rows.message or "").startswith("1 llm.call/tool.call events")
+    [tool] = [c for c in env.checks_run if c.check_id == "JOIN-tool"]
+    assert (tool.message or "").startswith("1 tool.call events")
+
+
+EVAL_ID = "EVAL-SYN-AUDIT-1"
+CORR_2 = "COR-SYN-DC1-RUN-8"
+
+
+async def test_eval_run_ref_audits_every_run_of_the_eval(tmp_path: Path) -> None:
+    async with audit_rig(tmp_path) as rig:
+        await rig.paired(2)
+        await rig.event(
+            "tool.progress",
+            {"call_id": "c", "done": 1, "total": 1, "unit": "item"},
+            correlation_id=CORR_2,
+            request_id="REQ-SYN-DC1-RUN-8",
+            run_id="RUN-SYN-DC1-ROOT-8",
+        )
+        rig.row(run_id="RUN-SYN-DC1-ROOT-8", request_id="REQ-SYN-DC1-RUN-8", correlation_id=CORR_2)
+        rig.row(run_id="RUN-OTHER", request_id="REQ-OTHER", correlation_id="COR-OTHER")
+        bind_eval_root(rig.eval_run(EVAL_ID, [CORR, CORR_2]))
+        try:
+            env = await rig.run({"run_ref": {"eval_run_id": EVAL_ID}})
+        finally:
+            bind_eval_root(None)
+    assert env.errors == [], env.errors
+    assert env.summary.startswith(f"Run eval:{EVAL_ID} made 3 gated calls;")
+    assert f"egresslog:eval:{EVAL_ID}" in {d.ref_id for d in env.depends_on}
+
+
+async def test_eval_run_ref_is_refused_unless_every_run_is_in_scope(tmp_path: Path) -> None:
+    async with audit_rig(tmp_path) as rig:
+        await rig.paired(1)
+        bind_eval_root(rig.eval_run(EVAL_ID, [CORR, CORR_2]))
+        try:
+            unmatched = await rig.run({"run_ref": {"eval_run_id": EVAL_ID}})
+            await rig.event(
+                "tool.progress",
+                {"call_id": "c", "done": 1, "total": 1, "unit": "item"},
+                scope_id="SC-SYN-OTHER",
+                correlation_id=CORR_2,
+                request_id="REQ-SYN-DC1-RUN-8",
+                run_id="RUN-SYN-DC1-ROOT-8",
+            )
+            foreign = await rig.run({"run_ref": {"eval_run_id": EVAL_ID}})
+            missing = await rig.run({"run_ref": {"eval_run_id": "EVAL-NOPE"}})
+            path = await rig.run({"run_ref": {"eval_run_id": "../" + EVAL_ID}})
+        finally:
+            bind_eval_root(None)
+    assert [e.code for e in unmatched.errors] == ["SCHEMA_INVALID"]
+    assert [e.code for e in foreign.errors] == ["SCOPE_VIOLATION"]
+    assert [e.code for e in missing.errors] == ["SCHEMA_INVALID"]
+    assert [e.code for e in path.errors] == ["SCHEMA_INVALID"]
+    for env in (unmatched, foreign, missing, path):
+        assert env.status == "blocked"
+        assert env.findings == []
+
+
 async def test_private_external_rows_are_judged_row_by_row(tmp_path: Path) -> None:
     async with audit_rig(tmp_path) as rig:
         rig.external()
@@ -410,6 +494,23 @@ async def test_capture_cross_check(
     assert env.status == status
 
 
+async def test_capture_file_is_not_claimed_as_rehashed(tmp_path: Path) -> None:
+    """The summary records no file path: the audit says it did not re-hash the file and keeps
+    RT-10 to the summary cross-check."""
+    async with audit_rig(tmp_path) as rig:
+        await rig.paired(1)
+        await rig.capture()
+        env = await rig.run(
+            {"run_ref": {"correlation_id": CORR}, "capture_ref": "capture:SYN-CAP-1"}
+        )
+    _clean(env)
+    assert env.status == "complete"
+    assert {c.result for c in env.checks_run if c.check_id == "RT-10"} == {"pass"}
+    [file_check] = [c for c in env.checks_run if c.check_id == "RT-10-file"]
+    assert file_check.result == "skipped"
+    assert "not re-hashed" in (file_check.message or "")
+
+
 async def test_non_local_packets_with_an_external_row(tmp_path: Path) -> None:
     async with audit_rig(tmp_path, kind="cloud") as rig:
         rig.external()
@@ -487,3 +588,18 @@ async def test_audit_run_golden_envelope(tmp_path: Path) -> None:
     assert env.model_runtime.provider == "none"
     assert env.run.mode == "pipeline"
     assert [e.kind for e in sink.events].count("deployment.audit_completed") == 1
+
+
+async def test_eval_run_ref_with_fewer_cases_than_its_manifest_is_refused(tmp_path: Path) -> None:
+    async with audit_rig(tmp_path) as rig:
+        await rig.paired(1)
+        root = rig.eval_run(EVAL_ID, [CORR])
+        manifest = root / EVAL_ID / "manifest.json"
+        manifest.write_text(json.dumps({**json.loads(manifest.read_text()), "n_cases": 2}))
+        bind_eval_root(root)
+        try:
+            env = await rig.run({"run_ref": {"eval_run_id": EVAL_ID}})
+        finally:
+            bind_eval_root(None)
+    assert env.status == "blocked"
+    assert [e.code for e in env.errors] == ["SCHEMA_INVALID"]

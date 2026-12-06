@@ -28,6 +28,7 @@ __all__ = [
     "PostureCache",
     "admit_node",
     "admit_run",
+    "admit_scope",
     "claims_model",
     "guard_envelope",
 ]
@@ -99,6 +100,19 @@ def _system_id_field(request: Request) -> str | None:
     return next(
         (f for f, values in named if any(v.startswith(SYSTEM_RUN_PREFIX) for v in values)), None
     )
+
+
+def admit_scope(request: Request, quarantined: Callable[[str], bool]) -> Admission:
+    """PD-11 quarantine: a run or node of a project whose context held another scope's canary
+    is refused until a person clears the security event (the guard marks the scope)."""
+    if quarantined(request.project_id):
+        return _blocked(
+            f"PD-11: project {request.project_id} is quarantined after another scope's canary "
+            "was found in its context; a person must clear the security event",
+            rule_id="PD-11",
+            field="/project_id",
+        )
+    return Admission(allowed=True)
 
 
 def admit_run(

@@ -6,7 +6,8 @@ intervals <= 90 s (within `posture.hostfacts_max_age_s`), composes `ProductionRu
 `DeploymentCoordinatorHooks`, `Coordinator`, and `ApiKeys` (granting `"human"` to human keys),
 serves the FastAPI HTTP app on `AMBER_HOST:AMBER_PORT`, and exposes a UNIX domain control socket
 (`AMBER_CONTROL_SOCKET`) so `amber.deployment.cli check` / `audit` execute inside this process
-without taking a second `egress.jsonl` flock.
+without taking a second `egress.jsonl` flock. `compare_runs` reads eval runs from `AMBER_EVAL_DIR`
+(an existing directory, else start-up is refused); unset, it has no default and stays blocked.
 """
 
 from __future__ import annotations
@@ -43,6 +44,7 @@ from amber.deployment.runtime import (
     install_runtime,
 )
 from amber.deployment.steps.check_profile import HOSTFACTS_MAX_AGE_KEY
+from amber.deployment.steps.compare_runs import bind_eval_root
 from amber.servers.auth import ApiKeys
 from amber.servers.http_app import create_app
 
@@ -82,11 +84,25 @@ class _Refused(Exception):
     """A start-up refusal: the message goes to stderr and the exit status is 2."""
 
 
+CONTROL_WAIT_KEY = "limits.control_wait_s"
+
+
 def posture_refresh_interval_s(rt: DeploymentRuntime) -> float:
     """Refresh period in seconds: half of `hostfacts_max_age_s`, clamped to `[5.0, 90.0]`."""
     raw = rt.rulepack[HOSTFACTS_MAX_AGE_KEY]
     max_age = float(raw) if isinstance(raw, (int, float)) else MAX_POSTURE_REFRESH_S
     return min(MAX_POSTURE_REFRESH_S, max(5.0, max_age / 2.0))
+
+
+def control_wait_s(rt: DeploymentRuntime) -> float:
+    """How long a control waits for the lock. A missing or non-positive value refuses start-up."""
+    try:
+        raw = rt.rulepack[CONTROL_WAIT_KEY]
+    except KeyError:
+        raw = None
+    if not isinstance(raw, (int, float)) or raw <= 0:
+        raise _Refused(f"rule pack {CONTROL_WAIT_KEY} must be a positive number")
+    return float(raw)
 
 
 def _format_cli_result(env: Envelope, *, command: str) -> dict[str, Any]:
@@ -271,6 +287,10 @@ async def serve(
     snapshots_dir = Path(env.get("AMBER_SNAPSHOTS_DIR") or DEFAULT_SNAPSHOTS_DIR)
     requests_dir = Path(env.get("AMBER_REQUESTS_DIR") or DEFAULT_REQUESTS_DIR)
     control_sock = Path(env.get("AMBER_CONTROL_SOCKET") or DEFAULT_CONTROL_SOCKET)
+    eval_raw = env.get("AMBER_EVAL_DIR")
+    eval_root = Path(eval_raw) if eval_raw else None
+    if eval_root is not None and not eval_root.is_dir():
+        raise _Refused(f"AMBER_EVAL_DIR={eval_raw} is not a directory")
     host = env.get("AMBER_HOST") or DEFAULT_HOST
     try:
         port = int(env.get("AMBER_PORT") or DEFAULT_PORT)
@@ -300,6 +320,7 @@ async def serve(
             install_runtime(rt)
             bind_runtime(rt)
             bind_audit_sources(StoreAuditSources.for_runtime(rt, store))
+            bind_eval_root(eval_root)
 
             hooks = deployment_hooks(rt, store=store, requests_dir=requests_dir)
             try:
@@ -319,6 +340,7 @@ async def serve(
                 log=StoreEventLog(store),
                 active_profile=rt.profile.file.profile_id,
                 hooks=hooks,
+                control_wait_s=control_wait_s(rt),
                 review_store=lambda scopes: ReviewLinkRepo(
                     store, ScopeGuard(scope_ids=scopes, price_view=False)
                 ),
@@ -367,6 +389,7 @@ async def serve(
         finally:
             bind_runtime(None)
             bind_audit_sources(None)
+            bind_eval_root(None)
             await rt.close()
     finally:
         await store.stop()

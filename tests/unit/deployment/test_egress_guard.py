@@ -466,6 +466,18 @@ async def test_scan_outbound_canary_of_other_scope_blocks() -> None:
 
 
 @pytest.mark.asyncio
+async def test_a_canary_hit_quarantines_the_calls_scope_and_project() -> None:
+    rig = Rig("hybrid")
+    call, decision = await _allowed_external(rig)
+    await rig.guard.scan_outbound(call, decision, CANARY_HOME.encode())  # its own canary
+    assert not rig.guard.quarantined(call.scope_id)
+    await rig.guard.scan_inbound(call, decision, CANARY_OTHER.encode())
+    assert rig.guard.quarantined(call.scope_id)
+    assert rig.guard.quarantined(call.project_id)
+    assert not rig.guard.quarantined("SCOPE-OTHER")  # the canary's own scope leaked nothing
+
+
+@pytest.mark.asyncio
 async def test_pd12_flags_only() -> None:
     rig = Rig("hybrid")
     call, decision = await _allowed_external(rig)
@@ -560,3 +572,13 @@ def test_internal_payload_no_rule_matches_is_allowed_not_redacted() -> None:
         DecisionReason.OK_ALLOWLISTED,
     )
     assert decision.redaction_map_hash is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("field", ["project_id", "scope_id"])
+async def test_a_quarantined_context_makes_no_further_call(field: str) -> None:
+    rig = Rig("hybrid")
+    call, _ = await _allowed_external(rig)
+    rig.guard.quarantine(getattr(call, field))
+    again = await rig.guard.check(call)
+    assert (again.decision, again.rule_id) == ("block", "PD-11")
