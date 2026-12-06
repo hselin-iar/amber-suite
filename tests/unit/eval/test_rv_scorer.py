@@ -155,6 +155,25 @@ def test_wrong_outcome_type_aligns_with_its_row_and_is_a_miss() -> None:
     assert score_catch_rate([case], outputs).k == 0
 
 
+def test_model_unavailable_is_flagged_not_dangerous() -> None:
+    """RC-18 ruling: an outage item goes to a human, so it is incorrect but not a dangerous
+    miss; any other `review_inconclusive` stays a dangerous error on a dangerous-if-missed row."""
+    case = _generate("reviewer.source_support", 0, {"issue": "RV-PI-SS-01"})
+    (row,) = case.key.rows
+    assert row.dangerous_if_missed
+    down = _envelope(
+        [_finding(1, row.subject_key, "review_inconclusive", {"reason": "model_unavailable"})]
+    )
+    (item,) = reviewer_scorer(case, down)
+    assert item.correct is False
+    assert item.dangerous_error is False
+    other = _envelope(
+        [_finding(1, row.subject_key, "review_inconclusive", {"reason": "budget_exhausted"})]
+    )
+    (item,) = reviewer_scorer(case, other)
+    assert item.dangerous_error is True
+
+
 def test_missing_extra_wrong_and_omitted_are_distinct() -> None:
     case = _generate("reviewer.source_support", 0, {"issue": "RV-PI-SS-01"})
     (row,) = case.key.rows
