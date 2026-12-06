@@ -2,17 +2,136 @@
 
 from collections.abc import Mapping, Sequence
 from datetime import datetime
-from typing import Literal
+from typing import Literal, cast
 
 from pydantic import Field
-from sqlalchemy import Table, select
+from sqlalchemy import Table, column, inspect, select, table
 from sqlalchemy.dialects.sqlite import insert
 
-from amber.core.contract import StrictModel
+from amber.core.contract import Evidence, Finding, StrictModel
 from amber.core.contract.ids import digest26
-from amber.core.store import ScopeGuard, Store
+from amber.core.specialist import FindingEvidenceReader
+from amber.core.store import EvidenceRepo, FindingRepo, ScopeGuard, Store
 
 type Record = dict[str, object]
+
+_COMPLIANCE_SET_TABLE = table(
+    "compliance_requirement_set",
+    column("scope_id"),
+    column("requirement_set_id"),
+    column("result_id"),
+)
+_COMPLIANCE_REQ_TABLE = table(
+    "compliance_requirement",
+    column("scope_id"),
+    column("requirement_set_id"),
+    column("finding_id"),
+)
+_FINDING_TABLE = table(
+    "finding",
+    column("finding_id"),
+    column("scope_id"),
+    column("type"),
+    column("payload"),
+)
+
+
+class ComplianceSetReader:
+    """Scope-checked lookup for compliance requirement-set findings and evidence."""
+
+    def __init__(self, store: Store) -> None:
+        self._store = store
+
+    def load_set_findings(
+        self,
+        guard: ScopeGuard,
+        requirement_set_id: str,
+        *,
+        reader: FindingEvidenceReader | None = None,
+    ) -> tuple[list[Finding], dict[str, Evidence]]:
+        result_ids: list[str] = []
+        finding_ids: list[str] = []
+        with self._store.read() as conn:
+            inspector = inspect(conn)
+            if inspector.has_table("compliance_requirement_set"):
+                set_rows = list(
+                    conn.execute(
+                        select(
+                            _COMPLIANCE_SET_TABLE.c.scope_id,
+                            _COMPLIANCE_SET_TABLE.c.result_id,
+                        ).where(_COMPLIANCE_SET_TABLE.c.requirement_set_id == requirement_set_id)
+                    ).mappings()
+                )
+                for row in set_rows:
+                    guard.check(str(row["scope_id"]))
+                    rid = row["result_id"]
+                    if isinstance(rid, str) and rid and rid not in result_ids:
+                        result_ids.append(rid)
+
+            if inspector.has_table("compliance_requirement"):
+                req_rows = list(
+                    conn.execute(
+                        select(
+                            _COMPLIANCE_REQ_TABLE.c.scope_id,
+                            _COMPLIANCE_REQ_TABLE.c.finding_id,
+                        ).where(_COMPLIANCE_REQ_TABLE.c.requirement_set_id == requirement_set_id)
+                    ).mappings()
+                )
+                for row in req_rows:
+                    guard.check(str(row["scope_id"]))
+                    fid = row["finding_id"]
+                    if isinstance(fid, str) and fid and fid not in finding_ids:
+                        finding_ids.append(fid)
+
+            if not result_ids and not finding_ids and inspector.has_table("finding"):
+                raw_rows = list(
+                    conn.execute(
+                        select(
+                            _FINDING_TABLE.c.finding_id,
+                            _FINDING_TABLE.c.scope_id,
+                            _FINDING_TABLE.c.payload,
+                        ).where(_FINDING_TABLE.c.type == "requirement_record")
+                    ).mappings()
+                )
+                for row in raw_rows:
+                    payload = row["payload"]
+                    if (
+                        isinstance(payload, Mapping)
+                        and cast("Mapping[str, object]", payload).get("requirement_set_id")
+                        == requirement_set_id
+                    ):
+                        guard.check(str(row["scope_id"]))
+                        fid = str(row["finding_id"])
+                        if fid not in finding_ids:
+                            finding_ids.append(fid)
+
+        finding_repo = FindingRepo(self._store)
+        evidence_repo = EvidenceRepo(self._store)
+        by_id: dict[str, Finding] = {}
+        for result_id in result_ids:
+            for finding in finding_repo.for_result(guard, result_id):
+                if finding.payload.get("requirement_set_id") == requirement_set_id:
+                    by_id.setdefault(finding.finding_id, finding)
+        for fid in finding_ids:
+            if fid not in by_id:
+                by_id[fid] = finding_repo.get(guard, fid)
+
+        evidence_by_id: dict[str, Evidence] = {}
+        for finding in by_id.values():
+            for eid in finding.evidence_ids:
+                if eid in evidence_by_id:
+                    continue
+                if reader is not None:
+                    try:
+                        evidence_by_id[eid] = reader.evidence(eid)
+                        continue
+                    except KeyError:
+                        pass
+                try:
+                    evidence_by_id[eid] = evidence_repo.get(guard, eid)
+                except KeyError:
+                    continue
+        return list(by_id.values()), evidence_by_id
 
 
 class SearchTraceRec(StrictModel):
