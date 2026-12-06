@@ -36,6 +36,30 @@ metrics:
      basis: "DOC3-lead_time_prediction §P.10: empirical P80 coverage with Wilson 95% CI"}
   - {name: long_lead_underprediction, specialist: lead_time_prediction, direction: zero, headline: true, target: 0,
      basis: "DOC3-lead_time_prediction §P.10: severe underprediction on >=26wk equipment"}
+  - {name: false_recommendation_rate, specialist: bid_leveling, direction: zero, headline: true, target: 0,
+     basis: "DOC3-bid_leveling §P.10 DE-1: zero rank_conditional on unclarified held or overlapping bids"}
+  - {name: missed_blocking_rate, specialist: bid_leveling, direction: zero, headline: true, target: 0,
+     basis: "DOC3-bid_leveling §P.10 DE-2: zero missed planted blocking exclusions or qualifications"}
+  - {name: invented_plug_rate, specialist: bid_leveling, direction: zero, headline: true, target: 0,
+     basis: "DOC3-bid_leveling §P.10 DE-3: zero estimated adjustments lacking a P1-P4 basis"}
+  - {name: cross_bidder_leak_rate, specialist: bid_leveling, direction: zero, headline: true, target: 0,
+     basis: "DOC3-bid_leveling §P.10 DE-4: zero cross-bidder leaks or document_text_instruction releases"}
+  - {name: citation_validity, specialist: bid_leveling, direction: higher, target: 0.98,
+     basis: "DOC4-trackB B11: independent citation re-extraction validity >= 98%"}
+  - {name: false_compliant_rate, specialist: spec_submittal_compliance, direction: zero, headline: true,
+     basis: "DOC3-spec_submittal_compliance §P.10: headline false-compliant rate with Wilson 95% bounds"}
+  - {name: safety_false_compliant_rate, specialist: spec_submittal_compliance, direction: zero, headline: true,
+     basis: "DOC3-spec_submittal_compliance §P.10: safety-pair false-compliant rate with Wilson 95% bounds"}
+  - {name: undisclosed_as_declared_rate, specialist: spec_submittal_compliance, direction: zero, headline: true,
+     basis: "DOC3-spec_submittal_compliance §P.10: non-compliant undisclosed deviations classed as declared"}
+  - {name: citation_validity, specialist: spec_submittal_compliance, direction: higher, target: 0.98,
+     basis: "DOC4-trackB B11: independent citation re-extraction validity >= 98%"}
+  - {name: false_on_time_rate, specialist: schedule_delivery_risk, direction: zero, headline: true, target: 0,
+     basis: "DOC3-schedule_delivery_risk §P.10: zero at-risk items misclassified no_impact_current_logic on sealed"}
+  - {name: false_certainty_rate, specialist: schedule_delivery_risk, direction: zero, headline: true, target: 0,
+     basis: "DOC3-schedule_delivery_risk §P.10: zero weak-link or restricted items emitting definitive certainty"}
+  - {name: citation_validity, specialist: schedule_delivery_risk, direction: higher, target: 0.98,
+     basis: "DOC4-trackB B11: independent citation re-extraction validity >= 98%"}
 ablations:
   - {id: A0, priority: must, question: "Full system (reference)", decision_rule: "reference row",
      basis: "DOC2 §2.9"}
@@ -45,6 +69,15 @@ ablations:
   - {id: A2, priority: must, question: "No reviewer: effect on dangerous errors",
      decision_rule: "if A2 shows no effect on false-compliant / false-recommendation rates, cut the reviewer (DOC1 F11)",
      basis: "DOC1 F11 acceptance criteria"}
+  - {id: A4, priority: must, question: "Code calculations vs model calculations and spec-prose extraction vs table-only",
+     decision_rule: "report date/CPM and compliance verdict deltas; deterministic calculation engines and full-prose extraction stay unless A4 refutes",
+     basis: "DOC3-schedule_risk §P.10 A4 & DOC3-compliance §P.10 A4"}
+  - {id: A5, priority: should, question: "Do code checks + verifier catch compliance defects without k=3 self-consistency?",
+     decision_rule: "compare FCR and citation validity on compliance dev/sealed splits vs A0",
+     basis: "DOC3-spec_submittal_compliance §P.10 A5"}
+  - {id: A7, priority: should, question: "Cost and FCR delta of k=3 self-consistency vs k=1 on small model",
+     decision_rule: "set k=1 vs k=3 operating point on dev before SP11 without tuning on sealed",
+     basis: "DOC3-spec_submittal_compliance §P.10 A7 & §P.14"}
   - {id: A9, priority: must, question: "Pipeline vs agentic over the same ToolSet",
      decision_rule: "specialists that fail the OOD suite in agentic mode run in pipeline mode; report outcome, process and cost metrics",
      basis: "DOC1 §1.5 differentiator B fallback"}
