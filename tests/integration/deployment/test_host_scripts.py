@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import platform
 import subprocess
 import sys
 import time
@@ -529,9 +530,10 @@ def test_private_smoke_dry_run_and_refusals(tmp_path: Path, os_name: str) -> Non
         check=False,
         timeout=60,
     )
+    expect_darwin_live = os_name == "Darwin" or platform.system() == "Darwin"
     assert live.returncode != 0
-    assert ("no decision report is written" in live.stderr) is (os_name == "Darwin")
-    assert ("protocol.lock is missing" in live.stderr) is (os_name == "Linux")
+    assert ("no decision report is written" in live.stderr) is expect_darwin_live
+    assert ("protocol.lock is missing" in live.stderr) is (not expect_darwin_live)
 
 
 @pytest.mark.parametrize("os_name", ["Darwin", "Linux"])

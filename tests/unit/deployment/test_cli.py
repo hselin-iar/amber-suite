@@ -314,7 +314,10 @@ async def test_smoke_dry_run_no_lock_exits_0_and_prints_shortlist(
     assert data["cases_count"] == 1
 
 
-async def test_smoke_refusals_and_darwin_live_gate(rig: Rig, tmp_path: Path) -> None:
+async def test_smoke_refusals_and_darwin_live_gate(
+    rig: Rig, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(cli.platform, "system", lambda: "Linux")
     proto, lock, cands = _write_smoke_fixtures(tmp_path, placeholder=True, write_lock=False)
     # Missing protocol.lock refused
     no_lock = run(
@@ -349,15 +352,21 @@ async def test_smoke_refusals_and_darwin_live_gate(rig: Rig, tmp_path: Path) -> 
     reg_dry = run(rig, "smoke", "--dry-run", "--register")
     assert reg_dry.code == 1
 
-    # Darwin refuses live run
+    # Darwin refuses live run (both via --host-os and real Darwin detection)
     darwin = run(rig, "smoke", "--host-os", "Darwin")
     assert darwin.code == 2
     assert "DEV MODE" in darwin.stderr
+
+    monkeypatch.setattr(cli.platform, "system", lambda: "Darwin")
+    real_darwin = run(rig, "smoke")
+    assert real_darwin.code == 2
+    assert "DEV MODE" in real_darwin.stderr
 
 
 async def test_smoke_live_writes_report_and_registers_store(
     rig: Rig, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setattr(cli.platform, "system", lambda: "Linux")
     proto, lock, cands = _write_smoke_fixtures(tmp_path, placeholder=False, write_lock=True)
     proto_hash = current_hash(proto)
     hw = HardwareProfile(
