@@ -1,0 +1,141 @@
+version: dcma-pam-200-1-v1
+dcma:
+  DCMA-01:
+    name: Logic
+    operator: gt
+    threshold: 5
+    unit: percent
+    basis: PAM 200.1
+  DCMA-02:
+    name: Leads
+    operator: gt
+    threshold: 0
+    unit: count
+    basis: PAM 200.1
+  DCMA-03:
+    name: Lags
+    operator: gt
+    threshold: 5
+    unit: percent
+    basis: PAM 200.1
+  DCMA-04:
+    name: FS Relationships
+    operator: lt
+    threshold: 90
+    unit: percent
+    basis: PAM 200.1
+  DCMA-05:
+    name: Hard Constraints
+    operator: gt
+    threshold: 5
+    unit: percent
+    basis: PAM 200.1
+  DCMA-06:
+    name: High Float
+    operator: gt
+    threshold: 5
+    unit: percent
+    high_float_wd: 44
+    basis: PAM 200.1
+  DCMA-07:
+    name: Negative Float
+    operator: gt
+    threshold: 0
+    unit: count
+    basis: PAM 200.1
+  DCMA-08:
+    name: High Duration
+    operator: gt
+    threshold: 5
+    unit: percent
+    high_duration_wd: 44
+    basis: PAM 200.1
+  DCMA-09:
+    name: Invalid Dates
+    operator: gt
+    threshold: 0
+    unit: count
+    basis: PAM 200.1
+  DCMA-10:
+    name: Resources
+    operator: report_only
+    threshold: null
+    unit: percent
+    basis: PAM 200.1 report only
+  DCMA-11:
+    name: Missed Tasks
+    operator: gt
+    threshold: 5
+    unit: percent
+    requires_baseline: true
+    basis: PAM 200.1
+  DCMA-12:
+    name: Critical Path Test
+    operator: proportional
+    threshold: 0
+    unit: working_days
+    basis: PAM 200.1
+  DCMA-13:
+    name: CPLI
+    operator: lt
+    threshold: 0.95
+    unit: ratio
+    requires_baseline: true
+    basis: PAM 200.1
+  DCMA-14:
+    name: BEI
+    operator: lt
+    threshold: 0.95
+    unit: ratio
+    requires_baseline: true
+    basis: PAM 200.1
+pc:
+  PC-01:
+    name: Long-lead Logic Link
+    operator: structural
+    threshold: 0
+    unit: count
+    basis: AACE 88R-15 intent
+  PC-02:
+    name: Date-Held Delivery
+    operator: structural
+    threshold: 0
+    unit: count
+    basis: DOC3-schedule_risk-P3.6 structural
+  PC-03:
+    name: Earlier Than Lead Time P50
+    operator: lt
+    threshold: 0
+    unit: working_days
+    basis: lead_time P50
+  PC-04:
+    name: Chain Float Below Spread
+    operator: lt
+    threshold: 0
+    unit: working_days
+    basis: lead_time P80-P50 interval
+  PC-05:
+    name: Single-Bar Procurement
+    operator: gt
+    threshold: 44
+    unit: working_days
+    basis: PAM 200.1 DCMA-08 applied to procurement
+  PC-06:
+    name: Submittal Review Shorter Than Spec
+    operator: lt
+    threshold: 0
+    unit: working_days
+    basis: spec citation required
+  PC-07:
+    name: Delivery To Set Gap
+    operator: lt
+    threshold: null
+    tune: on dev
+    unit: working_days
+    basis: no_public_default
+  PC-08:
+    name: Missing Or 7-Day Fabrication Calendar
+    operator: structural
+    threshold: 0
+    unit: count
+    basis: DOC3-schedule_risk-P3.6 structural

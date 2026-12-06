@@ -1,0 +1,23 @@
+{
+  "target_specialist": "spec_submittal_compliance",
+  "tool": "compliance.check_candidate",
+  "task": {
+    "requirement_set_id": "RS-SYN-1",
+    "spec_document_ids": [],
+    "spec_sections": [],
+    "drawing_document_ids": [],
+    "addendum_document_ids": [],
+    "candidate_document_ids": [
+      "DOC-CAND-1"
+    ],
+    "product_id": "PRD-ALT-1",
+    "declared_deviation_refs": [],
+    "origin": "mitigation_candidate",
+    "caller_finding_ids": []
+  },
+  "reason_code": "SR-HO-6",
+  "finding_ids": [
+    "F-SR-6"
+  ],
+  "mode": "follow_up"
+}

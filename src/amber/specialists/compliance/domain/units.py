@@ -7,8 +7,10 @@ class QuantityKindMismatch(ValueError):
 
 
 _UNIT_KIND = {
+    "mw": "power",
     "kw": "power",
     "w": "power",
+    "mva": "apparent_power",
     "kva": "apparent_power",
     "va": "apparent_power",
     "v": "voltage",
@@ -31,8 +33,10 @@ _UNIT_KIND = {
     "rpm": "rotation_rate",
 }
 _TO_BASE = {
+    "mw": Decimal("1000000"),
     "kw": Decimal("1000"),
     "w": Decimal("1"),
+    "mva": Decimal("1000000"),
     "kva": Decimal("1000"),
     "va": Decimal("1"),
     "v": Decimal("1"),

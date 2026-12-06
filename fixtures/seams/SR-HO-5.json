@@ -1,0 +1,38 @@
+{
+  "target_specialist": "vendor_discovery",
+  "tool": "vendor_discovery.find_vendors",
+  "task": {
+    "need": {
+      "kind": "PRODUCT_CLASS",
+      "equipment_class": "generator_diesel",
+      "trade_code": "ELECTRICAL",
+      "spec_section": "26 32 13",
+      "requirement_set_id": "RS-SYN-1",
+      "product_id": "PRD-1",
+      "scope_summary": "Alternate sourcing for item ITM-GEN-1 (generator_diesel)"
+    },
+    "region": {
+      "anchor": {
+        "postal_code": "20147",
+        "iso_3166_2": "US-VA",
+        "country": "US"
+      },
+      "radius_km": "100",
+      "jurisdictions": []
+    },
+    "roles": [
+      "MANUFACTURER",
+      "AUTHORIZED_DISTRIBUTOR"
+    ],
+    "target_count": 10,
+    "exclude_company_ids": [],
+    "context": {
+      "upstream_result_ids": []
+    }
+  },
+  "reason_code": "SR-HO-5",
+  "finding_ids": [
+    "F-SR-5"
+  ],
+  "mode": "same_run"
+}

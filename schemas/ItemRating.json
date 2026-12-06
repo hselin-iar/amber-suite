@@ -1,0 +1,35 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "unit": {
+      "enum": [
+        "kVA",
+        "MVA",
+        "kW",
+        "MW",
+        "ton_refrigeration",
+        "A"
+      ],
+      "title": "Unit",
+      "type": "string"
+    },
+    "value": {
+      "anyOf": [
+        {
+          "exclusiveMinimum": 0.0,
+          "type": "number"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "title": "Value"
+    }
+  },
+  "required": [
+    "value",
+    "unit"
+  ],
+  "title": "ItemRating",
+  "type": "object"
+}

@@ -1,0 +1,102 @@
+.bl-panel {
+  display: grid;
+  gap: var(--s-4);
+}
+
+.bl-card {
+  background: var(--sheet);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  padding: var(--s-3) var(--s-4);
+  display: grid;
+  gap: var(--s-2);
+}
+
+.bl-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+}
+
+.bl-head h3 {
+  margin: 0;
+  font-size: var(--t-md);
+}
+
+.bl-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.bl-bar-btn {
+  width: 100%;
+  text-align: left;
+  background: var(--page);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  padding: var(--s-2) var(--s-3);
+  display: grid;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.bl-bar-btn[data-selected="true"] {
+  outline: 2px solid var(--act);
+  outline-offset: 1px;
+}
+
+.bl-segments {
+  display: flex;
+  height: 16px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 2px;
+  overflow: hidden;
+  background: var(--sheet-2);
+}
+
+.bl-seg-base {
+  background: var(--act);
+}
+
+.bl-seg-stated {
+  background: var(--ok);
+}
+
+.bl-seg-est {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    var(--warn-soft),
+    var(--warn-soft) 5px,
+    var(--warn) 5px,
+    var(--warn) 7px
+  );
+}
+
+.bl-isolation-bad {
+  background: var(--bad-soft);
+  border-color: var(--bad);
+}
+
+.bl-pill {
+  background: var(--sheet-2);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  padding: 4px 8px;
+  font-size: var(--t-xs);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bl-quote-box {
+  background: var(--page);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  padding: var(--s-3);
+  display: grid;
+  gap: var(--s-2);
+}
