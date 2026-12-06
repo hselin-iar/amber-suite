@@ -87,3 +87,12 @@ def test_smoke_candidates_file_matches_fetch_weights_contract() -> None:
         assert c.licence == "Apache-2.0"
         assert "/" in c.repo
         assert c.file.endswith(".gguf")
+
+
+def test_smoke_candidates_are_pinned_to_a_commit_and_a_file_hash() -> None:
+    """Pinned 6 Dec from the public Hugging Face listing; a placeholder is refused at download."""
+    for c in load_candidates(CANDIDATES_PATH).candidates:
+        assert not c.is_placeholder, c.id
+        assert re.fullmatch(r"[0-9a-f]{40}", c.revision), c.id
+        assert c.sha256 is not None
+        assert re.fullmatch(r"[0-9a-f]{64}", c.sha256), c.id
