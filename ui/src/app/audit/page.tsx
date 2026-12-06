@@ -2,7 +2,8 @@
 /** Audit: every control, answer and decision recorded on the runs in view, searchable, exportable. */
 import { Download } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useMemo, useState } from "react";
 import { EgressPanel } from "@/components/EgressPanel";
 import { Empty } from "@/components/Notices";
 import { StatusChip } from "@/components/StatusChip";
@@ -10,14 +11,28 @@ import { describe } from "@/components/TraceTimeline";
 import { useProfile } from "@/lib/api";
 import { traceHref } from "@/lib/links";
 import { useEventStore, useRunStreams } from "@/lib/sse";
+import { EgressLogTable } from "@/panels/deployment/EgressLogTable";
+import { decisionRows } from "@/panels/deployment/selectors";
 
 const AUDITED = (kind: string) =>
   kind.startsWith("control.") || kind === "decision.recorded" || kind.startsWith("open_item.") || kind.startsWith("handoff.") || kind === "gate.fired";
 const CONTROL_STREAM = "RUN-CONTROLS";
 
 export default function AuditPage() {
+  return (
+    <Suspense fallback={null}>
+      <Audit />
+    </Suspense>
+  );
+}
+
+function Audit() {
+  const params = useSearchParams();
+  const linkedRun = params.get("run");
+  const linkedSeq = Number(params.get("seq"));
+  const highlight = linkedRun && Number.isInteger(linkedSeq) && linkedSeq > 0 ? { run: linkedRun, seq: linkedSeq } : null;
   const recent = useEventStore((s) => s.recent);
-  const ids = useMemo(() => [...recent, CONTROL_STREAM], [recent]);
+  const ids = useMemo(() => [...new Set([...recent, ...(linkedRun ? [linkedRun] : []), CONTROL_STREAM])], [recent, linkedRun]);
   const streams = useRunStreams(ids);
   const profile = useProfile();
   const [query, setQuery] = useState("");
@@ -93,10 +108,17 @@ export default function AuditPage() {
           <EgressPanel profile={profile.data ?? null} decisions={egress} />
           <section className="side-card">
             <h3>Hash chain</h3>
-            <p className="note">EgressLog chain verification and the step ledger export come from <code>deployment.audit_run</code> (A12–A13); this ledger shows each event&apos;s payload hash.</p>
+            <p className="note">
+              EgressLog chain verification runs <code>deployment.audit_run</code> from <Link href="/deployment">Egress &amp; profile</Link>; this ledger shows each event&apos;s payload hash and, below, each egress row&apos;s seq and row hash.
+            </p>
           </section>
         </aside>
       </div>
+      <section aria-labelledby="egress-log-h" className="stack">
+        <h2 id="egress-log-h">EgressLog rows</h2>
+        <p className="sub">One row per egress.decision event on the runs in view, each mirroring a hash-chained EgressLog row.</p>
+        <EgressLogTable rows={decisionRows(egress)} highlight={highlight} />
+      </section>
     </main>
   );
 }

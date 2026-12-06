@@ -1,0 +1,41 @@
+/* "Egress & profile" and Compare view parts (DOC3-private_deployment §P.9). Shared tokens only. */
+
+.dp-panel {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: var(--s-4);
+  min-width: 0;
+}
+
+.dp-wide {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.dp-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-3);
+  align-items: end;
+}
+
+.dp-hash {
+  word-break: break-all;
+}
+
+tr[data-current] {
+  background: var(--warn-soft);
+}
+
+.dp-matrix caption {
+  text-align: left;
+  font-size: var(--t-sm);
+}
+
+.dp-latency {
+  margin: 0 0 var(--s-3);
+}
+
+.dp-latency figcaption {
+  font-size: var(--t-sm);
+}

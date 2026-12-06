@@ -1,0 +1,29 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "bidder_id": {
+      "title": "Bidder Id",
+      "type": "string"
+    },
+    "document_id": {
+      "title": "Document Id",
+      "type": "string"
+    },
+    "page_range": {
+      "default": [
+        1,
+        1
+      ],
+      "maxItems": 2,
+      "minItems": 2,
+      "title": "Page Range",
+      "type": "array"
+    }
+  },
+  "required": [
+    "bidder_id",
+    "document_id"
+  ],
+  "title": "AtomizeClausesArgs",
+  "type": "object"
+}

@@ -14,6 +14,7 @@ from amber.core.contract.finding import Confidence, Finding
 from amber.core.contract.ids import finding_id, subject_key
 from amber.core.contract.tasks.compliance import (
     PAYLOAD_BY_TYPE,
+    Condition,
     Operator,
     SourceKind,
     subject_family_for,
@@ -49,13 +50,41 @@ _NUM_UNIT_RE = re.compile(
 _MAKER_MODEL_RE = re.compile(
     r"(?:maker|manufacturer)\s*:\s*([A-Za-z0-9_.-]+).*?"
     r"(?:model)\s*:\s*([A-Za-z0-9_.-]+)",
-    re.IGNORECASE,
+    re.IGNORECASE | re.DOTALL,
 )
 
 
 def _load_dict() -> list[dictionary.DictionaryEntry]:
     entries, _ = dictionary.load(CONFIG_ROOT / "dictionary.yaml")
     return entries
+
+
+_LOAD_PCT_RE = re.compile(r"\b(\d+(?:\.\d+)?)\s*%\s*load\b", re.IGNORECASE)
+_PF_RE = re.compile(r"\b(\d+(?:\.\d+)?)\s*pf\b|\bpower\s+factor\s+(\d+(?:\.\d+)?)\b", re.IGNORECASE)
+
+
+def _infer_condition(line: str, entry: dictionary.DictionaryEntry) -> Any:
+    from amber.core.contract.tasks.compliance import Condition
+
+    keys = {k.removesuffix("?") for k in entry.condition_keys}
+    low = line.casefold()
+    kwargs: dict[str, Any] = {}
+    if "rating_class" in keys:
+        if "standby" in low or "emergency standby" in low:
+            kwargs["rating_class"] = "ISO_ESP"
+        elif "prime" in low:
+            kwargs["rating_class"] = "ISO_PRP"
+        elif "continuous" in low:
+            kwargs["rating_class"] = "ISO_COP"
+    if "load_pct" in keys:
+        m_load = _LOAD_PCT_RE.search(line)
+        if m_load:
+            kwargs["load_pct"] = Decimal(m_load.group(1))
+    if "power_factor" in keys:
+        m_pf = _PF_RE.search(line)
+        if m_pf:
+            kwargs["power_factor"] = Decimal(m_pf.group(1) or m_pf.group(2))
+    return Condition(**kwargs)
 
 
 def _infer_operator(line: str, raw_op: str | None) -> Operator:
@@ -78,7 +107,9 @@ def _doc_ids_for_build(state: RunState) -> list[str]:
     return [str(d) for d in [*spec_docs, *draw_docs, *add_docs]]
 
 
-def _doc_ids_for_claims(state: RunState, ctx: RunContext) -> list[str]:
+def _doc_ids_for_claims(
+    state: RunState, ctx: RunContext, *, unit_id: str | None = None
+) -> list[str]:
     raw_sub = state.task.get("submittal_document_ids")
     raw_cand = state.task.get("candidate_document_ids")
     if isinstance(raw_sub, list) and raw_sub:
@@ -87,6 +118,8 @@ def _doc_ids_for_claims(state: RunState, ctx: RunContext) -> list[str]:
         docs = [str(d) for d in cast(list[object], raw_cand)]
     else:
         docs = [str(d) for d in ctx.request.document_ids]
+    if unit_id and unit_id in docs:
+        docs = [unit_id]
     return [d for d in docs if ctx.docs.document(d).scope_id in ctx.scope_ids]
 
 
@@ -190,6 +223,7 @@ def _extract_reqs_from_text(
             operator=_infer_operator(line, raw_op),
             value=Decimal(raw_num),
             unit=unit_str,
+            condition=_infer_condition(line, matched_entry),
             obligation_word=ob_word,
         )
         req = RequirementRecord(
@@ -295,6 +329,7 @@ def _extract_claims_from_text(
             parameter=matched_entry.parameter,
             value=Decimal(raw_num),
             unit=unit_str,
+            condition=_infer_condition(line, matched_entry),
             qualifier="firm",
         )
         rec = ClaimRecord(
@@ -357,19 +392,27 @@ def _reconcile_agent_claims(
                     norm_val = units.normalize(parsed_val, unit_str, canon_unit, qk)
                 except (units.QuantityKindMismatch, ValueError):
                     norm_val = None
+            source_kind_ac: SourceKind = (
+                "addendum"
+                if ev.document_id in (run_state.task.get("addendum_document_ids") or [])
+                else "spec_part2"
+            )
             run_state.requirements[req_id] = RequirementRecord(
                 requirement_id=req_id,
                 requirement_set_id=run_state.requirement_set_id or "RS-PENDING",
                 draft=RequirementDraft(
-                    source_kind="spec_part2",
+                    source_kind=source_kind_ac,
                     section=section,
                     article=article,
                     span_evidence_id=ev_id,
                     term=param,
                     parameter=param,
-                    operator="ge",
+                    operator=_infer_operator(ev.quote or raw_val, None),
                     value=parsed_val,
                     unit=unit_str,
+                    condition=_infer_condition(ev.quote, entry)
+                    if entry is not None
+                    else Condition(),
                     obligation_word="shall",
                 ),
                 obligation="required",
@@ -413,6 +456,9 @@ def _reconcile_agent_claims(
                     parameter=param,
                     value=parsed_val,
                     unit=unit_str,
+                    condition=_infer_condition(ev.quote, entry)
+                    if entry is not None
+                    else Condition(),
                     qualifier="firm",
                 ),
                 evidence_rank=rank,
@@ -540,7 +586,7 @@ def code_claims_finalize(ctx: RunContext, unit_state: UnitState) -> list[str]:
     entries = _load_dict()
     eq_class: EquipmentClass = run_state.equipment_class or "generator_diesel"
     if ctx.mode == "pipeline":
-        for doc_id in _doc_ids_for_claims(run_state, ctx):
+        for doc_id in _doc_ids_for_claims(run_state, ctx, unit_id=unit_state.unit_id):
             for page_no in range(1, ctx.docs.page_count(doc_id) + 1):
                 page = ctx.docs.page(doc_id, page_no)
                 _extract_claims_from_text(

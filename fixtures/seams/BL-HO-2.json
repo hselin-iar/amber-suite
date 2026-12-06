@@ -1,0 +1,51 @@
+{
+  "target_specialist": "lead_time_prediction",
+  "tool": "lead_time.check_quote",
+  "task": {
+    "item": {
+      "item_id": "ITM-GEN-1",
+      "equipment_class": "generator_diesel",
+      "rating": {
+        "value": "2000",
+        "unit": "kW"
+      },
+      "quantity": 1,
+      "construction": "unknown",
+      "origin": "unknown",
+      "testing": "unknown",
+      "spec_section": "263213",
+      "quote_refs": [
+        {
+          "finding_id": "F-BL-DC-1"
+        }
+      ],
+      "bid_delivery_claim": {
+        "delivery_weeks_low": "22",
+        "delivery_weeks_high": "26",
+        "delivery_clock_start": "PO_PLACED",
+        "delivery_clock_phrase": "ARO",
+        "evidence_id": "E-BL-DC-1",
+        "company_id": "CMP-ALPHA"
+      },
+      "maker_evidence_refs": []
+    },
+    "quote_ref": {
+      "finding_id": "F-BL-DC-1"
+    },
+    "milestones": {
+      "start_event": "PO_PLACED",
+      "end_event": "DELIVERED_TO_SITE",
+      "calendar": "CALENDAR_DAYS"
+    },
+    "accept_default_milestones": false,
+    "ship_to_region": {
+      "iso_3166_2": "US-VA",
+      "country": "US"
+    }
+  },
+  "reason_code": "BL-HO-2",
+  "finding_ids": [
+    "F-BL-DC-1"
+  ],
+  "mode": "same_run"
+}

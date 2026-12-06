@@ -206,6 +206,7 @@ class LLMGateway:
         clock: Callable[[], float] = time.monotonic,
         new_id: Callable[[], str] = lambda: uuid.uuid4().hex,
         repair_budget: int = 1,
+        on_use: Callable[[str, ModelEntry], None] | None = None,
     ) -> None:
         if profile_id not in models.profiles:
             raise KeyError(f"profile {profile_id!r} is not in config/models.yaml")
@@ -217,6 +218,8 @@ class LLMGateway:
         self._checker = CheckerClient(factory)
         self._call_context = call_context
         self._health = health
+        self._on_use = on_use
+        """Told `(run_id, entry)` after every call a model answered."""
         self._clock = clock
         self._new_id = new_id
         self._repair_budget = repair_budget
@@ -554,6 +557,7 @@ class LLMGateway:
         except Exception as exc:
             record(None, exc.code.value if isinstance(exc, LlmError) else type(exc).__name__)
             raise
+        self._used(ctx, entry)
         record(done, None)
         return done
 
@@ -563,4 +567,12 @@ class LLMGateway:
         """Grounded-claim check on the `checker` service; never inline V5 for specialists (§3.4)."""
         entry = self._usable(RoleAlias.CHECKER)
         with self._ambient(entry, ctx, purpose="checker.check", field_paths=()):
-            return await self._checker.check(entry, claim, evidence_text, caller=ctx.specialist_id)
+            outcome = await self._checker.check(
+                entry, claim, evidence_text, caller=ctx.specialist_id
+            )
+        self._used(ctx, entry)
+        return outcome
+
+    def _used(self, ctx: LlmCallContext, entry: ModelEntry) -> None:
+        if self._on_use is not None:
+            self._on_use(ctx.run_id, entry)

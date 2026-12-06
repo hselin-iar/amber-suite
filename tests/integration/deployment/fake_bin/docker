@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Fake docker: logs argv, answers the few subcommands the deploy/ scripts use.
+printf '%s %s\n' "$(basename "$0")" "$*" >> "$FAKE_DIR/calls.log"
+case "$*" in
+  *" exec -T api python -m amber.deployment.cli check"*) exit "${FAKE_CHECK_RC:-0}" ;;
+  *" exec -T api python -m amber.deployment.cli verify-switch"*)
+    n=$(cat "$FAKE_DIR/verify.count" 2>/dev/null || echo 0)
+    n=$((n + 1))
+    echo "$n" > "$FAKE_DIR/verify.count"
+    rc=$(echo "${FAKE_VERIFY_RCS:-0}" | cut -d' ' -f"$n")
+    rc="${rc:-0}"
+    if [ "$rc" = 0 ]; then echo "${FAKE_VERIFY_OUT-private}"; else echo "decision expired" >&2; fi
+    exit "$rc" ;;
+  *" ps --format json"*)
+    [ "${FAKE_PS_RC:-0}" = 0 ] || exit "$FAKE_PS_RC"
+    cat "$FAKE_DIR/ps.out" 2>/dev/null
+    exit 0 ;;
+  *" config --format json"*) cat "$FAKE_DIR/config.json"; exit 0 ;;
+  "image inspect --format {{.Id}} "*)
+    echo "sha256:$(printf '%s' "${@: -1}" | shasum -a 256 | cut -c1-64)"; exit 0 ;;
+  "image inspect --format {{json .RepoDigests}} "*) echo '[]'; exit 0 ;;
+  "info --format "*) echo "${FAKE_DOCKER_OS:-Ubuntu 24.04.3 LTS}"; exit 0 ;;
+  "version --format "*) echo "29.1.0"; exit 0 ;;
+  *" up -d --wait"*) exit "${FAKE_UP_RC:-0}" ;;
+  *" build"*) exit "${FAKE_BUILD_RC:-0}" ;;
+  *) exit 0 ;;
+esac
