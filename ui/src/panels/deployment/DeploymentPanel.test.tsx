@@ -64,7 +64,7 @@ describe("ProfileHeader", () => {
     expect(within(head).getByRole("table", { name: "Model registry" })).toHaveTextContent("llamacpp/TBD-local-mid (LOCAL)");
     const hash = within(head).getByTestId("dp-profile-hash");
     // the short form is the first 12 hex digits; the full hash moves whenever a manifest does
-    expect(hash.textContent).toBe(`${active!.payload.profile_hash.replace(/^sha256:/, "").slice(0, 12)}…`);
+    expect(hash.textContent).toBe(`${String(active!.payload.profile_hash).replace(/^sha256:/, "").slice(0, 12)}…`);
     expect(hash.getAttribute("title")).toBe(active!.payload.profile_hash);
     expect(within(head).getByText("none/none (LOCAL)")).toBeInTheDocument();
   });
