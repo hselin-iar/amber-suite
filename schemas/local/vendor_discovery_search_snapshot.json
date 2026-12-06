@@ -1,0 +1,24 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "equipment_class": {
+      "title": "Equipment Class",
+      "type": "string"
+    },
+    "region_anchor": {
+      "title": "Region Anchor",
+      "type": "string"
+    },
+    "source_class": {
+      "default": "",
+      "title": "Source Class",
+      "type": "string"
+    }
+  },
+  "required": [
+    "equipment_class",
+    "region_anchor"
+  ],
+  "title": "_SearchSnapshotArgs",
+  "type": "object"
+}
