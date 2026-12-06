@@ -22,14 +22,14 @@ capabilities:
     max_context: 128000
     reasoning: false
     basis: "Track A default for dev evaluation, issue #1, 2026-12-06; capabilities not yet checked against a live call"
-  byok:tbd_reviewer:
+  byok:google:
     json_schema: true
     tools: true
     logprobs: false
-    vision: false
+    vision: true
     max_context: 128000
-    reasoning: false
-    basis: "no_public_default: placeholder until Nilesh picks the provider (DOC4 A5)"
+    reasoning: true
+    basis: "Demo default for the reviewer, issue #1, 6 Dec; capabilities from Google's OpenAI-compatibility docs, not yet checked against a live call (batch-mode json_schema is reported to fail; the gateway uses plain calls)"
 
 costs: []  # no prices recorded yet (no estimate is made without a row); one row per chosen model_id, with Sohan's cost limits in mind (DOC4 A5)
 
@@ -54,18 +54,18 @@ profiles:
       <<: *tbd_small
       model_id: claude-sonnet-5-5
       ctx_tokens: 128000
-    # reviewer stays a placeholder: it must differ from strong in provider or family (§3.7
-    # invariant 4), so it needs a second provider that a person picks.
+    # reviewer must differ from strong in provider or family (§3.7 invariant 4): Gemini free tier
+    # for the demo; swap for a paid private key later.
     reviewer: &tbd_reviewer
       <<: *tbd_small
-      provider: byok:tbd_reviewer
-      base_url: https://tbd-reviewer.invalid/v1
+      provider: byok:google
+      base_url: https://generativelanguage.googleapis.com/v1beta/openai
       api_key_env: AMBER_REVIEWER_API_KEY
-      model_id: TBD-reviewer
-      family: null
+      model_id: gemini-3.6-flash
+      family: gemini
       ctx_tokens: 128000
-      licence: provider-terms (TBD)
-      basis: "no_public_default: reviewer provider pending Nilesh (DOC4 A5 YOUR JOB)"
+      licence: provider-terms (Google Gemini API free tier)
+      basis: "Demo default, issue #1, 6 Dec: Google Gemini free tier through its OpenAI-compatible endpoint, a different provider and family from `strong` (Claude); replace with a paid private key later. Free-tier prompts may be used by Google to improve its products: synthetic data only. Model id taken from Google docs, not checked against a live models.list yet"
     vlm: &tbd_vlm
       <<: *tbd_small
       model_id: claude-sonnet-5-5
