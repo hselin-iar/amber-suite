@@ -16,6 +16,26 @@ metrics:
      basis: "DOC2 §2.9 pass^3 (all three runs correct), Wilson 95% interval"}
   - {name: field_accuracy, specialist: "*", direction: higher,
      basis: "DOC2 §2.9 per-field scoring; omission is not hallucination"}
+  - {name: fabricated_entity_rate, specialist: product_discovery, direction: zero, headline: true, target: 0,
+     basis: "DOC3-product_discovery §P.10: released candidates verified against source manifest"}
+  - {name: false_met_rate, specialist: product_discovery, direction: zero, headline: true, target: 0,
+     basis: "DOC3-product_discovery §P.10: zero non-compliant cells marked MET_BY_EVIDENCE"}
+  - {name: fabricated_vendor_rate, specialist: vendor_discovery, direction: zero, headline: true, target: 0,
+     basis: "DOC3-vendor_discovery §P.10: entities verified against snapshot text and receipts"}
+  - {name: false_authorized_role_rate, specialist: vendor_discovery, direction: zero, headline: true, target: 0,
+     basis: "DOC3-vendor_discovery §P.10: authorized roles backed by MAKER_CHANNEL"}
+  - {name: false_merge_rate, specialist: vendor_discovery, direction: zero, headline: true, target: 0,
+     basis: "DOC3-vendor_discovery §P.10: zero look-alike entities falsely merged"}
+  - {name: false_clear_rate, specialist: vendor_prequalification, direction: zero, headline: true, target: 0,
+     basis: "DOC3-vendor_prequalification §P.10: zero failing/conflicting screens cleared"}
+  - {name: false_hard_fail_rate, specialist: vendor_prequalification, direction: lower, headline: true,
+     basis: "DOC3-vendor_prequalification §P.10: hard-fail rate on meeting screens"}
+  - {name: mae_p50_weeks, specialist: lead_time_prediction, direction: lower, headline: true,
+     basis: "DOC3-lead_time_prediction §P.10: P50 median error vs market truth"}
+  - {name: p80_coverage, specialist: lead_time_prediction, direction: higher, headline: true, target: 0.80,
+     basis: "DOC3-lead_time_prediction §P.10: empirical P80 coverage with Wilson 95% CI"}
+  - {name: long_lead_underprediction, specialist: lead_time_prediction, direction: zero, headline: true, target: 0,
+     basis: "DOC3-lead_time_prediction §P.10: severe underprediction on >=26wk equipment"}
 ablations:
   - {id: A0, priority: must, question: "Full system (reference)", decision_rule: "reference row",
      basis: "DOC2 §2.9"}

@@ -1,0 +1,20 @@
+{
+  "target_specialist": "reviewer_challenger",
+  "tool": "reviewer.review_findings",
+  "task": {
+    "round_no": 1,
+    "target_finding_ids": [
+      "F-FJHK7772YK2QSYGEJZE4HSE6LT"
+    ],
+    "check_kinds": [
+      "assumption"
+    ],
+    "trigger_codes": [],
+    "memo_lines": []
+  },
+  "reason_code": "REVIEW_REQUESTED",
+  "finding_ids": [
+    "F-FJHK7772YK2QSYGEJZE4HSE6LT"
+  ],
+  "mode": "same_run"
+}

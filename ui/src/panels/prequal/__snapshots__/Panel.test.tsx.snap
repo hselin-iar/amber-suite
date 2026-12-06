@@ -1,0 +1,480 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`PrequalPanel > highlights missing criteria when ScreenChip clicked and renders stale/recomputed events 1`] = `
+<section
+  class="panel"
+  data-testid="pq-panel"
+>
+  <div
+    class="row"
+    data-testid="pq-freshness-events"
+  >
+    <span
+      class="chip"
+      data-status="stale"
+      data-tone="stale"
+    >
+      <svg
+        aria-hidden="true"
+        class="lucide lucide-refresh-cw"
+        fill="none"
+        height="13"
+        stroke="currentColor"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        stroke-width="2.25"
+        viewBox="0 0 24 24"
+        width="13"
+        xmlns="http://www.w3.org/2000/svg"
+      >
+        <path
+          d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"
+        />
+        <path
+          d="M21 3v5h-5"
+        />
+        <path
+          d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"
+        />
+        <path
+          d="M8 16H3v5"
+        />
+      </svg>
+      finding.stale F-PQ-C2
+    </span>
+    <span
+      class="chip"
+      data-status="complete"
+      data-tone="ok"
+    >
+      <svg
+        aria-hidden="true"
+        class="lucide lucide-circle-check lucide-check-circle-2"
+        fill="none"
+        height="13"
+        stroke="currentColor"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        stroke-width="2.25"
+        viewBox="0 0 24 24"
+        width="13"
+        xmlns="http://www.w3.org/2000/svg"
+      >
+        <circle
+          cx="12"
+          cy="12"
+          r="10"
+        />
+        <path
+          d="m16 9-5.5 5.5L8 12"
+        />
+      </svg>
+      finding.recomputed F-PQ-C2
+    </span>
+  </div>
+  <div
+    class="row"
+    data-testid="pq-screen-chips"
+  >
+    <button
+      aria-pressed="true"
+      class="card"
+      data-testid="pq-screen-chip-CMP-1"
+      type="button"
+    >
+      <span
+        class="chip"
+        data-status="review"
+        data-tone="warn"
+      >
+        <svg
+          aria-hidden="true"
+          class="lucide lucide-circle-exclamation-point lucide-alert-circle lucide-circle-alert"
+          fill="none"
+          height="13"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="2.25"
+          viewBox="0 0 24 24"
+          width="13"
+          xmlns="http://www.w3.org/2000/svg"
+        >
+          <circle
+            cx="12"
+            cy="12"
+            r="10"
+          />
+          <line
+            x1="12"
+            x2="12"
+            y1="8"
+            y2="12"
+          />
+          <line
+            x1="12"
+            x2="12.01"
+            y1="16"
+            y2="16"
+          />
+        </svg>
+        CMP-1: insufficient_evidence
+      </span>
+      <span>
+         (
+        met:1 unknown:1
+        )
+      </span>
+      <span
+        class="note"
+      >
+         · missing: 
+        CS-1/umbrella_limit/01
+      </span>
+    </button>
+  </div>
+  <div
+    class="ledger-scroll"
+    data-testid="pq-pqc-grid"
+  >
+    <table
+      class="ledger"
+    >
+      <thead>
+        <tr>
+          <th>
+            Vendor
+          </th>
+          <th>
+            PQC / Family
+          </th>
+          <th>
+            Criterion
+          </th>
+          <th>
+            Status
+          </th>
+          <th>
+            Flags
+          </th>
+          <th>
+            Evidence
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr
+          data-highlighted="false"
+        >
+          <td>
+            CMP-1
+          </td>
+          <td>
+            PQC-04
+             (
+            Insurance
+            )
+          </td>
+          <td>
+            CS-1/insurance_limit/01
+          </td>
+          <td>
+            <span
+              class="chip"
+              data-status="complete"
+              data-tone="ok"
+            >
+              <svg
+                aria-hidden="true"
+                class="lucide lucide-circle-check lucide-check-circle-2"
+                fill="none"
+                height="13"
+                stroke="currentColor"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="2.25"
+                viewBox="0 0 24 24"
+                width="13"
+                xmlns="http://www.w3.org/2000/svg"
+              >
+                <circle
+                  cx="12"
+                  cy="12"
+                  r="10"
+                />
+                <path
+                  d="m16 9-5.5 5.5L8 12"
+                />
+              </svg>
+              met
+            </span>
+          </td>
+          <td>
+            <span
+              class="badge"
+            >
+              hard 
+            </span>
+          </td>
+          <td>
+            <a
+              href="/evidence/EV-PQ-1/1?finding=F-PQ-C1"
+            >
+              Open evidence
+            </a>
+          </td>
+        </tr>
+        <tr
+          data-highlighted="true"
+        >
+          <td>
+            CMP-1
+          </td>
+          <td>
+            PQC-05
+             (
+            Insurance
+            )
+          </td>
+          <td>
+            CS-1/umbrella_limit/01
+          </td>
+          <td>
+            <span
+              class="chip"
+              data-status="review"
+              data-tone="warn"
+            >
+              <svg
+                aria-hidden="true"
+                class="lucide lucide-circle-exclamation-point lucide-alert-circle lucide-circle-alert"
+                fill="none"
+                height="13"
+                stroke="currentColor"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="2.25"
+                viewBox="0 0 24 24"
+                width="13"
+                xmlns="http://www.w3.org/2000/svg"
+              >
+                <circle
+                  cx="12"
+                  cy="12"
+                  r="10"
+                />
+                <line
+                  x1="12"
+                  x2="12"
+                  y1="8"
+                  y2="12"
+                />
+                <line
+                  x1="12"
+                  x2="12.01"
+                  y1="16"
+                  y2="16"
+                />
+              </svg>
+              unknown
+            </span>
+          </td>
+          <td />
+          <td>
+            <a
+              href="/evidence/EV-PQ-1/1?finding=F-PQ-C2"
+            >
+              Open evidence
+            </a>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <section
+    class="card"
+    data-testid="pq-expiry-timeline"
+  >
+    <h4>
+      Policy & Certificate Expiry Timeline
+    </h4>
+    <ul>
+      <li>
+        <span
+          class="chip"
+          data-status="info"
+          data-tone="quiet"
+        >
+          <svg
+            aria-hidden="true"
+            class="lucide lucide-circle-dot"
+            fill="none"
+            height="13"
+            stroke="currentColor"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="2.25"
+            viewBox="0 0 24 24"
+            width="13"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <circle
+              cx="12"
+              cy="12"
+              r="1"
+            />
+            <circle
+              cx="12"
+              cy="12"
+              r="10"
+            />
+          </svg>
+          valid thru 2027-06-01
+        </span>
+        <span>
+           — 
+          CMP-1
+           (
+          CS-1/insurance_limit/01
+          )
+        </span>
+        <a
+          href="/evidence/EV-PQ-1/1?finding=F-PQ-C1"
+        >
+           cite
+        </a>
+      </li>
+      <li>
+        <span
+          class="chip"
+          data-status="blocked"
+          data-tone="bad"
+        >
+          <svg
+            aria-hidden="true"
+            class="lucide lucide-octagon-x lucide-x-octagon"
+            fill="none"
+            height="13"
+            stroke="currentColor"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="2.25"
+            viewBox="0 0 24 24"
+            width="13"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <path
+              d="m15 9-6 6"
+            />
+            <path
+              d="M2.586 16.726A2 2 0 0 1 2 15.312V8.688a2 2 0 0 1 .586-1.414l4.688-4.688A2 2 0 0 1 8.688 2h6.624a2 2 0 0 1 1.414.586l4.688 4.688A2 2 0 0 1 22 8.688v6.624a2 2 0 0 1-.586 1.414l-4.688 4.688a2 2 0 0 1-1.414.586H8.688a2 2 0 0 1-1.414-.586z"
+            />
+            <path
+              d="m9 9 6 6"
+            />
+          </svg>
+          expires 2027-01-15 before substantial_completion
+        </span>
+        <span>
+           — 
+          CMP-1
+           (
+          CS-1/insurance_dates/01
+          )
+        </span>
+        <a
+          href="/evidence/EV-PQ-1/1?finding=F-PQ-EXP"
+        >
+           cite
+        </a>
+      </li>
+    </ul>
+  </section>
+  <section
+    class="card"
+    data-testid="pq-registry-panel"
+  >
+    <h4>
+      Registry Checks (Exact Hits vs Possible Matches)
+    </h4>
+    <div
+      data-testid="pq-registry-possible"
+    >
+      <h5>
+        Possible Matches / Not Found
+      </h5>
+      <ul>
+        <li>
+          <span
+            class="chip"
+            data-status="review"
+            data-tone="warn"
+          >
+            <svg
+              aria-hidden="true"
+              class="lucide lucide-circle-exclamation-point lucide-alert-circle lucide-circle-alert"
+              fill="none"
+              height="13"
+              stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2.25"
+              viewBox="0 0 24 24"
+              width="13"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              <circle
+                cx="12"
+                cy="12"
+                r="10"
+              />
+              <line
+                x1="12"
+                x2="12"
+                y1="8"
+                y2="12"
+              />
+              <line
+                x1="12"
+                x2="12.01"
+                y1="16"
+                y2="16"
+              />
+            </svg>
+            CMP-1 (sam · 0.85)
+          </span>
+          <span>
+             
+            Possible registry name match.
+          </span>
+          <a
+            href="/evidence/EV-PQ-1/1?finding=F-PQ-REG"
+          >
+             cite
+          </a>
+        </li>
+      </ul>
+    </div>
+  </section>
+  <section
+    class="card"
+    data-testid="pq-criteria-set-card"
+  >
+    <h4>
+      Frozen Criteria Set
+    </h4>
+    <div
+      class="meta-row"
+    >
+      <span>
+        Built criteria findings: 
+        0
+      </span>
+      <span>
+         | Dependencies: 
+        config:CS-1
+      </span>
+    </div>
+  </section>
+</section>
+`;

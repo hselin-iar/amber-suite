@@ -1,0 +1,22 @@
+{
+  "target_specialist": "spec_submittal_compliance",
+  "tool": "compliance.check_candidate",
+  "task": {
+    "requirement_set_id": "RS-SEAM-1",
+    "item_id": "ITM-PD-SEAM-1",
+    "product_id": "PRD-SEAM-1",
+    "product_version": "sha256:pdseam1",
+    "candidate_document_ids": [
+      "DOC-CAND-1"
+    ],
+    "origin": "discovery_candidate",
+    "caller_finding_ids": [
+      "F-G7OTBO2DPIV4WGWEXHIJAFFHFZ"
+    ]
+  },
+  "reason_code": "PD-HO-1",
+  "finding_ids": [
+    "F-G7OTBO2DPIV4WGWEXHIJAFFHFZ"
+  ],
+  "mode": "same_run"
+}

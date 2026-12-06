@@ -24,6 +24,10 @@ export const PANELS: readonly PanelEntry[] = [
   definePanel({ specialist: "spec_submittal_compliance", title: "Compliance matrix", component: CompliancePanel }),
   definePanel({ specialist: "schedule_delivery_risk", title: "Schedule & delivery risk", component: DeliveryRiskPanel, domainEvents: ["cpm_crosscheck"] }),
   definePanel({ specialist: "bid_leveling", title: "Leveling grid", component: LevelingPanel, domainEvents: ["isolation_check"] }),
+  definePanel({ specialist: "lead_time_prediction", title: "Lead time", component: lazy(() => import("./lead_time/Panel")), domainEvents: [] }),
+  definePanel({ specialist: "product_discovery", title: "Discovery candidates", component: lazy(() => import("./product_discovery/Panel")), domainEvents: ["candidate_verification"] }),
+  definePanel({ specialist: "vendor_discovery", title: "Vendor discovery", component: lazy(() => import("./vendor_discovery/Panel")), domainEvents: ["channel_stats", "candidate_verdict"] }),
+  definePanel({ specialist: "vendor_prequalification", title: "Pre-qualification", component: lazy(() => import("./prequal/Panel")), domainEvents: [] }),
 ];
 
 listenForKinds(domainKinds(PANELS));

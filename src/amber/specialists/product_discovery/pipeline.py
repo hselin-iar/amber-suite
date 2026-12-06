@@ -53,6 +53,7 @@ from .tools import (
     find_snapshot_candidates,
     forwarded_requirements,
     inline_requirements,
+    labelled_identity,
     located_clauses,
     mention_terms,
     proposed_candidate_for,
@@ -242,6 +243,15 @@ def _compare_by_product(
             return None
         if ctx.docs.page_count(doc_id) >= 1:
             page_text = ctx.docs.page(doc_id, 1).text
+            if (labelled := labelled_identity(page_text)) is not None:
+                return _emit_candidate_from_datasheet(
+                    ctx,
+                    state,
+                    doc_id=doc_id,
+                    maker_text=labelled[0],
+                    model_text=labelled[1],
+                    gate_prefix="product",
+                )
             matched = re.search(
                 r"^(?P<maker>.+?)\s+Model\s+(?P<model>[A-Za-z0-9_-]+)", page_text, re.M | re.I
             )
@@ -882,6 +892,8 @@ def _claim_maker_model(run_id: str, claim: AgentClaim, primary: Evidence) -> tup
     if recorded is not None:
         return recorded[0][:200], recorded[1][:80]
     quote = (primary.quote or "").strip()
+    if (labelled := labelled_identity(quote)) is not None:
+        return labelled[0][:200], labelled[1][:80]
     match = re.match(r"^(?P<maker>.+?)\s+Model\s+(?P<model>\S+)$", quote, re.I)
     if match:
         return match.group("maker").strip()[:200], (claim.value or match.group("model")).strip()[
@@ -1018,6 +1030,7 @@ async def _record_matrix(ctx: RunContext, state: UnitState) -> None:
                     "operator": req.operator,
                     "value": req.value,
                     "unit_ucum": req.unit,
+                    "condition": req.condition.model_dump(mode="json"),
                     "requirement_class": req.requirement_class,
                     "modal_words": list(sourced.modal_words),
                     "kind": req.kind,
