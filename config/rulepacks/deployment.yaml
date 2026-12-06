@@ -19,3 +19,4 @@ settings:
   parity.band_cuts: {value: {medium_from: 20, high_from: 100}, basis: "DOC3-PD P.2.5 note 3 (Config); tune on dev"}
   posture.hostfacts_max_age_s: {value: 90, basis: "DOC3-PD P.3.5 RT-10 default 90 s (estimate); tune on dev"}
   posture.required_env: {value: {HF_HUB_OFFLINE: "1", HF_HUB_DISABLE_TELEMETRY: "1", DO_NOT_TRACK: "1", HF_HUB_DISABLE_UPDATE_CHECK: "1", HF_HUB_DISABLE_IMPLICIT_TOKEN: "1", TRANSFORMERS_OFFLINE: "1"}, basis: "DOC3-PD P.3.5 RT-04 (list per DOC2-PD S.4 RT-04, api/parser)"}
+  limits.switch_decision_max_age_s: {value: 900, basis: "DOC3-PD P.3.7 profile switch: a decision older than 15 minutes (Config) is refused by the host"}

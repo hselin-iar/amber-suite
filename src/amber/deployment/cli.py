@@ -1,0 +1,446 @@
+"""`amber-deploy` / `python -m amber.deployment.cli` (DOC3-private_deployment §P.1, §P.3.1,
+§P.3.7, §P.3.10): argument parsing and the one human approval path. Not an MCP tool and not a
+route; nothing in `amber.servers` or `amber.core` imports it.
+
+Exit status (the host scripts act on it; `deploy/` holds no policy):
+- 0: done (check: no blocking finding; verify-log: chain intact; verify-switch: switch allowed,
+  stdout is exactly the target profile id; approve: decision recorded).
+- 1: a finding or a refusal (reason on stderr).
+- 2: could not run (missing configuration, store or log; a command that is not built).
+
+Environment (as in the api container, `deploy/private.yml`): `AMBER_PROFILE_PATH` (required; the
+config root is two levels up), `AMBER_DB_URL` (default `sqlite:///data/amber.db` under the
+working directory `/var/amber`), `AMBER_LOGS_DIR` (default `/var/amber/logs`).
+
+`check` and `audit` exit 2: see `NOT_COMPOSED`.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import os
+import re
+import sys
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import Any, Final, TextIO
+
+from pydantic import ValidationError
+from sqlalchemy.engine import make_url
+from sqlalchemy.exc import SQLAlchemyError
+
+from amber.core.contract.decisions import HumanDecision
+from amber.core.contract.ids import digest26
+from amber.core.contract.registries import DecisionKind, RoleAlias
+from amber.core.contract.tasks.deployment import ModelSelectionRecord, PolicyChangePayload
+from amber.core.ports import Clock
+from amber.core.store import Store, open_store
+from amber.core.store.migrate import DEFAULT_DB_PATH
+from amber.core.store.repos.results import DecisionRepo
+from amber.core.store.repos.shared import EgressLogRepo
+from amber.core.store.scope import ScopeGuard
+from amber.deployment.config import config_hash, load_rulepack
+from amber.deployment.egress_log import verify_log
+from amber.deployment.models import ProfileInvalidError
+from amber.deployment.profile import load_hash_inputs, load_profile
+from amber.deployment.profile_switch import (
+    SWITCH_MAX_AGE_KEY,
+    SwitchRequestInvalid,
+    newer_switches,
+    read_switch_request,
+    static_check,
+    verify_switch,
+)
+from amber.deployment.runtime import (
+    DEPLOYMENT_SCOPE,
+    EGRESS_LOG_FILE,
+    StoreDecisionSource,
+    WallClock,
+)
+
+__all__ = ["CONFIRM_WORD", "EXIT_FAIL", "EXIT_OK", "EXIT_UNAVAILABLE", "NOT_COMPOSED", "main"]
+
+EXIT_OK: Final = 0
+EXIT_FAIL: Final = 1
+EXIT_UNAVAILABLE: Final = 2
+CONFIRM_WORD: Final = "APPROVE"
+PROG: Final = "amber-deploy"
+DEFAULT_LOGS_DIR: Final = "/var/amber/logs"
+NOT_BUILT_A13: Final = "not built (step A13)"
+NOT_COMPOSED: Final = {
+    "check": (
+        "deployment.check_profile cannot be composed here: no production RunWiring exists "
+        "(ctx.docs, ctx.blobs and the run's event store have no production factory), "
+        "config/models.yaml has no 'private' profile (SP10), so ctx.llm cannot be built for it, "
+        "and a second process building the deployment runtime would take the egress log "
+        "mirror lock and read its own socket hook (RT-03) instead of the serving api's; "
+        "the check must run inside the serving api process"
+    ),
+    "audit": (
+        "deployment.audit_run cannot be composed here: no production RunWiring exists, and "
+        "its log sources need the serving api's ChainWriter (a second writer on the egress "
+        "log mirror would contend for its lock); the audit must run inside the serving api"
+    ),
+}
+_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._@-]{0,63}$")
+_PROFILE_ID = re.compile(r"^[a-z][a-z0-9_]{1,31}$")
+
+
+class _Unavailable(Exception):
+    """Could not run: exit 2, message on stderr."""
+
+
+class _Refused(Exception):
+    """A refusal: exit 1, message on stderr."""
+
+
+@dataclass(frozen=True)
+class _Io:
+    env: Mapping[str, str]
+    stdin: TextIO
+    stdout: TextIO
+    stderr: TextIO
+    clock: Clock
+
+    def out(self, line: str) -> None:
+        self.stdout.write(line + "\n")
+
+    def err(self, line: str) -> None:
+        self.stderr.write(f"{PROG}: {line}\n")
+
+    def config_root(self) -> Path:
+        profile_path = self.env.get("AMBER_PROFILE_PATH")
+        if not profile_path:
+            raise _Unavailable("AMBER_PROFILE_PATH is not set")
+        root = Path(profile_path).parent.parent
+        if not (root / "profiles").is_dir():
+            raise _Unavailable(f"no config root at {root}")
+        return root
+
+    def db_url(self) -> str:
+        """The store URL; an SQLite file that does not exist is never created here."""
+        url = self.env.get("AMBER_DB_URL") or f"sqlite:///{DEFAULT_DB_PATH}"
+        try:
+            database = make_url(url).database
+        except Exception as exc:  # sqlalchemy raises ArgumentError and ValueError subclasses
+            kind = type(exc).__name__
+            raise _Unavailable(f"AMBER_DB_URL is not a database URL ({kind})") from exc
+        if database and database != ":memory:" and not Path(database).is_file():
+            raise _Unavailable(f"store not found at {database}")
+        return url
+
+
+# --- commands -------------------------------------------------------------------------------------
+
+
+def _not_composed(args: argparse.Namespace, io: _Io) -> int:
+    io.err(NOT_COMPOSED[args.command])
+    return EXIT_UNAVAILABLE
+
+
+def _not_built(args: argparse.Namespace, io: _Io) -> int:
+    io.err(NOT_BUILT_A13)
+    return EXIT_UNAVAILABLE
+
+
+def _verify_log(args: argparse.Namespace, io: _Io) -> int:
+    """§P.3.4 `verify_chain` over the whole chain: DB rows against the JSONL mirror, read only."""
+    logs_dir = Path(io.env.get("AMBER_LOGS_DIR") or DEFAULT_LOGS_DIR)
+    if not logs_dir.is_dir():
+        raise _Unavailable(f"no log directory at {logs_dir}")
+    store = Store(io.db_url())
+    try:
+        report = verify_log(logs_dir / EGRESS_LOG_FILE, EgressLogRepo(store))
+    except (SQLAlchemyError, OSError) as exc:
+        raise _Unavailable(f"egress log not readable ({type(exc).__name__})") from exc
+    finally:
+        store.close()
+    if report.ok:
+        io.out(f"chain intact: {report.rows_checked} rows")
+        return EXIT_OK
+    io.err(f"chain broken: {len(report.issues)} issues")
+    for issue in report.issues[:20]:
+        io.err(f"seq {issue.seq}: {issue.kind}")
+    return EXIT_FAIL
+
+
+def _verify_switch(args: argparse.Namespace, io: _Io) -> int:
+    """§P.3.7 host side: allowed only for a fresh, unsuperseded switch decision by a named human
+    that matches the request and the target profile's current hash."""
+    root = io.config_root()
+    try:
+        rulepack = load_rulepack(root / "rulepacks" / "deployment.yaml")
+        max_age = timedelta(seconds=float(rulepack[SWITCH_MAX_AGE_KEY]))
+    except (OSError, ValueError, KeyError) as exc:
+        raise _Unavailable(f"rule pack {SWITCH_MAX_AGE_KEY} not readable") from exc
+    try:
+        request = read_switch_request(Path(args.request))
+    except SwitchRequestInvalid as exc:
+        raise _Refused(str(exc)) from exc
+    store = Store(io.db_url())
+    try:
+        decisions = StoreDecisionSource(store)
+        decision = decisions.get(request.decision_id)
+        reason = verify_switch(
+            request,
+            decision,
+            newer=lambda d: newer_switches(store, d),
+            check=static_check(root, decisions, io.clock.now),
+            now=io.clock.now(),
+            max_age=max_age,
+        )
+    except (SQLAlchemyError, ValidationError) as exc:
+        raise _Unavailable(f"decision store not readable ({type(exc).__name__})") from exc
+    finally:
+        store.close()
+    if reason is not None:
+        raise _Refused(reason)
+    io.out(request.target_profile_id)
+    return EXIT_OK
+
+
+def _approve(args: argparse.Namespace, io: _Io) -> int:
+    """§P.3.1: writes one `HumanDecision(policy_change)` under `SYS-deployment` after the typed
+    word; never writes a policy file."""
+    if args.profile is not None and args.alias is not None:
+        raise _Refused("--alias belongs to --model-selection")
+    if not _NAME.fullmatch(args.by):
+        raise _Refused("--by needs a person's name (letters, digits, . _ @ -)")
+    actor = f"human:{args.by}"
+    reason = args.reason.strip()
+    if not 1 <= len(reason) <= 500:
+        raise _Refused("--reason needs 1 to 500 characters")
+    root = io.config_root()
+    url = io.db_url()
+    return asyncio.run(_approve_async(args, io, root, url, actor, reason))
+
+
+async def _approve_async(
+    args: argparse.Namespace, io: _Io, root: Path, url: str, actor: str, reason: str
+) -> int:
+    try:
+        store = await open_store(url, migrate_to_head=False)
+    except SQLAlchemyError as exc:
+        raise _Unavailable(f"decision store not readable ({type(exc).__name__})") from exc
+    try:
+        now = io.clock.now()
+        guard = ScopeGuard(scope_ids=frozenset({DEPLOYMENT_SCOPE}), price_view=False)
+        if args.profile is not None:
+            subject_ref, subject_hash, payload = _profile_change(
+                args, io, root, store, guard, now, reason
+            )
+        else:
+            subject_ref, subject_hash, payload = _model_change(args, io, reason)
+        try:
+            existing = len(DecisionRepo(store).for_subject(guard, subject_ref))
+        except SQLAlchemyError as exc:
+            raise _Unavailable(f"decision store not readable ({type(exc).__name__})") from exc
+        io.stderr.write(f"Type {CONFIRM_WORD} to record this decision as {actor}: ")
+        io.stderr.flush()
+        if io.stdin.readline().rstrip("\r\n") != CONFIRM_WORD:
+            raise _Refused("not confirmed; nothing recorded")
+        decision = HumanDecision(
+            decision_id="DEC-"
+            + digest26(
+                [
+                    payload.change_kind,
+                    subject_ref,
+                    subject_hash,
+                    actor,
+                    now.isoformat(),
+                    reason,
+                    str(existing),
+                ]
+            ),
+            kind=DecisionKind.POLICY_CHANGE,
+            subject_ref=subject_ref,
+            subject_hash=subject_hash,
+            decided_by=actor,
+            decided_at=now,
+            decision=payload.model_dump(mode="json", exclude_none=True),
+            reasons=[reason],
+        )
+        try:
+            await DecisionRepo(store).append(guard, DEPLOYMENT_SCOPE, decision)
+        except Exception as exc:  # the store's writer surfaces any DB error here
+            raise _Unavailable(f"decision not recorded ({type(exc).__name__})") from exc
+        io.out(decision.decision_id)
+        return EXIT_OK
+    finally:
+        await store.stop()
+        store.close()
+
+
+def _profile_change(
+    args: argparse.Namespace,
+    io: _Io,
+    root: Path,
+    store: Store,
+    guard: ScopeGuard,
+    now: datetime,
+    reason: str,
+) -> tuple[str, str, PolicyChangePayload]:
+    """`approve_profile`: prints the hash inputs, by input, and the last approval of the
+    profile; the decision's `new_profile_hash` is the hash shown."""
+    profile_id: str = args.profile
+    path = root / "profiles" / f"{profile_id}.yaml"
+    if not _PROFILE_ID.fullmatch(profile_id) or not path.is_file():
+        raise _Refused(f"unknown profile {profile_id!r}")
+    decisions = StoreDecisionSource(store)
+    subject_ref = f"profile:{profile_id}"
+    try:
+        loaded = load_profile(path, decisions, now=now, config_dir=root)
+        inputs = load_hash_inputs(path, root)
+        last = _last_profile_approval(DecisionRepo(store).for_subject(guard, subject_ref))
+    except ProfileInvalidError as exc:
+        raise _Refused(f"profile {profile_id} is invalid: {exc}") from exc
+    except SQLAlchemyError as exc:
+        raise _Unavailable(f"decision store not readable ({type(exc).__name__})") from exc
+    except (OSError, ValueError) as exc:
+        raise _Unavailable(f"profile {profile_id} not readable ({type(exc).__name__})") from exc
+    io.out(f"profile {profile_id} (kind {loaded.file.kind}, version {loaded.file.version})")
+    io.out(f"profile_hash {loaded.hash}")
+    for name in sorted(inputs):
+        if name == "manifests":
+            for caller, digest in sorted(inputs[name].items()):
+                io.out(f"  manifests/{caller} {digest}")
+        else:
+            io.out(f"  {name} {config_hash(inputs[name])}")
+    if last is None:
+        io.out("no earlier approval of this profile")
+    else:
+        changed = "unchanged" if last[1] == loaded.hash else "changed"
+        io.out(f"last approval {last[0]} hash {last[1]}: {changed}")
+    payload = PolicyChangePayload(
+        change_kind="approve_profile",
+        subject_id=profile_id,
+        approve=True,
+        reason=reason,
+        target_profile_id=profile_id,
+        new_profile_hash=loaded.hash,
+    )
+    return subject_ref, loaded.hash, payload
+
+
+def _last_profile_approval(decisions: Sequence[HumanDecision]) -> tuple[str, str] | None:
+    best: HumanDecision | None = None
+    best_hash = ""
+    for d in decisions:
+        try:
+            p = PolicyChangePayload.model_validate(d.decision)
+        except ValidationError:
+            continue
+        if p.change_kind != "approve_profile" or not p.approve or p.new_profile_hash is None:
+            continue
+        if best is None or d.decided_at > best.decided_at:
+            best, best_hash = d, p.new_profile_hash
+    return None if best is None else (best.decision_id, best_hash)
+
+
+def _model_change(
+    args: argparse.Namespace, io: _Io, reason: str
+) -> tuple[str, str, PolicyChangePayload]:
+    """`record_model_selection` (A13 item 2): one decision per alias, which backs that alias's
+    `ModelEntry.decision_ref` (RT-01 matches `subject_id` to the alias)."""
+    if args.alias is None:
+        raise _Refused("--model-selection needs --alias")
+    try:
+        alias = RoleAlias(args.alias)
+    except ValueError as exc:
+        raise _Refused(f"unknown alias {args.alias!r}") from exc
+    try:
+        raw: Any = json.loads(Path(args.model_selection).read_text(encoding="utf-8"))
+        record = ModelSelectionRecord.model_validate(raw)
+    except OSError as exc:
+        raise _Refused(f"model selection file not readable ({exc.strerror})") from exc
+    except (ValueError, ValidationError) as exc:
+        raise _Refused("model selection file is not a ModelSelectionRecord") from exc
+    if alias not in record.alias_scope:
+        raise _Refused(f"alias {alias.value} is not in the record's alias_scope")
+    for key, value in record.model_dump(mode="json").items():
+        io.out(f"  {key} {value}")
+    payload = PolicyChangePayload(
+        change_kind="record_model_selection",
+        subject_id=alias.value,
+        approve=True,
+        reason=reason,
+        model_selection=record,
+    )
+    return f"model:{alias.value}", record.weights_sha256, payload
+
+
+# --- parsing --------------------------------------------------------------------------------------
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog=PROG, description="Amber private deployment operator.")
+    sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("check", help="deployment.check_profile of the active profile")
+    audit = sub.add_parser("audit", help="deployment.audit_run of one run")
+    ref = audit.add_mutually_exclusive_group(required=True)
+    ref.add_argument("--request-id")
+    ref.add_argument("--correlation-id")
+    audit.add_argument("--scope", action="append", required=True, help="a scope the run is in")
+    sub.add_parser("verify-log", help="verify the egress log hash chain against its mirror")
+    vs = sub.add_parser("verify-switch", help="host side of a profile switch (PD-22)")
+    vs.add_argument("--request", required=True, help="path of switch_request.json")
+    approve = sub.add_parser("approve", help="record a policy_change decision (typed APPROVE)")
+    what = approve.add_mutually_exclusive_group(required=True)
+    what.add_argument("--profile", help="approve this profile's current hash")
+    what.add_argument("--model-selection", help="ModelSelectionRecord JSON file (A13)")
+    approve.add_argument("--alias", help="the role alias the model selection backs")
+    approve.add_argument("--by", required=True, help="your name (recorded as human:<name>)")
+    approve.add_argument("--reason", required=True)
+    for name in ("compare", "smoke", "proof"):
+        sub.add_parser(name, help=NOT_BUILT_A13)
+    return parser
+
+
+_COMMANDS = {
+    "check": _not_composed,
+    "audit": _not_composed,
+    "verify-log": _verify_log,
+    "verify-switch": _verify_switch,
+    "approve": _approve,
+    "compare": _not_built,
+    "smoke": _not_built,
+    "proof": _not_built,
+}
+
+
+def main(
+    argv: Sequence[str] | None = None,
+    *,
+    env: Mapping[str, str] | None = None,
+    stdin: TextIO | None = None,
+    stdout: TextIO | None = None,
+    stderr: TextIO | None = None,
+    clock: Clock | None = None,
+) -> int:
+    io = _Io(
+        env=os.environ if env is None else env,
+        stdin=stdin or sys.stdin,
+        stdout=stdout or sys.stdout,
+        stderr=stderr or sys.stderr,
+        clock=clock or WallClock(),
+    )
+    try:
+        args = _parser().parse_args(argv)
+    except SystemExit as exc:  # argparse: --help (0) or a usage error (2)
+        return exc.code if isinstance(exc.code, int) else EXIT_UNAVAILABLE
+    try:
+        return _COMMANDS[args.command](args, io)
+    except _Refused as exc:
+        io.err(str(exc))
+        return EXIT_FAIL
+    except _Unavailable as exc:
+        io.err(str(exc))
+        return EXIT_UNAVAILABLE
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

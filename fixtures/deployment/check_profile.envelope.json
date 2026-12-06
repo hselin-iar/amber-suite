@@ -95,7 +95,7 @@
     {
       "check_id": "RT-08",
       "location": "posture",
-      "message": "gpu_fact_missing",
+      "message": "no_gpu_visible",
       "result": "fail"
     },
     {
@@ -133,7 +133,7 @@
   "created_at": "2026-12-04T12:00:00Z",
   "depends_on": [
     {
-      "content_hash": "6a391f70047da9348569e3b054e26da551f98c40f38c405e5da521628bd12534",
+      "content_hash": "47279d8db1cd2061a4e42f96a2f66e27ca8279266eb039aee8a09d9b079023dd",
       "kind": "config",
       "ref_id": "rulepack:deployment",
       "version": "dp-0.1"
@@ -1055,7 +1055,7 @@
       },
       "reviewer_role": "integration_owner",
       "severity": "blocking",
-      "statement": "Posture check RT-08 failed for profile private (gpu_fact_missing).",
+      "statement": "Posture check RT-08 failed for profile private (no_gpu_visible).",
       "subject_key": "SK-JLDHKNNMNPP7BFFWUQA46ZBE4X",
       "target_finding_ids": [],
       "type": "runtime_posture_check",
@@ -1347,7 +1347,7 @@
     "profile_hash": "sha256:6bd07d670005a9583a0a7735a56089184c163c07ac8b05aa15b6283e0e9572c2",
     "prompt_version": "n/a",
     "reviewer_same_family": false,
-    "rule_pack_version": "PD-1.1+6a391f70",
+    "rule_pack_version": "PD-1.1+47279d8d",
     "run_id": "RUN-SYN-DP-CHECK_PROFILE-1",
     "weights_sha256": null
   },
