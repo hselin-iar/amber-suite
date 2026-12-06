@@ -65,7 +65,7 @@ test("2. answer an open item and its dependants recompute", async ({ page }) => 
   await expect(rows.filter({ hasText: target }).locator('[data-status="stale"]')).toHaveCount(2);
 
   await page.goto(`/needs-you`);
-  await expect(page.getByText("0 open items")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Needs you situation" })).toContainText(/Open\s*0\s*items/);
   expect(external).toEqual([]);
 });
 

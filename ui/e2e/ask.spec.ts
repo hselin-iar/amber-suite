@@ -44,6 +44,6 @@ test("6. ask amber: route a request, watch it run, release its gates, continue",
 
   // the thread is kept on the desk and listed on the front door
   await page.getByRole("link", { name: /New thread/ }).click();
-  await expect(page.locator(".history")).toContainText("award-readiness");
+  await expect(page.locator(".history").first()).toContainText("award-readiness");
   expect(external).toEqual([]);
 });
