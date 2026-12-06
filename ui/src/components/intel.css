@@ -875,3 +875,22 @@ a.sit:focus-visible {
   background: var(--ink);
   color: var(--sheet);
 }
+
+.fboard-from {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  margin-top: 2px;
+  font-size: var(--t-xs);
+  color: var(--ink-3);
+}
+
+.fboard-from .smark-line {
+  width: 14px;
+  height: 4px;
+}
+
+.fboard-from .smark-name {
+  font-weight: 500;
+  color: var(--ink-2);
+}

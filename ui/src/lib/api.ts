@@ -289,3 +289,58 @@ export function useChanges(
     retry,
   });
 }
+
+// --- Ask Amber (chat front door) ----------------------------------------------------------------
+
+/** The plan and tool routes this API publishes (console server route over its OpenAPI). */
+export function useServedRoutes(): UseQueryResult<{ routes: import("./served-routes").ServedRoute[] }> {
+  return useQuery({
+    queryKey: ["served-routes"],
+    queryFn: async () => {
+      const res = await fetch("/api/routes", { headers: { accept: "application/json" } });
+      const body = (await res.json()) as { routes?: import("./served-routes").ServedRoute[]; code?: string; message?: string };
+      if (!res.ok || !body.routes) throw new ApiError(res.status, body.code ?? `HTTP_${res.status}`, body.message ?? res.statusText);
+      return { routes: body.routes };
+    },
+    retry: false,
+    staleTime: 60_000,
+  });
+}
+
+export interface PackageDocument {
+  document_id: string;
+  title: string;
+  pages: number;
+  source: string;
+  original: boolean;
+}
+
+/** `GET /v1/documents`: the documents this API's runs can read (a stand-in route; A8 has none). */
+export function useDocuments(): UseQueryResult<{ documents: PackageDocument[]; stand_in?: boolean }> {
+  return useQuery({
+    queryKey: ["documents"],
+    queryFn: () => getJson<{ documents: PackageDocument[]; stand_in?: boolean }>("/documents"),
+    retry: false,
+    staleTime: 60_000,
+  });
+}
+
+/** One call of a published run route with a caller-built body (ids included, so it can be re-called). */
+export async function postRun(path: string, body: Record<string, unknown>) {
+  return getJson<Envelope>(path, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+/** The run index, polled fast while a request is in flight (its run id is not known until it answers). */
+export function useRunIndexWatch(enabled: boolean): UseQueryResult<{ runs: { run_id: string }[] }> {
+  return useQuery({
+    queryKey: ["run-index"],
+    queryFn: () => getJson<{ runs: { run_id: string }[] }>("/runs"),
+    retry: false,
+    enabled,
+    refetchInterval: enabled ? 400 : false,
+  });
+}

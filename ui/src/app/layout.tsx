@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import "@/components/components.css";
 import "@/components/intel.css";
+import "@/components/ask/ask.css";
 import { Providers } from "./providers";
 import { Rail } from "./Rail";
 import { CommandMenu } from "./CommandMenu";

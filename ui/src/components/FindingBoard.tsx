@@ -7,7 +7,7 @@ import { FileSearch } from "lucide-react";
 import Link from "next/link";
 import type { Evidence } from "@/contract";
 import { evidenceLink, type FindingRow, type UnreadFinding } from "@/lib/run-data";
-import { ConfidenceGauge } from "./Intel";
+import { ConfidenceGauge, SpecialistMark } from "./Intel";
 import { StatusChip } from "./StatusChip";
 
 export type VerifierMap = Record<string, Record<string, string>>;
@@ -55,9 +55,10 @@ export function FindingBoard({ rows, unread, stale, verifier }: {
         const checks = Object.entries(verifier[f.finding_id] ?? {});
         const shown = r.evidence.slice(0, 3);
         return (
-          <li key={f.finding_id} className="fboard-row" data-testid={`finding-${f.finding_id}`} data-severity={f.severity}>
+          <li key={`${r.resultId}#${f.finding_id}`} className="fboard-row" data-testid={`finding-${f.finding_id}`} data-severity={f.severity}>
             <div className="fboard-main">
               <p className="fboard-statement">{f.statement}</p>
+              <span className="fboard-from"><SpecialistMark id={r.envelope.specialist.id} /> <span className="mono">{r.resultId}</span></span>
               {(f.values ?? []).length > 0 && (
                 <dl className="fboard-values">
                   {(f.values ?? []).map((v) => {
@@ -98,7 +99,7 @@ export function FindingBoard({ rows, unread, stale, verifier }: {
         );
       })}
       {unread.map((u) => (
-        <li key={u.findingId} className="fboard-row" data-testid={`finding-${u.findingId}`}>
+        <li key={`${u.resultId}#${u.findingId}`} className="fboard-row" data-testid={`finding-${u.findingId}`}>
           <div className="fboard-main">
             <p className="note">
               <span className="mono">{u.findingId}</span> was emitted, but its stored result <code>{u.resultId}</code> is not readable from the API ({u.reason}).

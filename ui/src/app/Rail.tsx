@@ -7,6 +7,7 @@ import {
   Hand,
   History,
   LayoutList,
+  MessageSquareText,
   Network,
   Radar,
   ShieldCheck,
@@ -21,7 +22,8 @@ const GROUPS = [
   {
     name: "Watch",
     views: [
-      { href: "/", label: "Mission control", Icon: Radar },
+      { href: "/", label: "Ask Amber", Icon: MessageSquareText },
+      { href: "/mission", label: "Mission control", Icon: Radar },
       { href: "/changes", label: "What changed", Icon: History },
     ],
   },
@@ -62,7 +64,7 @@ export function Rail() {
           <div key={g.name} role="group" aria-label={g.name} className="rail-group">
             <span className="rail-group-h" aria-hidden="true">{g.name}</span>
             {g.views.map((v) => {
-              const current = v.href === "/" ? path === "/" || path.startsWith("/runs") || path.startsWith("/evidence") : path.startsWith(v.href);
+              const current = v.href === "/" ? path === "/" : v.href === "/mission" ? path.startsWith("/mission") || path.startsWith("/runs") || path.startsWith("/evidence") : path.startsWith(v.href);
               return (
                 <Link key={v.href} href={v.href} aria-current={current ? "page" : undefined}>
                   <v.Icon size={16} aria-hidden="true" />

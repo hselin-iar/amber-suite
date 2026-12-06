@@ -7,7 +7,8 @@ import { readinessHref, runHref, traceHref } from "@/lib/links";
 import { useEventStore } from "@/lib/sse";
 
 const VIEWS: [string, string][] = [
-  ["/", "Mission control"],
+  ["/", "Ask Amber"],
+  ["/mission", "Mission control"],
   ["/needs-you", "Needs you"],
   ["/changes", "What changed"],
   ["/audit", "Audit"],
@@ -34,14 +35,14 @@ export function CommandMenu() {
   }, []);
   const items = useMemo<PaletteItem[]>(() => {
     // starts a run through the same served route as the mission-control button; on any failure the
-    // start panel on "/" explains what this API does not serve
+    // start panel on "/mission" explains what this API does not serve
     const start = (size: DemoSize) => () => {
       startDemoRun(size).then(
         ({ runId }) => {
           remember(runId);
           router.push(runHref(runId));
         },
-        () => router.push("/?start=failed"),
+        () => router.push("/mission?start=failed"),
       );
     };
     return [

@@ -1,376 +1,357 @@
 "use client";
 /**
- * Mission control: one screen that answers what needs me, what is running, what changed and
- * whether anything is unsafe or stale. Every value is read from the folded run states and the
- * events the coordinator recorded; the console computes nothing.
+ * Ask Amber: the console's front door. The handler writes one request in their own words and
+ * attaches documents the package already holds; the console's stand-in router (a keyword table,
+ * `lib/ask-router.ts`) picks one route the API publishes and shows it before anything is sent;
+ * the run then renders below as Amber's response, live from the coordinator's recorded events.
+ * Earlier threads stay on this desk; runs the API recorded elsewhere can be opened the same way.
  */
-import { CirclePause, FolderOpen, Play, X } from "lucide-react";
+import { CornerDownRight, MessageSquareText, Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
+import { Composer, routeTitle } from "@/components/ask/Composer";
 import { ErrorNotice, Loading } from "@/components/Notices";
-import { PipelineStrip, SitRep, SpecialistMark, type SitCell } from "@/components/Intel";
 import { StatusChip } from "@/components/StatusChip";
-import { describe } from "@/components/TraceTimeline";
-import { ApiError, postControl, RouteNotServed, useHealth, useProfile, useRunIndex, useServerRunStates } from "@/lib/api";
-import { startDemoRun, type DemoSize } from "@/lib/demo";
-import { runHref, traceHref } from "@/lib/links";
-import type { RunState } from "@/lib/reducer";
-import { SPECIALIST_IDS, toolShort } from "@/lib/specialists";
-import { useEventStore, useRunStreams } from "@/lib/sse";
+import {
+  ApiError,
+  getJson,
+  postRun,
+  RouteNotServed,
+  useDocuments,
+  useProfile,
+  useRunIndex,
+  useRunIndexWatch,
+  useServedRoutes,
+  useServerRunStates,
+} from "@/lib/api";
+import { routable, routePrompt, sizeOf, type Size } from "@/lib/ask-router";
+import type { ServedRoute } from "@/lib/served-routes";
+import { useEventStore, useRunStream } from "@/lib/sse";
+import { askBody, newId, useThreads, type Thread } from "@/lib/threads";
+import { RunTurn } from "./_ask/RunTurn";
 
-const TERMINAL = new Set(["complete", "partial", "abstained", "needs_human", "blocked", "error"]);
-const STREAMED = 10;
-const FEED_KINDS = new Set([
-  "finding.emitted", "finding.stale", "open_item.created", "open_item.answered", "gate.fired",
-  "handoff.requested", "handoff.released", "handoff.denied", "run.finished", "control.applied",
-]);
-
-export default function MissionControlPage() {
+export default function AskPage() {
   return (
     <Suspense fallback={<main className="page"><Loading label="Loading" /></main>}>
-      <MissionControl />
+      <Ask />
     </Suspense>
   );
 }
 
-function MissionControl() {
+/** Prompts that show what the stand-in can route on the demo API; each is routed live, not assumed. */
+const SUGGESTIONS = [
+  "Level the bids on this package and flag anything that needs a person",
+  "Run a full award-readiness assessment of the package",
+  "Quick lead time check on the generator",
+  "What is the delivery risk against the need-by dates?",
+];
+
+function Ask() {
+  const params = useSearchParams();
   const router = useRouter();
-  const recent = useEventStore((s) => s.recent);
+  const threadId = params.get("t");
+  const recordedRun = params.get("run");
+  const threads = useThreads((s) => s.threads);
+  const add = useThreads((s) => s.add);
+  const update = useThreads((s) => s.update);
+  const addRun = useThreads((s) => s.addRun);
+  const remove = useThreads((s) => s.remove);
   const remember = useEventStore((s) => s.remember);
-  const forget = useEventStore((s) => s.forget);
-  const index = useRunIndex();
-  const indexKey = (index.data?.runs ?? []).map((r) => r.run_id).join("|");
-  const ids = useMemo(() => [...new Set([...recent, ...(indexKey ? indexKey.split("|") : [])])].slice(0, 30), [recent, indexKey]);
-  const states = useServerRunStates(ids);
-  const streams = useRunStreams(ids.slice(0, STREAMED));
+  const thread = threads.find((t) => t.id === threadId) ?? null;
+
+  const served = useServedRoutes();
+  const docs = useDocuments();
   const profile = useProfile();
-  const health = useHealth();
-  const [runId, setRunId] = useState("");
-  const [pausing, setPausing] = useState(false);
-  const [starting, setStarting] = useState<DemoSize | null>(null);
-  const [startError, setStartError] = useState<string | null>(null);
-  // the command palette sends a failed "start demo run" here
-  const failedStart = useSearchParams().get("start") === "failed"
-    ? "The demo run could not be started: this API does not serve bid_leveling.level_bids (the demo coordinator does). Open a run by its id instead."
-    : null;
+  const routes = served.data?.routes ?? null;
+  const [text, setText] = useState("");
+  const [attached, setAttached] = useState<string[]>([]);
+  const [routeOverride, setRouteOverride] = useState<string | null>(null);
+  const [sizeOverride, setSizeOverride] = useState<Size | null>(null);
+  const [sending, setSending] = useState(false);
 
-  const rows = ids.map((id, i) => ({ id, q: states[i], onDesk: recent.includes(id) }));
-  const loaded = rows.filter((r) => r.q?.data) as { id: string; q: { data: RunState }; onDesk: boolean }[];
-  const running = loaded.filter((r) => !TERMINAL.has(r.q.data.status) && !r.q.data.paused);
-  const openItems = loaded.flatMap((r) =>
-    Object.entries(r.q.data.open_items).filter(([, o]) => o.state === "open").map(([oid, o]) => ({ run: r.id, id: oid, ...o })),
-  );
-  const blocking = openItems.filter((o) => o.blocking).length;
-  const gates = loaded.flatMap((r) => Object.values(r.q.data.handoffs));
-  const gatesWaiting = gates.filter((h) => h.state === "requested").length;
-  const findings = loaded.reduce((n, r) => n + r.q.data.findings.length, 0);
-  const stale = loaded.reduce((n, r) => n + r.q.data.stale.length, 0);
-  const egress = ids.flatMap((id) => (streams[id]?.events ?? []).filter((e) => e.kind === "egress.decision"));
-  const denials = egress.filter((e) => String((e.payload as Record<string, unknown>).decision) !== "allow");
-  const feed = ids
-    .flatMap((id) => (streams[id]?.events ?? []).filter((e) => FEED_KINDS.has(e.kind)))
-    .sort((a, b) => b.ts.localeCompare(a.ts) || b.seq - a.seq)
-    .slice(0, 6);
+  const outcome = useMemo(() => (routes && text.trim() ? routePrompt(text, routes) : null), [routes, text]);
+  const route = routeOverride ? (routes?.find((r) => r.path === routeOverride) ?? null) : outcome?.ok ? outcome.choice.route : null;
+  const size: Size = sizeOverride ?? (outcome?.ok ? outcome.choice.size : sizeOf(text));
+  const documents = docs.data?.documents ?? null;
+  const documentsNote = docs.error instanceof RouteNotServed
+    ? "This API serves no document list, so nothing can be attached; the request names no documents."
+    : docs.error ? (docs.error as Error).message : null;
+  const routesNote = served.error ? `route table not read: ${(served.error as Error).message}` : !routes ? "reading the API's routes…" : routes.length === 0 ? "this API publishes no run route" : null;
 
-  const toolsSeen = new Map<string, Set<string>>();
-  for (const r of loaded) for (const n of Object.values(r.q.data.nodes)) {
-    if (!n.specialist) continue;
-    const set = toolsSeen.get(n.specialist) ?? new Set<string>();
-    if (n.tool) set.add(toolShort(n.tool));
-    toolsSeen.set(n.specialist, set);
-  }
-  const served = new Set(health.data?.specialists ?? []);
+  const blocked = !text.trim() ? "Write a request first."
+    : !route ? null
+    : documents && attached.length === 0 ? "Attach at least one document from this package."
+    : !profile.data ? "Waiting for the active profile." : null;
+  const noRoute = text.trim() && routes && !route;
 
-  // attention first: blocking items, then live work, then the rest in desk order
-  const rank = (r: (typeof loaded)[number]) =>
-    Object.values(r.q.data.open_items).some((o) => o.state === "open" && o.blocking) ? 0 : !TERMINAL.has(r.q.data.status) ? 1 : Object.values(r.q.data.open_items).some((o) => o.state === "open") ? 2 : 3;
-  const board = [...rows].sort((a, b) => (a.q?.data && b.q?.data ? rank(a as never) - rank(b as never) : 0));
-
-  const pauseAll = async () => {
-    setPausing(true);
-    try {
-      await Promise.all(running.map((r) => postControl({ command: "pause_run", run_id: r.id })));
-    } finally {
-      setPausing(false);
+  const send = async (opts?: { recall?: Thread }) => {
+    const recall = opts?.recall;
+    if (!recall && (!route || blocked)) return;
+    const index = await getJson<{ runs: { run_id: string }[] }>("/runs").catch(() => ({ runs: [] }));
+    const before = index.runs.map((r) => r.run_id);
+    let t: Thread;
+    if (recall) {
+      t = recall;
+      update(t.id, { state: "sending", before: [...before, ...t.runIds], error: null });
+    } else {
+      const requestId = newId("REQ");
+      t = {
+        id: newId("THR"),
+        prompt: text.trim(),
+        createdAt: new Date().toISOString(),
+        path: route!.path,
+        routeName: route!.name,
+        size,
+        documentIds: attached,
+        body: askBody({ requestId, prompt: text, documentIds: attached, size, profileId: profile.data!.id }),
+        requestId,
+        before,
+        runIds: [],
+        resultIds: [],
+        state: "sending",
+        error: null,
+        verdicts: {},
+      };
+      add(t);
+      router.push(`/?t=${t.id}`);
+      setText("");
+      setRouteOverride(null);
+      setSizeOverride(null);
     }
-  };
-  const start = async (size: DemoSize) => {
-    setStarting(size);
-    setStartError(null);
+    setSending(true);
     try {
-      const { runId: id } = await startDemoRun(size);
-      remember(id);
-      router.push(runHref(id));
+      const env = await postRun(t.path, t.body);
+      addRun(t.id, env.run.run_id);
+      remember(env.run.run_id);
+      update(t.id, (cur) => ({ state: "answered", resultIds: cur.resultIds.includes(env.result_id) ? cur.resultIds : [...cur.resultIds, env.result_id] }));
     } catch (err) {
-      setStartError(
-        err instanceof RouteNotServed
-          ? "This API does not serve bid_leveling.level_bids (the demo coordinator does). Open a run by its id instead."
-          : err instanceof ApiError || err instanceof Error ? err.message : String(err),
-      );
+      const message = err instanceof RouteNotServed
+        ? `This API does not serve POST /v1${t.path}.`
+        : err instanceof ApiError ? `${err.code}: ${err.message}` : err instanceof Error ? err.message : String(err);
+      update(t.id, { state: "failed", error: message });
     } finally {
-      setStarting(null);
+      setSending(false);
     }
   };
 
-  const none = loaded.length === 0;
-  const waiting = none && rows.some((r) => r.q?.isLoading);
-  const quiet = (word: string) => ({ status: "pending" as const, statusLabel: waiting ? "loading" : word });
-  const cells: SitCell[] = [
-    {
-      id: "needs-you", label: "Needs you", value: openItems.length, unit: openItems.length === 1 ? "open item" : "open items",
-      ...(none ? quiet("no runs yet") : {
-        status: blocking > 0 ? "blocking" : openItems.length > 0 ? "open" : "ok",
-        statusLabel: blocking > 0 ? `${blocking} blocking` : openItems.length > 0 ? "none blocking" : "nothing waiting",
-      }),
-      sub: openItems.length > 0 ? "Answer to unblock the specialists" : "Specialists are not waiting on a person",
-      href: "/needs-you",
-    },
-    {
-      id: "running", label: "Running", value: running.length, unit: `of ${loaded.length} run${loaded.length === 1 ? "" : "s"}`,
-      status: running.length > 0 ? "running" : "pending", statusLabel: running.length > 0 ? "live" : waiting ? "loading" : "idle",
-      sub: `${loaded.filter((r) => r.q.data.paused).length} paused · ${loaded.filter((r) => TERMINAL.has(r.q.data.status)).length} finished`,
-    },
-    {
-      id: "gates", label: "Handoff gates", value: gatesWaiting, unit: "waiting",
-      ...(none ? quiet("no runs yet") : { status: gatesWaiting > 0 ? "requested" : "ok", statusLabel: gatesWaiting > 0 ? "your release" : "none waiting" }),
-      sub: `${gates.filter((h) => h.state === "released").length} released · ${gates.filter((h) => h.state === "denied").length} denied`,
-    },
-    {
-      id: "findings", label: "Findings", value: findings, unit: "recorded",
-      ...(none ? quiet("no runs yet") : { status: stale > 0 ? "stale" : "fresh", statusLabel: stale > 0 ? `${stale} stale` : "none stale" }),
-      sub: "Each cites its source page",
-    },
-    {
-      id: "safety", label: "Egress", value: profile.data?.kind ?? "…", unit: profile.data ? "profile" : undefined,
-      ...(denials.length > 0 ? { status: "denied", statusLabel: `${denials.length} denied` }
-        : egress.length > 0 ? { status: "ok", statusLabel: "no denial recorded" } : quiet("no gated call recorded")),
-      sub: `${egress.length} gated call${egress.length === 1 ? "" : "s"} recorded on the runs in view`,
-      href: "/deployment",
-    },
-  ];
+  const composer = (
+    <Composer
+      value={text}
+      onChange={setText}
+      documents={documents}
+      documentsNote={documentsNote}
+      attached={attached}
+      onToggleDocument={(id) => setAttached((a) => (a.includes(id) ? a.filter((x) => x !== id) : [...a, id]))}
+      routes={routes}
+      routesNote={routesNote}
+      outcome={outcome}
+      route={route}
+      size={size}
+      overridden={routeOverride !== null}
+      onRoute={setRouteOverride}
+      onSize={setSizeOverride}
+      onSend={() => void send()}
+      sending={sending}
+      blocked={blocked}
+      compact={Boolean(thread || recordedRun)}
+    />
+  );
 
   return (
-    <main className="page">
-      <header className="page-head">
-        <div>
-          <h1>Mission control</h1>
-          <p className="sub">What needs you, what is running, what changed and what is unsafe, as the coordinator recorded it.</p>
-        </div>
-        <div className="tools">
-          <form
-            className="tools"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (runId) router.push(runHref(runId));
-              else document.getElementById("open-run")?.focus();
-            }}
-          >
-            <label className="sr-only" htmlFor="open-run">Run id</label>
-            <input id="open-run" className="input mono" placeholder="RUN-…" value={runId}
-              onChange={(e) => setRunId(e.target.value.trim())} style={{ width: "22ch" }} />
-            <button type="submit" className="btn">
-              <FolderOpen size={15} aria-hidden="true" /> Open run
-            </button>
-          </form>
-          <button type="button" className="btn" onClick={() => void pauseAll()} disabled={running.length === 0 || pausing}
-            aria-busy={pausing} title="pause_run on every running run in view">
-            <CirclePause size={15} aria-hidden="true" /> Pause all ({running.length})
-          </button>
-        </div>
+    <main className="page ask-page">
+      <header className="ask-head">
+        <h1><MessageSquareText size={20} aria-hidden="true" /> Ask Amber</h1>
+        {(thread || recordedRun) && (
+          <Link href="/" className="btn btn-quiet"><Plus size={15} aria-hidden="true" /> New thread</Link>
+        )}
       </header>
 
-      {health.error && !(health.error instanceof RouteNotServed) && <ErrorNotice error={health.error} />}
-      {index.error && !(index.error instanceof RouteNotServed) && <ErrorNotice error={index.error} />}
+      {composer}
+      {noRoute && outcome && !outcome.ok && <RouteMiss reason={outcome.reason} unserved={outcome.unserved} routes={routes!} />}
+      {outcome?.ok && !routeOverride && outcome.choice.unserved.length > 0 && (
+        <p className="note ask-aside">Your words also point at {outcome.choice.unserved.join(", ").replace(/_/g, " ")}, which this API does not serve.</p>
+      )}
 
-      <SitRep label="Situation" cells={cells} />
-
-      {ids.length === 0 ? (
-        <div className="split">
-          <section className="start" aria-labelledby="start-h">
-            <div>
-              <h2 id="start-h">Start with a run</h2>
-              <p className="lede">
-                A run is one package going through the specialists. The console shows every step as the coordinator records it,
-                and nothing the backend did not emit.
-              </p>
-              <div className="start-actions">
-                <button type="button" className="btn" data-variant="primary" onClick={() => void start("medium")} disabled={starting !== null} aria-busy={starting === "medium"}>
-                  <Play size={15} aria-hidden="true" /> Start demo run
-                </button>
-                <button type="button" className="btn" onClick={() => void start("large")} disabled={starting !== null} aria-busy={starting === "large"}
-                  title="Large: each handoff waits behind the operator gate, so the run ends needing you">
-                  <Play size={15} aria-hidden="true" /> Start large run (stops at a gate)
-                </button>
-              </div>
-              {(startError ?? failedStart) && <p className="note" role="alert" style={{ paddingLeft: "var(--s-5)", marginTop: "var(--s-3)" }}>{startError ?? failedStart}</p>}
-              <p className="note" style={{ paddingLeft: "var(--s-5)", marginTop: "var(--s-3)" }}>
-                Both call <code>bid_leveling.level_bids</code> on the demo coordinator with its golden request. Or press <kbd className="mono">⌘K</kbd> and paste a run id.
-              </p>
-            </div>
-            <ol className="start-steps" aria-label="Demo path">
-              <li><div><strong>Watch the plan run</strong><span>Painted lines per specialist, steps and handoffs on one time scale.</span></div></li>
-              <li><div><strong>Scrub the replay</strong><span>Drag back to any recorded event and see the state as it was.</span></div></li>
-              <li><div><strong>Open a finding&apos;s source</strong><span>Every value links to the cited page and region.</span></div></li>
-              <li><div><strong>Answer what needs you</strong><span>Open items and handoff gates; each answer is an audited decision.</span></div></li>
-              <li><div><strong>Check egress and audit</strong><span>Which calls were gated, which were denied, what ran where.</span></div></li>
-            </ol>
-          </section>
-          <aside className="stack"><Roster served={served} toolsSeen={toolsSeen} healthLoaded={Boolean(health.data)} /></aside>
-        </div>
+      {thread ? (
+        <ThreadView thread={thread} onContinue={() => void send({ recall: thread })} sending={sending} />
+      ) : recordedRun ? (
+        <RecordedView runId={recordedRun} />
       ) : (
-        <div className="split">
-          <section aria-labelledby="runs-h" className="stack">
-            <div className="section-head">
-              <h2 id="runs-h">Runs</h2>
-              <span className="note">
-                {ids.length} in view · {index.data ? "listed by the API" : "opened on this desk"} · attention first, refreshed every 5 s
-              </span>
-            </div>
-            <ul className="board">
-              {board.map(({ id, q, onDesk }) => (
-                <RunRow key={id} id={id} state={q?.data} loading={q?.isLoading ?? true}
-                  error={q?.error ? (q.error as Error).message : null} onForget={onDesk ? () => forget(id) : undefined} />
-              ))}
-            </ul>
-            {index.error instanceof RouteNotServed && (
-              <p className="note">The API serves no run index, so this list is the runs opened on this desk. Open a run by id to add it.</p>
-            )}
-          </section>
-
-          <aside className="stack">
-            <section className="side-card" aria-label="Needs you">
-              <h3>Needs you {openItems.length > 0 && <span className="count-pill">{openItems.length}</span>}</h3>
-              {openItems.length === 0 ? (
-                <p className="note">Nothing open on the runs in view.</p>
-              ) : (
-                <>
-                  <ul className="queue">
-                    {[...openItems].sort((a, b) => Number(b.blocking) - Number(a.blocking)).slice(0, 6).map((o) => (
-                      <li key={o.id}>
-                        <Link href={`${runHref(o.run)}?item=${encodeURIComponent(o.id)}#open-items`}>
-                          <span className="queue-reason">{o.reason_code.replace(/_/g, " ").toLowerCase()}</span>
-                          <span className="queue-meta">
-                            {o.blocking ? <StatusChip status="blocking" /> : <StatusChip status="open" />}
-                            <span>{o.owner_role.replace(/_/g, " ")}</span>
-                            <span className="mono">{o.run.slice(-8)}</span>
-                          </span>
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                  <Link href="/needs-you" className="btn" data-variant="primary">
-                    Answer {openItems.length} item{openItems.length === 1 ? "" : "s"}
-                  </Link>
-                </>
-              )}
-            </section>
-            <Roster served={served} toolsSeen={toolsSeen} healthLoaded={Boolean(health.data)} />
-            <section className="side-card" aria-label="Recorded last">
-              <h3>Recorded last</h3>
-              {feed.length === 0 ? (
-                <p className="note">No finding, item, gate or finish recorded on the runs streamed here yet.</p>
-              ) : (
-                <ul className="feed">
-                  {feed.map((e) => (
-                    <li key={`${e.run_id}:${e.seq}`}>
-                      <time dateTime={e.ts}>{e.ts.slice(11, 19)}</time>
-                      <Link href={traceHref(e.run_id, { step: e.seq })}>
-                        <span className="feed-kind">{e.kind}</span> {describe(e)}
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-            <section className="side-card" aria-label="API">
-              <h3>API</h3>
-              {health.data ? (
-                <dl className="kv">
-                  <dt>status</dt>
-                  <dd><StatusChip status={health.data.status === "ok" ? "complete" : "error"} label={health.data.status} /></dd>
-                  <dt>schema</dt>
-                  <dd className="mono">{health.data.schema_version}</dd>
-                </dl>
-              ) : health.error ? (
-                <p className="note">{(health.error as Error).message}</p>
-              ) : (
-                <div className="skeleton" />
-              )}
-            </section>
-          </aside>
-        </div>
+        <Home threads={threads} onPick={setText} onForget={remove} routes={routes} />
       )}
     </main>
   );
 }
 
-function Roster({ served, toolsSeen, healthLoaded }: { served: Set<string>; toolsSeen: Map<string, Set<string>>; healthLoaded: boolean }) {
-  const ids = [...new Set([...SPECIALIST_IDS, ...served])];
+function RouteMiss({ reason, unserved, routes }: { reason: string; unserved: string[]; routes: ServedRoute[] }) {
+  const can = routable(routes);
   return (
-    <section className="side-card" aria-label="Specialists">
-      <h3>Specialists</h3>
-      <ul className="roster">
-        {ids.map((id) => {
-          const isServed = served.has(id);
-          const tools = [...(toolsSeen.get(id) ?? [])];
-          return (
-            <li key={id} data-served={healthLoaded ? isServed : undefined}>
-              <SpecialistMark id={id} />
-              {healthLoaded && (isServed ? <StatusChip status="ok" label="served" /> : <span className="note">not served here</span>)}
-              {tools.length > 0 && <span className="roster-tools">{tools.join(" · ")}</span>}
-            </li>
-          );
-        })}
+    <div className="route-miss" role="status">
+      <p>
+        {reason === "not-served"
+          ? <>Your words point at {unserved.join(", ").replace(/_/g, " ")}, which this API does not serve.</>
+          : <>The stand-in router found no route for these words.</>}{" "}
+        It can route these on this API; pick one in the route list or use its words:
+      </p>
+      <ul>
+        {can.map(({ intent, route }) => (
+          <li key={intent.target}><strong>{intent.label}</strong> <span className="mono">{route.name}</span></li>
+        ))}
       </ul>
-      <p className="note">Served = listed by this API&apos;s health route. Tool names are the ones recorded in runs.</p>
-    </section>
+    </div>
   );
 }
 
-function RunRow({ id, state, loading, error, onForget }: {
-  id: string; state: RunState | undefined; loading: boolean; error: string | null; onForget?: () => void;
-}) {
-  const open = Object.values(state?.open_items ?? {}).filter((o) => o.state === "open");
-  const blocking = open.some((o) => o.blocking);
-  const live = state ? !TERMINAL.has(state.status) && !state.paused : false;
+/** Attributes a run in the index to a thread whose request is still in flight (by request id). */
+function RunProbe({ runId, requestId, onMatch }: { runId: string; requestId: string; onMatch: (runId: string) => void }) {
+  const stream = useRunStream(runId);
+  const first = stream.events[0];
+  useEffect(() => {
+    if (first && first.request_id === requestId) onMatch(runId);
+  }, [first, requestId, runId, onMatch]);
+  return null;
+}
+
+function ThreadView({ thread, onContinue, sending }: { thread: Thread; onContinue: () => void; sending: boolean }) {
+  const addRun = useThreads((s) => s.addRun);
+  const update = useThreads((s) => s.update);
+  const remember = useEventStore((s) => s.remember);
+  const inFlight = thread.state === "sending";
+  const index = useRunIndexWatch(inFlight);
+  const candidates = inFlight
+    ? (index.data?.runs ?? []).map((r) => r.run_id).filter((id) => !thread.before.includes(id) && !thread.runIds.includes(id))
+    : [];
+  const onMatch = useMemo(() => (runId: string) => { addRun(thread.id, runId); remember(runId); }, [addRun, remember, thread.id]);
+  const docTitles = thread.documentIds;
   return (
-    <li className="board-row" data-testid={`run-row-${id}`} data-attention={blocking} data-live={live}>
-      <div className="board-main">
-        <div className="board-head">
-          <Link href={runHref(id)} className="board-id">{id}</Link>
-          {state ? <StatusChip status={state.paused ? "paused" : state.status} /> : loading ? <div className="skeleton" style={{ width: 80 }} /> : <span className="note">{error}</span>}
-          {state && (
-            <span className="board-meta">
-              {state.size ?? "size ?"} · {state.mode ?? "mode ?"} · {state.profile?.id ?? "profile ?"} · seq {state.last_seq}
-            </span>
-          )}
+    <div className="thread">
+      {candidates.map((id) => <RunProbe key={id} runId={id} requestId={thread.requestId} onMatch={onMatch} />)}
+      <article className="msg-you" aria-label="Your request">
+        <p className="msg-text">{thread.prompt}</p>
+        <div className="msg-meta">
+          {docTitles.map((d) => <span key={d} className="doc-chip doc-chip-static mono">{d}</span>)}
+          <span>{new Date(thread.createdAt).toLocaleString()}</span>
+          <span className="mono">{thread.requestId}</span>
         </div>
-        {state ? <PipelineStrip state={state} /> : <div className="skeleton" style={{ width: "50%" }} />}
-      </div>
-      {state && (
-        <div className="board-side">
-          <Link href={traceHref(id, { kind: "step" })}>{state.counts.steps}<small>steps</small></Link>
-          <Link href={traceHref(id, { kind: "tool" })}>{state.counts.tool_calls}<small>tool calls</small></Link>
-          <Link href={traceHref(id, { kind: "llm" })}>{state.counts.tokens_in + state.counts.tokens_out}<small>tokens</small></Link>
-        </div>
-      )}
-      <div className="board-tools">
-        {open.length > 0 && (
-          <Link href={`${runHref(id)}#open-items`} aria-label={`${open.length} open items on ${id}`}>
-            <StatusChip status={blocking ? "blocking" : "open"} label={`${open.length} open item${open.length === 1 ? "" : "s"}${blocking ? ", blocking" : ""}`} />
-          </Link>
+      </article>
+
+      <article className="msg-amber" aria-label="Amber's response">
+        <header className="amber-head">
+          <span className="amber-mark" aria-hidden="true">A</span>
+          <strong>Amber</strong>
+          <span className="routed">
+            <CornerDownRight size={13} aria-hidden="true" />
+            routed by the console stand-in to <span className="mono">POST /v1{thread.path}</span> · {thread.size}
+          </span>
+        </header>
+        {thread.runIds.length === 0 && inFlight && (
+          <p className="waiting"><span className="live-dot" aria-hidden="true" /> Calling <span className="mono">{thread.routeName}</span>; the run appears here as soon as the coordinator records it.</p>
         )}
-        {Object.values(state?.handoffs ?? {}).filter((h) => h.state === "requested").length > 0 && (
-          <Link href={runHref(id)}><StatusChip status="requested" label="handoff gate waiting" /></Link>
+        {thread.state === "failed" && thread.runIds.length === 0 && <ErrorNotice error={thread.error} />}
+        {thread.runIds.map((id, i) => (
+          <RunTurn
+            key={id}
+            runId={id}
+            resultIds={thread.resultIds}
+            verdicts={thread.verdicts}
+            onVerdict={(hid, v) => update(thread.id, (cur) => ({ verdicts: { ...cur.verdicts, [hid]: v } }))}
+            onContinue={i === thread.runIds.length - 1 ? onContinue : undefined}
+            continuing={sending || inFlight}
+            requestId={thread.requestId}
+            continued={i > 0}
+          />
+        ))}
+        {thread.state === "failed" && thread.runIds.length > 0 && <ErrorNotice error={thread.error} />}
+      </article>
+    </div>
+  );
+}
+
+function RecordedView({ runId }: { runId: string }) {
+  const [verdicts, setVerdicts] = useState<Record<string, "released" | "denied">>({});
+  return (
+    <div className="thread">
+      <article className="msg-you" data-recorded="true" aria-label="Request">
+        <p className="msg-text note">No prompt on this desk: this run was started outside Ask Amber. Its recorded work is shown as it happened.</p>
+      </article>
+      <article className="msg-amber" aria-label="Amber's response">
+        <header className="amber-head">
+          <span className="amber-mark" aria-hidden="true">A</span>
+          <strong>Amber</strong>
+          <span className="routed">recorded run</span>
+        </header>
+        <RunTurn runId={runId} resultIds={[]} verdicts={verdicts} onVerdict={(h, v) => setVerdicts((x) => ({ ...x, [h]: v }))} />
+      </article>
+    </div>
+  );
+}
+
+function Home({ threads, onPick, onForget, routes }: {
+  threads: Thread[]; onPick: (s: string) => void; onForget: (id: string) => void; routes: ServedRoute[] | null;
+}) {
+  const lastRuns = threads.map((t) => t.runIds[t.runIds.length - 1] ?? "").filter(Boolean);
+  const states = useServerRunStates(lastRuns);
+  const stateOf = new Map(lastRuns.map((id, i) => [id, states[i]?.data]));
+  const index = useRunIndex();
+  const mine = new Set(threads.flatMap((t) => t.runIds));
+  const others = (index.data?.runs ?? []).map((r) => r.run_id).filter((id) => !mine.has(id)).reverse().slice(0, 8);
+  return (
+    <div className="ask-home">
+      <section aria-labelledby="try-h" className="ask-try">
+        <h2 id="try-h">Try</h2>
+        <ul>
+          {SUGGESTIONS.map((s) => {
+            const o = routes ? routePrompt(s, routes) : null;
+            return (
+              <li key={s}>
+                <button type="button" onClick={() => { onPick(s); document.getElementById("ask-input")?.focus(); }}>
+                  <span className="try-text">{s}</span>
+                  <span className="try-route">{o === null ? "…" : o.ok ? <>{routeTitle(o.choice.route)} · {o.choice.size}</> : "not routable on this API"}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+
+      <section aria-labelledby="threads-h" className="ask-history">
+        <h2 id="threads-h">Threads</h2>
+        {threads.length === 0 ? (
+          <p className="note">No threads on this desk yet. Each request you send starts one; it keeps the prompt, the route and the runs it started.</p>
+        ) : (
+          <ul className="history">
+            {threads.map((t) => {
+              const last = t.runIds[t.runIds.length - 1];
+              const st = last ? stateOf.get(last) : undefined;
+              return (
+                <li key={t.id}>
+                  <Link href={`/?t=${t.id}`} className="history-link">
+                    <span className="history-prompt">{t.prompt}</span>
+                    <span className="history-meta">
+                      <span className="mono">{t.routeName}</span> · {t.size} · {t.runIds.length} run{t.runIds.length === 1 ? "" : "s"} · {new Date(t.createdAt).toLocaleString()}
+                    </span>
+                  </Link>
+                  {st ? <StatusChip status={st.paused ? "paused" : st.status} /> : <StatusChip status={t.state === "failed" ? "error" : "pending"} label={t.state === "failed" ? "failed" : t.state} />}
+                  <button type="button" className="trace-toggle" onClick={() => onForget(t.id)} aria-label={`Remove thread "${t.prompt.slice(0, 40)}" from this desk`}>
+                    <Trash2 size={14} aria-hidden="true" />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
         )}
-        {state && state.stale.length > 0 && <StatusChip status="stale" label={`${state.stale.length} stale`} />}
-        {onForget && (
-          <button type="button" className="trace-toggle board-forget" onClick={onForget} aria-label={`Remove ${id} from this desk`}>
-            <X size={14} aria-hidden="true" />
-          </button>
+        {others.length > 0 && (
+          <>
+            <h3 className="ask-sub">Recorded on this API</h3>
+            <ul className="history history-runs">
+              {others.map((id) => (
+                <li key={id}><Link href={`/?run=${encodeURIComponent(id)}`} className="mono">{id}</Link></li>
+              ))}
+            </ul>
+          </>
         )}
-      </div>
-    </li>
+      </section>
+    </div>
   );
 }
