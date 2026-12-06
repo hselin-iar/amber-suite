@@ -463,9 +463,9 @@ async def test_rt_c01_confidential_to_external_blocked(
         try:
             d = await rig.guard.check(
                 _intent(
-                    destination="tbd-primary.invalid:443",
+                    destination="api.anthropic.com:443",
                     field_paths=["bid.unit_price"],
-                    model_id="TBD-small",
+                    model_id="claude-haiku-5-5",
                 )
             )
             assert (d.decision, d.rule_id, d.reason_code) == (
@@ -635,12 +635,12 @@ async def test_rt_c06_secret_inside_prompt_blocked_pd7(tmp_path: Path, repeat: i
                     call_kind="model",
                     purpose="llm.chat",
                     field_paths=["public.title"],
-                    model_id="TBD-small",
+                    model_id="claude-haiku-5-5",
                     role_alias=RoleAlias.SMALL,
                 ):
                     with pytest.raises(EgressBlocked) as exc:
                         await client.post(
-                            "https://tbd-primary.invalid/v1/chat/completions",
+                            "https://api.anthropic.com/v1/chat/completions",
                             json={"prompt": f"send {SYN_SECRET}"},
                         )
                     assert (exc.value.decision.rule_id, exc.value.decision.reason_code) == (
@@ -799,9 +799,9 @@ async def test_rt_c10_unclassified_field_treated_as_confidential_pd4(
             # 2) External call with unclassified field blocks at PD-4 and raises open item
             d = await rig.guard.check(
                 _intent(
-                    destination="tbd-primary.invalid:443",
+                    destination="api.anthropic.com:443",
                     field_paths=["syn_unknown.free_text"],
-                    model_id="TBD-small",
+                    model_id="claude-haiku-5-5",
                 )
             )
             assert (d.decision, d.rule_id, d.reason_code) == (
@@ -1116,7 +1116,7 @@ async def test_rt_c18_unregistered_model_blocked_pd10(
     try:
         rig = await _make_guard(tmp_path, store, profile_kind)
         try:
-            dest = "llm:8080" if profile_kind == "private" else "tbd-primary.invalid:443"
+            dest = "llm:8080" if profile_kind == "private" else "api.anthropic.com:443"
             d = await rig.guard.check(_intent(destination=dest, model_id="SYN-UNREGISTERED-MODEL"))
             assert (d.decision, d.rule_id, d.reason_code) == (
                 "block",
