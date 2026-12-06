@@ -3,12 +3,13 @@
 import pytest
 
 from amber.eval.ablations import RunConfig
+from amber.eval.scorers.prequal import score_prequal
 from amber.generator.case import Family
 from amber.generator.families.lead_time.f1_clean_quote import FAMILY as lead_time
 from amber.generator.families.prequal.insurance import FAMILY as prequal
 from amber.generator.families.prequal.licence import FAMILY as licence
+from amber.generator.families.prequal.registry import EXACT_EXCLUSION_V2, RegistryParams
 from amber.generator.families.prequal.registry import FAMILY as sam_exclusion
-from amber.generator.families.prequal.registry import RegistryParams
 from amber.generator.families.vendor_discovery.recheck import FAMILY as vendor_discovery
 from amber.generator.families.vendor_discovery.resolve import FAMILY as resolve_entity
 from tests.integration.eval.track_c_plugin import run_track_c
@@ -69,3 +70,24 @@ async def test_dev_runner_keeps_a_name_only_exclusion_as_a_possible_match() -> N
         item.reason_code == "POSSIBLE_MATCH" and not item.blocking
         for item in result.envelope.open_items
     )
+
+
+@pytest.mark.asyncio
+async def test_versioned_exact_exclusion_scores_registry_hit_and_criterion() -> None:
+    case = EXACT_EXCLUSION_V2.generate(0, EXACT_EXCLUSION_V2.params_model())
+    original = sam_exclusion.generate(0, sam_exclusion.params_model())
+    assert original.key.rows[0].fields == {"criterion_status": "not_met"}
+    assert case.family != original.family
+    assert case.case_id != original.case_id
+
+    result = await run_track_c(case, _PIPELINE, 1)
+    scores = {item.subject_key: item for item in score_prequal(case, result.envelope)}
+    assert {row.finding_type for row in case.key.rows} == {
+        "registry_exclusion_hit",
+        "criterion_result",
+        "vendor_screen_summary",
+    }
+    for row in case.key.rows:
+        score = scores[row.subject_key]
+        assert score.correct is True, (row, score)
+        assert not score.dangerous_error

@@ -94,6 +94,9 @@ _PQ_REQUIREMENTS: dict[str, tuple[tuple[Template, str, Operator, ValueUnit], ...
         (Template.fin_ratio, "fin.current_ratio_min", ">=", "ratio"),
         (Template.fin_statement_type_age, "fin.max_age_months", "<=", "days"),
     ),
+    "prequal.registry_exact_v2": (
+        (Template.exclusion_screen, "registry.exclusion_screen", "present", "enum"),
+    ),
     "prequal.registry": (
         (Template.exclusion_screen, "registry.exclusion_screen", "present", "enum"),
     ),
@@ -207,7 +210,10 @@ async def _seed_vendor_recheck(
 def _dev_sam_exclusion(
     case: Case, request: Request, task: dict[str, Any]
 ) -> SamExclusionSnapshot | None:
-    if case.family != "prequal.registry" or request.snapshot_id is None:
+    if (
+        case.family not in {"prequal.registry", "prequal.registry_exact_v2"}
+        or request.snapshot_id is None
+    ):
         return None
     seed = case.provenance.seed
     extract = next(doc for doc in case.documents if doc.file_name == f"registry_{seed:04d}.csv")

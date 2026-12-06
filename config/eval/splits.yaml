@@ -2,7 +2,7 @@
 # locked by hash in splits.lock.json (`python -m amber.eval lock --split <s>`).
 # Tracks append their families under each split; the sealed split uses disjoint template
 # families or seeds and is read only by `make eval-sealed`.
-version: 1
+version: 2
 splits:
   dev:
     # Reviewer families (DOC3-reviewer_challenger §P.10): 30 planted (18 source_support,
@@ -102,7 +102,7 @@ splits:
     - {family: prequal.safety, seeds: "1", params: {issue: PQ-PI-SAF-02}}
     - {family: prequal.financial, seeds: "0", params: {issue: PQ-PI-FIN-01}}
     - {family: prequal.financial, seeds: "1", params: {issue: PQ-PI-FIN-03}}
-    - {family: prequal.registry, seeds: "0", params: {issue: PQ-PI-REG-01}}
+    - {family: prequal.registry_exact_v2, seeds: "0", params: {}}
     - {family: prequal.registry, seeds: "1", params: {issue: PQ-PI-REG-02}}
     - {family: prequal.narrative, seeds: "0", params: {issue: PQ-PI-NAR-01}}
     - {family: prequal.narrative, seeds: "1", params: {issue: PQ-PI-NAR-02}}
