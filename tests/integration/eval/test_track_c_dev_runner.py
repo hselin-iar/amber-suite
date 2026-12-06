@@ -1,0 +1,33 @@
+"""Regression coverage for the Track C dev runner's case setup."""
+
+import pytest
+
+from amber.eval.ablations import RunConfig
+from amber.generator.case import Family
+from amber.generator.families.lead_time.f1_clean_quote import FAMILY as lead_time
+from amber.generator.families.prequal.insurance import FAMILY as prequal
+from amber.generator.families.prequal.licence import FAMILY as licence
+from amber.generator.families.vendor_discovery.recheck import FAMILY as vendor_discovery
+from amber.generator.families.vendor_discovery.resolve import FAMILY as resolve_entity
+from tests.integration.eval.track_c_plugin import run_track_c
+
+_PIPELINE = RunConfig(mode="pipeline", profile="cloud")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("family", [lead_time, vendor_discovery, licence, resolve_entity])
+async def test_dev_runner_supports_generated_cases(family: Family) -> None:
+    case = family.generate(0, family.params_model())
+    result = await run_track_c(case, _PIPELINE, 1)
+    assert result.envelope.status != "error", result.envelope.errors
+
+
+@pytest.mark.asyncio
+async def test_dev_prequal_exercises_the_criterion_with_the_original_pdf() -> None:
+    case = prequal.generate(0, prequal.params_model())
+    result = await run_track_c(case, _PIPELINE, 1)
+    findings = {finding.type: finding for finding in result.envelope.findings}
+    criterion = findings["criterion_result"]
+    assert criterion.payload["criterion_id"] == "CS-PQ-0000/insurance_dates/01"
+    assert criterion.evidence_ids
+    assert all(evidence.verified for evidence in result.envelope.evidence)
