@@ -75,7 +75,9 @@ def test_routes_are_generated_from_the_registry() -> None:
 
 def test_every_snapshot_route_answers() -> None:
     c = client()
-    assert c.get("/v1/health").json()["status"] == "ok"
+    health = c.get("/v1/health").json()
+    assert health["status"] == "ok"
+    assert health["active_runs"] == 0
     assert c.get("/v1/profile", headers=auth()).json()["id"] == "cloud"
     r = c.post("/v1/bid_leveling/level_bids", json=body(), headers=auth())
     assert r.status_code == 200, r.text

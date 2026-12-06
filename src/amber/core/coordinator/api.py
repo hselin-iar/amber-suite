@@ -6,8 +6,12 @@ assembles the package. It is the only writer of `Request.access` (set from the s
 `RunContext.follow_up_parent` and `RunContext.depth` (R10). Adapters come from a `RunWiring`
 (the composition root builds one per deployment; tests pass fakes).
 
-A12 seams (`DeploymentHooks`, no-ops here): `admit_run` may refuse a run before it starts, and
-`guard_envelope` sees every node and package envelope before it leaves the coordinator.
+A12 seams (`hooks.DeploymentHooks`; `NoDeploymentHooks` keeps A8 behaviour): `admit_run` may
+refuse a run before it starts and `admit_node` one node of it, `narrow_access` narrows each
+node's access, `run_started` / `run_ended` bracket every run id, `run_facts` stamps
+egress/weights/runtime facts on node and package envelopes, `guard_envelope` sees every node and
+package envelope before it leaves the coordinator, `refuse_control` refuses a control (PD-9) and
+`switch_profile` may take over a switch.
 """
 
 from __future__ import annotations
@@ -38,6 +42,13 @@ from amber.core.coordinator.controls import (
     capped_budget,
 )
 from amber.core.coordinator.handoffs import CompletionSources, FollowUp, NoCompletionSources
+from amber.core.coordinator.hooks import (
+    DeploymentHooks,
+    NoDeploymentHooks,
+    RunFacts,
+    SwitchOutcome,
+    apply_facts,
+)
 from amber.core.coordinator.plans import (
     PLAN_TEMPLATES,
     CycleRejected,
@@ -47,7 +58,13 @@ from amber.core.coordinator.plans import (
     node_id_for,
 )
 from amber.core.coordinator.reviewer_trigger import ReviewEffectsStore, resolve_by_human
-from amber.core.coordinator.scheduler import LiveRun, RequestMemory, Scheduler, error_item
+from amber.core.coordinator.scheduler import (
+    LiveRun,
+    RequestMemory,
+    Scheduler,
+    end_run,
+    error_item,
+)
 from amber.core.events.emit import Emitter, EventLog
 from amber.core.events.reducer import fold
 from amber.core.ports import Clock
@@ -59,13 +76,16 @@ from amber.core.specialist import (
     RunContext,
     ToolEntry,
 )
+from amber.core.wiring import RunEvents
 
 __all__ = [
     "Coordinator",
     "DeploymentHooks",
     "NoDeploymentHooks",
     "ResultAccessDenied",
+    "RunFacts",
     "RunWiring",
+    "SwitchOutcome",
     "ToolRef",
     "UnknownTarget",
 ]
@@ -101,21 +121,6 @@ class RunWiring(Protocol):
         follow_up_parent: SpecialistId | None,
         depth: int,
     ) -> RunContext: ...
-
-
-class DeploymentHooks(Protocol):
-    def admit_run(self, request: Request, profile: ProfileView) -> ErrorItem | None: ...
-    def guard_envelope(self, env: Envelope, profile: ProfileView) -> Envelope: ...
-
-
-class NoDeploymentHooks:
-    """A8 no-op seams; A12 replaces them with the private-deployment gateway."""
-
-    def admit_run(self, request: Request, profile: ProfileView) -> ErrorItem | None:
-        return None
-
-    def guard_envelope(self, env: Envelope, profile: ProfileView) -> Envelope:
-        return env
 
 
 class ResultAccessDenied(PermissionError):
@@ -164,7 +169,7 @@ class Coordinator:
             wiring=wiring,
             completion=completion or NoCompletionSources(),
             factory=factory or _instantiate,
-            guard_envelope=self._hooks.guard_envelope,
+            hooks=self._hooks,
             run_child=self._run_child,
             review_store=review_store,
         )
@@ -176,12 +181,20 @@ class Coordinator:
         self._result_access: dict[str, Access] = {}
         self._locks: dict[str, asyncio.Lock] = {}
         self._book = ControlBook()
+        # One control at a time: a switch awaits the deployment's durable write, and a repeat of
+        # its command_id must not write a second one meanwhile.
+        self._control_lock = asyncio.Lock()
 
     # --- registry views (servers generate routes and MCP tools from these) --------------------
 
     @property
     def active_profile(self) -> str:
         return self._active_profile
+
+    @property
+    def active_runs(self) -> int:
+        """Runs not finished yet (top-level runs and follow-up children)."""
+        return sum(1 for live in self._runs.values() if not live.finished)
 
     def tools(self, specialist: str | None = None) -> list[ToolRef]:
         out: list[ToolRef] = []
@@ -291,7 +304,7 @@ class Coordinator:
                             retryable=False,
                         )
                     )
-        refused = self._hooks.admit_run(request, profile)
+        refused = self._hooks.admit_run(request, profile, live.run_id)
         if refused is not None:
             errors.append(refused)
         try:
@@ -339,7 +352,11 @@ class Coordinator:
             root_request_id=parent.root_request_id,
         )
         live.plan = _single(ref.specialist, ref.tool, child_request.task)
-        return await self._execute(live, ref.specialist, [])
+        # A child starts later than its parent was admitted: admit it like a top-level run.
+        refused = self._hooks.admit_run(child_request, live.profile, live.run_id)
+        env = await self._execute(live, ref.specialist, [refused] if refused is not None else [])
+        parent.child_runs.extend(live.fact_runs)
+        return env
 
     def _live_run(
         self,
@@ -402,10 +419,16 @@ class Coordinator:
                     "mode": mode,
                 },
             )
+            self._hooks.run_started(
+                live.run_id, live.request, RunEvents(live.emitter.context, live.emitter.writer())
+            )
+            live.hook_runs.insert(0, live.run_id)
             try:
                 await self._scheduler.execute(live)
             except Exception as exc:
                 live.notes.errors.append(error_item(exc))
+            finally:
+                await end_run(self._hooks, live, live.run_id)
         envelopes = [live.envelopes[n] for n in live.plan.nodes if n in live.envelopes]
         cls = self.registry.get(entry_specialist)
         package = assemble_package(
@@ -421,6 +444,12 @@ class Coordinator:
             started=live.started_at,
             now=clock.now(),
         )
+        # Replayed nodes were not started this call: their envelopes still name their run ids.
+        # A child's node runs are named only by the child, so it hands its ids up.
+        live.fact_runs = list(
+            dict.fromkeys([*live.hook_runs, *(e.run.run_id for e in envelopes), *live.child_runs])
+        )
+        package = apply_facts(package, self._hooks.run_facts(live.fact_runs))
         package = self._hooks.guard_envelope(package, live.profile)
         for gate in live.gates.values():
             if gate.verdict is None:
@@ -494,6 +523,12 @@ class Coordinator:
     async def control(
         self, cmd: ControlCommand, *, actor: str, roles: Sequence[str]
     ) -> ControlResult:
+        async with self._control_lock:
+            return await self._control(cmd, actor=actor, roles=roles)
+
+    async def _control(
+        self, cmd: ControlCommand, *, actor: str, roles: Sequence[str]
+    ) -> ControlResult:
         prior = self._book.seen(cmd.command_id)
         if prior is not None:
             return prior
@@ -506,8 +541,11 @@ class Coordinator:
         try:
             if not allowed:
                 raise ControlRejected(f"{cmd.command} needs the {CONTROL_ROLE!r} role")
+            refusal = self._hooks.refuse_control(cmd, actor)
+            if refusal is not None:
+                raise ControlRejected(refusal)
             try:
-                detail = self._apply(cmd, emitter)
+                detail = await self._apply(cmd, emitter, actor)
             except (ValueError, TypeError, KeyError) as exc:
                 raise ControlRejected(f"invalid {cmd.command}: {exc}") from exc
             result = ControlResult(
@@ -547,9 +585,9 @@ class Coordinator:
             actor=actor,
         )
 
-    def _apply(self, cmd: ControlCommand, emitter: Emitter) -> dict[str, Any]:
+    async def _apply(self, cmd: ControlCommand, emitter: Emitter, actor: str) -> dict[str, Any]:
         if cmd.command == "switch_profile":
-            return self._switch_profile(cmd.args)
+            return await self._switch_profile(cmd.args, actor)
         if cmd.command in ("approve_handoff", "deny_handoff"):
             return self._verdict(cmd)
         live = self._runs.get(cmd.run_id or "")
@@ -640,7 +678,14 @@ class Coordinator:
         memory.verdicts[hid] = verdict
         return {"handoff_id": hid, "verdict": verdict, "live": False, "request_id": owner}
 
-    def _switch_profile(self, args: Mapping[str, Any]) -> dict[str, Any]:
+    async def _switch_profile(self, args: Mapping[str, Any], actor: str) -> dict[str, Any]:
+        """The deployment may take the switch over (e.g. a host restart): its refusal rejects,
+        its detail is returned and the in-process active profile stays as it is."""
+        outcome: SwitchOutcome | None = await self._hooks.switch_profile(args, actor)
+        if outcome is not None:
+            if outcome.refusal is not None:
+                raise ControlRejected(outcome.refusal)
+            return dict(outcome.detail or {})
         target = args.get("profile_id")
         if not isinstance(target, str):
             raise ControlRejected("switch_profile needs args.profile_id")
