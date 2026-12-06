@@ -1,0 +1,54 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "document_id": {
+      "title": "Document Id",
+      "type": "string"
+    },
+    "modal_quote": {
+      "title": "Modal Quote",
+      "type": "string"
+    },
+    "operator": {
+      "enum": [
+        "=",
+        ">=",
+        "<=",
+        ">",
+        "<",
+        "between",
+        "in"
+      ],
+      "title": "Operator",
+      "type": "string"
+    },
+    "page_no": {
+      "default": 1,
+      "minimum": 1,
+      "title": "Page No",
+      "type": "integer"
+    },
+    "parameter": {
+      "title": "Parameter",
+      "type": "string"
+    },
+    "unit_ucum": {
+      "title": "Unit Ucum",
+      "type": "string"
+    },
+    "value_string": {
+      "title": "Value String",
+      "type": "string"
+    }
+  },
+  "required": [
+    "parameter",
+    "operator",
+    "value_string",
+    "unit_ucum",
+    "document_id",
+    "modal_quote"
+  ],
+  "title": "_PdRecordRequirementFlat",
+  "type": "object"
+}
