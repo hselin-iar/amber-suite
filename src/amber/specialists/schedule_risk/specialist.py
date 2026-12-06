@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import contextlib
+import hashlib
+import json
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from datetime import timedelta
@@ -34,7 +36,7 @@ from amber.core.specialist import (
     ToolEntry,
     register_specialist,
 )
-from amber.core.store import ScopeGuard
+from amber.core.store import DecisionRepo, ParentRef, Ref, ScopeGuard, Staleness, output_hash
 from amber.core.tools import ToolSet
 from amber.specialists.schedule_risk.adapters.registry import ScheduleReaderRegistry
 from amber.specialists.schedule_risk.calcs import (
@@ -263,6 +265,7 @@ class ScheduleRiskSpecialist(BaseSpecialist):
 
         # Record config dependencies
         for ref_id, path in (
+            ("schedule_risk:rulepack", self._rp_path),
             ("schedule_risk:dcma_pam_200_1", self._dcma_path),
             ("schedule_risk:mitigation_table", self._mit_path),
             ("schedule_risk:clock_anchors", self._anc_path),
@@ -1575,6 +1578,13 @@ class ScheduleRiskSpecialist(BaseSpecialist):
             outcome.handoff_requests.extend(ho_plan.handoff_requests)
             outcome.open_items.extend(ho_plan.open_items)
 
+        config_hashes = {
+            "rulepack": config_hash(self._rp_path),
+            "dcma": config_hash(self._dcma_path),
+            "mitigation": config_hash(self._mit_path),
+            "clock_anchors": config_hash(self._anc_path),
+        }
+        await _record_sr_staleness(session, findings, ctx, config_hashes=config_hashes)
         return outcome
 
     def assemble(self, tool: str, outcome: CoreOutcome, ctx: RunContext) -> Envelope:
@@ -1624,3 +1634,194 @@ class ScheduleRiskSpecialist(BaseSpecialist):
                 "depends_on": deps,
             }
         )
+
+
+def _sr_decision_hash(dec: Any) -> str:
+    payload = dec.model_dump(mode="json") if hasattr(dec, "model_dump") else dec
+    encoded = json.dumps(payload, sort_keys=True, default=str).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+async def _record_sr_staleness(
+    session: ScheduleSession,
+    findings: list[Finding],
+    ctx: RunContext,
+    *,
+    config_hashes: Mapping[str, str] | None = None,
+) -> None:
+    """Record per-item, scenario, doc, decision, snapshot, and config Staleness edges (§P.5)."""
+    store_obj = cast("Any", getattr(ctx, "store", None))
+    if store_obj is None:
+        return
+    try:
+        st = store_obj.repo(Staleness)
+    except (AttributeError, TypeError, NotImplementedError):
+        return
+
+    model = session.primary_model()
+    doc_parents: list[ParentRef] = []
+    if model is not None:
+        doc_parents.append(
+            ParentRef(
+                id=model.document_id,
+                kind="document",
+                hash=model.document_version_hash,
+            )
+        )
+
+    cfgs = dict(config_hashes or {})
+    rp_parent = ParentRef(
+        id="config/rulepacks/schedule_risk.yaml",
+        kind="config",
+        hash=cfgs.get("rulepack") or ctx.rulepack.hash,
+    )
+    dcma_parent = ParentRef(
+        id="config/schedule_risk/dcma_pam_200_1.yaml",
+        kind="config",
+        hash=cfgs.get("dcma") or ctx.rulepack.hash,
+    )
+    mit_parent = ParentRef(
+        id="config/schedule_risk/mitigation_table.yaml",
+        kind="config",
+        hash=cfgs.get("mitigation") or ctx.rulepack.hash,
+    )
+    anc_parent = ParentRef(
+        id="config/schedule_risk/clock_anchors.yaml",
+        kind="config",
+        hash=cfgs.get("clock_anchors") or ctx.rulepack.hash,
+    )
+    jur_id = (
+        f"config/jurisdictions/{ctx.jurisdiction.id}.yaml"
+        if ctx.jurisdiction.id
+        else "config:jurisdiction"
+    )
+    jur_parent = ParentRef(id=jur_id, kind="config", hash=ctx.jurisdiction.hash)
+
+    doc_hash_cache: dict[str, str] = {}
+
+    def _doc_parent(doc_id: str) -> ParentRef:
+        if doc_id not in doc_hash_cache:
+            h = "unknown"
+            try:
+                rec = ctx.docs.document(doc_id)
+                h = str(getattr(rec, "document_version_hash", None) or "unknown")
+            except Exception:
+                h = "unknown"
+            doc_hash_cache[doc_id] = h
+        return ParentRef(id=doc_id, kind="document", hash=doc_hash_cache[doc_id])
+
+    dec_repo: Any = None
+    guard = ScopeGuard.for_run(ctx.scope_ids, ctx.access)
+    with contextlib.suppress(Exception):
+        dec_repo = store_obj.repo(DecisionRepo)
+
+    decision_hash_by_id: dict[str, str] = {}
+    decision_parents_by_item: dict[str, list[ParentRef]] = {}
+
+    snapshot_parents: list[ParentRef] = [
+        ParentRef(id=d.ref_id, kind="snapshot", hash=d.content_hash)
+        for d in session.depends_on
+        if d.kind == "snapshot"
+    ]
+    task_snap = getattr(session.task, "snapshot_id", None)
+    if (
+        isinstance(task_snap, str)
+        and task_snap
+        and all(p.id != task_snap for p in snapshot_parents)
+    ):
+        snapshot_parents.append(ParentRef(id=task_snap, kind="snapshot", hash=task_snap))
+
+    item_by_id = {it.item_id: it for it in session.items}
+    for iid in item_by_id:
+        dec_map: dict[str, str] = {}
+        subj_keys = [iid, f"item:{iid}"]
+        for lnk in session.links_by_item.get(iid, {}).values():
+            if lnk.decision_ref:
+                subj_keys.append(lnk.decision_ref)
+                dec_map[lnk.decision_ref] = hashlib.sha256(
+                    lnk.decision_ref.encode("utf-8")
+                ).hexdigest()
+        if dec_repo is not None:
+            for subj in dict.fromkeys(subj_keys):
+                with contextlib.suppress(Exception):
+                    for dec in dec_repo.for_subject(guard, subj):
+                        dh = _sr_decision_hash(dec)
+                        dec_map[dec.decision_id] = dh
+                        decision_hash_by_id[dec.decision_id] = dh
+        for did, dh in sorted(dec_map.items()):
+            pref = ParentRef(id=did, kind="decision", hash=dh)
+            decision_parents_by_item.setdefault(iid, []).append(pref)
+            session.record_dependency(
+                DependsOn(ref_id=did, kind="decision", version=None, content_hash=dh)
+            )
+
+    class_finding_by_item: dict[str, Finding] = {}
+    for f in findings:
+        if f.type == "delivery_risk_class" and isinstance(f.payload.get("item_id"), str):
+            class_finding_by_item[str(f.payload["item_id"])] = f
+
+    for f in findings:
+        parents: list[ParentRef] = [*doc_parents]
+        iid = f.payload.get("item_id")
+        if f.type == "scenario_result" and isinstance(iid, str):
+            if iid in class_finding_by_item:
+                cf = class_finding_by_item[iid]
+                parents.append(ParentRef(id=cf.finding_id, kind="finding", hash=output_hash(cf)))
+            it = item_by_id.get(iid)
+            if it and it.lead_time_result_id:
+                lt_views = session.lead_times.get(iid, ())
+                lt_hash = lt_views[0].result_id if lt_views else it.lead_time_result_id
+                parents.append(ParentRef(id=it.lead_time_result_id, kind="result", hash=lt_hash))
+            if it:
+                for pdoc in it.procurement_log_document_ids:
+                    parents.append(_doc_parent(pdoc))
+            reg_row = session.register_rows.get(iid)
+            if reg_row is not None and reg_row.document_id:
+                parents.append(_doc_parent(reg_row.document_id))
+            parents.extend(decision_parents_by_item.get(iid, ()))
+            parents.extend(snapshot_parents)
+            parents.extend([rp_parent, anc_parent, jur_parent])
+        elif isinstance(iid, str) and iid in item_by_id:
+            it = item_by_id[iid]
+            if it.lead_time_result_id:
+                lt_views = session.lead_times.get(iid, ())
+                lt_hash = lt_views[0].result_id if lt_views else it.lead_time_result_id
+                parents.append(ParentRef(id=it.lead_time_result_id, kind="result", hash=lt_hash))
+            if it.compliance_result_id:
+                parents.append(
+                    ParentRef(
+                        id=it.compliance_result_id,
+                        kind="result",
+                        hash=it.compliance_result_id,
+                    )
+                )
+            for pdoc in it.procurement_log_document_ids:
+                parents.append(_doc_parent(pdoc))
+            reg_row = session.register_rows.get(iid)
+            if reg_row is not None and reg_row.document_id:
+                parents.append(_doc_parent(reg_row.document_id))
+            parents.extend(decision_parents_by_item.get(iid, ()))
+            parents.extend(snapshot_parents)
+            parents.append(rp_parent)
+            if f.type in ("mitigation_option", "mitigation_summary"):
+                parents.append(mit_parent)
+            else:
+                parents.append(anc_parent)
+            parents.append(jur_parent)
+        elif f.type in ("mitigation_option", "mitigation_summary"):
+            parents.extend([rp_parent, mit_parent, jur_parent, *snapshot_parents])
+        else:
+            parents.extend([dcma_parent, rp_parent, jur_parent, *snapshot_parents])
+
+        if parents:
+            seen_p: set[tuple[str, str, str]] = set()
+            unique_parents: list[ParentRef] = []
+            for p in parents:
+                key = (p.id, p.kind, p.hash)
+                if key not in seen_p:
+                    seen_p.add(key)
+                    unique_parents.append(p)
+            await st.record_edges(
+                child=Ref(id=f.finding_id, kind="finding"),
+                parents=unique_parents,
+            )

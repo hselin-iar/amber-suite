@@ -49,7 +49,7 @@ _NUM_UNIT_RE = re.compile(
 _MAKER_MODEL_RE = re.compile(
     r"(?:maker|manufacturer)\s*:\s*([A-Za-z0-9_.-]+).*?"
     r"(?:model)\s*:\s*([A-Za-z0-9_.-]+)",
-    re.IGNORECASE,
+    re.IGNORECASE | re.DOTALL,
 )
 
 
@@ -78,7 +78,9 @@ def _doc_ids_for_build(state: RunState) -> list[str]:
     return [str(d) for d in [*spec_docs, *draw_docs, *add_docs]]
 
 
-def _doc_ids_for_claims(state: RunState, ctx: RunContext) -> list[str]:
+def _doc_ids_for_claims(
+    state: RunState, ctx: RunContext, *, unit_id: str | None = None
+) -> list[str]:
     raw_sub = state.task.get("submittal_document_ids")
     raw_cand = state.task.get("candidate_document_ids")
     if isinstance(raw_sub, list) and raw_sub:
@@ -87,6 +89,8 @@ def _doc_ids_for_claims(state: RunState, ctx: RunContext) -> list[str]:
         docs = [str(d) for d in cast(list[object], raw_cand)]
     else:
         docs = [str(d) for d in ctx.request.document_ids]
+    if unit_id and unit_id in docs:
+        docs = [unit_id]
     return [d for d in docs if ctx.docs.document(d).scope_id in ctx.scope_ids]
 
 
@@ -540,7 +544,7 @@ def code_claims_finalize(ctx: RunContext, unit_state: UnitState) -> list[str]:
     entries = _load_dict()
     eq_class: EquipmentClass = run_state.equipment_class or "generator_diesel"
     if ctx.mode == "pipeline":
-        for doc_id in _doc_ids_for_claims(run_state, ctx):
+        for doc_id in _doc_ids_for_claims(run_state, ctx, unit_id=unit_state.unit_id):
             for page_no in range(1, ctx.docs.page_count(doc_id) + 1):
                 page = ctx.docs.page(doc_id, page_no)
                 _extract_claims_from_text(

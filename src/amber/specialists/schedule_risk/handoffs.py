@@ -5,12 +5,17 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from datetime import date
 from decimal import Decimal
-from typing import Annotated, Any, Literal
+from typing import Any, Literal
 
-from pydantic import Field, ValidationError
+from pydantic import ValidationError
 
-from amber.core.contract.base import DocumentId, FindingId, StrictModel
+from amber.core.contract.base import StrictModel
 from amber.core.contract.envelope import Finding, HandoffRequest, OpenItem
+from amber.core.contract.tasks.compliance import (
+    CheckCandidateTask,
+    CheckSubmittalTask,
+    OfferedItem,
+)
 from amber.core.contract.tasks.lead_time import (
     CheckQuoteTask,
     EstimateLeadTimeTask,
@@ -20,6 +25,7 @@ from amber.core.contract.tasks.lead_time import (
     RefById,
 )
 from amber.core.contract.tasks.product_discovery import Constraints, FindAlternativesTask
+from amber.core.contract.tasks.reviewer import ReviewCheckKind, ReviewFindingsTask
 from amber.core.contract.tasks.schedule_risk import (
     DeliveryItem,
     MitigationCode,
@@ -44,6 +50,7 @@ __all__ = [
     "CheckCandidateTask",
     "CheckSubmittalTask",
     "HandoffPlanResult",
+    "OfferedItem",
     "ReviewFindingsTask",
     "build_review_request",
     "build_sr_ho_1",
@@ -55,39 +62,6 @@ __all__ = [
     "plan_handoffs",
     "to_printed_csi",
 ]
-
-
-# TODO(SP9): Replace local compliance/reviewer StrictModel copies after SP9 merges.
-class OfferedItemRef(StrictModel):
-    item_id: str
-    quantity: int | None = Field(default=None, ge=1)
-
-
-class CheckSubmittalTask(StrictModel):
-    """Restated compliance.check_submittal receiver schema (DOC3 §P.2.7)."""
-
-    submittal_id: str
-    submittal_revision: str = Field(min_length=1)
-    submittal_document_ids: Annotated[list[DocumentId], Field(min_length=1, max_length=20)]
-    requirement_set_id: str = Field(min_length=1)
-    offered_items: Annotated[list[OfferedItemRef], Field(min_length=1)]
-    long_lead: bool = True
-
-
-class CheckCandidateTask(StrictModel):
-    """Restated compliance.check_candidate receiver schema (DOC3 §P.2.7)."""
-
-    requirement_set_id: str = Field(min_length=1)
-    product_id: str | None = None
-    candidate_document_ids: Annotated[list[DocumentId], Field(min_length=1, max_length=10)]
-    origin: Literal["mitigation_candidate"] = "mitigation_candidate"
-
-
-class ReviewFindingsTask(StrictModel):
-    """Restated reviewer.review_findings receiver schema (DOC3 §P.2.7)."""
-
-    target_finding_ids: Annotated[list[FindingId], Field(min_length=1, max_length=40)]
-    check_kinds: Annotated[list[Literal["source_support", "assumption"]], Field(min_length=1)]
 
 
 class HandoffPlanResult(StrictModel):
@@ -285,7 +259,7 @@ def build_sr_ho_3(
             submittal_revision=register_row.revision,
             submittal_document_ids=list(submittal_document_ids),
             requirement_set_id=item.requirement_set_id or "",
-            offered_items=[OfferedItemRef(item_id=item.item_id, quantity=item.quantity)],
+            offered_items=[OfferedItem(item_id=item.item_id, quantity=item.quantity)],
             long_lead=bool(item.long_lead if item.long_lead is not None else True),
         )
     except ValidationError as exc:
@@ -506,7 +480,7 @@ def build_review_request(
         return ()
     target_ids = list(dict.fromkeys(f.finding_id for f in eligible))
     has_mit = any(f.type == "mitigation_option" for f in eligible)
-    check_kinds: list[Literal["source_support", "assumption"]] = (
+    check_kinds: list[ReviewCheckKind] = (
         ["source_support", "assumption"] if has_mit else ["source_support"]
     )
     requests: list[HandoffRequest] = []
@@ -519,7 +493,7 @@ def build_review_request(
                 tool="reviewer.review_findings",
                 mode="same_run",
                 reason_code=REVIEW_REQUESTED,
-                task=model.model_dump(mode="json"),
+                task=model.model_dump(mode="json", exclude_none=True),
                 finding_ids=batch,
             )
         )
