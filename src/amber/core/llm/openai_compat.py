@@ -16,8 +16,9 @@ from typing import Any, cast
 import openai
 
 from amber.core.llm.egress_stub import GetHttpClient, egress_refusal
-from amber.core.llm.errors import EgressDenied, ModelUnavailable
+from amber.core.llm.errors import EgressDenied, ModelUnavailable, QuotaExceeded
 from amber.core.llm.models import ModelEntry
+from amber.core.llm.quota import note_quota
 from amber.core.llm.replay import ReplayMismatch
 
 __all__ = ["Completion", "OpenAICompatAdapter", "ToolCall"]
@@ -25,6 +26,17 @@ __all__ = ["Completion", "OpenAICompatAdapter", "ToolCall"]
 _NO_KEY = "sk-no-key"
 """llama-server ignores the key; the SDK refuses an empty one."""
 _RETRYABLE_STATUS = frozenset({408, 409, 429, 500, 502, 503, 504})
+_QUOTA_STATUS = 429
+
+
+def _retry_after_s(exc: openai.APIStatusError) -> float | None:
+    """The provider's `Retry-After` (seconds form) when it is a non-negative number, else None."""
+    raw = exc.response.headers.get("retry-after")
+    try:
+        seconds = float(raw) if raw is not None else None
+    except ValueError:
+        return None
+    return seconds if seconds is not None and seconds >= 0 else None
 
 
 @dataclass(frozen=True)
@@ -122,6 +134,14 @@ class OpenAICompatAdapter:
             try:
                 response: Any = await completions.create(**kwargs)
             except openai.APIStatusError as exc:
+                if exc.status_code == _QUOTA_STATUS:
+                    hit = QuotaExceeded(
+                        f"{entry.alias}: {entry.provider} answered HTTP {exc.status_code}",
+                        role=entry.alias,
+                        retry_after_s=_retry_after_s(exc),
+                    )
+                    note_quota(hit)
+                    raise hit from exc
                 raise ModelUnavailable(
                     f"{entry.alias}: {entry.provider} answered HTTP {exc.status_code}",
                     role=entry.alias,

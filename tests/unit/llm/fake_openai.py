@@ -43,6 +43,8 @@ class Reply:
     prompt_tokens: int = 11
     completion_tokens: int = 7
     status: int = 200
+    headers: tuple[tuple[str, str], ...] = ()
+    """Extra response headers, sent with an error status (e.g. `Retry-After` on a 429)."""
 
 
 class ContractViolation(AssertionError):
@@ -108,7 +110,11 @@ class FakeOpenAIServer:
         self.requests.append(body)
         reply = self.replies.popleft() if self.replies else Reply(content="ok")
         if reply.status != 200:
-            return httpx.Response(reply.status, json={"error": {"message": "scripted error"}})
+            return httpx.Response(
+                reply.status,
+                json={"error": {"message": "scripted error"}},
+                headers=dict(reply.headers),
+            )
         message: dict[str, Any] = {"role": "assistant", "content": reply.content}
         if reply.reasoning_content is not None:
             message["reasoning_content"] = reply.reasoning_content
