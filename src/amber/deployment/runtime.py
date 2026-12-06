@@ -244,12 +244,11 @@ class ActiveRuns:
                 self._events[run_id] = events
 
     def end(self, run_id: str) -> None:
-        """The run stays known (PD-1 then says NO_CALL_CONTEXT, not an unknown run) but is no
-        longer active; its event handle is dropped."""
+        """The run and its event handle are forgotten: a later call on it is refused by PD-1
+        with NO_CALL_CONTEXT, as for any run that is not active. Its seq range and model uses
+        stay (`RunDecisionEmitter`, `ModelUses`): run facts are asked for after the run ends."""
         with self._lock:
-            record = self._runs.get(run_id)
-            if record is not None:
-                self._runs[run_id] = RunRecord(run_id, record.project_id, False)
+            self._runs.pop(run_id, None)
             self._events.pop(run_id, None)
 
     def get(self, run_id: str) -> RunRecord | None:

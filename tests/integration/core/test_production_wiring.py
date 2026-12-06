@@ -27,6 +27,7 @@ from amber.core.store import (
     sqlite_url,
 )
 from amber.core.store import schema as t
+from amber.core.store.engine import Store
 from amber.core.wiring import ProductionRunWiring
 from amber.deployment.hooks import deployment_hooks
 from amber.deployment.runtime import DEPLOYMENT_SCOPE, bind_runtime, build_runtime
@@ -205,6 +206,9 @@ async def test_production_run_wiring_uses_runtime_profile_hooks_and_gateway(tmp_
             tool="deployment.check_profile",
         )
         assert env.run.profile_hash == rt.profile.hash
+        # R-DP-1: deployment tools run in pipeline mode, never refused for running agentic.
+        assert env.run.mode == "pipeline"
+        assert not any("R-DP-1" in e.message for e in env.errors)
 
         # Gateway built for private pre-SP10 still refuses actual model calls with ModelUnavailable
         class _NoopEvents:
@@ -228,8 +232,185 @@ async def test_production_run_wiring_uses_runtime_profile_hooks_and_gateway(tmp_
         )
         with pytest.raises(ModelUnavailable):
             await ctx.llm.chat(RoleAlias.SMALL, [{"role": "user", "content": "hi"}], ctx=ctx)
+        # models.yaml has no capabilities block for llamacpp/minicheck: those aliases stay
+        # unavailable instead of running on invented capabilities.
+        for alias in (RoleAlias.SMALL, RoleAlias.CHECKER):
+            with pytest.raises(ModelUnavailable, match="no model for this alias"):
+                ctx.llm.runtime(alias)
     finally:
         bind_runtime(None)
         await rt.close()
+        await store.stop()
+        store.close()
+
+
+def _doc(document_id: str, scope_id: str, payload: bytes) -> DocumentRecord:
+    return DocumentRecord(
+        document_id=document_id,
+        scope_id=scope_id,
+        doc_type="spec",
+        version="v1",
+        document_version_hash=hashlib.sha256(payload).hexdigest(),
+        path=None,
+        page_count=1,
+    )
+
+
+@pytest.mark.asyncio
+async def test_blob_get_refuses_content_that_does_not_match_its_sha256(tmp_path: Path) -> None:
+    store = await open_store(sqlite_url(tmp_path / "amber.db"))
+    try:
+        blobs = StoreBlobStore(store, FakeClock(NOW))
+        ref = blobs.put(b"original", scope_id="SC-1", data_class=DataClass.INTERNAL)
+        await store.write(lambda conn: None)  # drain the queued blob write
+        assert blobs.get(ref.ref) == b"original"
+        await store.write(
+            lambda conn: conn.execute(
+                t.trace_blob.update()
+                .where(t.trace_blob.c.ref == ref.ref)
+                .values(content=b"tampered")
+            )
+        )
+        with pytest.raises(ValueError, match="sha256"):
+            blobs.get(ref.ref)
+    finally:
+        await store.stop()
+        store.close()
+
+
+@pytest.mark.asyncio
+async def test_a_failed_queued_document_write_is_not_served_from_memory(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    store = await open_store(sqlite_url(tmp_path / "amber.db"))
+    try:
+        repo = StoreDocumentRepoPort(store)
+        rec = _doc("DOC-SYN-ORPHAN", "SC-NO-ROW", b"orphan")  # no scope row: FK fails
+        repo.add(rec)
+        await store.write(lambda conn: None)  # the failed write has completed
+        with pytest.raises(KeyError):
+            repo.get("DOC-SYN-ORPHAN")
+        assert repo.by_hash(rec.document_version_hash) is None
+        assert repo.list("SC-NO-ROW") == []
+        assert "DOC-SYN-ORPHAN" in caplog.text
+    finally:
+        await store.stop()
+        store.close()
+
+
+@pytest.mark.asyncio
+async def test_a_failed_synchronous_document_write_raises_and_is_not_served(
+    tmp_path: Path,
+) -> None:
+    store = await open_store(sqlite_url(tmp_path / "amber.db"))
+    await store.stop()
+    try:
+        repo = StoreDocumentRepoPort(store)
+        rec = _doc("DOC-SYN-ORPHAN", "SC-NO-ROW", b"orphan")
+        with pytest.raises(Exception, match="FOREIGN KEY"):
+            repo.add(rec)
+        with pytest.raises(KeyError):
+            repo.get("DOC-SYN-ORPHAN")
+    finally:
+        store.close()
+
+
+async def _registry(tmp_path: Path, manifest: dict[str, object]) -> tuple[Store, Path]:
+    store = await open_store(sqlite_url(tmp_path / "amber.db"))
+    snap_dir = tmp_path / "snapshots"
+    snap_dir.mkdir()
+    await SnapshotRepo(store).add(
+        SnapshotRecord(snapshot_id="SNAP-1", created_at=NOW, manifest=manifest)
+    )
+    return store, snap_dir
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("manifest", "files", "query"),
+    [
+        (
+            {"source_id": "sam_exclusions", "records_path": "sam.json"},
+            {},
+            {"snapshot_id": "SNAP-1"},
+        ),
+        (
+            {"source_id": "sam_exclusions", "records_path": "sam.txt"},
+            {"sam.txt": "uei\nX\n"},
+            {"snapshot_id": "SNAP-1"},
+        ),
+        (
+            {"source_id": "sam_exclusions", "records_path": "../outside.json"},
+            {},
+            {"snapshot_id": "SNAP-1"},
+        ),
+        ({"source_id": "sam_exclusions"}, {}, {"snapshot_id": "SNAP-1"}),
+        (
+            {"source_id": "sam_exclusions", "records_path": "sam.json"},
+            {"sam.json": "[]"},
+            {"snapshot_id": "SNAP-MISSING"},
+        ),
+        ({"source_id": "sam_exclusions", "records_path": "sam.json"}, {"sam.json": "[]"}, {}),
+        (
+            {"source_id": "bls_ppi", "records_path": "sam.json"},
+            {"sam.json": "[]"},
+            {"snapshot_id": "SNAP-1"},
+        ),
+        ({"records_path": "sam.json"}, {"sam.json": "[]"}, {"snapshot_id": "SNAP-1"}),
+        (
+            {"source_id": "sam_exclusions", "records_path": "sam.json"},
+            {"sam.json": '{"not": "a list"}'},
+            {"snapshot_id": "SNAP-1"},
+        ),
+    ],
+    ids=[
+        "file-missing",
+        "suffix",
+        "outside-dir",
+        "no-path",
+        "snapshot-missing",
+        "no-snapshot-id",
+        "other-source",
+        "no-source-id",
+        "not-a-list",
+    ],
+)
+async def test_snapshot_registry_raises_lookup_error_instead_of_empty(
+    tmp_path: Path, manifest: dict[str, object], files: dict[str, str], query: dict[str, str]
+) -> None:
+    store, snap_dir = await _registry(tmp_path, manifest)
+    try:
+        for name, text in files.items():
+            (snap_dir / name).write_text(text, encoding="utf-8")
+        reg = StoreSnapshotRegistrySource(store, source_id="sam_exclusions", snapshots_dir=snap_dir)
+        with pytest.raises(LookupError):
+            await reg.query(query)
+    finally:
+        await store.stop()
+        store.close()
+
+
+@pytest.mark.asyncio
+async def test_snapshot_registry_without_a_snapshots_dir_raises(tmp_path: Path) -> None:
+    store, _ = await _registry(tmp_path, {"source_id": "sam_exclusions", "records_path": "a.json"})
+    try:
+        reg = StoreSnapshotRegistrySource(store, source_id="sam_exclusions")
+        with pytest.raises(LookupError):
+            await reg.query({"snapshot_id": "SNAP-1"})
+    finally:
+        await store.stop()
+        store.close()
+
+
+@pytest.mark.asyncio
+async def test_snapshot_registry_empty_matching_rows_is_still_an_empty_list(tmp_path: Path) -> None:
+    store, snap_dir = await _registry(
+        tmp_path, {"source_id": "sam_exclusions", "records": [{"uei": "SYN-UEI-1"}]}
+    )
+    try:
+        reg = StoreSnapshotRegistrySource(store, source_id="sam_exclusions", snapshots_dir=snap_dir)
+        assert await reg.query({"snapshot_id": "SNAP-1", "uei": "SYN-UEI-9"}) == []
+        assert await reg.query({"snapshot_id": "SNAP-1"}) == [{"uei": "SYN-UEI-1"}]
+    finally:
         await store.stop()
         store.close()

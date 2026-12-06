@@ -43,8 +43,18 @@ class SwitchOutcome:
 
 class DeploymentHooks(Protocol):
     def admit_run(
-        self, request: Request, profile: ProfileView, run_id: str
-    ) -> ErrorItem | None: ...
+        self,
+        request: Request,
+        profile: ProfileView,
+        run_id: str,
+        *,
+        entry_specialist: str | None = None,
+    ) -> ErrorItem | None:
+        """Before a run starts. `entry_specialist` is the specialist of the run's first node
+        (a `Request` names none), so a rule can treat a run that enters through a code-only tool
+        differently; `admit_node` still sees every node."""
+        ...
+
     def admit_node(
         self, request: Request, profile: ProfileView, specialist: str, tool: str, run_id: str
     ) -> ErrorItem | None:
@@ -65,7 +75,14 @@ class NoDeploymentHooks:
     """A8 behaviour: admit every run, leave access and envelopes unchanged, overwrite nothing,
     refuse no control, and let the coordinator switch profiles in process."""
 
-    def admit_run(self, request: Request, profile: ProfileView, run_id: str) -> ErrorItem | None:
+    def admit_run(
+        self,
+        request: Request,
+        profile: ProfileView,
+        run_id: str,
+        *,
+        entry_specialist: str | None = None,
+    ) -> ErrorItem | None:
         return None
 
     def admit_node(

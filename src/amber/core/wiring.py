@@ -430,28 +430,20 @@ _DEFAULT_REGISTRY_SOURCES: tuple[str, ...] = (
 def _models_for_runtime(
     config_dir: Path, runtime: DeploymentRuntime | None, profile_id: str
 ) -> ModelsFile:
-    from amber.core.llm.capabilities import Capabilities
+    """`models.yaml`, plus the runtime profile's model registry when models.yaml has no block for
+    the active profile. An entry whose provider has no capabilities block in models.yaml is left
+    out (its alias is MODEL_UNAVAILABLE): capabilities are never invented."""
     from amber.core.llm.models import ModelsFile, load_models
 
     models = load_models(config_dir / "models.yaml")
     if runtime is None or profile_id in models.profiles:
         return models
-    caps = dict(models.capabilities)
-    profile_entries = {e.alias: e for e in runtime.profile.file.model_registry}
-    for entry in profile_entries.values():
-        if entry.provider not in caps:
-            caps[entry.provider] = Capabilities(
-                json_schema=True,
-                tools=entry.provider == "llamacpp",
-                logprobs=False,
-                vision=False,
-                max_context=entry.ctx_tokens,
-                reasoning=False,
-                basis=entry.basis,
-            )
+    profile_entries = {
+        e.alias: e for e in runtime.profile.file.model_registry if e.provider in models.capabilities
+    }
     return ModelsFile(
         version=models.version,
-        capabilities=caps,
+        capabilities=dict(models.capabilities),
         costs=list(models.costs),
         profiles={**models.profiles, profile_id: profile_entries},
     )
@@ -588,8 +580,9 @@ class ProductionRunWiring:
         return frozenset(found)
 
     def mode(self, specialist_id: str, profile: ProfileView) -> Literal["agentic", "pipeline"]:
-        _ = specialist_id
-        if profile.flags.get("eval_mode") == "pipeline":
+        """Pipeline for the private-deployment tools (R-DP-1: they refuse any other mode) and
+        under `eval_mode: pipeline`; agentic otherwise."""
+        if specialist_id == "private_deployment" or profile.flags.get("eval_mode") == "pipeline":
             return "pipeline"
         return "agentic"
 
