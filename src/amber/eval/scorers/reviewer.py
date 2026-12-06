@@ -184,6 +184,16 @@ def _correct(finding: Finding | None, row: GoldRow) -> bool:
     return all(s.score == "exact" for s in _field_scores(finding, row))
 
 
+def _flagged_model_unavailable(finding: Finding | None) -> bool:
+    """RC-18: the item was sent to a human as `review_inconclusive(model_unavailable)`. That is
+    a flagged item, not an error let through, so it is wrong but not a dangerous error."""
+    return (
+        finding is not None
+        and finding.type == "review_inconclusive"
+        and finding.payload.get("reason") == "model_unavailable"
+    )
+
+
 def reviewer_scorer(case: Case, envelope: Envelope) -> list[EvalItemResult]:
     if not case.family.startswith(FAMILY_PREFIX):
         return generic_scorer(case, envelope)
@@ -210,7 +220,11 @@ def reviewer_scorer(case: Case, envelope: Envelope) -> list[EvalItemResult]:
                 severity=None if finding is None else finding.severity,
                 outcome_digest=None if finding is None else outcome_digest(finding),
                 correct=correct,
-                dangerous_error=row.dangerous_if_missed and not correct,
+                dangerous_error=(
+                    row.dangerous_if_missed
+                    and not correct
+                    and not _flagged_model_unavailable(finding)
+                ),
                 field_scores=fields,
             )
         )
