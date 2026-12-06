@@ -65,7 +65,7 @@
   background: transparent;
   color: var(--ink);
   font: inherit;
-  font-size: 1.0625rem;
+  font-size: var(--t-lg);
   line-height: 1.5;
   resize: none;
 }
@@ -184,7 +184,7 @@
 .route-pill i {
   width: 18px;
   height: 5px;
-  border-radius: 3px;
+  border-radius: 2px;
   background: var(--c, var(--ink));
 }
 
@@ -689,7 +689,7 @@
   flex: none;
   width: 26px;
   height: 6px;
-  border-radius: 3px;
+  border-radius: 2px;
   background: var(--c);
 }
 
@@ -767,7 +767,7 @@
 }
 
 .wl-row[data-kind="finding.emitted"]::before {
-  border-radius: 1px;
+  border-radius: 2px;
   transform: rotate(45deg);
   background: var(--ink);
 }

@@ -254,6 +254,8 @@ The run page stacks top to bottom: a header (mono id, status chip, size/mode/pro
 
 The locate timeline is a grid of a 232px label column and a fluid track. Every lane shares one time scale and is 84px tall, divided by dashed `rule` hairlines. Positions are percentages of the run's elapsed time, so a segment's length equals its measured duration; a 4px minimum (10px for a lane span, 3px for a model swath) only keeps an instant visible.
 
+The front door (`/`, Ask Amber) is a chat page: a centred column (`--ask-w`) holding the composer, then the thread. The handler's request sits right-aligned on a `sheet-2` block; Amber's response follows under a small ink "A" mark and is made of one turn per run. A turn is a grid of the response (fluid) beside a 248px ruled side column of readings, models, budget and profile, opened by a 1px `rule-strong` rule. Inside the response, top to bottom: the turn header (mono run id, status chip, live dot, size/mode/seq/elapsed), the line plan, the work log, "Needs you" (gate cards and open items), findings, the timeline with its replay scrubber, and the summary card once the run finished. With no thread open, the page shows the composer, suggested requests, the desk's thread history and the runs recorded on the API. Mission control moved to `/mission`.
+
 Responsive: at 1100px the split collapses to one column. At 760px the rail becomes a wrapping top bar without its footer, page padding drops to 16px, each timeline lane's label moves above its track so the track keeps full width (tool name hidden), and findings rows restack into blocks with the id first. The line plan scrolls horizontally inside its frame rather than shrinking.
 
 ## Elevation & Depth
@@ -306,6 +308,15 @@ One lane per plan node on one time scale. The label column holds a paint swatch,
 ### Readings
 The side column's counters: large 700-weight numbers above small `ink-2` names, two per row, the tokens reading spanning both. Each number links to the matching trace filter.
 
+### Composer (Ask Amber)
+One large autosizing textarea on a sheet opened by a 2px ink rule, focus drawn as the global 2px `link` outline. Above it, attached documents are mono-id chips with a detach button. The bar below holds "Attach from this package" (a popover picker, the one place `shadow-pop` appears, listing only documents the API serves), the route pill, a route select and a size select, and the primary Send button with a cmd+enter hint. The route pill carries the specialist's lane paint as a short swatch; a suite plan shows three stacked paint lines instead. A hint line always says that routing is a console stand-in (a keyword table, not a model) and states what blocks sending.
+
+### Work Log
+The recorded events of a run grouped by plan node, each node a collapsible block headed by its paint swatch, name, status chip and counts (steps, tools, models, verifier marks, findings) with measured duration. Rows hang off a 2px painted vertical line in the node's paint; each row is a chalk station on that line (a 2px-cornered ink diamond for a finding), then time, an icon and word for the kind, the event's own recorded text and verifier chips. Each row links to its step in the trace. Long nodes show the latest 14 rows behind a "Show N earlier events" control. Rows settle in with the standard ease; under reduced motion they appear.
+
+### Gate Cards
+A held handoff is a 4px-cornered sheet card with a 1px `rule-strong` border: heading in words ("Handoff waiting for you", "Handoff released", "Handoff denied"), status chip, mono handoff id, the coordinator's question, and Release / Deny buttons while undecided. After a decision the buttons go and the card states what the coordinator recorded. When every gate of the run is decided a run-soft strip offers "Continue the run" and says it re-calls the same request id.
+
 ### Motion
 New paint sprays in left to right (`clip-path` reveal, 700ms on plan lines, 560ms on steps and swaths); flags, checks and pins settle down 5px from 35% opacity (420ms); live stations and the live dot ring outward and fade. The now line glides linearly over 240ms. All use `cubic-bezier(0.16, 1, 0.3, 1)`. Under reduced motion every mark simply appears and the now line jumps.
 
@@ -325,5 +336,6 @@ New paint sprays in left to right (`clip-path` reveal, 700ms on plan lines, 560m
 - **Don't** use chalk for anything recorded, or for decoration.
 - **Don't** compress, pad or round a segment's length away from its measured duration beyond the minimum visible width.
 - **Don't** set ids, counts or prose in anything but the system faces; mono is for ids only.
+- **Don't** show text in a response that the backend did not record: the summary card carries only the coordinator's recorded summary, and the router's pick is labelled as the console stand-in.
 - **Don't** use a dark neon mission-control canvas or a grid of grey cards for run views.
 - **Don't** bring back a coloured double rule on the id column; it is a single 1px asphalt rule.

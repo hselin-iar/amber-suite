@@ -58,7 +58,7 @@ a.sit:focus-visible {
 }
 
 .sit-value {
-  font-size: 1.875rem;
+  font-size: 1.625rem;
   font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.1;
@@ -114,7 +114,7 @@ a.sit:focus-visible {
 .gauge-ticks i {
   width: 5px;
   border: 1px solid var(--ink-3);
-  border-radius: 1px;
+  border-radius: 2px;
   background: transparent;
 }
 
@@ -160,7 +160,7 @@ a.sit:focus-visible {
   flex: none;
   width: 22px;
   height: 6px;
-  border-radius: 3px;
+  border-radius: 2px;
   background: var(--c);
 }
 
@@ -195,7 +195,7 @@ a.sit:focus-visible {
 .pipe-line {
   position: relative;
   height: 6px;
-  border-radius: 3px;
+  border-radius: 2px;
   background: var(--c);
   margin-right: 12px;
 }
