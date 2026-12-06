@@ -3,6 +3,9 @@
  * (dangerous errors and unsupported claims, target 0), then outcomes with their Wilson and
  * case-clustered intervals exactly as computed by the harness. The view formats; it does not score.
  */
+import { SpecialistMark } from "./Intel";
+import { StatusChip } from "./StatusChip";
+
 export interface RateCI {
   k: number;
   n: number;
@@ -41,9 +44,9 @@ function Interval({ ci }: { ci: RateCI }) {
       <span className="mono">{ci.k}/{ci.n} = {pct(ci.rate)}</span>{" "}
       <span className="note">[{pct(ci.ci_low)}, {pct(ci.ci_high)}]</span>
       <svg width="80" height="8" aria-hidden="true" className="ci-bar">
-        <rect x="0" y="3" width="80" height="2" fill="#c5d6da" />
-        <rect x={ci.ci_low * 80} y="1" width={Math.max(1, (ci.ci_high - ci.ci_low) * 80)} height="6" fill="#dcebf0" stroke="#1c5870" />
-        <rect x={ci.rate * 80 - 1} y="0" width="2" height="8" fill="#1c5870" />
+        <rect x="0" y="3" width="80" height="2" fill="var(--rule)" />
+        <rect x={ci.ci_low * 80} y="1" width={Math.max(1, (ci.ci_high - ci.ci_low) * 80)} height="6" fill="var(--act-soft)" stroke="var(--ink)" />
+        <rect x={ci.rate * 80 - 1} y="0" width="2" height="8" fill="var(--ink)" />
       </svg>
     </span>
   );
@@ -56,21 +59,30 @@ export function Scorecard({ rows, caseHref }: { rows: ScorecardRow[]; caseHref?:
     <div className="stack">
       <section>
         <div className="section-head"><h2>Headlines</h2><span className="note">target 0 for both</span></div>
-        <table className="ledger">
-          <thead>
-            <tr><th className="station">specialist</th><th>split</th><th>ablation</th><th>mode</th>
-              <th className="num">dangerous errors</th><th className="num">unsupported / claims</th></tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={key(r)}>
-                <td className="station">{r.specialist}</td><td>{r.split}</td><td>{r.ablation ?? "—"}</td><td>{r.mode}</td>
-                <td className="num" data-zero={r.dangerous_errors === 0}>{r.dangerous_errors}</td>
-                <td className="num">{r.unsupported_claims} / {r.claims_total}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <ul className="board">
+          {rows.map((r) => (
+            <li key={key(r)} className="board-row score-row" data-attention={r.dangerous_errors > 0}>
+              <div className="board-main">
+                <div className="board-head">
+                  <SpecialistMark id={r.specialist} />
+                  <span className="board-meta">{r.split} · {r.mode}{r.ablation ? ` · ablation ${r.ablation}` : ""} · {r.n_cases} cases × {r.repeats}</span>
+                </div>
+              </div>
+              <div className="board-side score-side">
+                <span className="rd" data-zero={r.dangerous_errors === 0}>
+                  <span className="num">{r.dangerous_errors}</span>
+                  <small>dangerous errors</small>
+                  <StatusChip status={r.dangerous_errors === 0 ? "pass" : "fail"} label={r.dangerous_errors === 0 ? "target met" : "target missed"} />
+                </span>
+                <span className="rd">
+                  <span className="num">{r.unsupported_claims} / {r.claims_total}</span>
+                  <small>unsupported / claims</small>
+                  <StatusChip status={r.unsupported_claims === 0 ? "pass" : "fail"} label={r.unsupported_claims === 0 ? "target met" : "target missed"} />
+                </span>
+              </div>
+            </li>
+          ))}
+        </ul>
       </section>
       <section>
         <div className="section-head"><h2>Outcomes</h2><span className="note">Wilson 95%; field accuracy also case-clustered</span></div>
@@ -85,7 +97,7 @@ export function Scorecard({ rows, caseHref }: { rows: ScorecardRow[]; caseHref?:
                 const href = caseHref?.(r);
                 return (
                   <tr key={key(r)}>
-                    <td className="station">{r.specialist}</td>
+                    <td className="station"><SpecialistMark id={r.specialist} /></td>
                     <td className="num">{r.n_cases} × {r.repeats}</td>
                     <td><Interval ci={r.pass_hat_k} /></td>
                     <td><Interval ci={r.field_accuracy} /></td>

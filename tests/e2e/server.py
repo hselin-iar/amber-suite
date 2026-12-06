@@ -26,6 +26,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI
@@ -39,6 +40,7 @@ from amber.core.events import MemoryEventLog
 from amber.servers.auth import ApiKeys, Principal
 from amber.servers.http_app import create_app
 from tests.e2e import console_fixtures as fx
+from tests.e2e import demo_fixtures as demo_fx
 from tests.e2e import track_b_fixtures as tb_fx
 from tests.integration.coordinator.harness import (
     OPERATOR,
@@ -50,6 +52,7 @@ from tests.integration.coordinator.harness import (
 )
 
 E2E_KEY = "e2e-key"
+SCORECARD = Path(__file__).resolve().parents[2] / "fixtures" / "eval" / "scorecard.dev.json"
 PRINCIPAL = Principal(
     caller="amber", roles=("caller", "viewer", "operator"), price_view=False, human="e2e"
 )
@@ -87,6 +90,7 @@ def build() -> tuple[FastAPI, Live]:
     rv_item = fx.reviewer_challenge_item(reviewer)
     recorded: dict[str, Envelope] = {e.result_id: e for e in (env, producer, reviewer)}
     track_b_meta = tb_fx.preload_track_b(log, recorded)
+    deployment_ids = demo_fx.preload_deployment(log, recorded)
     coord = ConsoleCoordinator(
         ToyWiring(),
         log=log,
@@ -184,6 +188,25 @@ def build() -> tuple[FastAPI, Live]:
         return JSONResponse(result)
 
     app.add_middleware(BaseHTTPMiddleware, dispatch=answer_stand_in)
+
+    @app.get("/v1/runs", include_in_schema=False)
+    async def run_index() -> dict[str, Any]:
+        """Stand-in index: the run ids in this server's event log (the A8 API serves no run list)."""
+        return {"runs": [{"run_id": rid} for rid in log.events]}
+
+    @app.get("/v1/scorecard", include_in_schema=False)
+    async def scorecard() -> Response:
+        """Stand-in: the committed dev-split scorecard that `make eval` wrote (fixtures/eval)."""
+        return FileResponse(SCORECARD, media_type="application/json")
+
+    @app.get("/e2e/demo", include_in_schema=False)
+    async def demo_links() -> dict[str, Any]:
+        """Deep links for the recorded demo: the review run, its reviewer run and the deployment results."""
+        return {
+            "review_run": env.run.run_id,
+            "reviewer_run": reviewer.run.run_id,
+            "deployment": f"/deployment?check={deployment_ids['check_profile']}&audit={deployment_ids['audit_run']}",
+        }
 
     @app.get("/v1/documents/{document_id}/original", include_in_schema=False)
     async def original(document_id: str) -> Response:

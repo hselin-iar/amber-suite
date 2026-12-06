@@ -814,3 +814,27 @@ a.sit:focus-visible {
   gap: var(--s-2) var(--s-3);
   font-size: var(--t-sm);
 }
+
+/* scorecard headline rows */
+.score-side {
+  grid-template-columns: repeat(2, minmax(150px, max-content));
+  gap: 0 var(--s-5);
+  text-align: left;
+}
+
+.score-side .rd {
+  display: grid;
+  gap: 2px;
+  justify-items: start;
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.score-side .rd small {
+  font-size: var(--t-xs);
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--ink-2);
+}

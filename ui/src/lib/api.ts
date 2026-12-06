@@ -252,6 +252,15 @@ export function useRunIndex(): UseQueryResult<{ runs: { run_id: string }[] }> {
   });
 }
 
+/** `GET /v1/scorecard`: the eval scorecard rows, when the API serves them (A8 does not). */
+export function useScorecard(): UseQueryResult<{ rows: import("@/components/Scorecard").ScorecardRow[] }> {
+  return useQuery({
+    queryKey: ["scorecard"],
+    queryFn: () => getJson<{ rows: import("@/components/Scorecard").ScorecardRow[] }>("/scorecard"),
+    retry: false,
+  });
+}
+
 // --- routes in the API table that A8 does not serve yet -----------------------------------------
 
 /** The cited document's original bytes (the console's proposal; A8 serves no document route). */

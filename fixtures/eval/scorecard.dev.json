@@ -1,0 +1,126 @@
+{
+ "provenance": {
+  "note": "Synthetic cases only. Served to the console demo by tests/e2e/server.py as GET /v1/scorecard.",
+  "produced_by": "uv run python -m amber.eval run --split dev --specialist <id> --repeats 1 (one run per specialist, rows concatenated)",
+  "runners": "offline deterministic eval runners (amber.eval.runners); the dev split, not the sealed eval"
+ },
+ "rows": [
+  {
+   "ablation": "A0",
+   "abstained_runs": 5,
+   "case_set_hash": "sha256:579f63ad8cebabf1d646f8bdcd9b4f4cabab062e9e31924941c3d2bd95251088",
+   "claims_total": 145,
+   "dangerous_errors": 0,
+   "eval_run_id": "EVAL-dev-A0-59227c732d8c",
+   "failed_runs": 0,
+   "field_accuracy": {
+    "ci_high": 0.7225374935818455,
+    "ci_low": 0.5223383164148251,
+    "k": 54,
+    "n": 86,
+    "rate": 0.627906976744186
+   },
+   "field_accuracy_cluster_ci": {
+    "hi": 1.0,
+    "lo": 0.3424657534246575,
+    "point": 0.627906976744186
+   },
+   "hallucinated_fields": 32,
+   "mode": "agentic",
+   "n_cases": 24,
+   "omitted_fields": 0,
+   "pass_hat_k": {
+    "ci_high": 0.9075517464714814,
+    "ci_low": 0.5952954674681133,
+    "k": 19,
+    "n": 24,
+    "rate": 0.7916666666666666
+   },
+   "repeats": 1,
+   "run_ms_p50": 0,
+   "run_ms_p95": 0,
+   "runs": 24,
+   "specialist": "spec_submittal_compliance",
+   "split": "dev",
+   "unsupported_claims": 0
+  },
+  {
+   "ablation": "A0",
+   "abstained_runs": 11,
+   "case_set_hash": "sha256:579f63ad8cebabf1d646f8bdcd9b4f4cabab062e9e31924941c3d2bd95251088",
+   "claims_total": 195,
+   "dangerous_errors": 0,
+   "eval_run_id": "EVAL-dev-A0-59227c732d8c",
+   "failed_runs": 0,
+   "field_accuracy": {
+    "ci_high": 0.18781226104668455,
+    "ci_low": 0.14250243992797892,
+    "k": 168,
+    "n": 1025,
+    "rate": 0.16390243902439025
+   },
+   "field_accuracy_cluster_ci": {
+    "hi": 0.23666118731194608,
+    "lo": 0.11534819338422392,
+    "point": 0.16390243902439025
+   },
+   "hallucinated_fields": 856,
+   "mode": "agentic",
+   "n_cases": 26,
+   "omitted_fields": 1,
+   "pass_hat_k": {
+    "ci_high": 0.7124414646960878,
+    "ci_low": 0.35457938746858797,
+    "k": 14,
+    "n": 26,
+    "rate": 0.5384615384615384
+   },
+   "repeats": 1,
+   "run_ms_p50": 0,
+   "run_ms_p95": 0,
+   "runs": 26,
+   "specialist": "bid_leveling",
+   "split": "dev",
+   "unsupported_claims": 0
+  },
+  {
+   "ablation": "A0",
+   "abstained_runs": 5,
+   "case_set_hash": "sha256:579f63ad8cebabf1d646f8bdcd9b4f4cabab062e9e31924941c3d2bd95251088",
+   "claims_total": 0,
+   "dangerous_errors": 0,
+   "eval_run_id": "EVAL-dev-A0-59227c732d8c",
+   "failed_runs": 0,
+   "field_accuracy": {
+    "ci_high": 0.015883925563886687,
+    "ci_low": 0.007086166844515766,
+    "k": 23,
+    "n": 2166,
+    "rate": 0.01061865189289012
+   },
+   "field_accuracy_cluster_ci": {
+    "hi": 0.015590630448011168,
+    "lo": 0.005701774448012814,
+    "point": 0.01061865189289012
+   },
+   "hallucinated_fields": 2143,
+   "mode": "pipeline",
+   "n_cases": 14,
+   "omitted_fields": 0,
+   "pass_hat_k": {
+    "ci_high": 0.8365526824644587,
+    "ci_low": 0.38764423103907397,
+    "k": 9,
+    "n": 14,
+    "rate": 0.6428571428571429
+   },
+   "repeats": 1,
+   "run_ms_p50": 0,
+   "run_ms_p95": 0,
+   "runs": 14,
+   "specialist": "schedule_delivery_risk",
+   "split": "dev",
+   "unsupported_claims": 0
+  }
+ ]
+}
