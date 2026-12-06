@@ -1048,6 +1048,22 @@ def test_classification_all_10_branches_first_match_wins() -> None:
         )
     )
     assert d10.risk_class == RiskClass.no_impact_current_logic
+    # 11. unanchored lead time (avail_p50 and avail_p80 both None) fails closed -> cannot_determine
+    ev_unanchored = replace(base_ev, avail_p10=None, avail_p50=None, avail_p80=None)
+    d11 = classify(
+        ClassFacts(
+            ev_unanchored,
+            HealthStatus.usable,
+            LinkStatus.confirmed_by_caller,
+            LinkBasis.caller_supplied,
+            True,
+            False,
+            10,
+            False,
+        )
+    )
+    assert d11.risk_class == RiskClass.cannot_determine
+    assert sr_ids.SR_6 in d11.rule_ids
 
 
 def test_step7_rules_sr5_sr6_sr7_sr10_sr13_sr14_sr17_pass_and_fire() -> None:
