@@ -1,6 +1,8 @@
 # Build context is the repo root; send only what Dockerfile.checker copies.
 *
 !src/amber/deployment/local/checker_service.py
+!src/amber/deployment/local/weights_manifest.py
 !deploy/images/probe.sh
+!deploy/images/checker-entrypoint.sh
 # Never send env files (keys) into a build context, whatever the allow lines above say.
 **/.env*

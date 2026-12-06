@@ -2,8 +2,9 @@
 
 - `LlmServing`: readiness of `llama-server` (`GET /health`, then `/v1/health`) and its registry
   facts from `GET /props` (context size, chat format), checked against the `ModelEntry`.
-- `ProbeFileWeights` (PD-14 `WeightsVerifier`): reads `/run/probes/llm.json`, written by
-  `llm-entrypoint.sh` after it hashed the weights (probe schema v1).
+- `ProbeFileWeights` (PD-14 `WeightsVerifier`): reads `/run/probes/llm.json` or `checker.json`
+  (the service named by the entry's `base_url` host), written by `llm-entrypoint.sh` /
+  `checker-entrypoint.sh` after they hashed the weights (probe schema v1).
 - `ProbeHealth` (PD-13 `LocalHealth`): a cached poller; `healthy()` never does I/O.
 
 The HTTP client is injected (12d passes the guarded one); this module opens no connection itself.
@@ -37,9 +38,9 @@ __all__ = [
 
 PROBE_SCHEMA = 1
 """Probe JSON schema version shared with `deploy/images/probe.sh` and `llm-entrypoint.sh`."""
-WEIGHTS_SERVICE = "llm"
-"""Only the `llm` probe carries a weights block. The checker's weights hash is not defined in
-DOC3 (Q-DP open item), so a `checker` entry is never verified here."""
+WEIGHTS_SERVICES = ("llm", "checker")
+"""Services whose probe carries a weights block. `llm`: sha256 of the model file. `checker`: the
+sha256 of the manifest of the MiniCheck snapshot dir (`weights_manifest.py`), baked at build."""
 GENERIC_CHAT_FORMAT = "Generic"
 """E21: llama.cpp's fallback format; the loop then uses JSON actions, not native tool calls."""
 PROBE_MAX_AGE_S = 180.0
@@ -243,9 +244,10 @@ def _probe_weights(probe: Mapping[str, Any]) -> _Weights | None:
 
 
 class ProbeFileWeights:
-    """PD-14 `WeightsVerifier` over `<probe_dir>/llm.json` (probe schema v1).
+    """PD-14 `WeightsVerifier` over `<probe_dir>/<service>.json` (probe schema v1), where the
+    service is the `base_url` host of the entry (`llm` or `checker`).
 
-    `verified(alias)` is False when the entry is unknown, not LOCAL, not served by `llm`, or
+    `verified(alias)` is False when the entry is unknown, not LOCAL, not served by one of those, or
     carries the zero placeholder hash; when the probe is missing, unparseable, of another schema
     or service, older than `max_age_s` or dated in the future; when its weights block is absent,
     reports no match, names another file or hash; or when size or mtime differ from the first
@@ -261,7 +263,7 @@ class ProbeFileWeights:
         clock: Clock,
         max_age_s: float = PROBE_MAX_AGE_S,
     ) -> None:
-        self._path = probe_dir / f"{WEIGHTS_SERVICE}.json"
+        self._probe_dir = probe_dir
         self._entries: dict[str, ModelEntry] = {e.alias: e for e in entries}
         self._clock = clock
         self._max_age_s = max_age_s
@@ -276,12 +278,13 @@ class ProbeFileWeights:
         entry = self._entries.get(alias)
         if entry is None or entry.location != "LOCAL" or entry.weights_sha256 is None:
             return None
-        if urlsplit(entry.base_url).hostname != WEIGHTS_SERVICE:
+        service = urlsplit(entry.base_url).hostname
+        if service not in WEIGHTS_SERVICES:
             return None
         expected = _normalise_sha(entry.weights_sha256)
         if expected == _ZERO_SHA:
             return None
-        weights = self._fresh_weights()
+        weights = self._fresh_weights(service)
         if weights is None or _normalise_sha(weights.sha256) != expected:
             return None
         if entry.file_name is not None and Path(weights.file).name != entry.file_name:
@@ -291,14 +294,14 @@ class ProbeFileWeights:
             baseline = self._baseline.setdefault(alias, stat)
         return "sha256:" + _normalise_sha(weights.sha256) if baseline == stat else None
 
-    def _fresh_weights(self) -> _Weights | None:
-        probe = _read_probe(self._path)
+    def _fresh_weights(self, service: str) -> _Weights | None:
+        probe = _read_probe(self._probe_dir / f"{service}.json")
         if probe is None:
             return None
         schema = probe.get("schema")
         if not _is_int(schema) or schema != PROBE_SCHEMA:
             return None
-        if probe.get("service") != WEIGHTS_SERVICE:
+        if probe.get("service") != service:
             return None
         ts = _probe_ts(probe)
         if ts is None:
