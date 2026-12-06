@@ -39,6 +39,9 @@ def _clean_registries() -> Iterator[None]:  # pyright: ignore[reportUnusedFuncti
         dict(DOMAIN_EVENT_PAYLOADS),
         dict(PRICE_FIELDS),
     )
+    # Start from an empty decision registry: a specialist contract module imported by another
+    # test may already own a kind this file registers (B5 owns LINK_CONFIRMATION).
+    DECISION_PAYLOADS.clear()
     yield
     DECISION_PAYLOADS.clear()
     DECISION_PAYLOADS.update(decisions)
