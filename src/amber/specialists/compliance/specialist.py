@@ -7,7 +7,7 @@ import json
 from collections.abc import Mapping, Sequence
 from decimal import Decimal
 from pathlib import Path
-from typing import Any, ClassVar, cast
+from typing import Any, ClassVar, Literal, cast
 
 from amber.core.agent import (
     AgentSpec,
@@ -70,7 +70,7 @@ from amber.specialists.compliance.prompts import COMPLIANCE_PROMPTS
 from amber.specialists.compliance.rules import handoffs as compliance_handoffs
 from amber.specialists.compliance.rules.admissibility import apply_identity, apply_sc6, apply_sc12
 from amber.specialists.compliance.rules.ids import CHECK_STALE_SET
-from amber.specialists.compliance.rules.release import apply_sc7
+from amber.specialists.compliance.rules.release import apply_sc7, apply_sc14
 from amber.specialists.compliance.rules.security import apply_sc13
 from amber.specialists.compliance.rules.status import decide as decide_status
 from amber.specialists.compliance.rules.verdict import compute_pair
@@ -713,6 +713,36 @@ class ComplianceSpecialist(BaseSpecialist):
                 except Exception:
                     pass
 
+        rp_cfg = config.load_rulepack(RULEPACK_PATH)
+        sc14_raw = rp_cfg.get("sc14")
+        sc14_cfg = cast("dict[str, Any]", sc14_raw) if isinstance(sc14_raw, dict) else {}
+        sc8_raw = rp_cfg.get("sc8")
+        sc8_cfg = cast("dict[str, Any]", sc8_raw) if isinstance(sc8_raw, dict) else {}
+
+        def _rp_val(section: dict[str, Any], key: str, default: object) -> object:
+            entry = section.get(key)
+            if isinstance(entry, dict):
+                typed_entry = cast("dict[str, object]", entry)
+                val = typed_entry.get("value")
+                return default if val is None else val
+            return default
+
+        compliant_lb = Decimal(str(_rp_val(sc14_cfg, "compliant_lb", "0.90")))
+        adverse_lb = Decimal(str(_rp_val(sc14_cfg, "adverse_lb", "0.70")))
+        agreement_min = Decimal(str(_rp_val(sc8_cfg, "agreement_min", "0.6667")))
+        cal_raw = _rp_val(sc14_cfg, "calibration_file", "")
+        calibration_map: dict[str, Decimal] | None = None
+        if isinstance(cal_raw, str) and Path(cal_raw).is_file():
+            cal_json: object = json.loads(Path(cal_raw).read_text(encoding="utf-8"))
+            if isinstance(cal_json, dict):
+                typed_cal = cast("dict[str, object]", cal_json)
+                calibration_map = {
+                    str(k): Decimal(str(v))
+                    for k, v in typed_cal.items()
+                    if isinstance(v, (int, float, str))
+                }
+        cap_downgrade = ctx.profile.kind == "private" or ctx.profile.location_policy == "LOCAL_ONLY"
+
         entries_by_param = {e.parameter: e for e in _load_dict()[0]}
         tool_short = tool.split(".")[-1]
 
@@ -789,6 +819,32 @@ class ComplianceSpecialist(BaseSpecialist):
                 fam = subject_family_for(vtype, pj)
                 sids = {"requirement_id": req.requirement_id, "offered_key": ok}
                 sev = SEVERITY.get(vtype, "info")
+                verified_all = bool(ev_ids) and all(
+                    e in outcome.evidence and outcome.evidence[e].verified for e in ev_ids
+                )
+                claim_agreement = (
+                    Decimal(str(gov_claim.agreement)) if gov_claim is not None else Decimal("1")
+                )
+                primary_ev = (
+                    outcome.evidence.get(gov_claim.draft.evidence_id)
+                    if gov_claim is not None
+                    else outcome.evidence.get(req.draft.span_evidence_id)
+                )
+                ev_tier = str(primary_ev.tier) if primary_ev is not None else "document_text"
+                qualifier = str(gov_claim.draft.qualifier) if gov_claim is not None else "firm"
+                sc14_band, sc14_reason = apply_sc14(
+                    verified_all=verified_all,
+                    agreement=claim_agreement,
+                    tier=ev_tier,
+                    qualifier=qualifier,
+                    judgment=ver.depends_on_judgment,
+                    capability_downgrade=cap_downgrade,
+                    calibration=calibration_map,
+                    verdict_class="compliant" if ver.verdict == "compliant" else "adverse",
+                    compliant_lb=compliant_lb,
+                    adverse_lb=adverse_lb,
+                    agreement_min=agreement_min,
+                )
                 outcome.findings.append(
                     Finding(
                         finding_id=finding_id(vtype, sids, ev_ids),
@@ -807,11 +863,11 @@ class ComplianceSpecialist(BaseSpecialist):
                             }
                         ),
                         confidence=Confidence(
-                            band="low",
+                            band=cast("Literal['low', 'medium', 'high']", sc14_band),
                             value=None,
                             kind="judgment" if ver.depends_on_judgment else "extraction",
-                            calibration="uncalibrated",
-                            method="compliance code assembly",
+                            calibration="measured" if sc14_reason == "measured" else "uncalibrated",
+                            method=f"apply_sc14 ({sc14_reason})",
                             interval=None,
                         ),
                         evidence_ids=ev_ids,
@@ -897,7 +953,6 @@ class ComplianceSpecialist(BaseSpecialist):
                 )
 
         # Plan outbound handoffs (SC-HO-1, SC-HO-2, SC-20 open item, REVIEW_REQUESTED §P.3.8)
-        rp_cfg = config.load_rulepack(RULEPACK_PATH)
         rctx = RuleContext(
             jurisdiction=dict(ctx.jurisdiction.values),
             rulepack=rp_cfg,
