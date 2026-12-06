@@ -15,8 +15,18 @@ in the A11 report), all behind this test server only:
   answering its REVIEW_CHALLENGE appends `reviewer_answer_events` and stores the target with
   `dispute_state="resolved"` (what `reviewer_trigger.resolve_by_human` writes through the review
   store; no coordinator serves `answer_open_item` yet).
+- node results: `GET /v1/results/{id}` also answers a node's envelope from the coordinator's own
+  live runs (`finding_ref` points at a node result, which A8 does not serve);
+- `GET /v1/documents`: the documents the toy wiring holds (D-A, D-B) and the recorded PDF, so the
+  console's "Attach from this package" lists real ids (A8 has no document list or upload route).
+Ask Amber chain (the console's chat front door): bid_leveling answers to `read_value` and to the
+real entry `level_bids` (so `suite.assess_package` runs), hands off to lead_time (BL-HO-2) and
+schedule_risk (BL-HO-3); lead_time hands off to schedule_risk (LT-HO-1), as in `make demo`. Each
+toy node is paced (`PACE_S` before and after its steps) and the wiring keeps wall-clock time, so a
+person can watch the plan advance; nothing else about the run changes.
 Test hooks: `POST /e2e/live` starts a held Medium run (bid_leveling -> lead_time) and returns its
-run id once the first node is in flight; `POST /e2e/release` lets that node finish.
+run id once the first node is in flight; `POST /e2e/release` lets that node finish. Outside a held
+run the hold is open, so chat runs go straight through.
 
     uv run python -m tests.e2e.server --port 8766
 """
@@ -26,36 +36,105 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+from collections.abc import Mapping
+from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 from fastapi import FastAPI
 from fastapi import Request as HttpRequest
 from fastapi.responses import FileResponse, JSONResponse, Response
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 
+from amber.core.agent.pipeline import CoreOutcome
+from amber.core.contract.base import StrictModel
 from amber.core.contract.envelope import Access, Envelope
 from amber.core.coordinator import Coordinator
 from amber.core.events import MemoryEventLog
+from amber.core.specialist import RunContext, ToolEntry
 from amber.servers.auth import ApiKeys, Principal
 from amber.servers.http_app import create_app
 from tests.e2e import console_fixtures as fx
 from tests.e2e import demo_fixtures as demo_fx
 from tests.e2e import track_b_fixtures as tb_fx
+from tests.fakes import FakeClock
+from tests.integration.coordinator.demo import LEVEL_BIDS
 from tests.integration.coordinator.harness import (
     OPERATOR,
+    ChainToy,
     ToyWiring,
     handoff,
     request,
     tool_of,
     toy,
 )
+from tests.integration.toy.toy import DOC_A, DOC_B, ToyTask
 
 E2E_KEY = "e2e-key"
 SCORECARD = Path(__file__).resolve().parents[2] / "fixtures" / "eval" / "scorecard.dev.json"
 PRINCIPAL = Principal(
     caller="amber", roles=("caller", "viewer", "operator"), price_view=False, human="e2e"
 )
+PACE_S = 0.6
+"""Seconds a toy node waits before and after its steps, so the chain can be watched live."""
+DOCUMENTS: list[dict[str, Any]] = [
+    # page-1 text the toy wiring serves (`harness.ToyWiring.context`)
+    {
+        "document_id": DOC_A,
+        "title": "Switchgear rated 480 V, 3 phase.",
+        "pages": 1,
+        "source": "toy wiring",
+        "original": False,
+    },
+    {
+        "document_id": DOC_B,
+        "title": "Generator rated 480 V standby.",
+        "pages": 1,
+        "source": "toy wiring",
+        "original": False,
+    },
+    {
+        "document_id": fx.DOC_ID,
+        "title": fx.PDF.name,
+        "pages": 1,
+        "source": "recorded review run",
+        "original": True,
+    },
+]
+
+
+class WallClock(FakeClock):
+    """Wall-clock time, so recorded steps on the chat chain have real durations."""
+
+    def now(self) -> datetime:
+        return datetime.now(UTC)
+
+    def today(self) -> date:
+        return self.now().date()
+
+
+def paced(cls: type[ChainToy], extra_tools: tuple[str, ...] = ()) -> type[ChainToy]:
+    """The toy, waiting `PACE_S` before and after its steps; optionally under more tool names."""
+
+    class Paced(cls):  # type: ignore[valid-type, misc]
+        tools: ClassVar[Mapping[str, ToolEntry]] = {
+            **cls.tools,
+            **{
+                t: ToolEntry(ToyTask, ("toy_value",), "small", f"Read a value ({t}).")
+                for t in extra_tools
+            },
+        }
+
+        async def pre_core(self, tool: str, task: StrictModel, ctx: RunContext) -> Any:
+            await asyncio.sleep(PACE_S)
+            return await super().pre_core(tool, task, ctx)
+
+        async def post_core(self, tool: str, outcome: CoreOutcome, ctx: RunContext) -> CoreOutcome:
+            await asyncio.sleep(PACE_S)
+            return await super().post_core(tool, outcome, ctx)
+
+    Paced.__name__ = cls.__name__
+    return Paced
 
 
 class ConsoleCoordinator(Coordinator):
@@ -66,7 +145,15 @@ class ConsoleCoordinator(Coordinator):
         self.recorded = recorded
 
     def result(self, result_id: str, access: Access | None = None) -> Envelope | None:
-        return self.recorded.get(result_id) or super().result(result_id, access)
+        found = self.recorded.get(result_id) or super().result(result_id, access)
+        if found is not None:
+            return found
+        # stand-in: a node's envelope, as the coordinator holds it for its live runs
+        for live in self._runs.values():
+            for env in live.envelopes.values():
+                if env.result_id == result_id:
+                    return env
+        return None
 
 
 class Live:
@@ -80,9 +167,21 @@ class Live:
 
 def build() -> tuple[FastAPI, Live]:
     hold = asyncio.Event()
-    lt = toy("lead_time_prediction")
-    bl = toy(
-        "bid_leveling", handoffs=[handoff("lead_time_prediction", reason="BL-HO-2")], hold=hold
+    hold.set()  # open unless /e2e/live holds a run
+    sr = paced(toy("schedule_delivery_risk"))
+    lt = paced(
+        toy("lead_time_prediction", handoffs=[handoff("schedule_delivery_risk", reason="LT-HO-1")])
+    )
+    bl = paced(
+        toy(
+            "bid_leveling",
+            handoffs=[
+                handoff("lead_time_prediction", reason="BL-HO-2"),
+                handoff("schedule_delivery_risk", reason="BL-HO-3"),
+            ],
+            hold=hold,
+        ),
+        extra_tools=(LEVEL_BIDS,),
     )
     log = MemoryEventLog()
     env = fx.review_envelope()
@@ -92,10 +191,10 @@ def build() -> tuple[FastAPI, Live]:
     track_b_meta = tb_fx.preload_track_b(log, recorded)
     deployment_ids = demo_fx.preload_deployment(log, recorded)
     coord = ConsoleCoordinator(
-        ToyWiring(),
+        ToyWiring(clock=WallClock()),
         log=log,
         active_profile="cloud",
-        registry={s.id: s for s in (bl, lt)},
+        registry={s.id: s for s in (bl, lt, sr)},
         recorded=recorded,
     )
     fx.review_events(log, env)
@@ -211,6 +310,11 @@ def build() -> tuple[FastAPI, Live]:
             ),
         }
 
+    @app.get("/v1/documents", include_in_schema=False)
+    async def documents() -> dict[str, Any]:
+        """Stand-in list: the documents this server's runs can read or cite."""
+        return {"documents": DOCUMENTS, "stand_in": True}
+
     @app.get("/v1/documents/{document_id}/original", include_in_schema=False)
     async def original(document_id: str) -> Response:
         if document_id != fx.DOC_ID:
@@ -219,6 +323,8 @@ def build() -> tuple[FastAPI, Live]:
 
     @app.post("/e2e/live", include_in_schema=False)
     async def start_live() -> dict[str, str]:
+        hold.clear()
+        bl.in_flight.clear()
         before = set(log.events)
         live.task = asyncio.create_task(
             coord.run(
