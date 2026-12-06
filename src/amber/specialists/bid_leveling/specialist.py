@@ -947,6 +947,17 @@ class BidLevelingSpecialist(BaseSpecialist):
                             session.snapshot,
                             session.cfg,
                         )
+                    comm_risk_idx = next(
+                        (i for i, cr in enumerate(comm_risks) if cr.c_code == trm.taxonomy_code),
+                        None,
+                    )
+                    if comm_risk_idx is not None:
+                        prev_cr = comm_risks[comm_risk_idx]
+                        if trm.term_id not in prev_cr.term_ids:
+                            comm_risks[comm_risk_idx] = dataclasses.replace(
+                                prev_cr, term_ids=(*prev_cr.term_ids, trm.term_id)
+                            )
+                        continue
                     comm_risks.append(
                         CommercialRiskRec(
                             bidder_id=bidder_id,

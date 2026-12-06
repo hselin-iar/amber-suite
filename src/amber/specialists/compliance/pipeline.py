@@ -14,6 +14,7 @@ from amber.core.contract.finding import Confidence, Finding
 from amber.core.contract.ids import finding_id, subject_key
 from amber.core.contract.tasks.compliance import (
     PAYLOAD_BY_TYPE,
+    Condition,
     Operator,
     SourceKind,
     subject_family_for,
@@ -56,6 +57,34 @@ _MAKER_MODEL_RE = re.compile(
 def _load_dict() -> list[dictionary.DictionaryEntry]:
     entries, _ = dictionary.load(CONFIG_ROOT / "dictionary.yaml")
     return entries
+
+
+_LOAD_PCT_RE = re.compile(r"\b(\d+(?:\.\d+)?)\s*%\s*load\b", re.IGNORECASE)
+_PF_RE = re.compile(r"\b(\d+(?:\.\d+)?)\s*pf\b|\bpower\s+factor\s+(\d+(?:\.\d+)?)\b", re.IGNORECASE)
+
+
+def _infer_condition(line: str, entry: dictionary.DictionaryEntry) -> Any:
+    from amber.core.contract.tasks.compliance import Condition
+
+    keys = {k.removesuffix("?") for k in entry.condition_keys}
+    low = line.casefold()
+    kwargs: dict[str, Any] = {}
+    if "rating_class" in keys:
+        if "standby" in low or "emergency standby" in low:
+            kwargs["rating_class"] = "ISO_ESP"
+        elif "prime" in low:
+            kwargs["rating_class"] = "ISO_PRP"
+        elif "continuous" in low:
+            kwargs["rating_class"] = "ISO_COP"
+    if "load_pct" in keys:
+        m_load = _LOAD_PCT_RE.search(line)
+        if m_load:
+            kwargs["load_pct"] = Decimal(m_load.group(1))
+    if "power_factor" in keys:
+        m_pf = _PF_RE.search(line)
+        if m_pf:
+            kwargs["power_factor"] = Decimal(m_pf.group(1) or m_pf.group(2))
+    return Condition(**kwargs)
 
 
 def _infer_operator(line: str, raw_op: str | None) -> Operator:
@@ -194,6 +223,7 @@ def _extract_reqs_from_text(
             operator=_infer_operator(line, raw_op),
             value=Decimal(raw_num),
             unit=unit_str,
+            condition=_infer_condition(line, matched_entry),
             obligation_word=ob_word,
         )
         req = RequirementRecord(
@@ -299,6 +329,7 @@ def _extract_claims_from_text(
             parameter=matched_entry.parameter,
             value=Decimal(raw_num),
             unit=unit_str,
+            condition=_infer_condition(line, matched_entry),
             qualifier="firm",
         )
         rec = ClaimRecord(
@@ -361,19 +392,27 @@ def _reconcile_agent_claims(
                     norm_val = units.normalize(parsed_val, unit_str, canon_unit, qk)
                 except (units.QuantityKindMismatch, ValueError):
                     norm_val = None
+            source_kind_ac: SourceKind = (
+                "addendum"
+                if ev.document_id in (run_state.task.get("addendum_document_ids") or [])
+                else "spec_part2"
+            )
             run_state.requirements[req_id] = RequirementRecord(
                 requirement_id=req_id,
                 requirement_set_id=run_state.requirement_set_id or "RS-PENDING",
                 draft=RequirementDraft(
-                    source_kind="spec_part2",
+                    source_kind=source_kind_ac,
                     section=section,
                     article=article,
                     span_evidence_id=ev_id,
                     term=param,
                     parameter=param,
-                    operator="ge",
+                    operator=_infer_operator(ev.quote or raw_val, None),
                     value=parsed_val,
                     unit=unit_str,
+                    condition=_infer_condition(ev.quote, entry)
+                    if entry is not None
+                    else Condition(),
                     obligation_word="shall",
                 ),
                 obligation="required",
@@ -417,6 +456,9 @@ def _reconcile_agent_claims(
                     parameter=param,
                     value=parsed_val,
                     unit=unit_str,
+                    condition=_infer_condition(ev.quote, entry)
+                    if entry is not None
+                    else Condition(),
                     qualifier="firm",
                 ),
                 evidence_rank=rank,
