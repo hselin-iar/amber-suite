@@ -5,6 +5,20 @@
 version: 1
 basis: "no_public_default: DOC3 §P.3.13 shortlist; revisions and sha256 hashes pending candidate freeze by Nilesh"
 candidates:
+  - id: C0-6gb
+    family: qwen3.5
+    repo: unsloth/Qwen3.5-4B-GGUF
+    file: Qwen3.5-4B-Q4_K_M.gguf
+    quant: Q4_K_M
+    size_gb: 2.74
+    vram_tiers: [6]
+    revision: TBD
+    licence: Apache-2.0
+    sha256: null
+    is_stretch: false
+    notes: "6 GB card candidate (reference box 6141 MiB; ruling on issue #1, 6 Dec). 4B class, same family as C1; a lower score than the 8 GB tier is expected and is what smoke measures. select_candidates_for_vram fills the other two slots from the 8 GB tier."
+    basis: "no_public_default: revision and sha256 pending Nilesh candidate freeze (DOC4 A13)"
+
   - id: C1-8gb
     family: qwen3.5
     repo: unsloth/Qwen3.5-9B-GGUF
