@@ -576,3 +576,72 @@ def _wait_for(cond: Callable[[], bool], timeout: float = 5.0) -> None:
         if time.monotonic() > deadline:
             raise AssertionError("condition not met in time")
         time.sleep(0.05)
+
+
+CAPTURE_LINUX = DEPLOY / "proof" / "capture_linux.sh"
+
+
+def _capture_fakes(host: Host, subnets: str) -> None:
+    """Fakes the capture script needs beyond `fake_bin/`: `timeout`, `tcpdump`, `journalctl`, and
+    a docker wrapper that answers `network ls` / `network inspect` with `subnets`."""
+    fakes = {
+        "timeout": 'printf "%s %s\\n" timeout "$*" >> "$FAKE_DIR/calls.log"\nshift\nexec "$@"\n',
+        "tcpdump": (
+            'printf "%s %s\\n" tcpdump "$*" >> "$FAKE_DIR/calls.log"\n'
+            'while [ $# -gt 0 ]; do [ "$1" = -w ] && printf pcap > "$2"; shift; done\n'
+        ),
+        "journalctl": "exit 0\n",
+    }
+    (host.bin / "docker").rename(host.bin / "docker.base")
+    fakes["docker"] = (
+        'case "$*" in\n'
+        '  "network ls -q") [ -n "$FAKE_SUBNETS" ] && echo net1 ;;\n'
+        '  "network inspect "*) [ -n "$FAKE_SUBNETS" ] && echo "$FAKE_SUBNETS " ;;\n'
+        '  *) exec "$(dirname "$0")/docker.base" "$@" ;;\n'
+        "esac\n"
+    )
+    for name, body in fakes.items():
+        path = host.bin / name
+        path.write_text("#!/usr/bin/env bash\n" + body, encoding="utf-8")
+        path.chmod(0o755)
+    host.env["FAKE_SUBNETS"] = subnets
+
+
+def test_capture_linux_requires_a_caller_set_duration(linux: Host, tmp_path: Path) -> None:
+    _capture_fakes(linux, "172.28.0.0/16")
+    proc = linux.run(CAPTURE_LINUX, "--out-dir", str(tmp_path / "cap"))
+    assert proc.returncode == 2
+    assert "--duration" in proc.stderr
+    assert not linux.calls("tcpdump")
+    bad = linux.run(CAPTURE_LINUX, "--out-dir", str(tmp_path / "cap"), "--duration", "1x")
+    assert bad.returncode == 2
+    assert not linux.calls("tcpdump")
+
+
+def test_capture_linux_records_window_and_compose_cidrs(linux: Host, tmp_path: Path) -> None:
+    _capture_fakes(linux, "172.28.0.0/16 fd00:28::/64")
+    out = tmp_path / "cap"
+    before = datetime.now(UTC).replace(microsecond=0)
+    proc = linux.run(CAPTURE_LINUX, "--out-dir", str(out), "--duration", "7")
+    after = datetime.now(UTC)
+    assert proc.returncode == 0, proc.stderr
+    assert any(c.startswith("timeout 7 ") for c in linux.calls("timeout"))
+    assert (out / "compose_cidrs.txt").read_text(encoding="utf-8").split() == [
+        "172.28.0.0/16",
+        "fd00:28::/64",
+    ]
+    window = dict(
+        line.split("=", 1)
+        for line in (out / "capture_window.env").read_text(encoding="utf-8").splitlines()
+    )
+    start = datetime.fromisoformat(window["WINDOW_START"].replace("Z", "+00:00"))
+    end = datetime.fromisoformat(window["WINDOW_END"].replace("Z", "+00:00"))
+    assert before <= start <= end <= after
+
+
+def test_capture_linux_fails_when_docker_reports_no_subnet(linux: Host, tmp_path: Path) -> None:
+    _capture_fakes(linux, "")
+    out = tmp_path / "cap"
+    proc = linux.run(CAPTURE_LINUX, "--out-dir", str(out), "--duration", "1")
+    assert proc.returncode != 0
+    assert "compose CIDR" in proc.stderr

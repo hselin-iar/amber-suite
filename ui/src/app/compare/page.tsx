@@ -6,6 +6,11 @@ import { CompareView } from "@/components/CompareView";
 import { ErrorNotice, Loading } from "@/components/Notices";
 import { useResult } from "@/lib/api";
 import { evidenceHref } from "@/lib/links";
+import { AgreementMatrix } from "@/panels/deployment/AgreementMatrix";
+import { LatencyBoxes } from "@/panels/deployment/LatencyBoxes";
+import { ParityTable } from "@/panels/deployment/ParityTable";
+import { agreementRows, latencyRows, parityLines } from "@/panels/deployment/selectors";
+import "@/panels/deployment/deployment.css";
 
 export default function ComparePage() {
   return (
@@ -22,14 +27,25 @@ function Compare() {
   const [b, setB] = useState(params.get("b") ?? "");
   const left = useResult(params.get("a"));
   const right = useResult(params.get("b"));
+  const [p, setP] = useState(params.get("parity") ?? "");
+  const parity = useResult(params.get("parity"));
+  const lines = parityLines(parity.data ?? null);
+  const go = (next: Record<string, string>) => {
+    const q = new URLSearchParams(params.toString());
+    for (const [k, v] of Object.entries(next)) {
+      if (v) q.set(k, v);
+      else q.delete(k);
+    }
+    router.replace(`/compare?${q.toString()}`);
+  };
   return (
     <main className="page">
       <header className="page-head">
         <div>
           <h1>Compare</h1>
-          <p className="sub">Two results side by side, findings aligned by subject key. Per-field agreement comes from <code>deployment.compare_runs</code> once served.</p>
+          <p className="sub">Two results side by side, findings aligned by subject key. Parity rows, agreement and latency come from a <code>deployment.compare_runs</code> result.</p>
         </div>
-        <form className="tools" onSubmit={(e) => { e.preventDefault(); router.replace(`/compare?a=${encodeURIComponent(a)}&b=${encodeURIComponent(b)}`); }}>
+        <form className="tools" onSubmit={(e) => { e.preventDefault(); go({ a, b }); }}>
           <label className="sr-only" htmlFor="a">Result A</label>
           <input id="a" className="input mono" placeholder="R-… (A)" value={a} onChange={(e) => setA(e.target.value.trim())} />
           <label className="sr-only" htmlFor="b">Result B</label>
@@ -37,6 +53,24 @@ function Compare() {
           <button type="submit" className="btn" data-variant="primary" disabled={!a || !b}>Compare</button>
         </form>
       </header>
+      <section aria-label="Parity" className="stack">
+        <form className="tools" onSubmit={(e) => { e.preventDefault(); go({ parity: p }); }}>
+          <label className="sr-only" htmlFor="parity">compare_runs result</label>
+          <input id="parity" className="input mono" placeholder="R-… (compare_runs)" value={p} onChange={(e) => setP(e.target.value.trim())} />
+          <button type="submit" className="btn" disabled={!p}>Show parity</button>
+        </form>
+        {parity.error ? (
+          <ErrorNotice error={parity.error} />
+        ) : parity.isLoading ? (
+          <Loading label="Loading the parity result" />
+        ) : parity.data ? (
+          <div className="dp-panel">
+            <ParityTable envelope={parity.data} />
+            <AgreementMatrix rows={agreementRows(lines)} />
+            <LatencyBoxes rows={latencyRows(lines)} />
+          </div>
+        ) : null}
+      </section>
       {!params.get("a") || !params.get("b") ? (
         <div className="notice">Pick two result ids. A result id is on every envelope (<code>result_id</code>) and in each finding&apos;s <code>finding_ref</code>.</div>
       ) : left.error || right.error ? (

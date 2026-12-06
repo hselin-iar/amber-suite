@@ -14,8 +14,10 @@ from amber.deployment.proof.capture import (
     summarise_wf_log,
 )
 from amber.deployment.proof.netoff import (
+    AuditEvidence,
     ProofMode,
     ProofReport,
+    audit_evidence,
     evaluate_proof,
     render_proof_markdown,
     write_proof_report,
@@ -24,9 +26,11 @@ from amber.deployment.proof.netoff import (
 __all__ = [
     "DEFAULT_TCPDUMP_FILTER",
     "LOCAL_DST_NETWORKS",
+    "AuditEvidence",
     "EdgeCounterSummary",
     "ProofMode",
     "ProofReport",
+    "audit_evidence",
     "edge_counter_delta",
     "evaluate_proof",
     "parse_tcpdump_lines",

@@ -20,6 +20,7 @@ const LevelingPanel = dynamic<PanelProps>(() => import("./bid_leveling/Panel"), 
  */
 export const PANELS: readonly PanelEntry[] = [
   definePanel({ specialist: "reviewer_challenger", title: "Reviewer challenges", component: lazy(() => import("./reviewer/ReviewerPanel")), domainEvents: [] }),
+  definePanel({ specialist: "private_deployment", title: "Egress & profile", component: lazy(() => import("./deployment/DeploymentPanel")), domainEvents: [] }),
   definePanel({ specialist: "spec_submittal_compliance", title: "Compliance matrix", component: CompliancePanel }),
   definePanel({ specialist: "schedule_delivery_risk", title: "Schedule & delivery risk", component: DeliveryRiskPanel, domainEvents: ["cpm_crosscheck"] }),
   definePanel({ specialist: "bid_leveling", title: "Leveling grid", component: LevelingPanel, domainEvents: ["isolation_check"] }),
