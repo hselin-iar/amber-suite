@@ -193,6 +193,18 @@ def test_rt05_weights(tmp: Path) -> None:
     r = rt05_weights.check(inputs(tmp, verified=lambda alias: alias != "checker"))
     _fails(r, "weights_unverified")
     assert "unverified=checker" in r.source_text
+    assert "llm_probe=" in r.source_text
+
+
+def test_rt05_freshness_covers_the_checker_probe(tmp: Path) -> None:
+    fresh = rt05_weights.check(inputs(tmp))
+    assert not fresh.stale
+    probe(tmp, "checker", age_s=100000)
+    r = rt05_weights.check(inputs(tmp))
+    assert r.stale
+    assert r.fresh_until is not None
+    assert fresh.fresh_until is not None
+    assert r.fresh_until < fresh.fresh_until
 
 
 # --- RT-06 ------------------------------------------------------------------------------------

@@ -348,6 +348,77 @@ def test_checker_and_cloud_entries_are_never_verified(tmp_path: Path) -> None:
     assert not verifier.verified("mid")
 
 
+def checker_entry(**overrides: Any) -> ModelEntry:
+    data: dict[str, Any] = {
+        "alias": "checker",
+        "provider": "minicheck",
+        "base_url": "http://checker:8081",
+    }
+    return entry(**{**data, **overrides})
+
+
+def checker_probe(**weights_overrides: Any) -> dict[str, Any]:
+    base = probe()
+    return probe(
+        service="checker",
+        env_present={"HF_HUB_OFFLINE": True},
+        weights={**base["weights"], "file": "WEIGHTS.manifest", **weights_overrides},
+    )
+
+
+def write_checker_probe(directory: Path, data: object) -> None:
+    (directory / "checker.json").write_text(json.dumps(data), encoding="utf-8")
+
+
+def test_checker_entry_is_verified_by_the_checker_probe(tmp_path: Path) -> None:
+    write_checker_probe(tmp_path, checker_probe())
+    verifier = weights(tmp_path, entry(), checker_entry())
+    assert verifier.verified("checker")
+    assert verifier.verified_hash("checker") == f"sha256:{HEX}"
+    assert not verifier.verified("small")  # no llm.json: each service reads its own probe
+
+
+def test_checker_entry_ignores_the_llm_probe_and_the_reverse(tmp_path: Path) -> None:
+    write_probe(tmp_path, probe())
+    write_checker_probe(tmp_path, probe(service="llm"))  # a probe naming another service
+    assert not weights(tmp_path, checker_entry()).verified("checker")
+    assert weights(tmp_path, entry()).verified("small")
+
+
+def test_checker_zero_placeholder_hash_is_never_verified(tmp_path: Path) -> None:
+    zero = "0" * 64
+    write_checker_probe(tmp_path, checker_probe(sha256=zero))
+    assert not weights(tmp_path, checker_entry(weights_sha256=f"sha256:{zero}")).verified("checker")
+
+
+def test_checker_hash_mismatch_is_not_verified(tmp_path: Path) -> None:
+    write_checker_probe(tmp_path, checker_probe(sha256="cd" * 32))
+    assert not weights(tmp_path, checker_entry()).verified("checker")
+
+
+def test_checker_match_false_is_not_verified(tmp_path: Path) -> None:
+    write_checker_probe(tmp_path, checker_probe(match=False))
+    assert not weights(tmp_path, checker_entry()).verified("checker")
+
+
+def test_checker_stale_probe_is_not_verified(tmp_path: Path) -> None:
+    write_checker_probe(tmp_path, checker_probe())
+    clock = FakeClock()
+    verifier = weights(tmp_path, checker_entry(), clock=clock)
+    assert verifier.verified("checker")
+    clock.advance(181)
+    assert not verifier.verified("checker")
+
+
+def test_checker_size_or_mtime_change_after_first_reading_is_not_verified(tmp_path: Path) -> None:
+    verifier = weights(tmp_path, checker_entry())
+    write_checker_probe(tmp_path, checker_probe())
+    assert verifier.verified("checker")
+    for change in ({"size": 1235}, {"mtime": 1764849601}):
+        write_checker_probe(tmp_path, checker_probe(**change))
+        assert not verifier.verified("checker")
+
+
 def test_shipped_private_profile_placeholders_are_never_verified(tmp_path: Path) -> None:
     profile = yaml.safe_load((REPO_ROOT / "config/profiles/private.yaml").read_text())
     entries = [ModelEntry.model_validate(e) for e in profile["model_registry"]]
