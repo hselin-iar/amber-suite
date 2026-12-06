@@ -1,0 +1,14 @@
+{
+  "id": "lt-fewshot-02-after-approved-drawings",
+  "judgment": "J2",
+  "input": "Delivery in 28 weeks after approved drawings, DAP jobsite. Valid until: 2026-12-15. Quantity: 2.",
+  "expected_fields": [
+    {"field": "figure", "quote": "28 weeks", "page": 1},
+    {"field": "clock_phrase", "quote": "after approved drawings", "page": 1},
+    {"field": "end_phrase", "quote": "DAP jobsite", "page": 1},
+    {"field": "valid_until", "quote": "2026-12-15", "page": 1},
+    {"field": "quantity", "quote": "Quantity: 2", "page": 1},
+    {"field": "incoterm", "quote": "DAP", "page": 1}
+  ],
+  "notes": "Preserve the verbatim post-submittal clock phrase so code bridges approval and production stages."
+}

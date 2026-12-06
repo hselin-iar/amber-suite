@@ -1,30 +1,89 @@
 """Published product discovery entry points for fixed pipeline mode."""
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
+from decimal import Decimal
 from typing import Any, ClassVar
 
-from amber.core.agent import CoreOutcome, GateEffect, PipelineSpec
+from amber.core.agent import (
+    AgentSpec,
+    Budget,
+    CoreOutcome,
+    GateEffect,
+    PipelineSpec,
+    register_agent_spec,
+)
 from amber.core.contract import Envelope, ErrorItem, Evidence, SpecialistId, StrictModel
-from amber.core.contract.registries import ErrorCode
+from amber.core.contract.registries import ErrorCode, RoleAlias
 from amber.core.contract.tasks.product_discovery import (
+    DOMAIN_EVENTS,
+    CandidateByText,
     CandidateProductPayload,
+    CompareCandidatesTask,
     FindAlternativesTask,
     ResolveProductTask,
 )
-from amber.core.specialist import BaseSpecialist, RunContext, ToolEntry, register_specialist
+from amber.core.specialist import (
+    BaseSpecialist,
+    CorePlan,
+    CoreUnit,
+    Phase,
+    RunContext,
+    ToolEntry,
+    register_specialist,
+)
+from amber.core.tools import ToolSet
 from amber.specialists.product_discovery.handoffs import (
     build_pd_ho_1,
     build_pd_ho_2,
     build_pd_ho_3,
     build_pd_ho_4,
 )
-from amber.specialists.product_discovery.pipeline import FIND_PIPELINE, RESOLVE_PIPELINE
+from amber.specialists.product_discovery.pipeline import (
+    COMPARE_PIPELINE,
+    FIND_PIPELINE,
+    RESOLVE_PIPELINE,
+)
+from amber.specialists.product_discovery.prompts import PD_PROMPTS
+from amber.specialists.product_discovery.repo import ProductDiscoveryRepo
+from amber.specialists.product_discovery.tools import build_toolset
+
+
+def _resolve_product_scope(
+    ctx: RunContext, prod_id: str, origin_finding_ids: Sequence[str] = ()
+) -> str | None:
+    """Resolve the single document/storage scope for a stored CandidateByProduct."""
+    for finding_id in dict.fromkeys(origin_finding_ids):
+        try:
+            finding = ctx.findings.get(finding_id)
+        except KeyError:
+            continue
+        if (
+            finding.type == "product_discovery.candidate_product"
+            and finding.payload.get("product_id") == prod_id
+        ):
+            doc_id = finding.payload.get("source_document_id")
+            if isinstance(doc_id, str) and doc_id:
+                return ctx.docs.document(doc_id).scope_id
+    try:
+        repo = ctx.store.repo(ProductDiscoveryRepo)
+    except (AttributeError, KeyError, NotImplementedError, TypeError):
+        return None
+    for sid in sorted(ctx.scope_ids):
+        rec = repo.load_candidate_by_product(prod_id, scope_id=sid)
+        if rec is None:
+            continue
+        doc_id = rec.get("source_document_id")
+        if isinstance(doc_id, str) and doc_id:
+            return ctx.docs.document(doc_id).scope_id
+        return sid
+    return None
 
 
 @register_specialist
 class ProductDiscoverySpecialist(BaseSpecialist):
     id: ClassVar[SpecialistId] = "product_discovery"
     version: ClassVar[str] = "0.1.0"
+    DOMAIN_EVENTS: ClassVar[Mapping[str, type[StrictModel]]] = DOMAIN_EVENTS
     tools: ClassVar[Mapping[str, ToolEntry]] = {
         "product_discovery.find_alternatives": ToolEntry(
             FindAlternativesTask,
@@ -42,6 +101,21 @@ class ProductDiscoverySpecialist(BaseSpecialist):
             "medium",
             "Check substitution constraints before seeking alternatives.",
         ),
+        "product_discovery.compare_candidates": ToolEntry(
+            CompareCandidatesTask,
+            (
+                "product_discovery.substitution_clause",
+                "product_discovery.candidate_product",
+                "product_discovery.matrix_cell",
+                "product_discovery.requirement_extracted",
+                "product_discovery.injection_quarantined",
+                "product_discovery.evidence_conflict",
+                "product_discovery.claim_only_certification",
+                "product_discovery.human_lookup_required",
+            ),
+            "small",
+            "Compare candidate datasheets against requirements within isolated scopes.",
+        ),
         "product_discovery.resolve_product": ToolEntry(
             ResolveProductTask,
             (
@@ -53,8 +127,87 @@ class ProductDiscoverySpecialist(BaseSpecialist):
         ),
     }
 
+    def toolset(self, ctx: RunContext) -> ToolSet:
+        if ctx.tool == "product_discovery.resolve_product" and ctx.mode == "pipeline":
+            return ToolSet.empty()
+        return build_toolset(ctx)
+
     def pipeline(self, tool: str) -> PipelineSpec:
-        return FIND_PIPELINE if tool == "product_discovery.find_alternatives" else RESOLVE_PIPELINE
+        if tool == "product_discovery.find_alternatives":
+            return FIND_PIPELINE
+        if tool == "product_discovery.compare_candidates":
+            return COMPARE_PIPELINE
+        return RESOLVE_PIPELINE
+
+    def plan_core(self, ctx: RunContext) -> CorePlan:
+        private = ctx.profile.kind == "private" or ctx.profile.location_policy == "LOCAL_ONLY"
+        if ctx.tool == "product_discovery.compare_candidates":
+            task = CompareCandidatesTask.model_validate(ctx.request.task)
+            spec_scopes: set[str] = set()
+            for doc_id in (
+                *task.division01_document_ids,
+                *([task.spec_ref.document_id] if task.spec_ref else ()),
+                *(
+                    [task.substitution_context.clause_document_id]
+                    if task.substitution_context and task.substitution_context.clause_document_id
+                    else ()
+                ),
+            ):
+                spec_scopes.add(ctx.docs.document(doc_id).scope_id)
+            rem = ctx.budget.remaining()
+            count = len(task.candidates)
+            sub_cap = Budget(
+                tools=max(1, rem.tools // count),
+                tokens=max(1, rem.tokens // count),
+                cost=(rem.cost / count if rem.cost is not None else None),
+                wall_ms=max(1, rem.wall_ms),
+            )
+            units: list[CoreUnit] = []
+            for idx, candidate in enumerate(task.candidates):
+                cand_scopes = set(spec_scopes)
+                if isinstance(candidate, CandidateByText):
+                    cand_scopes.add(ctx.docs.document(candidate.datasheet_document_id).scope_id)
+                else:
+                    prod_scope = _resolve_product_scope(
+                        ctx, candidate.product_id, task.origin_finding_ids
+                    )
+                    if prod_scope is not None:
+                        cand_scopes.add(prod_scope)
+                units.append(
+                    CoreUnit(
+                        unit_id=f"cand-{idx}",
+                        scope_ids=frozenset(cand_scopes),
+                        sub_budget=ctx.budget.child(sub_cap),
+                    )
+                )
+            prompt_ids = ["pd_value_sample"] if ctx.mode == "agentic" else []
+            return CorePlan(
+                phases=[
+                    Phase(
+                        name="compare",
+                        toolset_phase="compare",
+                        prompt_ids=prompt_ids,
+                        budget_share=Decimal(1),
+                        per_unit=True,
+                    )
+                ],
+                units=units,
+            )
+        if ctx.tool == "product_discovery.find_alternatives":
+            prompt_ids = (
+                ["pd_lead_local" if private else "pd_lead"] if ctx.mode == "agentic" else []
+            )
+            return CorePlan(
+                phases=[
+                    Phase(
+                        name="core",
+                        toolset_phase="lead",
+                        prompt_ids=prompt_ids,
+                        budget_share=Decimal(1),
+                    )
+                ]
+            )
+        return super().plan_core(ctx)
 
     def pre_validate(self, raw_task: dict[str, Any], ctx: RunContext) -> Envelope | None:
         if ctx.request.mode != "ONLINE":
@@ -73,6 +226,8 @@ class ProductDiscoverySpecialist(BaseSpecialist):
         return task
 
     async def post_core(self, tool: str, outcome: CoreOutcome, ctx: RunContext) -> CoreOutcome:
+        if outcome.budget_exhausted:
+            return outcome
         clauses = [
             finding
             for finding in outcome.findings
@@ -109,7 +264,7 @@ class ProductDiscoverySpecialist(BaseSpecialist):
         elif not any(item.blocking for item in outcome.open_items) and (
             not outcome.findings
             or (
-                isinstance(outcome.data, FindAlternativesTask)
+                isinstance(outcome.data, FindAlternativesTask | CompareCandidatesTask)
                 and not any(
                     item.type == "product_discovery.candidate_product" for item in outcome.findings
                 )
@@ -126,7 +281,7 @@ class ProductDiscoverySpecialist(BaseSpecialist):
                     ),
                 )
             )
-        elif isinstance(outcome.data, FindAlternativesTask):
+        elif isinstance(outcome.data, FindAlternativesTask | CompareCandidatesTask):
             outcome.gates.append(GateEffect("PD-H1", "partial"))
         elif isinstance(outcome.data, ResolveProductTask) and len(outcome.findings) < len(
             outcome.data.mentions
@@ -173,3 +328,15 @@ class ProductDiscoverySpecialist(BaseSpecialist):
             if maker_handoff is not None:
                 outcome.handoff_requests.append(maker_handoff)
         return super().assemble(tool, outcome, ctx)
+
+
+for _phase in ("core", "compare"):
+    register_agent_spec(
+        "product_discovery",
+        AgentSpec(
+            role=RoleAlias.MID,
+            claim_role=RoleAlias.SMALL,
+            prompts=PD_PROMPTS,
+        ),
+        phase=_phase,
+    )

@@ -1,0 +1,65 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "address_text": {
+      "default": "",
+      "title": "Address Text",
+      "type": "string"
+    },
+    "candidate_id": {
+      "default": "",
+      "title": "Candidate Id",
+      "type": "string"
+    },
+    "claimed_role": {
+      "default": "",
+      "title": "Claimed Role",
+      "type": "string"
+    },
+    "evidence_candidate_id": {
+      "maxLength": 120,
+      "minLength": 1,
+      "title": "Evidence Candidate Id",
+      "type": "string"
+    },
+    "identifier_jurisdiction": {
+      "default": "",
+      "title": "Identifier Jurisdiction",
+      "type": "string"
+    },
+    "identifier_scheme": {
+      "default": "",
+      "title": "Identifier Scheme",
+      "type": "string"
+    },
+    "identifier_value": {
+      "default": "",
+      "title": "Identifier Value",
+      "type": "string"
+    },
+    "quote_end": {
+      "exclusiveMinimum": 0,
+      "title": "Quote End",
+      "type": "integer"
+    },
+    "quote_start": {
+      "minimum": 0,
+      "title": "Quote Start",
+      "type": "integer"
+    },
+    "surface_name": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Surface Name",
+      "type": "string"
+    }
+  },
+  "required": [
+    "surface_name",
+    "evidence_candidate_id",
+    "quote_start",
+    "quote_end"
+  ],
+  "title": "_ProposeCandidateFlatArgs",
+  "type": "object"
+}
