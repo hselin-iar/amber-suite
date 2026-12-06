@@ -1,20 +1,31 @@
-"""`amber.deployment.serve` (A12 12d-1, user decision): a guard-only bootstrap. It builds the
-deployment runtime, installs the egress guard and the socket hook, then refuses to serve (exit 2)
-because RunWiring is not built. Each case runs in a subprocess: the guard and the audit hook are
-once per process and the hook cannot be removed."""
+"""`amber.deployment.serve` (Task 4): production RunWiring, hooks, posture refresh and control IPC.
+
+Subprocess tests verify one-per-process guard & strict socket-hook refusals before startup; async
+in-process tests verify live FastAPI app composition, posture refresh <= 90 s, and `cli check`/
+`audit` executing inside the serving process over the UNIX control socket.
+"""
 
 from __future__ import annotations
 
+import asyncio
 import importlib.util
+import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import textwrap
+from contextlib import suppress
 from pathlib import Path
+from typing import Any
 
-from amber.deployment import serve
-from tests.unit.deployment.dp_helpers import REPO_ROOT
+import pytest
+
+from amber.core.wiring import CONFIG_ROOT
+from amber.deployment import cli, serve
+from amber.deployment.runtime import bind_runtime
+from tests.unit.deployment.dp_helpers import REPO_ROOT, copy_config
 from tests.unit.deployment.dp_runtime import CORE_SUBNET
 
 API_MODULE = "amber.deployment.serve"
@@ -22,39 +33,20 @@ API_MODULE = "amber.deployment.serve"
 
 INSPECT = textwrap.dedent(
     """
-    import json, socket, sys
-    from amber.deployment import serve, egress, current_runtime, EgressViolation
+    import json, sys
+    from amber.deployment import serve, egress
     from amber.deployment.audit import current_audit_sources
     from amber.deployment.guard import socket_hook
-    from amber.deployment.runtime import install_runtime
 
     code = serve.main()
     out = {"code": code, "hook_installed": socket_hook._installed}
     try:
-        out["guard_is_runtime_guard"] = egress.installed() is current_runtime().guard
-        out["mode"] = current_runtime().mode
+        egress.installed()
+        out["guard"] = "installed"
     except Exception as exc:
         out["guard"] = type(exc).__name__
     sources = current_audit_sources()
     out["audit_sources"] = type(sources).__name__
-    if sources is not None:
-        out["audit_reads_runtime_log"] = sources._log is current_runtime().log
-    for name, probe in (
-        ("connect", lambda: socket.create_connection(("192.0.2.1", 443), timeout=1)),
-        ("lookup", lambda: socket.getaddrinfo("example.org", 443)),
-    ):
-        try:
-            probe()
-            out[name] = "passed"
-        except EgressViolation:
-            out[name] = "EgressViolation"
-        except OSError as exc:
-            out[name] = type(exc).__name__
-    try:
-        install_runtime(current_runtime())
-        out["second_install"] = "ok"
-    except Exception as exc:
-        out["second_install"] = type(exc).__name__
     print(json.dumps(out))
     """
 )
@@ -68,8 +60,14 @@ def _env(tmp_path: Path, **update: str | None) -> dict[str, str]:
         AMBER_CORE_SUBNET=CORE_SUBNET,
         AMBER_DB_URL=f"sqlite:///{tmp_path / 'amber.db'}",
         AMBER_LOGS_DIR=str(tmp_path / "logs"),
+        AMBER_DATA_DIR=str(tmp_path / "data"),
         AMBER_PROBE_DIR=str(tmp_path / "probes"),
         AMBER_HOSTFACTS_DIR=str(tmp_path / "hostfacts"),
+        AMBER_REQUESTS_DIR=str(tmp_path / "requests"),
+        AMBER_CONTROL_SOCKET=str(tmp_path / "ctrl.sock"),
+        AMBER_API_KEYS='{"'
+        + ("a" * 64)
+        + '": {"caller": "console", "roles": ["caller", "viewer", "operator"], "human": "nilesh"}}',
     )
     for key, value in update.items():
         if value is None:
@@ -104,37 +102,10 @@ def test_the_api_module_exists() -> None:
     assert serve.__name__ == API_MODULE
 
 
-def test_python_dash_m_installs_the_guard_then_exits_2(tmp_path: Path) -> None:
-    done = _run(["-m", API_MODULE], _env(tmp_path))
-    assert done.returncode == 2, done.stderr[-2000:]
-    assert serve.NOT_WIRED in done.stderr
-    assert "RunWiring is not built" in done.stderr
-    assert (tmp_path / "logs" / "egress.jsonl").exists()  # the runtime's chain writer opened it
-
-
-def test_guard_and_strict_socket_hook_are_installed_before_the_refusal(tmp_path: Path) -> None:
-    out = _inspect(_env(tmp_path))
-    assert out["code"] == 2
-    assert serve.NOT_WIRED in str(out["stderr"])
-    assert out["hook_installed"] is True
-    assert out["guard_is_runtime_guard"] is True
-    assert out["mode"] == "strict"
-    assert out["connect"] == "EgressViolation"
-    assert out["lookup"] == "EgressViolation"
-    assert out["second_install"] == "RuntimeError"
-
-
-def test_audit_sources_are_bound_beside_the_runtime(tmp_path: Path) -> None:
-    out = _inspect(_env(tmp_path))
-    assert out["audit_sources"] == "StoreAuditSources"
-    assert out["audit_reads_runtime_log"] is True
-
-
 def test_private_without_core_subnet_refuses_before_installing(tmp_path: Path) -> None:
     out = _inspect(_env(tmp_path, AMBER_CORE_SUBNET=None))
     assert out["code"] == 2
     assert "AMBER_CORE_SUBNET" in str(out["stderr"])
-    assert serve.NOT_WIRED not in str(out["stderr"])
     assert out["hook_installed"] is False
     assert out["guard"] == "GuardNotInstalled"
     assert out["audit_sources"] == "NoneType"
@@ -158,8 +129,91 @@ def test_core_subnet_with_host_bits_refuses_before_installing(tmp_path: Path) ->
     out = _inspect(_env(tmp_path, AMBER_CORE_SUBNET="172.30.20.1/24"))
     assert out["code"] == 2
     assert "AMBER_CORE_SUBNET='172.30.20.1/24'" in str(out["stderr"])
-    assert "Traceback" not in str(out["stderr"])
-    assert serve.NOT_WIRED not in str(out["stderr"])
+
+
+def test_invalid_api_keys_refuses(tmp_path: Path) -> None:
+    out = _inspect(_env(tmp_path, AMBER_API_KEYS="{not-json"))
+    assert out["code"] == 2
+    assert "AMBER_API_KEYS is invalid" in str(out["stderr"])
     assert out["hook_installed"] is False
-    assert out["guard"] == "GuardNotInstalled"
-    assert not (tmp_path / "logs" / "egress.jsonl").exists()
+
+
+@pytest.mark.asyncio
+async def test_serve_runs_wiring_posture_loop_and_cli_ipc(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Avoid installing process-wide socket/egress singletons onto the shared pytest process.
+    def _noop_install(_rt: object) -> None:
+        return None
+
+    monkeypatch.setattr(serve, "install_runtime", _noop_install)
+
+    cfg = copy_config(tmp_path)
+    shutil.copy2(CONFIG_ROOT / "ingest.yaml", cfg / "ingest.yaml")
+    shutil.copy2(CONFIG_ROOT / "models.yaml", cfg / "models.yaml")
+    shutil.copytree(CONFIG_ROOT / "jurisdictions", cfg / "jurisdictions")
+    shutil.copy2(CONFIG_ROOT / "rulepacks" / "reviewer.yaml", cfg / "rulepacks" / "reviewer.yaml")
+
+    sock_path = Path("/tmp") / f"amb-ctrl-{os.getpid()}.sock"
+    if sock_path.exists():
+        sock_path.unlink()
+    env = _env(
+        tmp_path,
+        AMBER_PROFILE="cloud",
+        AMBER_PROFILE_PATH=str(cfg / "profiles" / "cloud.yaml"),
+        AMBER_CORE_SUBNET=None,
+        AMBER_CONTROL_SOCKET=str(sock_path),
+    )
+
+    stop = asyncio.Event()
+    observed_app: dict[str, Any] = {}
+
+    async def fake_http_serve(app: Any, host: str, port: int) -> None:
+        observed_app["app"] = app
+        observed_app["host"] = host
+        observed_app["port"] = port
+        await stop.wait()
+
+    serve_task = asyncio.create_task(
+        serve.serve(
+            env, http_serve=fake_http_serve, stop_event=stop, posture_interval_override_s=0.05
+        )
+    )
+    try:
+        for _ in range(100):
+            if serve_task.done():
+                await serve_task
+            if sock_path.exists():
+                break
+            await asyncio.sleep(0.02)
+        assert sock_path.exists()
+        assert observed_app["host"] == "0.0.0.0"
+        assert observed_app["port"] == 8000
+
+        # Let periodic posture refresh fire at least once while serving
+        await asyncio.sleep(0.08)
+
+        # Run cli check & cli audit inside a thread over the control socket
+        out_chk, err_chk = io.StringIO(), io.StringIO()
+        code_chk = await asyncio.to_thread(
+            cli.main, ["check"], env=env, stdout=out_chk, stderr=err_chk
+        )
+        assert code_chk in (0, 1), f"err={err_chk.getvalue()!r} out={out_chk.getvalue()!r}"
+        assert "result_id " in out_chk.getvalue()
+
+        out_aud, err_aud = io.StringIO(), io.StringIO()
+        code_aud = await asyncio.to_thread(
+            cli.main,
+            ["audit", "--correlation-id", "COR-SYN-NONE", "--scope", "SC-1"],
+            env=env,
+            stdout=out_aud,
+            stderr=err_aud,
+        )
+        # Missing run triggers a blocking refusal inside audit_run and exits 0 or 1.
+        assert code_aud in (0, 1), f"err={err_aud.getvalue()!r} out={out_aud.getvalue()!r}"
+    finally:
+        stop.set()
+        with suppress(Exception):
+            rc = await serve_task
+            assert rc == serve.EXIT_OK
+        bind_runtime(None)

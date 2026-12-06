@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+printf '%s %s\n' "$(basename "$0")" "$*" >> "$FAKE_DIR/calls.log"
+[ -n "${FAKE_GPU_ROWS+x}" ] || exit 9
+printf '%b' "$FAKE_GPU_ROWS"
