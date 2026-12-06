@@ -22,9 +22,9 @@ PAUSED_AT (per mid-flight row): A: — · B: Pre-SP10 B10 local prompts/`schemas
 - Files (B10): `src/amber/specialists/bid_leveling/prompts/{__init__.py,bl_format.v1.md,*_local.v1.md}`, `schemas/local/bid_leveling_*.json` (13 files, needs `contract-change` label), `tests/integration/{bid_leveling/test_private_mode,compliance/test_sc_private_mode,schedule_risk/test_sr_private_mode}.py`.
 
 - Done (C14 prep) Checked Track A's freeze utility and hashed nine candidate inputs from the C8 and C10 PR revisions. Recorded the synthetic C10 dev baseline.
-- In flight (C14) Final config sign-offs, Vendor Discovery Arm B, and the 15 real-public Product Discovery cases with manifest and gold-list hashes.
+- In flight (C14) Dev runner setup fixes are in #105. Two source-hashed GLEIF identity records are staged locally as Arm B candidates. Vendor Discovery Arm B, the 15 real-public Product Discovery cases, and release manifests and gold lists remain pending.
 - Next (C14) Run the integrated dev checkpoint and use `python -m amber.eval.freeze_hashes` after the relevant PRs merge and the signers approve the final inputs.
-- Open (C14) SP11 confirmation, usage and cost telemetry, and the final pre-registration lock. Nilesh runs the sealed eval in A14. Lead-time row 14 (B1, Model M, CQR) is deferred because resolved-order history is unavailable.
+- Open (C14) Sohan is keeping config sign-offs pending. Nilesh was asked in Issue #1 to name the independent Arm B labeler and Product Discovery co-signer. SP11 confirmation, usage and cost telemetry, and the final pre-registration lock remain pending. Nilesh runs the sealed eval in A14. Lead-time row 14 (B1, Model M, CQR) is deferred because resolved-order history is unavailable.
 - Files (C14 prep) Product discovery, vendor discovery, and pre-qualification specialist READMEs.
 
 NEXT SYNC POINT DUE: SP7 Generator framework and eval harness (A9). SP3, SP4 and SP5 published 1 Dec (main 2b96acb); SP2 published 29 Nov; SP1 published 28 Nov (main 11b91f3).
