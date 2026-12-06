@@ -1,0 +1,24 @@
+#!/usr/sbin/nft -f
+# Amber `edge` egress drop, nftables backend (DOC3-private_deployment §P.3.10). Used by
+# deploy/egress/edge_rule.sh when Docker runs in nftables mode (no DOCKER-USER chain): our own
+# table with a forward base chain; a drop in any base chain is final.
+# edge_rule.sh substitutes @AMBER_EDGE_SUBNET@ (a validated IPv4 CIDR) and loads the result with
+# `nft -c -f` (check) and then `nft -f`. The first two lines make a reload idempotent.
+# Differences from the DOC3 text: the LOG rule only logs (like the iptables LOG target) and the
+# second rule drops every packet, so `edge_log` counts logged packets and `edge_drop` counts every
+# dropped one (DOC3 put both rules on one counter, which cannot give log_packets).
+# [VERIFY on the pinned engine] priority `filter - 10` against Docker's own chains: edge_rule.sh
+# install prints `nft list ruleset` hooks before loading.
+
+table inet amber_edge
+delete table inet amber_edge
+
+table inet amber_edge {
+  counter edge_log { }
+  counter edge_drop { }
+  chain forward {
+    type filter hook forward priority filter - 10; policy accept;
+    ip saddr @AMBER_EDGE_SUBNET@ ct state != { established, related } limit rate 5/minute log prefix "PD_EDGE_DROP " counter name "edge_log"
+    ip saddr @AMBER_EDGE_SUBNET@ ct state != { established, related } counter name "edge_drop" drop
+  }
+}

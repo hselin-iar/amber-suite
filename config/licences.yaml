@@ -40,7 +40,7 @@ packages:
   - {name: holidays, licence: MIT, use: "Business-day validity countdown in bid_leveling/domain/validity.py"}
 
   # Generator renderers (Track A, A9): `gen` dependency group only, never in a runtime image
-  - {name: numpy, licence: BSD-3-Clause, use: "core/domain/stats bootstrap (direct dependency)"}
+  - {name: numpy, licence: BSD-3-Clause, use: "core/domain/stats bootstrap and schedule_risk domain/sra.py"}
   - {name: faker, licence: MIT, use: "generator/names.py SYN- names"}
   - {name: typst, licence: Apache-2.0, use: "generator/render typst PDFs (specs, bids, datasheets)"}
   - {name: docxtpl, licence: LGPL-2.1-only, use: "generator/render Word-origin documents (dynamic import, unmodified)"}
@@ -80,10 +80,15 @@ packages:
   - {name: typescript, licence: Apache-2.0, use: "ui dev: tsc --strict"}
   - {name: lightningcss, licence: MPL-2.0, use: "transitive dev: Vite CSS in Vitest"}
 
+  # Schedule risk runtime dependencies (Track B, B2; MPXJ per DOC4.md §4.5 default pending Nilesh)
+  - {name: networkx, licence: BSD-3-Clause, use: "schedule_risk domain/graph.py cycle detection"}
+  - {name: scipy, licence: BSD-3-Clause, use: "schedule_risk domain/lognormal.py inverse normal CDF"}
+  - {name: temurin-jre, licence: GPL-2.0-with-CPE, use: "headless JRE runtime for MPXJ"}
+
   # Private deployment images (Track A, A12 12c; DOC3-private_deployment §P.3.10-§P.3.11).
   # Image-only: none of these is a pyproject dependency.
-  - {name: mpxj, licence: LGPL-2.0-or-later, use: "api image: schedule file parsing (A-DP-3 parser folded into api); unmodified, loaded dynamically from the PyPI wheel"}
-  - {name: jpype1, licence: Apache-2.0, use: "transitive: mpxj Python-Java bridge (api image); licence read from the jpype1 1.8.1 wheel metadata"}
+  - {name: mpxj, licence: LGPL-2.0-or-later, use: "schedule_risk adapters & api image: schedule file parsing (A-DP-3 parser folded into api); unmodified, loaded dynamically via JPype"}
+  - {name: jpype1, licence: Apache-2.0, use: "schedule_risk adapters/jvm.py & api image: mpxj Python-Java bridge; licence read from the jpype1 1.8.1 wheel metadata"}
   - {name: openjdk-jre, licence: GPL-2.0-only WITH Classpath-exception-2.0, use: "api image: Java runtime for mpxj; unmodified distribution runtime, accepted by Nilesh 2026-12-04"}
   - {name: llama.cpp, licence: MIT, use: "llm image: llama-server built from a pinned tag (with llguidance)"}
   - {name: minicheck, licence: Apache-2.0, use: "checker image: MiniCheck code, pip package pinned to commit b58b9fa69acbd1015ec970fa65dd752413a053d2, wrapped by Amber's deployment/local/checker_service.py; weights listed under weights"}

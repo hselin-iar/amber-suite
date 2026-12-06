@@ -1,0 +1,29 @@
+{
+  "answerable": true,
+  "case_id": "SMK-01",
+  "doc_id": "DOC-SYN-SMK-01",
+  "doc_type": "spec",
+  "domain": "compliance",
+  "fields": [
+    {
+      "comparator": "eq",
+      "description": "Standby continuous rated electrical output in kW.",
+      "expected": {
+        "found": true,
+        "numeric_value": "2000",
+        "page": 1,
+        "quote": "Each standby diesel generator set shall deliver 2000 kW continuous standby power at 480 V, 60 Hz.",
+        "unit": "kW",
+        "value_text": "2000 kW"
+      },
+      "field": "standby_rating_kw",
+      "tolerance": "0"
+    }
+  ],
+  "pages": [
+    {
+      "page": 1,
+      "text": "SECTION 26 32 15 - SYN-DC1 STANDBY GENERATOR SPECIFICATION\n1.01 SCOPE\nThis section covers four packaged diesel generator sets for SYN-DC1.\n2.01 PERFORMANCE\nEach standby diesel generator set shall deliver 2000 kW continuous standby power at 480 V, 60 Hz."
+    }
+  ]
+}

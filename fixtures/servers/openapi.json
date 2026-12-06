@@ -1106,6 +1106,10 @@
    },
    "Health": {
     "properties": {
+     "active_runs": {
+      "title": "Active Runs",
+      "type": "integer"
+     },
      "schema_version": {
       "title": "Schema Version",
       "type": "string"
@@ -1125,7 +1129,8 @@
     "required": [
      "status",
      "schema_version",
-     "specialists"
+     "specialists",
+     "active_runs"
     ],
     "title": "Health",
     "type": "object"

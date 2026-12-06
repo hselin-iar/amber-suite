@@ -1,0 +1,114 @@
+{
+  "properties": {
+    "activity_refs": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 20,
+      "title": "Activity Refs",
+      "type": "array"
+    },
+    "activity_refs_cursor": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Activity Refs Cursor"
+    },
+    "check_id": {
+      "title": "Check Id",
+      "type": "string"
+    },
+    "count": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Count"
+    },
+    "denominator": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Denominator"
+    },
+    "flagged": {
+      "title": "Flagged",
+      "type": "boolean"
+    },
+    "metric_value": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Metric Value"
+    },
+    "result": {
+      "enum": [
+        "pass",
+        "flag",
+        "skipped"
+      ],
+      "title": "Result",
+      "type": "string"
+    },
+    "skip_reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Skip Reason"
+    },
+    "threshold": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Threshold"
+    }
+  },
+  "required": [
+    "check_id",
+    "metric_value",
+    "threshold",
+    "flagged",
+    "count",
+    "denominator",
+    "result"
+  ],
+  "title": "CheckPayload",
+  "type": "object"
+}

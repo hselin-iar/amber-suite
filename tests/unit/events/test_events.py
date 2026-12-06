@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import asyncio
 import json
+import threading
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from amber.core.contract.envelope import Access
-from amber.core.contract.events import RunEvent
+from amber.core.contract.events import EgressDecisionPayload, RunEvent
 from amber.core.contract.registries import DataClass
 from amber.core.events import (
     BlobAccessDenied,
@@ -22,7 +23,7 @@ from amber.core.events import (
     fold,
 )
 from amber.core.events.otel import OTEL_FLAG, exporter_for, genai_attributes
-from amber.core.events.sse import HEARTBEAT, resume_point, stream
+from amber.core.events.sse import BATCH_WINDOW_S, HEARTBEAT, frame, resume_point, stream
 from amber.core.store import open_store, sqlite_url
 from tests.fakes import FakeBlobStore, FakeClock
 from tests.integration.coordinator.harness import profile
@@ -105,6 +106,44 @@ async def test_store_log_takes_seq_from_the_store_writer(tmp_path: Path) -> None
         store.close()
 
 
+@pytest.mark.asyncio
+async def test_store_log_takes_writes_from_many_threads(tmp_path: Path) -> None:
+    """The egress guard emits from worker threads while the writer settles earlier writes."""
+    store = await open_store(sqlite_url(tmp_path / "amber.db"))
+    try:
+        log = StoreEventLog(store)
+        em = emitter(log)
+        errors: list[BaseException] = []
+        start = threading.Barrier(9)
+
+        def burst() -> None:
+            start.wait()
+            try:
+                for _ in range(50):
+                    em.emit("run.paused", {})
+            except BaseException as exc:
+                errors.append(exc)
+
+        def flusher() -> None:
+            start.wait()
+            try:
+                for _ in range(200):
+                    log.flush()
+            except BaseException as exc:
+                errors.append(exc)
+
+        threads = [threading.Thread(target=burst) for _ in range(8)]
+        threads.append(threading.Thread(target=flusher))
+        await asyncio.to_thread(lambda: [(t.start(), None) for t in threads])
+        await asyncio.to_thread(lambda: [t.join() for t in threads])
+        await asyncio.to_thread(log.flush)
+        assert errors == []
+        assert [e.seq for e in log.list("RUN-1")] == list(range(1, 401))
+    finally:
+        await store.stop()
+        store.close()
+
+
 # --- SSE ----------------------------------------------------------------------------------------
 
 
@@ -180,6 +219,110 @@ def test_sse_heartbeat_when_idle() -> None:
         return got
 
     assert asyncio.run(scenario()) == [HEARTBEAT, HEARTBEAT]
+
+
+def _decision(em: Emitter, seq: int) -> None:
+    em.emit(
+        "egress.decision",
+        EgressDecisionPayload(
+            destination_class="external",
+            decision="block",
+            rule_id="PD-2",
+            seq=seq,
+            row_hash=f"{seq:064x}",
+        ),
+    )
+
+
+class StepClock:
+    def __init__(self) -> None:
+        self.now = 0.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+def _writes(writes: list[str]) -> list[list[int]]:
+    return [_ids(w.split("\n\n")[:-1]) for w in writes if w != HEARTBEAT]
+
+
+def test_sse_batches_decisions_and_flushes_before_other_kinds() -> None:
+    async def scenario() -> tuple[list[str], list[RunEvent]]:
+        log = MemoryEventLog()
+        em = emitter(log)
+        clock = StepClock()
+        writes: list[str] = []
+
+        async def read() -> None:
+            async for w in stream(log, "RUN-1", heartbeat_s=5, clock=clock):
+                writes.append(w)
+
+        task = asyncio.create_task(read())
+        await asyncio.sleep(0.01)
+        for n in range(3):  # within one window
+            _decision(em, n + 1)
+        em.emit("run.paused", {})  # flushes the three first
+        _decision(em, 4)
+        await asyncio.sleep(0.01)
+        clock.now = BATCH_WINDOW_S  # the window of seq 5 is over when seq 6 arrives
+        _decision(em, 5)
+        await asyncio.sleep(0.01)
+        em.emit("run.finished", {"status": "complete"})
+        await asyncio.wait_for(task, 1)
+        return writes, log.list("RUN-1")
+
+    writes, events = asyncio.run(scenario())
+    assert _writes(writes) == [[1, 2, 3], [4], [5], [6], [7]]
+    assert writes[0].count("event: egress.decision\n") == 3
+    # every frame is byte-identical to the unbatched one: ids and wire format are unchanged
+    assert "".join(writes) == "".join(frame(e) for e in events)
+
+
+def test_sse_window_end_flushes_a_held_batch() -> None:
+    async def scenario() -> list[str]:
+        log = MemoryEventLog()
+        em = emitter(log)
+        writes: list[str] = []
+
+        async def read() -> None:
+            async for w in stream(log, "RUN-1", heartbeat_s=5, clock=StepClock()):
+                writes.append(w)
+                return
+
+        task = asyncio.create_task(read())
+        await asyncio.sleep(0.01)
+        _decision(em, 1)
+        _decision(em, 2)
+        await asyncio.wait_for(task, 1)  # no other event comes: the window's end sends them
+        return writes
+
+    assert _writes(asyncio.run(scenario())) == [[1, 2]]
+
+
+def test_sse_resume_with_batched_decisions() -> None:
+    async def scenario() -> tuple[list[str], list[RunEvent]]:
+        log = MemoryEventLog()
+        em = emitter(log)
+        em.emit("run.paused", {})
+        for n in range(3):
+            _decision(em, n + 1)
+        em.emit("run.resumed", {})
+        writes: list[str] = []
+
+        async def read() -> None:
+            after = resume_point(last_event_id="2", after_seq=None)
+            async for w in stream(log, "RUN-1", after_seq=after, heartbeat_s=5, clock=StepClock()):
+                writes.append(w)
+
+        task = asyncio.create_task(read())
+        await asyncio.sleep(0.01)
+        em.emit("run.finished", {"status": "complete"})
+        await asyncio.wait_for(task, 1)
+        return writes, log.list("RUN-1", after_seq=2)
+
+    writes, events = asyncio.run(scenario())
+    assert _writes(writes) == [[3, 4], [5], [6]]
+    assert "".join(writes) == "".join(frame(e) for e in events)
 
 
 def test_resume_point_prefers_last_event_id() -> None:

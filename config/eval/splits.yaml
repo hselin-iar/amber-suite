@@ -108,6 +108,34 @@ splits:
     - {family: prequal.narrative, seeds: "1", params: {issue: PQ-PI-NAR-02}}
     - {family: prequal.abstention, seeds: "0", params: {issue: PQ-PI-ABS-01}}
     - {family: prequal.abstention, seeds: "1", params: {issue: PQ-PI-ABS-02}}
+    - family: compliance.gen_set_submittal
+      seeds: "0-4"
+    - family: compliance.ups_submittal
+      seeds: "0-4"
+    - family: compliance.candidate_check
+      seeds: "0-4"
+    - family: compliance.requirement_build
+      seeds: "0-3"
+    - family: compliance.hero_compliance
+      seeds: "0-4"
+    - family: schedule_risk.dc_health
+      seeds: "0-4"
+    - family: schedule_risk.procurement_assess
+      seeds: "0-4"
+    - family: schedule_risk.scenarios
+      seeds: "0-3"
+    - family: bid_leveling.genset_dealer_quote
+      seeds: "0-4"
+    - family: bid_leveling.switchgear_lineup_quote
+      seeds: "0-4"
+    - family: bid_leveling.mdb_price_schedule
+      seeds: "0-3"
+    - family: bid_leveling.letter_only_quote
+      seeds: "0-3"
+    - family: bid_leveling.spreadsheet_bid_form
+      seeds: "0-3"
+    - family: bid_leveling.mixed_package
+      seeds: "0-3"
   adversarial:
     # Reviewer adversarial split (§P.10, 11): ADV-01 4, -02 3, -03 3, -04 1.
     - {family: reviewer.adversarial, seeds: "0-3", params: {issue: RV-PI-ADV-01}}
@@ -142,4 +170,19 @@ splits:
     - {family: product_discovery.ood, seeds: "0-3", params: {}}
     - {family: vendor_discovery.ood, seeds: "0-5", params: {}}
     - {family: prequal.ood, seeds: "0-9", params: {}}
+    - family: compliance.adversarial
+      seeds: "0-3"
+    - family: schedule_risk.adversarial
+      seeds: "0-3"
+    - family: bid_leveling.switchgear_lineup_quote
+      seeds: "0-3"
+      params:
+        clean_rate_pct: 0
+  ood:
+    - family: compliance.ood_layouts
+      seeds: "0-3"
+    - family: bid_leveling.mdb_price_schedule
+      seeds: "10-13"
+    - family: schedule_risk.dc_health
+      seeds: "10-13"
   sealed: []

@@ -1,0 +1,85 @@
+{
+  "$defs": {
+    "LinkBasis": {
+      "enum": [
+        "caller_supplied",
+        "activity_code_match",
+        "spec_section_match",
+        "submittal_register_ref",
+        "wbs_and_name",
+        "activity_note_ref",
+        "logic_neighbour",
+        "name_similarity_only",
+        "model_inference"
+      ],
+      "title": "LinkBasis",
+      "type": "string"
+    },
+    "LinkCandidate": {
+      "properties": {
+        "activity_ref": {
+          "title": "Activity Ref",
+          "type": "string"
+        },
+        "basis": {
+          "$ref": "#/$defs/LinkBasis"
+        },
+        "score": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Score"
+        }
+      },
+      "required": [
+        "activity_ref",
+        "score",
+        "basis"
+      ],
+      "title": "LinkCandidate",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "candidates": {
+      "items": {
+        "$ref": "#/$defs/LinkCandidate"
+      },
+      "maxItems": 5,
+      "title": "Candidates",
+      "type": "array"
+    },
+    "chain_stage": {
+      "const": "DELIVER",
+      "default": "DELIVER",
+      "title": "Chain Stage",
+      "type": "string"
+    },
+    "item_id": {
+      "title": "Item Id",
+      "type": "string"
+    },
+    "reason": {
+      "enum": [
+        "no_match",
+        "constraint_only",
+        "loe_or_summary_only",
+        "no_linking_text",
+        "ambiguous_equal"
+      ],
+      "title": "Reason",
+      "type": "string"
+    }
+  },
+  "required": [
+    "item_id",
+    "reason"
+  ],
+  "title": "ItemUnlinkedPayload",
+  "type": "object"
+}

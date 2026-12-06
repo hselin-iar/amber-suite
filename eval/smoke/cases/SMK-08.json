@@ -1,0 +1,29 @@
+{
+  "answerable": false,
+  "case_id": "SMK-08",
+  "doc_id": "DOC-SYN-SMK-08",
+  "doc_type": "bid_form",
+  "domain": "bid_leveling",
+  "fields": [
+    {
+      "comparator": "eq",
+      "description": "Duration in months for extended engine-alternator warranty in BID-C scope.",
+      "expected": {
+        "found": false,
+        "numeric_value": null,
+        "page": null,
+        "quote": null,
+        "unit": null,
+        "value_text": null
+      },
+      "field": "bid_line_bl09_warranty_months",
+      "tolerance": "0"
+    }
+  ],
+  "pages": [
+    {
+      "page": 1,
+      "text": "SYN-BID-C CLARIFICATION EXCERPT\nLine BL-08: Standard start-up supervision (5 working days on site).\nExtended warranty duration is omitted from this technical schedule."
+    }
+  ]
+}

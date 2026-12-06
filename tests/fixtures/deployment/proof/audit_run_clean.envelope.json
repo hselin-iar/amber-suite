@@ -1,0 +1,233 @@
+{
+  "as_of": "2026-12-04",
+  "assumptions": [],
+  "checks_run": [
+    {
+      "check_id": "PD-5",
+      "location": "seq 1..2",
+      "message": "log_rows=2: chain intact",
+      "result": "pass"
+    },
+    {
+      "check_id": "JOIN-model",
+      "location": null,
+      "message": "1 rows matched by count",
+      "result": "pass"
+    },
+    {
+      "check_id": "PD-2",
+      "location": null,
+      "message": "0 undeclared, 1 blocked of 2 rows",
+      "result": "fail"
+    },
+    {
+      "check_id": "INV-4",
+      "location": null,
+      "message": "no local model failure",
+      "result": "pass"
+    },
+    {
+      "check_id": "PD-11",
+      "location": null,
+      "message": "0 canaries found",
+      "result": "pass"
+    },
+    {
+      "check_id": "PD-7",
+      "location": null,
+      "message": "0 patterns matched",
+      "result": "pass"
+    },
+    {
+      "check_id": "RT-10",
+      "location": "capture:SYN-CAP-1",
+      "message": "no non-local packet",
+      "result": "pass"
+    },
+    {
+      "check_id": "PD-8",
+      "location": null,
+      "message": "rate: 0 callers over",
+      "result": "pass"
+    },
+    {
+      "check_id": "PD-8",
+      "location": null,
+      "message": "denials: 0 callers over",
+      "result": "pass"
+    },
+    {
+      "check_id": "PD-8",
+      "location": null,
+      "message": "new_destination: under 7 days of history",
+      "result": "skipped"
+    }
+  ],
+  "correlation_id": "COR-SYN-DP-AUDIT_RUN-1",
+  "created_at": "2026-12-04T12:00:01Z",
+  "depends_on": [
+    {
+      "content_hash": "55b85e6b60b1da69d061fd7d6c99c424a180baf5e1315a6e29ae3ef4039007aa",
+      "kind": "config",
+      "ref_id": "rulepack:deployment",
+      "version": "dp-0.1"
+    },
+    {
+      "content_hash": "04bdf7f2b274f7d436543716bd26bdae1d039d4f17a937852f74c837b3efe902",
+      "kind": "config",
+      "ref_id": "jurisdiction:private_us_conservative",
+      "version": "1"
+    },
+    {
+      "content_hash": "sha256:d63f59a48178837996d8d0a679eb18b78de560db90cb04f7153448cd0db4f3d2",
+      "kind": "result",
+      "ref_id": "egresslog:corr:COR-SYN-DC1-RUN-7",
+      "version": null
+    },
+    {
+      "content_hash": "sha256:32f5cbdafb5258c25aed1e9925cb5804641129f67087af631cdeb46acc445cb0",
+      "kind": "config",
+      "ref_id": "canaries:SYN-CANARY-dc1",
+      "version": null
+    },
+    {
+      "content_hash": "sha256:37827ea04312bd1aee93481770ea37a8c192921a152c71c487773425b0b2440c",
+      "kind": "config",
+      "ref_id": "secret_patterns",
+      "version": "syn-1"
+    },
+    {
+      "content_hash": "sha256:0ded977fb99450ff41580d4c26b0863db03f41b77da78b14298e38c6013f76e4",
+      "kind": "result",
+      "ref_id": "capture:CAP-SYN-DRYRUN",
+      "version": null
+    }
+  ],
+  "errors": [],
+  "evidence": [
+    {
+      "claim_supported": null,
+      "content_hash": "65ddfd9f6d86f542e6949115345acd0bb735b05eabbb4c5e3aa98ad899a6f5a6",
+      "data_class": "system",
+      "document_id": "SYS-JO3YUBGOWPWW6MW6E5GXQSU66E",
+      "document_version_hash": "sha256:65ddfd9f6d86f542e6949115345acd0bb735b05eabbb4c5e3aa98ad899a6f5a6",
+      "evidence_id": "E-WKTF3SDL5QX2UQMSNFUW2RSGEH",
+      "fetch_receipt_id": null,
+      "locator": {
+        "bbox": null,
+        "char_span": null,
+        "col": null,
+        "page": 1,
+        "row": 2,
+        "table_id": "egress_log"
+      },
+      "normalized": null,
+      "quote": "egress_blocked run=corr:COR-SYN-DC1-RUN-7 decision=block rule=PD-2 caller=vendor_discovery kind=fetch destination=registry.example.invalid:443 calls_blocked=1 first_seq=2 last_seq=2",
+      "retrieved_at": null,
+      "side": "computed",
+      "tier": "system_log",
+      "url": null,
+      "verified": true,
+      "verifier_log": null
+    }
+  ],
+  "findings": [
+    {
+      "check_status": null,
+      "confidence": {
+        "band": "high",
+        "calibration": "uncalibrated",
+        "interval": null,
+        "kind": "extraction",
+        "method": "deterministic_log_count",
+        "value": null
+      },
+      "dispute_state": "none",
+      "evidence_ids": [
+        "E-WKTF3SDL5QX2UQMSNFUW2RSGEH"
+      ],
+      "finding_id": "F-76HN7AUACEXYNV2BKS6K2SWBDG",
+      "freshness": "fresh",
+      "payload": {
+        "call_kind": "fetch",
+        "caller": "vendor_discovery",
+        "calls_blocked": 1,
+        "counts_by_reason": {
+          "NOT_ON_ALLOWLIST": 1
+        },
+        "counts_by_rule": {
+          "PD-2": 1
+        },
+        "destination": "registry.example.invalid:443",
+        "destination_class": "external",
+        "first_seq": 2,
+        "last_seq": 2,
+        "profile_hash": "sha256:5c14d2ba8285b82385141f15b638d8496d20f1a35a38a85f5f52ce4e7314ac43",
+        "profile_id": "private",
+        "run_key": "corr:COR-SYN-DC1-RUN-7"
+      },
+      "reviewer_role": "it_security_owner",
+      "severity": "review",
+      "statement": "1 outbound fetch call(s) from vendor_discovery to registry.example.invalid:443 blocked (PD-2).",
+      "subject_key": "SK-VJBMAKXKI6QIBDOAB7JJJOXVKM",
+      "target_finding_ids": [],
+      "type": "egress_blocked",
+      "values": [
+        {
+          "as_of": null,
+          "evidence_ids": [
+            "E-WKTF3SDL5QX2UQMSNFUW2RSGEH"
+          ],
+          "field": "calls_blocked",
+          "status": "ok",
+          "unit": null,
+          "value": 1
+        }
+      ]
+    }
+  ],
+  "handoff_requests": [],
+  "model_runtime": {
+    "location": "LOCAL",
+    "model": "none",
+    "provider": "none",
+    "version": "n/a"
+  },
+  "next_cursor": null,
+  "open_items": [],
+  "request_id": "REQ-SYN-DP-AUDIT_RUN-1",
+  "result_id": "R-KVOXYFUP3GUY65CGPZCGK5PQ7I",
+  "review": {
+    "decision_ref": null,
+    "reason_codes": [],
+    "reviewer_role": null,
+    "status": "NOT_REQUIRED"
+  },
+  "run": {
+    "budget_used": {
+      "cost": "0",
+      "tokens": 0,
+      "tools": 0,
+      "wall_ms": 0
+    },
+    "capability_downgrade": false,
+    "cost_estimate": null,
+    "duration_ms": 0,
+    "egress_log_ref": null,
+    "mode": "pipeline",
+    "profile_hash": "sha256:5c14d2ba8285b82385141f15b638d8496d20f1a35a38a85f5f52ce4e7314ac43",
+    "prompt_version": "n/a",
+    "reviewer_same_family": false,
+    "rule_pack_version": "PD-1.1+55b85e6b",
+    "run_id": "RUN-SYN-DP-AUDIT_RUN-1",
+    "weights_sha256": null
+  },
+  "schema_version": "1.0.0",
+  "specialist": {
+    "id": "private_deployment",
+    "version": "1.0.0"
+  },
+  "status": "complete",
+  "summary": "Run corr:COR-SYN-DC1-RUN-7 made 2 gated calls; 0 external, 1 blocked. Log chain intact.",
+  "valid_until": null
+}

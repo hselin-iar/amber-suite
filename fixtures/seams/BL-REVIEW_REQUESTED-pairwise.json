@@ -1,0 +1,28 @@
+{
+  "target_specialist": "reviewer_challenger",
+  "tool": "reviewer.challenge_pairwise",
+  "task": {
+    "round_no": 1,
+    "comparison_finding_id": "F-BL-ORD",
+    "left_ref": {
+      "finding_id": "F-BL-RNG-A",
+      "evidence_ids": []
+    },
+    "right_ref": {
+      "finding_id": "F-BL-RNG-B",
+      "evidence_ids": []
+    },
+    "question": "same_scope",
+    "trials_per_order": 1,
+    "trigger_codes": [
+      "TR-4"
+    ]
+  },
+  "reason_code": "REVIEW_REQUESTED",
+  "finding_ids": [
+    "F-BL-ORD",
+    "F-BL-RNG-A",
+    "F-BL-RNG-B"
+  ],
+  "mode": "same_run"
+}
