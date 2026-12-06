@@ -358,7 +358,7 @@ async def _snapshot_pages(
         if offline and (capture is None or capture.url != hit.url):
             continue
         result = await fetch.fetch(
-            FetchTarget(snapshot_page_id=hit.snapshot_page_id), purpose="verify_candidate"
+            FetchTarget(snapshot_page_id=hit.snapshot_page_id), purpose="fetch.verify_candidate"
         )
         if not isinstance(result, FetchedPage):
             continue

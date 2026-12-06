@@ -47,7 +47,7 @@ def test_fakes_behave() -> None:
     assert ref.data_class == "price"
 
     page = asyncio.run(
-        FakeFetchProvider().fetch("https://example.test", purpose="verify_candidate")
+        FakeFetchProvider().fetch("https://example.test", purpose="fetch.verify_candidate")
     )
     assert page.http_status == 404
     registry = FakeRegistrySource(rows=[{"model": "G-2000", "maker": "m"}, {"model": "X"}])
