@@ -1,0 +1,86 @@
+{
+  "$defs": {
+    "MitigationCode": {
+      "enum": [
+        "EARLY_SUBMITTAL",
+        "PARALLEL_REVIEW_REQUEST",
+        "EARLY_RELEASE_LONG_LEAD",
+        "EXPEDITE_FABRICATION",
+        "EXPEDITED_FREIGHT",
+        "ALTERNATE_SOURCE",
+        "ALTERNATE_PRODUCT",
+        "RESEQUENCE_DOWNSTREAM",
+        "TEMPORARY_POWER_OR_RENTAL",
+        "SPLIT_DELIVERY",
+        "ACCEPT_RISK_WITH_DECISION_DATE"
+      ],
+      "title": "MitigationCode",
+      "type": "string"
+    }
+  },
+  "properties": {
+    "expected_effect_working_days": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Expected Effect Working Days"
+    },
+    "item_id": {
+      "title": "Item Id",
+      "type": "string"
+    },
+    "option_code": {
+      "$ref": "#/$defs/MitigationCode"
+    },
+    "owner_role": {
+      "title": "Owner Role",
+      "type": "string"
+    },
+    "requires_compliance_check": {
+      "title": "Requires Compliance Check",
+      "type": "boolean"
+    },
+    "requires_human_decision": {
+      "const": true,
+      "default": true,
+      "title": "Requires Human Decision",
+      "type": "boolean"
+    },
+    "tradeoffs": {
+      "items": {
+        "maxLength": 200,
+        "type": "string"
+      },
+      "maxItems": 3,
+      "title": "Tradeoffs",
+      "type": "array"
+    },
+    "what_if_computation_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "What If Computation Id"
+    }
+  },
+  "required": [
+    "item_id",
+    "option_code",
+    "tradeoffs",
+    "owner_role",
+    "requires_compliance_check"
+  ],
+  "title": "MitigationOptionPayload",
+  "type": "object"
+}

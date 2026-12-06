@@ -1,0 +1,61 @@
+{
+  "properties": {
+    "calendar": {
+      "enum": [
+        "CALENDAR_DAYS",
+        "WORKING_DAYS"
+      ],
+      "title": "Calendar",
+      "type": "string"
+    },
+    "calendar_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Calendar Id"
+    },
+    "end_event": {
+      "enum": [
+        "RFQ_ISSUED",
+        "QUOTE_RECEIVED",
+        "SUBMITTAL_APPROVED",
+        "PO_PLACED",
+        "RELEASED_TO_PRODUCTION",
+        "READY_TO_SHIP",
+        "SHIPPED",
+        "DELIVERED_TO_SITE",
+        "ACCEPTED"
+      ],
+      "title": "End Event",
+      "type": "string"
+    },
+    "start_event": {
+      "enum": [
+        "RFQ_ISSUED",
+        "QUOTE_RECEIVED",
+        "SUBMITTAL_APPROVED",
+        "PO_PLACED",
+        "RELEASED_TO_PRODUCTION",
+        "READY_TO_SHIP",
+        "SHIPPED",
+        "DELIVERED_TO_SITE",
+        "ACCEPTED"
+      ],
+      "title": "Start Event",
+      "type": "string"
+    }
+  },
+  "required": [
+    "start_event",
+    "end_event",
+    "calendar"
+  ],
+  "title": "MilestonePairView",
+  "type": "object"
+}

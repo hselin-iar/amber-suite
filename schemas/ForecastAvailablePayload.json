@@ -1,0 +1,270 @@
+{
+  "$defs": {
+    "MilestonePairView": {
+      "properties": {
+        "calendar": {
+          "enum": [
+            "CALENDAR_DAYS",
+            "WORKING_DAYS"
+          ],
+          "title": "Calendar",
+          "type": "string"
+        },
+        "calendar_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Calendar Id"
+        },
+        "end_event": {
+          "enum": [
+            "RFQ_ISSUED",
+            "QUOTE_RECEIVED",
+            "SUBMITTAL_APPROVED",
+            "PO_PLACED",
+            "RELEASED_TO_PRODUCTION",
+            "READY_TO_SHIP",
+            "SHIPPED",
+            "DELIVERED_TO_SITE",
+            "ACCEPTED"
+          ],
+          "title": "End Event",
+          "type": "string"
+        },
+        "start_event": {
+          "enum": [
+            "RFQ_ISSUED",
+            "QUOTE_RECEIVED",
+            "SUBMITTAL_APPROVED",
+            "PO_PLACED",
+            "RELEASED_TO_PRODUCTION",
+            "READY_TO_SHIP",
+            "SHIPPED",
+            "DELIVERED_TO_SITE",
+            "ACCEPTED"
+          ],
+          "title": "Start Event",
+          "type": "string"
+        }
+      },
+      "required": [
+        "start_event",
+        "end_event",
+        "calendar"
+      ],
+      "title": "MilestonePairView",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "basis": {
+      "enum": [
+        "lead_time",
+        "bid_claim",
+        "po_log",
+        "schedule_only",
+        "human_range"
+      ],
+      "title": "Basis",
+      "type": "string"
+    },
+    "clock_start_used": {
+      "anyOf": [
+        {
+          "enum": [
+            "RFQ_ISSUED",
+            "QUOTE_RECEIVED",
+            "SUBMITTAL_APPROVED",
+            "PO_PLACED",
+            "RELEASED_TO_PRODUCTION",
+            "READY_TO_SHIP",
+            "SHIPPED",
+            "DELIVERED_TO_SITE",
+            "ACCEPTED"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "UNKNOWN",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Clock Start Used"
+    },
+    "column_basis": {
+      "default": "percentile",
+      "enum": [
+        "percentile",
+        "claim_range"
+      ],
+      "title": "Column Basis",
+      "type": "string"
+    },
+    "commitment_status": {
+      "const": "prediction_not_commitment",
+      "default": "prediction_not_commitment",
+      "title": "Commitment Status",
+      "type": "string"
+    },
+    "deterministic": {
+      "default": false,
+      "title": "Deterministic",
+      "type": "boolean"
+    },
+    "extra_cycle_calendar_days": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Extra Cycle Calendar Days"
+    },
+    "item_id": {
+      "title": "Item Id",
+      "type": "string"
+    },
+    "lead_time_result_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Lead Time Result Id"
+    },
+    "milestone_pair": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/MilestonePairView"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "p10_date": {
+      "anyOf": [
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "P10 Date"
+    },
+    "p10_days": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "P10 Days"
+    },
+    "p50_date": {
+      "format": "date",
+      "title": "P50 Date",
+      "type": "string"
+    },
+    "p50_days": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "P50 Days"
+    },
+    "p80_date": {
+      "format": "date",
+      "title": "P80 Date",
+      "type": "string"
+    },
+    "p80_days": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "P80 Days"
+    },
+    "rr_basis": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Rr Basis"
+    },
+    "rr_probability": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Rr Probability"
+    },
+    "scenario_label": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Scenario Label"
+    }
+  },
+  "required": [
+    "item_id",
+    "p50_date",
+    "p80_date",
+    "basis"
+  ],
+  "title": "ForecastAvailablePayload",
+  "type": "object"
+}
