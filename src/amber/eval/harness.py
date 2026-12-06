@@ -22,6 +22,7 @@ from typing import Any, Protocol
 
 from amber.core.contract.envelope import Envelope
 from amber.core.contract.registries import ErrorCode
+from amber.core.llm.quota import watch_quota
 from amber.eval import reextract, scorers
 from amber.eval.ablations import RunConfig
 from amber.eval.results import (
@@ -171,7 +172,15 @@ def _dump(model: Any) -> str:
 
 
 class QuotaPaused(RuntimeError):
-    """Raised when a checkpointed dev run hits a retryable model/quota interruption."""
+    """Raised when a dev run hits a provider quota or a retryable model interruption.
+
+    Raised before the repeat is scored or checkpointed, so the pause is never recorded as a
+    result. `retry_after_s` is the provider's own hint when it gave one.
+    """
+
+    def __init__(self, message: str, *, retry_after_s: float | None = None) -> None:
+        super().__init__(message)
+        self.retry_after_s = retry_after_s
 
 
 _QUOTA_TOKENS = ("http 429", "quota", "rate limit", "rate_limit", "resource exhausted")
@@ -269,7 +278,17 @@ async def run_eval(
                 ):
                     raise ValueError(f"Invalid dev checkpoint row: {case.case_id} repeat {repeat}")
             else:
-                output = await runner(case, config, repeat)
+                with watch_quota() as quota_hits:
+                    output = await runner(case, config, repeat)
+                if quota_hits:
+                    # The adapter saw a provider 429 even if the specialist swallowed it into an
+                    # ordinary envelope: an exact signal, with or without a checkpoint.
+                    waits = [h.retry_after_s for h in quota_hits if h.retry_after_s is not None]
+                    raise QuotaPaused(
+                        f"{case.case_id} repeat {repeat} paused on provider quota "
+                        f"({len(quota_hits)} refused call(s))",
+                        retry_after_s=max(waits) if waits else None,
+                    )
                 if checkpoint is not None:
                     interrupted = _quota_interruption(output.envelope)
                     if interrupted is not None:
