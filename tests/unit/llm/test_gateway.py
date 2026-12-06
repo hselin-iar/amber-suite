@@ -323,3 +323,37 @@ def test_repo_models_yaml_loads_with_cloud_and_hybrid_blocks() -> None:
         assert "checker" not in aliases  # changes only through the SP10 smoke decision
         gateway = LLMGateway(models, profile)
         assert gateway.reviewer_same_family is False
+
+
+@pytest.mark.asyncio
+async def test_observer_sees_each_answered_call_with_its_run_and_entry() -> None:
+    server = FakeOpenAIServer().script(Reply(content="a"), Reply(status=500))
+    checker = FakeChecker()
+    seen: list[tuple[str, str]] = []
+    models = standard_models()
+    gateway, _ = make_gateway(
+        models,
+        "cloud",
+        server,
+        checker=checker,
+        on_use=lambda run_id, entry: seen.append((run_id, entry.alias.value)),
+    )
+    ctx = FakeCtx()
+    await gateway.chat("small", [{"role": "user", "content": "q"}], ctx=ctx)
+    with pytest.raises(ModelUnavailable):
+        await gateway.chat("mid", [{"role": "user", "content": "q"}], ctx=ctx)
+    assert seen == [(ctx.run_id, "small")]
+
+
+@pytest.mark.asyncio
+async def test_observer_sees_a_checker_call() -> None:
+    seen: list[str] = []
+    gateway, _ = make_gateway(
+        standard_models(),
+        "cloud",
+        FakeOpenAIServer(),
+        checker=FakeChecker(),
+        on_use=lambda _run, entry: seen.append(entry.alias.value),
+    )
+    await gateway.check("claim", "evidence", ctx=FakeCtx())
+    assert seen == ["checker"]

@@ -59,6 +59,8 @@ class Health(BaseModel):
     status: str
     schema_version: str
     specialists: list[str]
+    active_runs: int
+    """Runs not finished yet; a host profile switch waits for 0 (DOC3-private_deployment)."""
 
 
 class ProfileInfo(BaseModel):
@@ -271,6 +273,7 @@ def create_app(
             status="ok",
             schema_version=SCHEMA_VERSION,
             specialists=sorted(coordinator.registry),
+            active_runs=coordinator.active_runs,
         )
 
     return app
