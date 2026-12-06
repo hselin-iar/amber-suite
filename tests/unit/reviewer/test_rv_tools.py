@@ -63,7 +63,7 @@ def _session(
 
 def _ctx(tools: int = 20) -> RunContext:
     evidence_ledger({})  # what a runner binds for each unit
-    llm = LLMGateway(load_models(CONFIG_ROOT / "models.yaml"), "cloud")
+    llm = LLMGateway(load_models(CONFIG_ROOT / "models.yaml"), "cloud", environ={})
     return make_ctx(
         EvidenceFindings(),
         {"target_finding_ids": [TARGET]},

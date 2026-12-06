@@ -188,7 +188,7 @@ ALLOWLIST: list[dict[str, Any]] = [
     {
         "entry_id": "byok-primary",
         "kind": "model",
-        "host": "tbd-primary.invalid",
+        "host": "api.anthropic.com",
         "port": 443,
         "path_prefix": "/v1",
         "max_class": "internal",
@@ -432,9 +432,9 @@ def intent(**overrides: Any) -> CallIntent:
 def external(**overrides: Any) -> CallIntent:
     """A cloud chat call to byok-primary (hybrid/cloud profiles, alias mid)."""
     data: dict[str, Any] = {
-        "destination": "tbd-primary.invalid:443",
+        "destination": "api.anthropic.com:443",
         "path": "/v1/chat/completions",
-        "model_id": "TBD-mid",
+        "model_id": "claude-sonnet-5-5",
         "role_alias": "mid",
         "field_paths": ["item.qty"],
     }

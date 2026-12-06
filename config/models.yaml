@@ -14,14 +14,14 @@
 version: 1
 
 capabilities:
-  byok:tbd_primary:
-    json_schema: true
+  byok:anthropic:
+    json_schema: false    # Anthropic's OpenAI-compatible endpoint does not enforce json_schema: the gateway asks for json_object and repairs
     tools: true
     logprobs: false
     vision: true
     max_context: 128000
     reasoning: false
-    basis: "no_public_default: placeholder until Nilesh picks the provider (DOC4 A5)"
+    basis: "Track A default for dev evaluation, issue #1, 2026-12-06; capabilities not yet checked against a live call"
   byok:tbd_reviewer:
     json_schema: true
     tools: true
@@ -31,39 +31,44 @@ capabilities:
     reasoning: false
     basis: "no_public_default: placeholder until Nilesh picks the provider (DOC4 A5)"
 
-costs: []  # one row per chosen model_id, with Sohan's cost limits in mind (DOC4 A5)
+costs: []  # no prices recorded yet (no estimate is made without a row); one row per chosen model_id, with Sohan's cost limits in mind (DOC4 A5)
 
 profiles:
   # --- cloud (Track A, A5) -------------------------------------------------------------------
   cloud:
     small: &tbd_small
       location: CLOUD
-      provider: byok:tbd_primary
-      base_url: https://tbd-primary.invalid/v1
+      provider: byok:anthropic
+      base_url: https://api.anthropic.com/v1
       api_key_env: AMBER_PRIMARY_API_KEY
-      model_id: TBD-small
-      family: null
+      model_id: claude-haiku-5-5
+      family: claude
       ctx_tokens: 32000
-      licence: provider-terms (TBD)
+      licence: provider-terms (Anthropic commercial terms)
       decision_ref: pending-nilesh-a5
-      basis: "no_public_default: cloud model name pending Nilesh (DOC4 A5 YOUR JOB)"
+      basis: "Track A default for dev evaluation, issue #1, 2026-12-06; endpoint approval and prices still pending"
     mid: &tbd_mid
       <<: *tbd_small
-      model_id: TBD-mid
+      model_id: claude-sonnet-5-5
     strong: &tbd_strong
       <<: *tbd_small
-      model_id: TBD-strong
+      model_id: claude-sonnet-5-5
       ctx_tokens: 128000
+    # reviewer stays a placeholder: it must differ from strong in provider or family (§3.7
+    # invariant 4), so it needs a second provider that a person picks.
     reviewer: &tbd_reviewer
       <<: *tbd_small
       provider: byok:tbd_reviewer
       base_url: https://tbd-reviewer.invalid/v1
       api_key_env: AMBER_REVIEWER_API_KEY
       model_id: TBD-reviewer
+      family: null
       ctx_tokens: 128000
+      licence: provider-terms (TBD)
+      basis: "no_public_default: reviewer provider pending Nilesh (DOC4 A5 YOUR JOB)"
     vlm: &tbd_vlm
       <<: *tbd_small
-      model_id: TBD-vlm
+      model_id: claude-sonnet-5-5
   # checker: no entry here; it changes only through the SP10 smoke decision (config/AGENTS.md).
 
   # --- hybrid (Track A, A5) ------------------------------------------------------------------
