@@ -314,7 +314,11 @@ async def test_smoke_dry_run_no_lock_exits_0_and_prints_shortlist(
     assert data["cases_count"] == 1
 
 
-async def test_smoke_refusals_and_darwin_live_gate(rig: Rig, tmp_path: Path) -> None:
+async def test_smoke_refusals_and_darwin_live_gate(
+    rig: Rig, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The lock/placeholder refusals below are Linux behaviour; macOS stops earlier (DEV MODE).
+    monkeypatch.setattr(cli.platform, "system", lambda: "Linux")
     proto, lock, cands = _write_smoke_fixtures(tmp_path, placeholder=True, write_lock=False)
     # Missing protocol.lock refused
     no_lock = run(
@@ -466,6 +470,7 @@ async def test_smoke_live_writes_report_and_registers_store(
 
     monkeypatch.setattr(cli, "ManagedLlmServer", _DummyServer)
     monkeypatch.setattr(cli, "run_smoke", _fake_run_smoke)
+    monkeypatch.setattr(cli.platform, "system", lambda: "Linux")  # a live run is Linux-only
 
     out_dir = tmp_path / "reports"
     out = await arun(
