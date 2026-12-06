@@ -167,7 +167,7 @@ async def arun(rig: Rig, *argv: str, stdin: str = "") -> Out:
 # --- not built / not composed ---------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("command", ["compare", "smoke", "proof"])
+@pytest.mark.parametrize("command", ["compare", "smoke"])
 async def test_a13_commands_exit_2_not_built(rig: Rig, command: str) -> None:
     out = run(rig, command)
     assert out.code == 2
@@ -197,7 +197,7 @@ async def test_usage_error_exits_2(rig: Rig) -> None:
 @pytest.mark.filterwarnings("ignore")
 def test_python_dash_m_runs() -> None:
     proc = subprocess.run(
-        [sys.executable, "-m", "amber.deployment.cli", "proof"],
+        [sys.executable, "-m", "amber.deployment.cli", "smoke"],
         capture_output=True,
         text=True,
         check=False,

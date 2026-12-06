@@ -1,0 +1,4 @@
+Dec 05 12:00:10 host kernel: systemd-journald[100]: unrelated line
+Dec 05 12:01:00 host kernel: PD_EDGE_DROP IN=br-edge OUT=eth0 SRC=172.28.0.10 DST=93.184.216.34 PROTO=TCP
+Dec 05 12:02:00 host kernel: PD_EDGE_DROP IN=br-edge OUT=eth0 SRC=172.28.0.10 DST=1.1.1.1 PROTO=UDP
+Dec 05 12:03:00 host kernel: PD_EDGE_DROP IN=br-edge OUT=eth0 SRC=172.28.0.10 DST=8.8.8.8 PROTO=UDP

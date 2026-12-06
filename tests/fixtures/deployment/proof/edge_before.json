@@ -1,0 +1,9 @@
+{
+  "ts": "2026-12-05T11:59:00Z",
+  "backend": "nftables",
+  "rule_present": true,
+  "subnet": "172.28.0.0/16",
+  "drop_packets": 2,
+  "log_packets": 2,
+  "docker_version": "27.3.1"
+}
