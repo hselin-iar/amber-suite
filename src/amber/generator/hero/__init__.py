@@ -7,9 +7,12 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from amber.generator.hero.syn_dc1_gen import (
         HERO_COMPONENTS,
+        HERO_DESCRIPTION,
+        HERO_GAPS,
         HERO_GENERATOR_VERSION,
         HERO_PACKAGE_ID,
         HERO_SEED,
+        HERO_STATUS,
         HERO_UFGS_SECTIONS,
         HeroCaseEntry,
         HeroComponentSpec,
@@ -21,9 +24,12 @@ if TYPE_CHECKING:
 
 __all__ = [
     "HERO_COMPONENTS",
+    "HERO_DESCRIPTION",
+    "HERO_GAPS",
     "HERO_GENERATOR_VERSION",
     "HERO_PACKAGE_ID",
     "HERO_SEED",
+    "HERO_STATUS",
     "HERO_UFGS_SECTIONS",
     "HeroCaseEntry",
     "HeroComponentSpec",

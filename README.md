@@ -103,7 +103,7 @@ Model assignments are configured per profile in `config/models.yaml`, `config/pr
 
 ## Hero Package (`SYN-DC1-GEN`) & Data Provenance
 
-`SYN-DC1-GEN` models **four 2,000 kW standby diesel generator sets (OFCI)** under public UFGS specifications **`26 32 15`** and **`01 33 00`**.
+`SYN-DC1-GEN` is marked **`status: partial`** in `fixtures/hero/hero_manifest.json` (with an explicit `gaps` list): it composes 5 independent per-family dev fixtures (quantity `1` per request with standalone per-family `package_id`s; `lt_f1-2026` uses `ups_static` / `263353`) targeting UFGS **`26 32 15`** and **`01 33 00`**.
 
 - **Regeneration command:**
   ```bash

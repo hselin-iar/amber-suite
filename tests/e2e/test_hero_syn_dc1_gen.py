@@ -21,9 +21,11 @@ from amber.core.specialist import SPECIALISTS, BaseSpecialist, RunContext, ToolE
 from amber.core.wiring import load_specialists
 from amber.deployment.config import load_profile_file
 from amber.generator.hero import (
+    HERO_GAPS,
     HERO_GENERATOR_VERSION,
     HERO_PACKAGE_ID,
     HERO_SEED,
+    HERO_STATUS,
     HERO_UFGS_SECTIONS,
     HeroManifest,
     generate_hero_package,
@@ -68,6 +70,12 @@ def test_hero_syn_dc1_gen_regenerates_deterministically(tmp_path: Path) -> None:
     assert _tree_hashes(run1_dir) == _tree_hashes(run2_dir)
 
     assert m1.package_id == HERO_PACKAGE_ID
+    assert m1.status == HERO_STATUS == "partial"
+    assert "four 2,000 kw standby diesel generator sets" not in m1.description.lower()
+    assert "quantity 1" in m1.description.lower()
+    assert m1.gaps == list(HERO_GAPS)
+    assert any("package_id" in gap for gap in m1.gaps)
+    assert any("quantity=1" in gap for gap in m1.gaps)
     assert m1.ufgs_sections == list(HERO_UFGS_SECTIONS)
     assert m1.provenance.synthetic is True
     assert m1.provenance.generator_version == HERO_GENERATOR_VERSION
@@ -90,6 +98,9 @@ def test_hero_syn_dc1_gen_regenerates_deterministically(tmp_path: Path) -> None:
         (HERO_FIXTURES / "hero_manifest.json").read_text(encoding="utf-8")
     )
     assert committed.package_id == HERO_PACKAGE_ID
+    assert committed.status == "partial"
+    assert committed.description == m1.description
+    assert committed.gaps == list(HERO_GAPS)
     assert len(committed.cases) == 5
     for entry in committed.cases:
         case_dir = HERO_FIXTURES / entry.dir_rel
