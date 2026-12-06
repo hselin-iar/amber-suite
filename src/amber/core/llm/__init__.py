@@ -7,7 +7,13 @@ from amber.core.llm.capabilities import Capabilities
 from amber.core.llm.checker import CheckerClient, CheckOutcome
 from amber.core.llm.cost import CostTable
 from amber.core.llm.egress_stub import StubEgressGuard
-from amber.core.llm.errors import EgressDenied, LlmError, ModelUnavailable, SchemaInvalid
+from amber.core.llm.errors import (
+    EgressDenied,
+    LlmError,
+    ModelUnavailable,
+    QuotaExceeded,
+    SchemaInvalid,
+)
 from amber.core.llm.gateway import (
     REVIEWER_SAME_FAMILY_CHECK_ID,
     ChatResult,
@@ -39,6 +45,7 @@ __all__ = [
     "ModelEntry",
     "ModelUnavailable",
     "ModelsFile",
+    "QuotaExceeded",
     "RecordingTransport",
     "ReplayMismatch",
     "ReplayTransport",

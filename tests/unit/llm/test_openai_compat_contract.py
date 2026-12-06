@@ -11,9 +11,16 @@ import pytest
 
 from amber.core.contract.events import LlmCallPayload, LlmStartedPayload
 from amber.core.contract.registries import ErrorCode
-from amber.core.llm import EgressDenied, ModelEntry, ModelUnavailable, StubEgressGuard
+from amber.core.llm import (
+    EgressDenied,
+    ModelEntry,
+    ModelUnavailable,
+    QuotaExceeded,
+    StubEgressGuard,
+)
 from amber.core.llm.egress_stub import EgressBlocked, call_context, stub_http_client_factory
 from amber.core.llm.openai_compat import OpenAICompatAdapter
+from amber.core.llm.quota import watch_quota
 from tests.unit.llm.fake_openai import FakeOpenAIServer, Reply
 from tests.unit.llm.helpers import ENV, FakeCtx, cloud, make_gateway, standard_models
 
@@ -109,6 +116,42 @@ async def test_http_errors_map_to_model_unavailable(status: int, retryable: bool
         await _complete(_adapter(server))
     assert info.value.code is ErrorCode.MODEL_UNAVAILABLE
     assert info.value.retryable is retryable
+
+
+async def test_http_429_is_a_quota_pause_with_its_retry_after() -> None:
+    server = FakeOpenAIServer().script(Reply(status=429, headers=(("Retry-After", "3600"),)))
+    with pytest.raises(QuotaExceeded) as info:
+        await _complete(_adapter(server))
+    assert isinstance(info.value, ModelUnavailable)  # same code, same handling in specialists
+    assert info.value.code is ErrorCode.MODEL_UNAVAILABLE
+    assert info.value.retryable is True
+    assert info.value.retry_after_s == 3600.0
+
+
+@pytest.mark.parametrize("header", [None, "soon", "-5"])
+async def test_http_429_without_a_usable_retry_after_has_none(header: str | None) -> None:
+    headers = (("Retry-After", header),) if header is not None else ()
+    server = FakeOpenAIServer().script(Reply(status=429, headers=headers))
+    with pytest.raises(QuotaExceeded) as info:
+        await _complete(_adapter(server))
+    assert info.value.retry_after_s is None
+
+
+@pytest.mark.parametrize("status", [401, 500, 503])
+async def test_other_http_errors_are_not_a_quota_pause(status: int) -> None:
+    server = FakeOpenAIServer().script(Reply(status=status))
+    with pytest.raises(ModelUnavailable) as info:
+        await _complete(_adapter(server))
+    assert not isinstance(info.value, QuotaExceeded)
+
+
+async def test_a_429_is_recorded_for_the_active_quota_watch_only() -> None:
+    server = FakeOpenAIServer().script(Reply(status=429), Reply(status=429))
+    with watch_quota() as hits, pytest.raises(QuotaExceeded):
+        await _complete(_adapter(server))
+    assert [h.retryable for h in hits] == [True]
+    with pytest.raises(QuotaExceeded):  # no watch active: nothing is recorded, nothing breaks
+        await _complete(_adapter(server))
 
 
 async def test_connection_refused_maps_to_model_unavailable() -> None:

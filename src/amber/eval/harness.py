@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from amber.core.contract.envelope import Envelope
+from amber.core.llm.quota import watch_quota
 from amber.eval import reextract, scorers
 from amber.eval.ablations import RunConfig
 from amber.eval.results import (
@@ -35,6 +36,7 @@ from amber.generator.case import Case, Split
 
 __all__ = [
     "EvalRun",
+    "QuotaPause",
     "RunOutput",
     "Runner",
     "eval_run_id_for",
@@ -44,6 +46,26 @@ __all__ = [
     "run_eval",
     "score_run",
 ]
+
+
+class QuotaPause(RuntimeError):
+    """The model provider refused a call for rate or quota reasons during a repeat.
+
+    Raised before that repeat is scored or checkpointed: a specialist turns the refusal into a
+    `MODEL_UNAVAILABLE` envelope, and scoring that would record the provider's pause as a result.
+    Rows already checkpointed stay valid; run the same command again after `retry_after_s` (when
+    the provider gave one) and the run resumes at this repeat.
+    """
+
+    def __init__(self, case_id: str, repeat: int, hits: int, retry_after_s: float | None) -> None:
+        super().__init__(
+            f"provider quota pause at {case_id} repeat {repeat} ({hits} refused call(s)); "
+            + (f"retry after {retry_after_s:.0f}s" if retry_after_s is not None else "retry later")
+        )
+        self.case_id = case_id
+        self.repeat = repeat
+        self.hits = hits
+        self.retry_after_s = retry_after_s
 
 
 @dataclass(frozen=True)
@@ -245,7 +267,13 @@ async def run_eval(
                 ):
                     raise ValueError(f"Invalid dev checkpoint row: {case.case_id} repeat {repeat}")
             else:
-                output = await runner(case, config, repeat)
+                with watch_quota() as quota_hits:
+                    output = await runner(case, config, repeat)
+                if quota_hits:
+                    waits = [h.retry_after_s for h in quota_hits if h.retry_after_s is not None]
+                    raise QuotaPause(
+                        case.case_id, repeat, len(quota_hits), max(waits) if waits else None
+                    )
                 row = score_run(case, output, eval_run_id=eval_run_id, repeat=repeat)
                 if path is not None:
                     if row.profile_hash != expected_profile_hash:
