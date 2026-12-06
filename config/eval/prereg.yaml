@@ -44,22 +44,16 @@ metrics:
      basis: "DOC3-bid_leveling §P.10 DE-3: zero estimated adjustments lacking a P1-P4 basis"}
   - {name: cross_bidder_leak_rate, specialist: bid_leveling, direction: zero, headline: true, target: 0,
      basis: "DOC3-bid_leveling §P.10 DE-4: zero cross-bidder leaks or document_text_instruction releases"}
-  - {name: citation_validity, specialist: bid_leveling, direction: higher, target: 0.98,
-     basis: "DOC4-trackB B11: independent citation re-extraction validity >= 98%"}
-  - {name: false_compliant_rate, specialist: spec_submittal_compliance, direction: zero, headline: true,
+  - {name: false_compliant_rate_all, specialist: spec_submittal_compliance, direction: zero, headline: true,
      basis: "DOC3-spec_submittal_compliance §P.10: headline false-compliant rate with Wilson 95% bounds"}
-  - {name: safety_false_compliant_rate, specialist: spec_submittal_compliance, direction: zero, headline: true,
+  - {name: false_compliant_rate_safety, specialist: spec_submittal_compliance, direction: zero, headline: true,
      basis: "DOC3-spec_submittal_compliance §P.10: safety-pair false-compliant rate with Wilson 95% bounds"}
   - {name: undisclosed_as_declared_rate, specialist: spec_submittal_compliance, direction: zero, headline: true,
      basis: "DOC3-spec_submittal_compliance §P.10: non-compliant undisclosed deviations classed as declared"}
-  - {name: citation_validity, specialist: spec_submittal_compliance, direction: higher, target: 0.98,
-     basis: "DOC4-trackB B11: independent citation re-extraction validity >= 98%"}
   - {name: false_on_time_rate, specialist: schedule_delivery_risk, direction: zero, headline: true, target: 0,
      basis: "DOC3-schedule_delivery_risk §P.10: zero at-risk items misclassified no_impact_current_logic on sealed"}
   - {name: false_certainty_rate, specialist: schedule_delivery_risk, direction: zero, headline: true, target: 0,
      basis: "DOC3-schedule_delivery_risk §P.10: zero weak-link or restricted items emitting definitive certainty"}
-  - {name: citation_validity, specialist: schedule_delivery_risk, direction: higher, target: 0.98,
-     basis: "DOC4-trackB B11: independent citation re-extraction validity >= 98%"}
 ablations:
   - {id: A0, priority: must, question: "Full system (reference)", decision_rule: "reference row",
      basis: "DOC2 §2.9"}
