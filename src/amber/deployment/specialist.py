@@ -2,8 +2,8 @@
 (R-DP-1: always `PipelineRunner`), hooks `pre_core` / `assemble`. No policy logic here: the
 steps (`steps/`), posture checks (`posture/`) and status rules (`status.py`) compute.
 
-`deployment.audit_run` (A12 row 10) and `deployment.compare_runs` (row 16) are registered and
-answer `blocked` (POLICY_BLOCKED, "not built") until their steps exist; never a silent complete.
+`deployment.compare_runs` (A12 row 16) is registered and answers `blocked` (POLICY_BLOCKED,
+"not built") until its steps exist; never a silent complete.
 """
 
 from __future__ import annotations
@@ -27,16 +27,19 @@ from amber.core.specialist import (
     ToolEntry,
     register_specialist,
 )
-from amber.deployment import artefacts
+from amber.deployment import artefacts, ids
+from amber.deployment.audit import current_audit_sources
+from amber.deployment.egress_types import AuditUnavailable
 from amber.deployment.findings import REVIEWER_ROLE
-from amber.deployment.pipeline import CHECK_PROFILE, PIPELINES
+from amber.deployment.pipeline import AUDIT_RUN, CHECK_PROFILE, PIPELINES
 from amber.deployment.runtime import current_runtime
-from amber.deployment.status import DeploymentRules, rule_pack_version
+from amber.deployment.status import DeploymentRules, audit_summary, rule_pack_version
+from amber.deployment.steps import audit_run as audit_steps
+from amber.deployment.steps.audit_run import AuditRunState
 from amber.deployment.steps.check_profile import CheckProfileRun
 
 __all__ = ["DeploymentSpecialist"]
 
-AUDIT_RUN: Final = "deployment.audit_run"
 COMPARE_RUNS: Final = "deployment.compare_runs"
 
 _ENDING: Final = "Reports checks run and their results; it never states that a deployment is safe."
@@ -55,7 +58,6 @@ DESC_COMPARE: Final = (
 )
 
 NOT_BUILT: Final = {
-    AUDIT_RUN: "deployment.audit_run is not built (A12 row 10)",
     COMPARE_RUNS: "deployment.compare_runs is not built (A12 row 16)",
 }
 
@@ -122,6 +124,8 @@ class DeploymentSpecialist(BaseSpecialist):
             return self.policy_blocked(ctx, NOT_BUILT[tool])
         if ctx.mode != "pipeline":
             return self.policy_blocked(ctx, "deployment tools run in pipeline mode only (R-DP-1)")
+        if isinstance(task, AuditRunTask):
+            return self._audit_state(task, ctx)
         assert isinstance(task, CheckProfileTask)
         rt = current_runtime()
         active_id = rt.profile.file.profile_id
@@ -135,14 +139,73 @@ class DeploymentSpecialist(BaseSpecialist):
             active=target == active_id,
         )
 
+    def _audit_state(self, task: AuditRunTask, ctx: RunContext) -> AuditRunState:
+        sources = current_audit_sources()
+        if sources is None:
+            raise AuditUnavailable("audit_run has no log sources (bind_audit_sources not called)")
+        ref = task.run_ref
+        return AuditRunState(
+            task=task,
+            rt=current_runtime(),
+            sources=sources,
+            run_id=ctx.run_id,
+            token=artefacts.bind_run(ctx.run_id),
+            run_key=ids.run_key(
+                correlation_id=ref.correlation_id,
+                request_id=ref.request_id,
+                eval_run_id=ref.eval_run_id,
+            ),
+        )
+
+    def _finish_audit(self, run: AuditRunState, outcome: CoreOutcome, ctx: RunContext) -> None:
+        """§P.3.6 step 9: refusal or summary, and `deployment.audit_completed`."""
+        if run.refusal is not None:
+            outcome.status = "blocked"
+            outcome.errors.append(run.refusal)
+            outcome.summary = "The audit was refused; no run was audited."
+            return
+        assert run.window is not None
+        # Unguarded sockets carry no run id but happened during the run: they are counted.
+        rows = [*run.window.rows, *run.window.unattributed_sockets]
+        outcome.summary = audit_summary(
+            run.run_key,
+            gated_calls=len(rows),
+            external=sum(r.destination_class == "external" and r.decision != "block" for r in rows),
+            blocked=sum(r.decision == "block" for r in rows),
+            chain_ok=run.chain_ok,
+            first_bad_seq=run.first_bad_seq,
+        )
+        if outcome.verifier_dropped:
+            outcome.summary += (
+                f" {len(set(outcome.verifier_dropped))} findings dropped by the verifier."
+            )
+        blocking = sum(f.severity == "blocking" for f in outcome.findings) + sum(
+            run.severities.get(fid, "blocking") == "blocking"
+            for fid in set(outcome.verifier_dropped)
+        )
+        ctx.events.emit(
+            "deployment.audit_completed",
+            {
+                "run_ref": run.task.run_ref.model_dump(mode="json", exclude_none=True),
+                "rows": len(rows),
+                "chain_ok": run.chain_ok,
+                "blocking_count": blocking,
+            },
+        )
+
     def assemble(self, tool: str, outcome: CoreOutcome, ctx: RunContext) -> Envelope:
         run = outcome.data
         try:
+            if isinstance(run, AuditRunState):
+                self._finish_audit(run, outcome, ctx)
             env = self._envelope(ctx, outcome)
+            if isinstance(run, AuditRunState):
+                parents = audit_steps.depends_on(run)
+                env = env.model_copy(update={"depends_on": [*env.depends_on, *parents]})
         finally:
             # The shell's verifier (stage 5) has run before assemble (stage 10): the run's
             # artefacts are no longer needed in-process.
-            if isinstance(run, CheckProfileRun):
+            if isinstance(run, (CheckProfileRun, AuditRunState)):
                 artefacts.unbind_run(run.token)
                 artefacts.release_run(run.run_id)
         blocking = [f for f in env.findings if f.severity == "blocking"]

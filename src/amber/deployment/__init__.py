@@ -1,9 +1,10 @@
 """Egress guard, classification, EgressLog chain, posture, audit, compare (DOC3-overall §3.9).
 
-Public API (DOC3-private_deployment §P.1): the only names `core.*` may import. `admit_run`,
-`guard_envelope` and `outcome_digest` arrive with 12d.
+Public API (DOC3-private_deployment §P.1): the only names `core.*` may import. `outcome_digest`
+arrives with `compare_runs`.
 """
 
+from amber.deployment.admission import admit_run, guard_envelope
 from amber.deployment.egress import EgressGuard, check, install, installed
 from amber.deployment.egress_types import (
     AuditUnavailable,
@@ -14,6 +15,7 @@ from amber.deployment.egress_types import (
 from amber.deployment.guard.client import GetHttpClient, get_http_client, http_client_factory
 from amber.deployment.guard.context import CallContext, call_context, current_context
 from amber.deployment.guard.socket_hook import install_socket_guard
+from amber.deployment.hooks import deployment_hooks
 from amber.deployment.profile import load_profile
 from amber.deployment.runtime import (
     DeploymentRuntime,
@@ -31,13 +33,16 @@ __all__: list[str] = [
     "EgressViolation",
     "GetHttpClient",
     "GuardNotInstalled",
+    "admit_run",
     "bind_runtime",
     "build_runtime",
     "call_context",
     "check",
     "current_context",
     "current_runtime",
+    "deployment_hooks",
     "get_http_client",
+    "guard_envelope",
     "http_client_factory",
     "install",
     "install_socket_guard",

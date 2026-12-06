@@ -24,6 +24,7 @@ INSPECT = textwrap.dedent(
     """
     import json, socket, sys
     from amber.deployment import serve, egress, current_runtime, EgressViolation
+    from amber.deployment.audit import current_audit_sources
     from amber.deployment.guard import socket_hook
     from amber.deployment.runtime import install_runtime
 
@@ -34,6 +35,10 @@ INSPECT = textwrap.dedent(
         out["mode"] = current_runtime().mode
     except Exception as exc:
         out["guard"] = type(exc).__name__
+    sources = current_audit_sources()
+    out["audit_sources"] = type(sources).__name__
+    if sources is not None:
+        out["audit_reads_runtime_log"] = sources._log is current_runtime().log
     for name, probe in (
         ("connect", lambda: socket.create_connection(("192.0.2.1", 443), timeout=1)),
         ("lookup", lambda: socket.getaddrinfo("example.org", 443)),
@@ -119,6 +124,12 @@ def test_guard_and_strict_socket_hook_are_installed_before_the_refusal(tmp_path:
     assert out["second_install"] == "RuntimeError"
 
 
+def test_audit_sources_are_bound_beside_the_runtime(tmp_path: Path) -> None:
+    out = _inspect(_env(tmp_path))
+    assert out["audit_sources"] == "StoreAuditSources"
+    assert out["audit_reads_runtime_log"] is True
+
+
 def test_private_without_core_subnet_refuses_before_installing(tmp_path: Path) -> None:
     out = _inspect(_env(tmp_path, AMBER_CORE_SUBNET=None))
     assert out["code"] == 2
@@ -126,6 +137,7 @@ def test_private_without_core_subnet_refuses_before_installing(tmp_path: Path) -
     assert serve.NOT_WIRED not in str(out["stderr"])
     assert out["hook_installed"] is False
     assert out["guard"] == "GuardNotInstalled"
+    assert out["audit_sources"] == "NoneType"
     assert not (tmp_path / "logs" / "egress.jsonl").exists()
 
 

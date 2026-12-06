@@ -139,6 +139,12 @@ def test_weights_and_probe_mounts(private: dict[str, Any]) -> None:
     assert "volumes" not in svc["ui"]
 
 
+def test_only_api_mounts_the_switch_request_directory(private: dict[str, Any]) -> None:
+    mount = "${AMBER_HOME:?set AMBER_HOME in deploy/.env}/requests:/var/amber/requests"
+    mounted = [n for n, s in _services(private).items() if mount in s.get("volumes", [])]
+    assert mounted == ["api"]
+
+
 def test_no_hf_download_or_dev_mode_anywhere_in_the_reference_stack() -> None:
     text = PRIVATE.read_text(encoding="utf-8")
     assert not re.search(r"(^|\s|\")-hf\b|--hf-", text)

@@ -11,7 +11,8 @@
 #   - every service runs under compose's init, so `docker compose down` stops them with SIGTERM;
 #   - the probe directory is read-only for api (probe writers: llm, checker);
 #   - api gets AMBER_API_KEYS, ui gets AMBER_API_KEY and AMBER_API_EXTRA_HOSTS=api (user decision U2);
-#   - api gets AMBER_CORE_SUBNET (the core network's subnet) for the strict socket hook (12d).
+#   - api gets AMBER_CORE_SUBNET (the core network's subnet) for the strict socket hook (12d);
+#   - api writes switch_request.json under /var/amber/requests (hostfacts is read-only).
 name: amber-private
 networks:
   core:   { internal: true, ipam: { config: [ { subnet: "${AMBER_CORE_SUBNET:?set AMBER_CORE_SUBNET in deploy/.env}" } ] } }
@@ -76,6 +77,7 @@ services:
       - "${AMBER_HOME}/logs:/var/amber/logs"
       - "${AMBER_HOME}/hostfacts:/run/hostfacts:ro"
       - "${AMBER_HOME}/probes:/run/probes:ro"
+      - "${AMBER_HOME:?set AMBER_HOME in deploy/.env}/requests:/var/amber/requests"   # PD-22 switch_request.json, read by the host script
       - "../config:/etc/amber:ro"
   ui:
     <<: *hard
