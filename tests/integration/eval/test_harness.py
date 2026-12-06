@@ -10,13 +10,15 @@ from pathlib import Path
 
 import pytest
 
+from amber.core.contract.envelope import ErrorItem
+from amber.core.contract.registries import ErrorCode
 from amber.core.wiring import CONFIG_ROOT
 from amber.eval import harness, prereg, splits
 from amber.eval.__main__ import main
 from amber.eval.ablations import RunConfig
-from amber.eval.harness import run_eval, score_run
+from amber.eval.harness import QuotaPaused, Runner, RunOutput, run_eval, score_run
 from amber.eval.scorecard import write_scorecard
-from amber.generator.case import write_case
+from amber.generator.case import Case, write_case
 from amber.generator.families.toy.rated_value import FAMILY, RatedValueParams
 from tests.integration.eval.toy_plugin import toy_runner
 
@@ -134,31 +136,186 @@ def test_dev_checkpoint_resumes_only_missing_repeats(
     profile_hash = score_run(cases[0], first, eval_run_id="test", repeat=1).profile_hash
     attempts: list[int] = []
 
-    async def interrupted(case, config, repeat):
+    async def interrupted(case: Case, config: RunConfig, repeat: int) -> RunOutput:
         attempts.append(repeat)
         if repeat == 2 and attempts.count(2) == 1:
             raise RuntimeError("quota pause")
         return await toy_runner(case, config, repeat)
 
-    monkeypatch.setattr(harness, "get_runner", lambda _: interrupted)
-    kwargs = dict(
-        split="dev",
-        case_set_hash=digest,
-        config=config,
-        reports=tmp_path / "reports",
-        checkpoint=tmp_path / "checkpoint",
-        expected_profile_hash=profile_hash,
-        execution_hash="pinned-inputs",
-    )
+    def _patched_runner(_sp: str) -> Runner:
+        return interrupted
+
+    monkeypatch.setattr(harness, "get_runner", _patched_runner)
+    reports = tmp_path / "reports"
+    checkpoint = tmp_path / "checkpoint"
     with pytest.raises(RuntimeError, match="quota pause"):
-        asyncio.run(run_eval(cases, **kwargs))
-    assert not (tmp_path / "reports").exists()
+        asyncio.run(
+            run_eval(
+                cases,
+                split="dev",
+                case_set_hash=digest,
+                config=config,
+                reports=reports,
+                checkpoint=checkpoint,
+                expected_profile_hash=profile_hash,
+                execution_hash="pinned-inputs",
+            )
+        )
+    assert not reports.exists()
     with pytest.raises(ValueError, match="identity changed"):
-        asyncio.run(run_eval(cases, **{**kwargs, "execution_hash": "changed"}))
-    run = asyncio.run(run_eval(cases, **kwargs))
+        asyncio.run(
+            run_eval(
+                cases,
+                split="dev",
+                case_set_hash=digest,
+                config=config,
+                reports=reports,
+                checkpoint=checkpoint,
+                expected_profile_hash=profile_hash,
+                execution_hash="changed",
+            )
+        )
+    run = asyncio.run(
+        run_eval(
+            cases,
+            split="dev",
+            case_set_hash=digest,
+            config=config,
+            reports=reports,
+            checkpoint=checkpoint,
+            expected_profile_hash=profile_hash,
+            execution_hash="pinned-inputs",
+        )
+    )
     assert attempts == [1, 2, 2, 3]
     assert [row.repeat for row in run.results] == [1, 2, 3]
     assert run.manifest.profile_hash == profile_hash
+
+
+def test_dev_checkpoint_pauses_before_writing_quota_interrupted_envelope(
+    toy_config: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cases, digest = splits.materialise("dev", config_path=toy_config)
+    cases = cases[:1]
+    config = RunConfig(mode="pipeline")
+    sample = asyncio.run(toy_runner(cases[0], config, 1))
+    profile_hash = score_run(cases[0], sample, eval_run_id="test", repeat=1).profile_hash
+    attempts: list[int] = []
+
+    async def rate_limited_runner(case: Case, config: RunConfig, repeat: int) -> RunOutput:
+        attempts.append(repeat)
+        res = await toy_runner(case, config, repeat)
+        if repeat == 2 and attempts.count(2) == 1:
+            err = ErrorItem(
+                code=ErrorCode.MODEL_UNAVAILABLE,
+                message="reviewer: gemini answered HTTP 429",
+                retryable=True,
+            )
+            env = res.envelope.model_copy(update={"status": "error", "errors": [err]})
+            return RunOutput(envelope=env, latency=res.latency)
+        return res
+
+    def _patched_runner(_sp: str) -> Runner:
+        return rate_limited_runner
+
+    monkeypatch.setattr(harness, "get_runner", _patched_runner)
+    ckpt = tmp_path / "checkpoint"
+    reports = tmp_path / "reports"
+    with pytest.raises(QuotaPaused, match="HTTP 429"):
+        asyncio.run(
+            run_eval(
+                cases,
+                split="dev",
+                case_set_hash=digest,
+                config=config,
+                reports=reports,
+                checkpoint=ckpt,
+                expected_profile_hash=profile_hash,
+                execution_hash="pinned-inputs",
+            )
+        )
+    assert (ckpt / "000000.json").is_file()
+    assert not (ckpt / "000001.json").exists()
+    assert not reports.exists()
+
+    run = asyncio.run(
+        run_eval(
+            cases,
+            split="dev",
+            case_set_hash=digest,
+            config=config,
+            reports=reports,
+            checkpoint=ckpt,
+            expected_profile_hash=profile_hash,
+            execution_hash="pinned-inputs",
+        )
+    )
+    assert attempts == [1, 2, 2, 3]
+    assert [row.repeat for row in run.results] == [1, 2, 3]
+    assert (ckpt / "000002.json").is_file()
+
+
+def test_eval_cli_returns_4_on_quota_pause_and_resumes_cleanly(
+    toy_config: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    cases, _ = splits.materialise("dev", config_path=toy_config)
+    config = RunConfig(mode="pipeline")
+    sample = asyncio.run(toy_runner(cases[0], config, 1))
+    profile_hash = score_run(cases[0], sample, eval_run_id="test", repeat=1).profile_hash
+    calls = 0
+
+    async def quota_after_two(case: Case, config: RunConfig, repeat: int) -> RunOutput:
+        nonlocal calls
+        calls += 1
+        res = await toy_runner(case, config, repeat)
+        if calls == 3:
+            err = ErrorItem(
+                code=ErrorCode.MODEL_UNAVAILABLE,
+                message="reviewer: byok answered HTTP 429",
+                retryable=True,
+            )
+            return RunOutput(
+                envelope=res.envelope.model_copy(update={"status": "error", "errors": [err]}),
+                latency=res.latency,
+            )
+        return res
+
+    def _patched_runner(_sp: str) -> Runner:
+        return quota_after_two
+
+    monkeypatch.setattr(harness, "get_runner", _patched_runner)
+    ckpt = tmp_path / "ckpt_cli"
+    reports = tmp_path / "reports"
+    cli_args = [
+        "run",
+        "--split",
+        "dev",
+        "--splits",
+        str(toy_config),
+        "--mode",
+        "pipeline",
+        "--reports",
+        str(reports),
+        "--checkpoint",
+        str(ckpt),
+        "--expected-profile-hash",
+        profile_hash,
+        "--execution-hash",
+        "pinned-cli",
+    ]
+    code = main(cli_args)
+    assert code == 4
+    assert "quota pause" in capsys.readouterr().err
+    assert (ckpt / "000000.json").is_file()
+    assert (ckpt / "000001.json").is_file()
+    assert not (ckpt / "000002.json").exists()
+
+    resumed_code = main(cli_args)
+    assert resumed_code == 0
+    assert calls == len(cases) * 3 + 1
 
 
 def test_a_changed_case_set_is_refused_as_drift(toy_config: Path) -> None:
