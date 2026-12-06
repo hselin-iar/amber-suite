@@ -10,9 +10,11 @@ Exit status (the host scripts act on it; `deploy/` holds no policy):
 
 Environment (as in the api container, `deploy/private.yml`): `AMBER_PROFILE_PATH` (required; the
 config root is two levels up), `AMBER_DB_URL` (default `sqlite:///data/amber.db` under the
-working directory `/var/amber`), `AMBER_LOGS_DIR` (default `/var/amber/logs`).
+working directory `/var/amber`), `AMBER_LOGS_DIR` (default `/var/amber/logs`),
+`AMBER_CONTROL_SOCKET` (default `/tmp/amber-deploy-control.sock`).
 
-`check` and `audit` exit 2: see `NOT_COMPOSED`.
+`check` and `audit` execute inside the serving `api` process over `AMBER_CONTROL_SOCKET` (so they
+never take a second `egress.jsonl` mirror lock); when no serving process is listening they exit 2.
 """
 
 from __future__ import annotations
@@ -27,7 +29,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any, Final, TextIO
+from typing import Any, Final, TextIO, cast
 
 from pydantic import ValidationError
 from sqlalchemy.engine import make_url
@@ -70,20 +72,17 @@ EXIT_UNAVAILABLE: Final = 2
 CONFIRM_WORD: Final = "APPROVE"
 PROG: Final = "amber-deploy"
 DEFAULT_LOGS_DIR: Final = "/var/amber/logs"
+DEFAULT_CONTROL_SOCKET: Final = "/tmp/amber-deploy-control.sock"
 NOT_BUILT_A13: Final = "not built (step A13)"
 NOT_COMPOSED: Final = {
     "check": (
-        "deployment.check_profile cannot be composed here: no production RunWiring exists "
-        "(ctx.docs, ctx.blobs and the run's event store have no production factory), "
-        "config/models.yaml has no 'private' profile (SP10), so ctx.llm cannot be built for it, "
-        "and a second process building the deployment runtime would take the egress log "
-        "mirror lock and read its own socket hook (RT-03) instead of the serving api's; "
-        "the check must run inside the serving api process"
+        "serving api process is not reachable on the control socket; start the stack so "
+        "deployment.check_profile runs inside the serving api process without contending for "
+        "the egress log mirror lock"
     ),
     "audit": (
-        "deployment.audit_run cannot be composed here: no production RunWiring exists, and "
-        "its log sources need the serving api's ChainWriter (a second writer on the egress "
-        "log mirror would contend for its lock); the audit must run inside the serving api"
+        "serving api process is not reachable on the control socket; start the stack so "
+        "deployment.audit_run runs inside the serving api process with its live ChainWriter"
     ),
 }
 _NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._@-]{0,63}$")
@@ -137,9 +136,55 @@ class _Io:
 # --- commands -------------------------------------------------------------------------------------
 
 
-def _not_composed(args: argparse.Namespace, io: _Io) -> int:
-    io.err(NOT_COMPOSED[args.command])
-    return EXIT_UNAVAILABLE
+async def _ipc_call(sock_path: Path, payload: Mapping[str, Any]) -> dict[str, Any]:
+    reader, writer = await asyncio.open_unix_connection(str(sock_path))
+    try:
+        writer.write((json.dumps(dict(payload)) + "\n").encode("utf-8"))
+        await writer.drain()
+        raw = await reader.readline()
+        data: Any = json.loads(raw.decode("utf-8"))
+        if not isinstance(data, dict):
+            raise ValueError("invalid control response")
+        return {str(k): v for k, v in cast("dict[Any, Any]", data).items()}
+    finally:
+        writer.close()
+        await writer.wait_closed()
+
+
+def _via_control_socket(cmd: str, payload: Mapping[str, Any], io: _Io) -> int:
+    sock_path = Path(io.env.get("AMBER_CONTROL_SOCKET") or DEFAULT_CONTROL_SOCKET)
+    if not sock_path.exists():
+        raise _Unavailable(f"{NOT_COMPOSED[cmd]} (missing {sock_path})")
+    try:
+        resp = asyncio.run(_ipc_call(sock_path, payload))
+    except (OSError, ValueError) as exc:
+        raise _Unavailable(f"{NOT_COMPOSED[cmd]} ({type(exc).__name__})") from exc
+    out = resp.get("stdout")
+    err = resp.get("stderr")
+    if isinstance(out, str) and out:
+        io.stdout.write(out)
+    if isinstance(err, str) and err:
+        io.stderr.write(err)
+    code = resp.get("exit_code")
+    return code if isinstance(code, int) else EXIT_UNAVAILABLE
+
+
+def _remote_check(args: argparse.Namespace, io: _Io) -> int:
+    _ = args
+    return _via_control_socket("check", {"command": "check"}, io)
+
+
+def _remote_audit(args: argparse.Namespace, io: _Io) -> int:
+    return _via_control_socket(
+        "audit",
+        {
+            "command": "audit",
+            "request_id": args.request_id,
+            "correlation_id": args.correlation_id,
+            "scopes": list(args.scope or []),
+        },
+        io,
+    )
 
 
 def _not_built(args: argparse.Namespace, io: _Io) -> int:
@@ -401,8 +446,8 @@ def _parser() -> argparse.ArgumentParser:
 
 
 _COMMANDS = {
-    "check": _not_composed,
-    "audit": _not_composed,
+    "check": _remote_check,
+    "audit": _remote_audit,
     "verify-log": _verify_log,
     "verify-switch": _verify_switch,
     "approve": _approve,
