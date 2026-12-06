@@ -431,7 +431,8 @@ def make_context(
         jurisdiction=load_jurisdiction("private_us_conservative"),
         rulepack=load_rulepack("reviewer"),
         clock=clock,
-        llm=llm or LLMGateway(load_models(CONFIG_ROOT / "models.yaml"), "cloud"),
+        # environ={}: no BYOK key is ever visible, so a test never reaches a real endpoint
+        llm=llm or LLMGateway(load_models(CONFIG_ROOT / "models.yaml"), "cloud", environ={}),
         docs=FakeDocs(scopes, texts),
         findings=NoFindings(),
         store=NoStore(),
