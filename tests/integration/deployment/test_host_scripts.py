@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import platform
 import subprocess
 import sys
 import time
@@ -530,8 +531,13 @@ def test_private_smoke_dry_run_and_refusals(tmp_path: Path, os_name: str) -> Non
         timeout=60,
     )
     assert live.returncode != 0
-    assert ("no decision report is written" in live.stderr) is (os_name == "Darwin")
-    assert ("protocol.lock is missing" in live.stderr) is (os_name == "Linux")
+    # The CLI reads the real host (`platform.system()`), not the faked `uname` on PATH, so the
+    # DEV MODE refusal and the lock refusal depend on the simulated and the real host together.
+    real_linux = platform.system() == "Linux"
+    assert ("no decision report is written" in live.stderr) is (
+        os_name == "Darwin" or not real_linux
+    )
+    assert ("protocol.lock is missing" in live.stderr) is (os_name == "Linux" and real_linux)
 
 
 @pytest.mark.parametrize("os_name", ["Darwin", "Linux"])
