@@ -4,17 +4,30 @@ its own, it goes through these."""
 from __future__ import annotations
 
 import concurrent.futures
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import Connection, insert, select
 
-from amber.core.contract.tasks.deployment import CaptureSummary
+from amber.core.contract.tasks.deployment import CaptureSummary, HardwareProfile
 from amber.core.store.engine import Store
 from amber.core.store.repos._rows import as_dict
-from amber.core.store.schema_deployment import capture_summary, security_event
+from amber.core.store.schema_deployment import (
+    capture_summary,
+    hardware_profile,
+    security_event,
+    smoke_test_result,
+)
 
-__all__ = ["CaptureSummaryRepo", "SecurityEventRecord", "SecurityEventRepo"]
+__all__ = [
+    "CaptureSummaryRepo",
+    "HardwareProfileRepo",
+    "SecurityEventRecord",
+    "SecurityEventRepo",
+    "SmokeTestResultRepo",
+]
 
 
 @dataclass(frozen=True)
@@ -70,3 +83,63 @@ class CaptureSummaryRepo:
         with self._store.read() as conn:
             rows = conn.execute(select(capture_summary).where(where).limit(2)).all()
         return CaptureSummary.model_validate(as_dict(rows[0])) if len(rows) == 1 else None
+
+
+class HardwareProfileRepo:
+    """Read/write repository for `hardware_profile` (DOC3 §P.5, §P.3.13)."""
+
+    def __init__(self, store: Store) -> None:
+        self._store = store
+
+    async def put(self, hw: HardwareProfile) -> None:
+        values = hw.model_dump(mode="json")
+
+        def op(conn: Connection) -> None:
+            existing = conn.execute(
+                select(hardware_profile.c.hw_id).where(hardware_profile.c.hw_id == hw.hw_id)
+            ).first()
+            if existing is None:
+                conn.execute(insert(hardware_profile).values(**values))
+
+        await self._store.write(op)
+
+    def get(self, hw_id: str) -> HardwareProfile | None:
+        with self._store.read() as conn:
+            row = conn.execute(
+                select(hardware_profile).where(hardware_profile.c.hw_id == hw_id)
+            ).first()
+        return HardwareProfile.model_validate(as_dict(row)) if row is not None else None
+
+
+class SmokeTestResultRepo:
+    """Read/write repository for `smoke_test_result` (DOC3 §P.5, §P.3.13)."""
+
+    def __init__(self, store: Store) -> None:
+        self._store = store
+
+    async def put_many(self, rows: Sequence[Mapping[str, Any]]) -> None:
+        payloads = [dict(r) for r in rows]
+        if not payloads:
+            return
+
+        def op(conn: Connection) -> None:
+            conn.execute(insert(smoke_test_result), payloads)
+
+        await self._store.write(op)
+
+    def by_protocol(
+        self, protocol_hash: str, *, candidate_id: str | None = None
+    ) -> list[dict[str, Any]]:
+        q = select(smoke_test_result).where(smoke_test_result.c.protocol_hash == protocol_hash)
+        if candidate_id is not None:
+            q = q.where(smoke_test_result.c.candidate_id == candidate_id)
+        with self._store.read() as conn:
+            rows = conn.execute(
+                q.order_by(
+                    smoke_test_result.c.candidate_id,
+                    smoke_test_result.c.variant,
+                    smoke_test_result.c.repeat,
+                    smoke_test_result.c.case_id,
+                )
+            )
+            return [as_dict(r) for r in rows]
