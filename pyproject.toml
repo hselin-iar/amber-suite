@@ -42,6 +42,9 @@ dependencies = [
     "scipy>=1.14",
 ]
 
+[project.scripts]
+amber-deploy = "amber.deployment.cli:main"
+
 [dependency-groups]
 dev = [
     "ruff>=0.8",

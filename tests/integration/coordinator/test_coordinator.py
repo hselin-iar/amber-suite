@@ -383,9 +383,11 @@ def test_switch_profile_affects_new_runs_and_guards_leaving_private() -> None:
         return r.state
 
     assert switch("S-1", profile_id="cloud") == "rejected"  # typed confirmation missing
-    assert switch("S-2", profile_id="cloud", confirm="cloud") == "applied"
+    assert switch("S-2", profile_id="cloud", confirm="cloud") == "rejected"  # bare id (PD-22)
+    assert coord.active_profile == "private"
+    assert switch("S-3", profile_id="cloud", confirm="SWITCH cloud") == "applied"
     assert coord.active_profile == "cloud"
-    assert switch("S-3", profile_id="nope") == "rejected"
+    assert switch("S-4", profile_id="nope") == "rejected"
     env = run(coord, "bid_leveling")
     assert env.status == "complete"
     assert env.run.profile_hash == "c" * 64

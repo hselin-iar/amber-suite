@@ -1,8 +1,6 @@
 """PIPELINES: fixed code steps per tool; there is no agentic mode (DOC3-private_deployment
 §P.3.9, R-DP-1: the toolset is empty, so the shell always selects `PipelineRunner`).
 
-`compare_runs` (A12 row 16) is refused in `pre_core` until its step modules exist; its spec
-lands with them.
 """
 
 from __future__ import annotations
@@ -12,10 +10,11 @@ from typing import Final
 
 from amber.core.agent.pipeline import PipelineSpec, Step
 
-__all__ = ["AUDIT_RUN", "CHECK_PROFILE", "PIPELINES"]
+__all__ = ["AUDIT_RUN", "CHECK_PROFILE", "COMPARE_RUNS", "PIPELINES"]
 
 CHECK_PROFILE: Final = "deployment.check_profile"
 AUDIT_RUN: Final = "deployment.audit_run"
+COMPARE_RUNS: Final = "deployment.compare_runs"
 
 PIPELINES: Final[Mapping[str, PipelineSpec]] = {
     CHECK_PROFILE: PipelineSpec(
@@ -37,6 +36,16 @@ PIPELINES: Final[Mapping[str, PipelineSpec]] = {
             Step("secret", "code:steps.audit_run.secrets"),
             Step("capture", "code:steps.audit_run.capture"),
             Step("anomaly", "code:steps.audit_run.anomalies"),
+        )
+    ),
+    COMPARE_RUNS: PipelineSpec(
+        steps=(
+            Step("load", "code:steps.compare_runs.load"),
+            Step("align", "code:steps.compare_runs.align"),
+            Step("metrics", "code:steps.compare_runs.metrics"),
+            Step("bootstrap", "code:steps.compare_runs.bootstrap"),
+            Step("flags", "code:steps.compare_runs.flags"),
+            Step("report", "code:steps.compare_runs.report"),
         )
     ),
 }
