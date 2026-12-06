@@ -26,6 +26,7 @@ __all__ = [
     "DeploymentStatus",
     "audit_summary",
     "check_summary",
+    "compare_summary",
     "decide_envelope_status",
     "rule_pack_version",
 ]
@@ -86,6 +87,30 @@ def audit_summary(
         f"Run {run_label} made {gated_calls} gated calls; {external} external, {blocked} blocked. "
         f"{chain}"
     )
+
+
+def compare_summary(
+    *,
+    specialists: int,
+    cells: int,
+    review: int,
+    blocking: int,
+    pd20_specialists: Sequence[str],
+    dropped: int = 0,
+) -> str:
+    """compare_runs summary template: a measured gap, never a claim that the runs match."""
+    pd20 = (
+        f"PD-20 fired for {', '.join(pd20_specialists)}."
+        if pd20_specialists
+        else "PD-20 did not fire."
+    )
+    text = (
+        f"Measured gap over {specialists} specialists: {cells} cells, {review} flagged for "
+        f"review, {blocking} blocking. {pd20}"
+    )
+    if dropped:
+        text += f" {dropped} findings dropped by the verifier."
+    return text
 
 
 def rule_pack_version(config_hash: str | None) -> str:

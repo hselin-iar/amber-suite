@@ -35,6 +35,7 @@ done
 
 export PROBE_SERVICE=llm
 export PROBE_REQUIRED_ENV="MODEL_FILE MODEL_SHA256 CTX_TOKENS"
+export PROBE_GPU=1   # RT-08: the gpu list from nvidia-smi
 
 probe_or_refuse() {
   "$PROBE" --once

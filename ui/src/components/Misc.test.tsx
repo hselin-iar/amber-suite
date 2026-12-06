@@ -46,7 +46,19 @@ describe("EgressPanel", () => {
     expect(onSwitch).not.toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText(/type/), { target: { value: "cloud" } });
     fireEvent.click(button);
-    await waitFor(() => expect(onSwitch).toHaveBeenCalledWith("cloud", "cloud"));
+    expect(onSwitch).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText(/type/), { target: { value: "SWITCH cloud" } });
+    fireEvent.click(button);
+    await waitFor(() => expect(onSwitch).toHaveBeenCalledWith("cloud", "SWITCH cloud"));
     expect(await screen.findByText("New runs use cloud.")).toBeInTheDocument();
+  });
+  it("says a host switch takes effect after the restart", async () => {
+    const onSwitch = vi.fn().mockResolvedValue({ state: "applied", detail: { state: "awaiting_host_restart" } });
+    render(<EgressPanel profile={profile} decisions={[]} onSwitchProfile={onSwitch} />);
+    fireEvent.change(screen.getByLabelText("Profile for new runs"), { target: { value: "cloud" } });
+    fireEvent.change(screen.getByLabelText(/type/), { target: { value: "SWITCH cloud" } });
+    fireEvent.click(screen.getByRole("button", { name: "Switch" }));
+    expect(await screen.findByText("Switch to cloud recorded. It takes effect after the host restarts.")).toBeInTheDocument();
+    expect(screen.queryByText("New runs use cloud.")).not.toBeInTheDocument();
   });
 });

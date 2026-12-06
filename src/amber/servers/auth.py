@@ -21,6 +21,7 @@ from amber.core.contract.envelope import Access
 
 __all__ = [
     "API_KEYS_ENV",
+    "ROLE_HUMAN",
     "ApiKeys",
     "AuthError",
     "Principal",
@@ -29,8 +30,9 @@ __all__ = [
     "key_from_headers",
 ]
 
+ROLE_HUMAN = "human"
 API_KEYS_ENV = "AMBER_API_KEYS"
-"""JSON object: {"<sha256 of key>": {"caller": ..., "roles": [...], "price_view": bool}}."""
+"""JSON object mapping key sha256 to `{caller, roles, price_view, human?}`."""
 
 
 class AuthError(PermissionError):
@@ -85,14 +87,20 @@ class ApiKeys:
         table: dict[str, dict[str, object]] = json.loads(raw)
         out: dict[str, Principal] = {}
         for digest, spec in table.items():
-            roles: object = spec.get("roles", [])
+            raw_roles: object = spec.get("roles", [])
+            roles = (
+                tuple(str(r) for r in cast(list[object], raw_roles))
+                if isinstance(raw_roles, list)
+                else ()
+            )
+            human = str(spec["human"]) if spec.get("human") else None
+            if human is not None and ROLE_HUMAN not in roles:
+                roles = (*roles, ROLE_HUMAN)
             out[digest] = Principal(
                 caller=str(spec["caller"]),
-                roles=tuple(str(r) for r in cast(list[object], roles))
-                if isinstance(roles, list)
-                else (),
+                roles=roles,
                 price_view=spec.get("price_view") is True,
-                human=str(spec["human"]) if spec.get("human") else None,
+                human=human,
             )
         return cls(out)
 

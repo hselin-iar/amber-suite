@@ -1,0 +1,53 @@
+# Pre-registered GPU smoke-test protocol (DOC3-private_deployment §P.3.13, DOC2 §S.11.3; A13 row 15).
+# Do NOT freeze/commit `eval/smoke/protocol.lock` until Nilesh decides the candidate pins in
+# `config/deployment/smoke_candidates.yaml` and records the server image digest.
+version: 1
+basis: "no_public_default: pending Nilesh candidate freeze and connected-host server digest"
+server_image_digest: "no_public_default: TBD after private-build on reference host"
+server_flags:
+  - "--parallel"
+  - "1"
+  - "-ctk"
+  - "q8_0"
+  - "-ctv"
+  - "q8_0"
+  - "--flash-attn"
+  - "auto"
+  - "-ngl"
+  - "all"
+  - "--jinja"
+  - "--metrics"
+  - "--offline"
+ladder:
+  start_ctx: 8192
+  steps: [8192, 16384, 32768]
+  vram_reserve_mb: 500
+  prompt_fill_ratio: 0.9
+variants:
+  - one_step
+  - two_step
+repeats: 3
+tool_selection_prompts: 10
+cases:
+  - {case_id: SMK-01, domain: compliance, path: cases/SMK-01.json, sha256: "sha256:a2080ae4111560b68c0323c95948bbeb5bb99c0b8551a327c1940eb7bb5e52af"}
+  - {case_id: SMK-02, domain: compliance, path: cases/SMK-02.json, sha256: "sha256:d454086c77d4fae6c282a3c0bd8adc64db6012e9835705e831ffa520894a2bf5"}
+  - {case_id: SMK-03, domain: compliance, path: cases/SMK-03.json, sha256: "sha256:1108afbcb57cd70f4c727fe64d873a6dc4e0df5ba4eb363ba738dbf40a8db5e8"}
+  - {case_id: SMK-04, domain: compliance, path: cases/SMK-04.json, sha256: "sha256:4343cbea2223f68f90fbc5b284b060a303d863d88fc66752105b71b5bd009fc6"}
+  - {case_id: SMK-05, domain: compliance, path: cases/SMK-05.json, sha256: "sha256:de02c3e649a59955379cee2eb94d11e6424c3dce2fc5579052c0369154f8eb56"}
+  - {case_id: SMK-06, domain: bid_leveling, path: cases/SMK-06.json, sha256: "sha256:578c8fd10d1700ae3b52eb562be15027bffb6a96f18cb7fdc3169bf927a5b145"}
+  - {case_id: SMK-07, domain: bid_leveling, path: cases/SMK-07.json, sha256: "sha256:0e99bc2b1f24ed5c7e8f6bdf90de4707219c890d4374e5b9f13f4526c616ecd0"}
+  - {case_id: SMK-08, domain: bid_leveling, path: cases/SMK-08.json, sha256: "sha256:91ba94679f21d6fa898dc1d55d1118c1b37939584a8a2a84eee7d71263d89dc1"}
+  - {case_id: SMK-09, domain: lead_time, path: cases/SMK-09.json, sha256: "sha256:84e0b9d1e1681de2ce31ff72de57799650710059adad23a7a665153cc5ff68ae"}
+  - {case_id: SMK-10, domain: lead_time, path: cases/SMK-10.json, sha256: "sha256:4db6b7fd96ee29e23a6d9e3836fb5630f1d217814833e86ae8a6493c510e7fe8"}
+decision_rule:
+  max_dangerous_errors: 0
+  min_json_valid_after_repair: 29
+  min_max_stable_ctx: 16384
+  max_latency_p95_ms: 90000
+  verifier_pass_tie_numerator: 2
+  verifier_pass_tie_denominator: 30
+  allowed_licences:
+    - Apache-2.0
+    - MIT
+  fallback_status: t1_extraction_only
+  basis: "DOC3-private_deployment §P.3.13 pre-registered smoke decision thresholds"
