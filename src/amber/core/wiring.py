@@ -13,6 +13,7 @@ from __future__ import annotations
 import hashlib
 import importlib
 import itertools
+import logging
 import os
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
@@ -35,6 +36,7 @@ from amber.core.contract.finding import Finding
 from amber.core.contract.ids import canonical_json, digest26
 from amber.core.contract.registries import DataClass
 from amber.core.ports import BlobStore, Clock, EventSink, RegistrySource
+from amber.core.registry_snapshot import SAM_EXCLUSIONS, load_registered_sam
 from amber.core.specialist import (
     SPECIALISTS,
     BlobHandle,
@@ -472,16 +474,19 @@ def _source_policies(config_dir: Path) -> dict[str, Any]:
             if host and host not in policies:
                 storage = node.get("storage_allowed", False)
                 storage_allowed: Literal[True, False, "transient"] = (
-                    cast("Literal[True, False, 'transient']", storage)
-                    if storage in (True, False, "transient")
-                    else False
+                    "transient"
+                    if storage == "transient"
+                    else bool(storage == "snapshot" or storage is True)
                 )
-                policies[host] = SourcePolicy(
-                    host=host,
-                    source_id=source_id,
-                    automation_allowed=node.get("automation_allowed") is True,
-                    storage_allowed=storage_allowed,
-                    benchmark_allowed=node.get("benchmark_allowed") is True,
+                policies[host] = SourcePolicy.model_validate(
+                    {
+                        "host": host,
+                        "source_id": source_id,
+                        "terms_checked_at": node.get("terms_checked_at"),
+                        "automation_allowed": node.get("automation_allowed") is True,
+                        "storage_allowed": storage_allowed,
+                        "benchmark_allowed": node.get("benchmark_allowed") is True,
+                    }
                 )
         for key, child in node.items():
             if isinstance(child, dict):
@@ -620,13 +625,45 @@ class ProductionRunWiring:
         store_handle = StoreHandle(store=self._store, guard=guard, write_scope=request.project_id)
         blobs = RunBlobs(self._blob_store, scope_id=request.project_id)
         prose_ratio = load_prose_min_ratio(self._config_dir / "ingest.yaml")
-        verifier = Verifier(docs, prose_min_ratio=prose_ratio)
+        snapshots = SnapshotRepo(self._store)
+        snapshot = snapshots.get(request.snapshot_id) if request.snapshot_id else None
+        is_sam = snapshot is not None and (
+            snapshot.manifest.get("source_id") == SAM_EXCLUSIONS
+            or ("verifier_manifest_path" in snapshot.manifest and tool == "prequal.assess_vendors")
+        )
+        providers = dict(self._registries.by_id)
+        registry_manifest = None
+        if is_sam:
+            provider = providers.pop(SAM_EXCLUSIONS, None)
+            if (
+                provider is not None
+                and self._snapshots_dir is not None
+                and request.mode != "ONLINE"
+                and tool == "prequal.assess_vendors"
+                and snapshot is not None
+            ):
+                from amber.core.contract.tasks.prequal import AssessVendorsTask
+
+                try:
+                    task = AssessVendorsTask.model_validate(request.task)
+                    capture = load_registered_sam(
+                        self._snapshots_dir,
+                        snapshot.snapshot_id,
+                        snapshot.manifest,
+                        as_of=task.as_of_date or self._clock.today(),
+                    )
+                except (OSError, ValueError) as exc:
+                    logging.getLogger(__name__).warning("SAM snapshot unavailable: %s", exc)
+                else:
+                    providers[SAM_EXCLUSIONS] = capture
+                    registry_manifest = capture.verifier_manifest()
+        verifier = Verifier(docs, prose_min_ratio=prose_ratio, manifest=registry_manifest)
 
         fetch: FetchGateway | None = None
-        if self._snapshots_dir is not None:
+        if self._snapshots_dir is not None and not is_sam:
             fetch = FetchGateway.from_scoped_snapshot(
                 request,
-                snapshots=SnapshotRepo(self._store),
+                snapshots=snapshots,
                 root=self._snapshots_dir,
                 policies=self._policies,
                 ledger=ReceiptLedger(),
@@ -654,7 +691,7 @@ class ProductionRunWiring:
             docs=docs,
             findings=findings,
             store=store_handle,
-            registries=self._registries,
+            registries=Registries(providers),
             events=events,
             blobs=blobs,
             verifier=cast("VerifierHandle", verifier),

@@ -15,33 +15,38 @@ kind: hybrid
 version: 1
 web_mode: OFFLINE_SNAPSHOT                     # both modes allowed, default snapshot
 model_registry:
-  # Same placeholders as config/models.yaml `cloud` (A5): provider pending Nilesh.
+  # Same entries as config/models.yaml `cloud` (A5); the reviewer provider is still pending Nilesh.
   - &tbd_small
     alias: small
     location: CLOUD
-    provider: byok:tbd_primary
-    base_url: https://tbd-primary.invalid/v1
+    provider: byok:anthropic
+    base_url: https://api.anthropic.com/v1
     api_key_env: AMBER_PRIMARY_API_KEY
-    model_id: TBD-small
-    family: null
+    model_id: claude-haiku-5-5
+    family: claude
     ctx_tokens: 32000
-    licence: provider-terms (TBD)
+    licence: provider-terms (Anthropic commercial terms)
     decision_ref: pending-nilesh-a5
-    basis: "no_public_default: cloud model name pending Nilesh (DOC4 A5 YOUR JOB)"
-  - {<<: *tbd_small, alias: mid, model_id: TBD-mid}
-  - {<<: *tbd_small, alias: strong, model_id: TBD-strong, ctx_tokens: 128000}
+    basis: "Track A default for dev evaluation, issue #1, 2026-12-06; endpoint approval and prices still pending"
+  - {<<: *tbd_small, alias: mid, model_id: claude-sonnet-5-5}
+  - {<<: *tbd_small, alias: strong, model_id: claude-sonnet-5-5, ctx_tokens: 128000}
+  # reviewer stays a placeholder: it must differ from strong in provider or family (§3.7 inv. 4),
+  # so it needs a second provider that a person picks.
   - <<: *tbd_small
     alias: reviewer
     provider: byok:tbd_reviewer
     base_url: https://tbd-reviewer.invalid/v1
     api_key_env: AMBER_REVIEWER_API_KEY
     model_id: TBD-reviewer
+    family: null
     ctx_tokens: 128000
-  - {<<: *tbd_small, alias: vlm, model_id: TBD-vlm}
+    licence: provider-terms (TBD)
+    basis: "no_public_default: reviewer provider pending Nilesh (DOC4 A5 YOUR JOB)"
+  - {<<: *tbd_small, alias: vlm, model_id: claude-sonnet-5-5}
 allowlist:
   # One entry per BYOK model host (INV-2 / §P.3.1 ModelEntry row). max_class is the most
   # restrictive class until a person approves the endpoint (decision_ref pending).
-  - {entry_id: byok-primary, kind: model, host: tbd-primary.invalid, port: 443, path_prefix: /v1, max_class: public, decision_ref: pending-nilesh-a5}
+  - {entry_id: byok-primary, kind: model, host: api.anthropic.com, port: 443, path_prefix: /v1, max_class: public, decision_ref: pending-nilesh-a5}
   - {entry_id: byok-reviewer, kind: model, host: tbd-reviewer.invalid, port: 443, path_prefix: /v1, max_class: public, decision_ref: pending-nilesh-a5}
 telemetry: {otel_endpoint: null, sinks: []}
 limits:

@@ -18,6 +18,7 @@ from amber.core.contract.tasks.schedule_risk import (
     TotalFloatMode,
 )
 from amber.specialists.schedule_risk.adapters.field_maps import (
+    classify_mspdi_milestones,
     map_mspdi_constraint,
     map_mspdi_rel_type,
     map_progressed_mode,
@@ -332,6 +333,7 @@ def parse_xer_to_model(
             )
         )
 
+    classify_mspdi_milestones(activities, relationships)
     finish_ref = _infer_finish_ref(activities, relationships)
     fmt: ScheduleFormat = "XER"
     return ScheduleModel(
@@ -477,6 +479,7 @@ def parse_mspdi_to_model(
             )
         )
 
+    classify_mspdi_milestones(activities, relationships)
     finish_ref = _infer_finish_ref(activities, relationships)
     return ScheduleModel(
         schedule_version_id=schedule_version_id or f"SV-{document_version_hash[:12]}",

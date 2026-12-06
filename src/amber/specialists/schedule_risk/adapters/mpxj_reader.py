@@ -18,6 +18,7 @@ from amber.core.contract.tasks.schedule_risk import (
     TotalFloatMode,
 )
 from amber.specialists.schedule_risk.adapters.field_maps import (
+    classify_mspdi_milestones,
     map_progressed_mode,
     map_xer_activity_type,
     map_xer_lag_calendar,
@@ -287,6 +288,8 @@ def read_schedule_mpxj(
                 )
             )
 
+    if fmt == "MSPDI":
+        classify_mspdi_milestones(activities, relationships)
     has_succ = {r.pred_ref for r in relationships}
     terminal = [
         ref

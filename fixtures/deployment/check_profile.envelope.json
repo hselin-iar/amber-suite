@@ -869,7 +869,7 @@
       "payload": {
         "check_id": "RT-05",
         "evidence_kind": "system_config",
-        "fresh_until": "2026-12-04T12:03:00Z",
+        "fresh_until": "2026-12-04T12:02:30Z",
         "observed": {
           "entries_checked": 5,
           "entries_unverified": 4,

@@ -11,14 +11,7 @@ import yaml
 from pydantic import Field
 
 from amber.core.contract import StrictModel
-from amber.core.contract.tasks.prequal import Sha256
-
-
-class SnapshotManifest(StrictModel):
-    snapshot_id: str
-    source_id: str
-    as_of: date
-    content_hash: Sha256
+from amber.core.registry_snapshot import SnapshotManifest as SnapshotManifest
 
 
 class RegistryRow(StrictModel):

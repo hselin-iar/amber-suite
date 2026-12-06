@@ -25,7 +25,7 @@ async def test_rv_disabled_reviewer_plans_no_model_unit() -> None:
         tool="reviewer.review_findings",
         mode="agentic",
         # placeholder cloud models: any model call would fail the run
-        llm=LLMGateway(load_models(CONFIG_ROOT / "models.yaml"), "cloud"),
+        llm=LLMGateway(load_models(CONFIG_ROOT / "models.yaml"), "cloud", environ={}),
         sink=sink,
     )
     off = ctx.profile.model_copy(update={"flags": {"reviewer.enabled": False}})

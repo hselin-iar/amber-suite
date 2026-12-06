@@ -261,7 +261,7 @@ def _make_ctx(
         jurisdiction=load_jurisdiction("private_us_conservative"),
         rulepack=load_rulepack("compliance"),
         clock=clock,
-        llm=LLMGateway(load_models(CONFIG_ROOT / "models.yaml"), "cloud"),
+        llm=LLMGateway(load_models(CONFIG_ROOT / "models.yaml"), "cloud", environ={}),
         docs=fdocs,
         findings=_NoFindings(),
         store=store or _NoStore(),
