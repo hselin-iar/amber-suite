@@ -7,6 +7,7 @@ from amber.generator.case import Family
 from amber.generator.families.lead_time.f1_clean_quote import FAMILY as lead_time
 from amber.generator.families.prequal.insurance import FAMILY as prequal
 from amber.generator.families.prequal.licence import FAMILY as licence
+from amber.generator.families.prequal.registry import FAMILY as sam_exclusion
 from amber.generator.families.vendor_discovery.recheck import FAMILY as vendor_discovery
 from amber.generator.families.vendor_discovery.resolve import FAMILY as resolve_entity
 from tests.integration.eval.track_c_plugin import run_track_c
@@ -31,3 +32,22 @@ async def test_dev_prequal_exercises_the_criterion_with_the_original_pdf() -> No
     assert criterion.payload["criterion_id"] == "CS-PQ-0000/insurance_dates/01"
     assert criterion.evidence_ids
     assert all(evidence.verified for evidence in result.envelope.evidence)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("family", "finding_type"),
+    [
+        (vendor_discovery, "vendor_discovery.entity_status_changed"),
+        (sam_exclusion, "registry_exclusion_hit"),
+    ],
+)
+async def test_dev_runner_verifies_generated_registry_observations(
+    family: Family, finding_type: str
+) -> None:
+    case = family.generate(0, family.params_model())
+    result = await run_track_c(case, _PIPELINE, 1)
+    (finding,) = [item for item in result.envelope.findings if item.type == finding_type]
+    verified = {item.evidence_id for item in result.envelope.evidence if item.verified}
+    assert finding.evidence_ids
+    assert set(finding.evidence_ids) <= verified

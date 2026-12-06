@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import csv
 import tempfile
+from collections.abc import Mapping
 from copy import deepcopy
-from dataclasses import replace
-from datetime import UTC, datetime
+from dataclasses import dataclass, replace
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
 from time import perf_counter
@@ -42,13 +42,14 @@ from amber.core.store.engine import Store
 from amber.core.store.repos.company_write import CompanyWriter
 from amber.core.store.schema import metadata
 from amber.core.verifier import Verifier
-from amber.core.wiring import CONFIG_ROOT, StoreHandle, load_rulepack
+from amber.core.wiring import CONFIG_ROOT, Registries, StoreHandle, load_rulepack
 from amber.eval.ablations import AblationUnsupported, RunConfig
 from amber.eval.harness import RunOutput, register_runner
 from amber.eval.results import LatencySample
 from amber.generator.case import Case
 from amber.generator.keys.company_id import company_id_for
 from amber.specialists.lead_time.specialist import LeadTimeSpecialist
+from amber.specialists.prequal.adapters.sam_exclusions import ExclusionRow, SamExclusionSnapshot
 from amber.specialists.prequal.config import PrequalConfig, load_config
 from amber.specialists.prequal.ids import criterion_id
 from amber.specialists.prequal.models import CriteriaSet, Criterion
@@ -143,18 +144,35 @@ def _prequal_criteria(case: Case, set_id: str, config: PrequalConfig) -> tuple[C
     return tuple(criteria)
 
 
-async def _seed_vendor_recheck(case: Case, request: Request, store: Store, now: datetime) -> None:
+@dataclass
+class _DevIdentitySource:
+    row: dict[str, str]
+    source_id: str = "synthetic_vendor_discovery"
+
+    async def query(self, query: Mapping[str, str]) -> list[Mapping[str, Any]]:
+        fields = ("snapshot_id", "scheme", "number")
+        if set(query) == set(fields) and all(query[key] == self.row[key] for key in fields):
+            return [self.row]
+        return []
+
+
+async def _seed_vendor_recheck(
+    case: Case, request: Request, store: Store, now: datetime
+) -> _DevIdentitySource | None:
     task = RecheckEntitiesTask.model_validate(request.task)
     seed = case.provenance.seed
     identifier = f"SYN-VA-{seed:06d}"
     company_id = company_id_for("SOS", "us_va", identifier)
-    if company_id not in task.company_ids:
-        return
+    if company_id not in task.company_ids or request.snapshot_id is None:
+        return None
     extract = next(doc for doc in case.documents if doc.file_name == f"sam_extract_{seed:04d}.csv")
-    row = next(csv.DictReader(extract.content.decode("utf-8").splitlines()))
+    # The generator emits unquoted legal names, which may contain commas.
+    _, raw, *_ = extract.content.decode("utf-8").splitlines()
+    uei, rest = raw.split(",", 1)
+    legal_name, _, observed_status = rest.rsplit(",", 2)
     writer = CompanyWriter(store)
     await writer.write_all(
-        writer.mint_op(company_id=company_id, legal_name=row["legal_name"], created_at=now),
+        writer.mint_op(company_id=company_id, legal_name=legal_name, created_at=now),
         writer.add_identifier_op(
             company_id=company_id,
             scheme="SOS",
@@ -163,7 +181,57 @@ async def _seed_vendor_recheck(case: Case, request: Request, store: Store, now: 
             source_id="synthetic_dev",
             observed_at=now,
         ),
+        writer.add_identifier_op(
+            company_id=company_id,
+            scheme="UEI",
+            jurisdiction="",
+            value=uei,
+            source_id="synthetic_dev",
+            observed_at=now,
+        ),
     )
+    status = {"ACTIVE": "ACTIVE_PER_REGISTRY", "INACTIVE": "INACTIVE_PER_REGISTRY"}
+    return _DevIdentitySource(
+        {
+            "snapshot_id": request.snapshot_id,
+            "record_ref": extract.document_id,
+            "content_hash": extract.sha256,
+            "legal_name": legal_name,
+            "scheme": "UEI",
+            "number": uei,
+            "status": status[observed_status],
+        }
+    )
+
+
+def _dev_exact_exclusion(
+    case: Case, request: Request, task: dict[str, Any]
+) -> SamExclusionSnapshot | None:
+    if case.family != "prequal.registry" or request.snapshot_id is None:
+        return None
+    seed = case.provenance.seed
+    extract = next(doc for doc in case.documents if doc.file_name == f"registry_{seed:04d}.csv")
+    _, raw = extract.content.decode("utf-8").splitlines()
+    legal_name, uei, _, observed_status = raw.rsplit(",", 3)
+    if observed_status != "excluded_uei":
+        return None
+    as_of = date.fromisoformat(task["as_of_date"])
+    for vendor in task["vendors"]:
+        if vendor.get("legal_name") == legal_name:
+            vendor.setdefault("identifiers", {})["uei"] = uei
+    task["registry_checks"] = {"enabled": ["sam_exclusions"], "mode": "snapshot"}
+    # The fixture asserts the observation on its synthetic assessment date only.
+    record = ExclusionRow(
+        snapshot_id=request.snapshot_id,
+        record_ref=f"SAM-{seed:06d}",
+        content_hash=extract.sha256,
+        uei=uei,
+        legal_name=legal_name,
+        exclusion_status="active",
+        effective_on=as_of,
+        valid_until=as_of,
+    )
+    return SamExclusionSnapshot(request.snapshot_id, (record,))
 
 
 def _case_page(record: DocumentRecord, path: Path, page_no: int, config: IngestConfig) -> PageData:
@@ -248,10 +316,19 @@ async def run_track_c(case: Case, config: RunConfig, repeat: int) -> RunOutput:
                 {SCOPE_A}, h.ctx.access.model_copy(update={"price_view": False})
             )
             now = datetime(2026, 11, 20, tzinfo=UTC)
+            registries = h.ctx.registries
+            manifest: dict[str, Mapping[str, object]] = {}
             if case.tool == "vendor_discovery.recheck_entities":
-                await _seed_vendor_recheck(case, req, store, now)
+                registry = await _seed_vendor_recheck(case, req, store, now)
+                if registry is not None:
+                    registries = Registries({registry.source_id: registry})
+                    manifest[registry.row["content_hash"]] = registry.row
             if case.specialist == "vendor_prequalification":
                 task_data: dict[str, Any] = dict(raw_req["task"])
+                exclusion = _dev_exact_exclusion(case, req, task_data)
+                if exclusion is not None:
+                    registries = Registries({exclusion.source_id: exclusion})
+                    manifest = exclusion.verifier_manifest()
                 cs_id = str(task_data["criteria_set_id"])
                 repo = PrequalRepo(store, guard, tables=metadata.tables)
                 policy = load_config(CONFIG_ROOT, "prequal_default_us")
@@ -293,7 +370,8 @@ async def run_track_c(case: Case, config: RunConfig, repeat: int) -> RunOutput:
                 store=StoreHandle(store, guard, SCOPE_A),
                 request=req,
                 docs=docs,
-                verifier=Verifier(docs),
+                registries=registries,
+                verifier=Verifier(docs, manifest=manifest),
                 rulepack=load_rulepack(_RULEPACKS[case.specialist]),
             )
             env = await specialist.run(case.tool, req, ctx)
