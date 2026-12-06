@@ -1,0 +1,17 @@
+{
+  "target_specialist": "schedule_delivery_risk",
+  "tool": "schedule_risk.assess_delivery_risk",
+  "task": {
+    "items": [
+      {
+        "item_id": "SYN-LT-GEN-1",
+        "lead_time_result_id": "R-LT-1"
+      }
+    ]
+  },
+  "reason_code": "LT-HO-1",
+  "finding_ids": [
+    "F-YDVTV2P2LQM53WFTWDLVN5VQAJ"
+  ],
+  "mode": "same_run"
+}
