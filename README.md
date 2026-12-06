@@ -88,7 +88,7 @@ Model assignments are configured per profile in `config/models.yaml`, `config/pr
 |---|---|---|---|
 | `cloud` / `hybrid` | `small` | `claude-haiku-5-5` (`byok:anthropic`, `32k` ctx) | Track A dev default (`decision_ref: pending-nilesh-a5`, no `costs` rows recorded) |
 | `cloud` / `hybrid` | `mid`, `strong`, `vlm` | `claude-sonnet-5-5` (`byok:anthropic`, `32k`/`128k` ctx) | Track A dev default (`decision_ref: pending-nilesh-a5`, no `costs` rows recorded) |
-| `cloud` / `hybrid` | `reviewer` | `TBD-reviewer` (`byok:tbd_reviewer`) | **Unsigned placeholder** (`basis: no_public_default`, gateway refuses live calls with `MODEL_UNAVAILABLE` until a distinct provider from `strong` is configured) |
+| `cloud` / `hybrid` | `reviewer` | `gemini-3.6-flash` (`byok:google`, Google Gemini API free tier through its OpenAI-compatible endpoint, `128k` ctx) | **Demo default** (a different provider and family from `strong`; free-tier prompts may be used by Google, so synthetic data only; model id from Google's docs, not yet checked against a live call; replace with a paid private key later) |
 | `private` | `small`, `mid`, `strong`, `reviewer` | `TBD-local-*` (`llamacpp` at `http://llm:8080/v1`, `16384` ctx) | **Unsigned placeholder** (`weights_sha256: sha256:000...`, pending `SP10` GPU smoke pick) |
 | `private` | `checker` | `TBD-checker` (`minicheck` at `http://checker:8081`) | MiniCheck-Flan-T5-Large weights manifest pinned in `deploy/weights/checker_weights.json`; container build/smoke pending `SP10` |
 
