@@ -24,16 +24,19 @@ from typing import Any, Final, cast
 
 from amber.core.agent.pipeline import UnitState
 from amber.core.contract.envelope import CheckRun, DependsOn, ErrorItem
+from amber.core.contract.events import RunEvent
 from amber.core.contract.registries import ErrorCode
 from amber.core.contract.tasks.deployment import (
     AuditRunTask,
     DeploymentFindingType,
     ModelEntry,
+    RunRef,
 )
 from amber.core.specialist import RunContext
 from amber.core.store.repos import EgressRow
 from amber.deployment import artefacts, audit, ids
 from amber.deployment.audit import AuditSources, RunWindow
+from amber.deployment.compare.sources import CompareRefused, check_complete, load_eval_run
 from amber.deployment.config import (
     CanarySet,
     SecretPatternSet,
@@ -45,6 +48,7 @@ from amber.deployment.egress_types import AuditUnavailable
 from amber.deployment.findings import FindingFactory, ValueStatus
 from amber.deployment.runtime import DeploymentRuntime
 from amber.deployment.scan import OutputScanner
+from amber.deployment.steps.compare_runs import current_eval_root
 
 __all__ = [
     "AuditRunState",
@@ -63,6 +67,8 @@ CALLS_PER_MIN_KEY: Final = "limits.calls_per_min_per_caller"
 BLOCKED_PER_RUN_KEY: Final = "limits.blocked_per_run"
 HISTORY_DAYS_KEY: Final = "limits.new_destination_history_days"
 TOKEN_LENGTH_KEY: Final = "limits.scanner_token_length"
+OFFLINE_TOOLS_KEY: Final = "audit.offline_tools"
+CAPTURE_FILE_CHECK: Final = "RT-10-file"
 WITHHELD: Final = "[withheld]"
 SYSTEM_PREFIX: Final = "SYS-"
 """Ids of the install's own runs (the health poller); their rows belong to no caller."""
@@ -97,6 +103,8 @@ class AuditRunState:
     run_key: str
     factory: FindingFactory = field(default_factory=FindingFactory)
     window: RunWindow | None = None
+    refs: tuple[RunRef, ...] = ()
+    """The request or correlation refs audited (an eval run ref expands to its correlations)."""
     refusal: ErrorItem | None = None
     chain_ok: bool = True
     rows_checked: int = 0
@@ -208,36 +216,56 @@ def _refuse(run: AuditRunState, code: ErrorCode, message: str) -> int:
     return 0
 
 
+def _eval_refs(eval_run_id: str) -> tuple[RunRef, ...] | str:
+    """§P.3.6 step 1: an eval run ref expands to every run of its `cases.jsonl`, by the
+    correlation id each case recorded; a reason string when the eval run cannot be read."""
+    root = current_eval_root()
+    if root is None:
+        return "no eval report root is bound: an eval_run_id cannot be resolved"
+    try:
+        loaded = load_eval_run(root, eval_run_id, field="/task/run_ref/eval_run_id")
+        # a truncated cases.jsonl would leave runs unaudited behind a `complete` result
+        check_complete(loaded, "/task/run_ref/eval_run_id")
+    except CompareRefused as exc:
+        return exc.message
+    return tuple(RunRef(correlation_id=c) for c in sorted({c.correlation_id for c in loaded.cases}))
+
+
 async def resolve(ctx: RunContext, state: UnitState) -> int:
     """Authorise, then read. Egress rows carry no scope and are read under system scope, so a
-    ref is opened only when its events and results exist and all lie in the caller's scopes."""
+    ref is opened only when every run it names has events or results, all in the caller's
+    scopes."""
     run: AuditRunState = state.data
     ref = run.task.run_ref
     if ref.eval_run_id is not None:
-        return _refuse(
-            run,
-            ErrorCode.SCHEMA_INVALID,
-            "auditing an eval_run_id is not built; give a request_id or correlation_id",
-        )
-    if (ref.request_id or ref.correlation_id or "").startswith(SYSTEM_PREFIX):
+        expanded = _eval_refs(ref.eval_run_id)
+        if isinstance(expanded, str):
+            return _refuse(run, ErrorCode.SCHEMA_INVALID, expanded)
+        refs = expanded
+    else:
+        refs = (ref,)
+    if any((r.request_id or r.correlation_id or "").startswith(SYSTEM_PREFIX) for r in refs):
         return _refuse(run, ErrorCode.SCOPE_VIOLATION, "system runs cannot be audited by ref")
     await run.sources.flush()
-    scopes = {
-        e.scope_id
-        for e in run.sources.run_events(ref)
-        if ctx.run_id not in (e.run_id, audit.event_run_id(e))
-    }
-    scopes |= {scope for _, scope, _ in run.sources.envelopes(ref)}
-    if not scopes <= ctx.scope_ids:
+    found: list[set[str]] = []
+    for r in refs:
+        scopes = {
+            e.scope_id
+            for e in run.sources.run_events(r)
+            if ctx.run_id not in (e.run_id, audit.event_run_id(e))
+        }
+        found.append(scopes | {scope for _, scope, _ in run.sources.envelopes(r)})
+    if not all(scopes <= ctx.scope_ids for scopes in found):
         return _refuse(
             run, ErrorCode.SCOPE_VIOLATION, "the referenced run is outside the caller's scopes"
         )
     unmatched = "run_ref matches no run event or result in the caller's scopes"
-    if not scopes:
+    if not all(found):
         return _refuse(run, ErrorCode.SCHEMA_INVALID, unmatched)
-    window = audit.resolve_run(run.sources, ref, exclude_run_id=run.run_id)
+    window = audit.resolve_run(run.sources, refs, exclude_run_id=run.run_id)
     if not window.found:
         return _refuse(run, ErrorCode.SCHEMA_INVALID, unmatched)
+    run.refs = refs
     run.window = window
     _load_scanner(run)
     return len(window.rows)
@@ -291,12 +319,28 @@ def chain(ctx: RunContext, state: UnitState) -> int:
 # --- 3 join ---------------------------------------------------------------------------------------
 
 
+def _offline_tools(run: AuditRunState) -> frozenset[str]:
+    value: Any = run.rt.rulepack[OFFLINE_TOOLS_KEY]
+    if not isinstance(value, list) or not all(isinstance(v, str) for v in cast("list[Any]", value)):
+        raise ValueError(f"{OFFLINE_TOOLS_KEY} must be a list of tool names")
+    return frozenset(cast("list[str]", value))
+
+
+def _outbound_tool_call(event: RunEvent, offline: frozenset[str]) -> bool:
+    """A `tool.call` of a tool that may send something out (§P.3.6 step 3). Only a tool the rule
+    pack lists as offline is exempt; an unnamed or unknown tool counts as outbound-capable."""
+    tool = event.payload.get("tool")
+    return event.kind == "tool.call" and not (isinstance(tool, str) and tool in offline)
+
+
 def join(ctx: RunContext, state: UnitState) -> int:
     run: AuditRunState = state.data
     window = _window(run)
     if window is None:
         return 0
-    calls = sum(e.kind in ("llm.call", "tool.call") for e in window.events)
+    offline = _offline_tools(run)
+    tool_calls = sum(_outbound_tool_call(e, offline) for e in window.events)
+    calls = sum(e.kind == "llm.call" for e in window.events) + tool_calls
     if calls and not window.rows:
         _check(
             state,
@@ -326,7 +370,6 @@ def join(ctx: RunContext, state: UnitState) -> int:
             _check(state, check_id, "skipped", reason, step_ref)
         if not (found.missing or found.extra or found.ambiguous):
             _check(state, check_id, "pass", f"{found.matched} rows matched by count")
-    tool_calls = sum(e.kind == "tool.call" for e in window.events)
     if tool_calls:
         _check(
             state,
@@ -625,8 +668,9 @@ def _artefacts(
 ) -> Iterator[tuple[str, str, str, Any]]:
     """(location kind, location ref, scope, content) of everything the scans read. Content is
     only ever handed to the scanner."""
-    for result_id, scope, envelope in run.sources.envelopes(run.task.run_ref):
-        yield "envelope", result_id, scope, envelope
+    for ref in run.refs:
+        for result_id, scope, envelope in run.sources.envelopes(ref):
+            yield "envelope", result_id, scope, envelope
     refs: dict[str, tuple[str, str]] = {}
     for e in window.events:
         yield "run_event", e.event_id, e.scope_id, e.payload
@@ -787,6 +831,15 @@ def capture(ctx: RunContext, state: UnitState) -> int:
             version=None,
             content_hash=summary.file_sha256,
         )
+    )
+    # A CaptureSummary records no file path, so the file cannot be re-read here; the hash is the
+    # one registered with the summary, never a match this audit checked.
+    _check(
+        state,
+        CAPTURE_FILE_CHECK,
+        "skipped",
+        "capture file not re-hashed: the summary records no file path",
+        ref,
     )
     span = run.task.time_window
     start = span.start if span else window.first_ts

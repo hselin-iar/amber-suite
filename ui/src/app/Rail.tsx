@@ -7,6 +7,7 @@ import {
   Hand,
   History,
   LayoutList,
+  Network,
   Radar,
   ShieldCheck,
 } from "lucide-react";
@@ -20,6 +21,7 @@ const VIEWS = [
   { href: "/needs-you", label: "Needs you", Icon: Hand, tally: true },
   { href: "/changes", label: "What changed", Icon: History },
   { href: "/audit", label: "Audit", Icon: ShieldCheck },
+  { href: "/deployment", label: "Egress & profile", Icon: Network },
   { href: "/packages", label: "Readiness", Icon: ClipboardList },
   { href: "/compare", label: "Compare", Icon: GitCompareArrows },
   { href: "/scorecard", label: "Scorecard", Icon: BookOpenCheck },

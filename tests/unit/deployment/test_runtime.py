@@ -178,10 +178,9 @@ async def test_run_registry_accepts_node_runs_and_emits_decisions(tmp_path: Path
                 "product_discovery",
             )
             await rt.run_ended(NODE_RUN)
-            record = rt.runs.get(NODE_RUN)
-            assert record is not None
-            assert not record.active
+            assert rt.runs.get(NODE_RUN) is None  # pruned at run end
             assert rt.runs.events_for(NODE_RUN) is None
+            assert rt.emitter.seq_range(NODE_RUN) == (1, 1)  # kept for run facts
         finally:
             await rt.close()
 
@@ -458,9 +457,7 @@ async def test_run_ended_raises_a_lost_decision_event(tmp_path: Path) -> None:
             assert rt.emitter.seq_range(NODE_RUN) == (row["seq"], row["seq"])
             with pytest.raises(RuntimeError, match="store writer stopped"):
                 await rt.run_ended(NODE_RUN)
-            record = rt.runs.get(NODE_RUN)
-            assert record is not None
-            assert not record.active
+            assert rt.runs.get(NODE_RUN) is None  # pruned also when the run end raises
         finally:
             await rt.close()
 

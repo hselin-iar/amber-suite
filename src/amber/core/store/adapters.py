@@ -7,6 +7,7 @@ import concurrent.futures
 import csv
 import hashlib
 import json
+import logging
 import threading
 from collections.abc import Callable, Mapping
 from pathlib import Path
@@ -30,19 +31,30 @@ __all__ = [
     "StoreSnapshotRegistrySource",
 ]
 
+_log = logging.getLogger(__name__)
 
-def _persist(store: Store, op: Callable[[Connection], Any], on_done: Callable[[], None]) -> None:
+
+def _persist(
+    store: Store, op: Callable[[Connection], Any], on_done: Callable[[], None], *, what: str
+) -> None:
+    """Write `op`; `on_done` drops the in-memory pending copy whether the write landed or not, so
+    a failed write is never served from memory. A queued failure is logged (its caller has
+    returned); a synchronous one is raised."""
     if store.accepting():
         fut: concurrent.futures.Future[Any] = store.enqueue_nowait(op)
 
         def _cb(done: concurrent.futures.Future[Any]) -> None:
-            if done.exception() is None:
-                on_done()
+            on_done()
+            exc = None if done.cancelled() else done.exception()
+            if done.cancelled() or exc is not None:
+                _log.error("store write of %s failed and was dropped: %r", what, exc)
 
         fut.add_done_callback(_cb)
     else:
-        store.write_sync(op)
-        on_done()
+        try:
+            store.write_sync(op)
+        finally:
+            on_done()
 
 
 class StoreBlobStore:
@@ -83,7 +95,7 @@ class StoreBlobStore:
 
         with self._lock:
             self._pending[ref.ref] = (scope_id, data_class.value, data)
-        _persist(self._store, op, clear)
+        _persist(self._store, op, clear, what=f"trace blob {ref.ref}")
         return ref
 
     def describe(self, ref: str) -> tuple[str, str]:
@@ -108,11 +120,16 @@ class StoreBlobStore:
             return cached[2]
         with self._store.read() as conn:
             row = conn.execute(
-                select(t.trace_blob.c.content).where(t.trace_blob.c.ref == ref)
+                select(t.trace_blob.c.content, t.trace_blob.c.sha256).where(
+                    t.trace_blob.c.ref == ref
+                )
             ).first()
         if row is None:
             raise KeyError(ref)
-        return bytes(row.content)
+        content = bytes(row.content)
+        if hashlib.sha256(content).hexdigest() != str(row.sha256):
+            raise ValueError(f"trace blob {ref} content does not match its stored sha256")
+        return content
 
 
 def _doc_from_row(data: Mapping[str, Any]) -> DocumentRecord:
@@ -174,7 +191,7 @@ class StoreDocumentRepoPort:
 
         with self._lock:
             self._pending[doc.document_id] = doc
-        _persist(self._store, op, clear)
+        _persist(self._store, op, clear, what=f"document {doc.document_id}")
 
     def get(self, document_id: str) -> DocumentRecord:
         with self._lock:
@@ -229,13 +246,21 @@ class StoreSnapshotRegistrySource:
         self._snapshots_dir = snapshots_dir
 
     async def query(self, query: Mapping[str, str]) -> list[Mapping[str, Any]]:
+        """Rows of the snapshot named by `snapshot_id`, filtered by the other keys (casefolded).
+        A snapshot that is missing, belongs to another source or has no readable records is a
+        LookupError, never an empty list: an empty list means the snapshot holds no match."""
         snapshot_id = query.get("snapshot_id")
         if not snapshot_id:
-            return []
+            raise LookupError(f"{self.source_id}: query has no snapshot_id")
         snap = self._snapshots.get(snapshot_id)
         if snap is None:
-            return []
-        records = self._load_records(snap.manifest)
+            raise LookupError(f"{self.source_id}: snapshot {snapshot_id!r} is not registered")
+        if snap.manifest.get("source_id") != self.source_id:
+            raise LookupError(
+                f"{self.source_id}: snapshot {snapshot_id!r} belongs to source "
+                f"{snap.manifest.get('source_id')!r}"
+            )
+        records = self._load_records(snapshot_id, snap.manifest)
         filters = {k: v for k, v in query.items() if k != "snapshot_id"}
         if not filters:
             return records
@@ -245,7 +270,9 @@ class StoreSnapshotRegistrySource:
             if all(str(row.get(k, "")).casefold() == str(v).casefold() for k, v in filters.items())
         ]
 
-    def _load_records(self, manifest: Mapping[str, Any]) -> list[Mapping[str, Any]]:
+    def _load_records(
+        self, snapshot_id: str, manifest: Mapping[str, Any]
+    ) -> list[Mapping[str, Any]]:
         for key in ("records", "rows"):
             inline = manifest.get(key)
             if isinstance(inline, list):
@@ -254,20 +281,26 @@ class StoreSnapshotRegistrySource:
                     for item in cast(list[Any], inline)
                     if isinstance(item, Mapping)
                 ]
+        where = f"{self.source_id}: snapshot {snapshot_id!r}"
         rel = manifest.get("records_path") or manifest.get("path")
-        if isinstance(rel, str) and self._snapshots_dir is not None:
-            base = self._snapshots_dir.resolve()
-            candidate = (base / rel).resolve()
-            if candidate.is_relative_to(base) and candidate.is_file():
-                if candidate.suffix == ".json":
-                    data = json.loads(candidate.read_text(encoding="utf-8"))
-                    if isinstance(data, list):
-                        return [
-                            cast(Mapping[str, Any], r)
-                            for r in cast(list[Any], data)
-                            if isinstance(r, Mapping)
-                        ]
-                elif candidate.suffix == ".csv":
-                    with candidate.open("r", encoding="utf-8", newline="") as fh:
-                        return [dict(r) for r in csv.DictReader(fh)]
-        return []
+        if not isinstance(rel, str) or not rel:
+            raise LookupError(f"{where} names no records")
+        if self._snapshots_dir is None:
+            raise LookupError(f"{where}: no snapshots directory is configured")
+        base = self._snapshots_dir.resolve()
+        candidate = (base / rel).resolve()
+        if not candidate.is_relative_to(base):
+            raise LookupError(f"{where}: records path is outside the snapshots directory")
+        if not candidate.is_file():
+            raise LookupError(f"{where}: records file {rel!r} is missing")
+        if candidate.suffix == ".json":
+            data: Any = json.loads(candidate.read_text(encoding="utf-8"))
+            if not isinstance(data, list):
+                raise LookupError(f"{where}: records file {rel!r} is not a JSON list")
+            return [
+                cast(Mapping[str, Any], r) for r in cast(list[Any], data) if isinstance(r, Mapping)
+            ]
+        if candidate.suffix == ".csv":
+            with candidate.open("r", encoding="utf-8", newline="") as fh:
+                return [dict(r) for r in csv.DictReader(fh)]
+        raise LookupError(f"{where}: records file {rel!r} is neither .json nor .csv")

@@ -14,6 +14,8 @@ them independently):
 - `per_item_agreement`: items emitted on both sides whose majority digest is equal on both sides
   (`side_digest`); reported as the candidate value, baseline null.
 - `agreement_2x2`: over items with a gold row on either side, right per `item_right`.
+- `unsupported_claim_rate`: emitted whenever either run has items, even with no claim measured
+  (a null side is flagged `review` in `tolerances.py`, so the invariant is never silently skipped).
 - `dangerous_error_rate`: dangerous items over the union of both runs' items (an item a run lacks
   is not dangerous for it), so PD-20 compares counts on the same items.
 - latency: percentiles (numpy linear) of pooled samples per scope, split warm/cold.
@@ -378,16 +380,22 @@ def compute_metrics(
         )
     )
     n_claims = len(_items_with(both, lambda r: r.claims_total > 0))
-    add(
-        _paired(
-            specialist,
-            "unsupported_claim_rate",
-            claims_rate(lambda r: r.unsupported_claims),
-            base,
-            cand,
-            n_claims,
+    unsupported = claims_rate(lambda r: r.unsupported_claims)
+    if any(True for _ in _repeats(both)):
+        # The must-be-0 invariant is reported even when no claim was measured: a side with
+        # items and no claims gives a null value, which the flags mark `review` (not measured).
+        cells.append(
+            MetricCell(
+                _row(
+                    specialist,
+                    "unsupported_claim_rate",
+                    unsupported(base),
+                    unsupported(cand),
+                    n_claims,
+                ),
+                unsupported,
+            )
         )
-    )
     add(
         _paired(
             specialist,

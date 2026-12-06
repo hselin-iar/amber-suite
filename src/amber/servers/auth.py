@@ -13,6 +13,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, cast
@@ -33,6 +34,8 @@ __all__ = [
 ROLE_HUMAN = "human"
 API_KEYS_ENV = "AMBER_API_KEYS"
 """JSON object mapping key sha256 to `{caller, roles, price_view, human?}`."""
+_HUMAN_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._@-]{0,63}$")
+"""Same pattern as `amber-deploy approve --by` (`amber.deployment.cli._NAME`)."""
 
 
 class AuthError(PermissionError):
@@ -93,7 +96,14 @@ class ApiKeys:
                 if isinstance(raw_roles, list)
                 else ()
             )
-            human = str(spec["human"]) if spec.get("human") else None
+            raw_human: object = spec.get("human")
+            if raw_human is not None and not (
+                isinstance(raw_human, str) and _HUMAN_NAME.fullmatch(raw_human)
+            ):
+                raise ValueError(
+                    f"{API_KEYS_ENV}: `human` must be a name matching {_HUMAN_NAME.pattern}"
+                )
+            human = raw_human
             if human is not None and ROLE_HUMAN not in roles:
                 roles = (*roles, ROLE_HUMAN)
             out[digest] = Principal(

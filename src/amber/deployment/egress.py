@@ -212,6 +212,8 @@ class EgressGuard:
         self._open_items: dict[str, OpenItem] = {}
         self._run_paths: dict[str, dict[str, None]] = {}
         """run_id -> the open-item paths its calls hit (an ordered set)."""
+        self._quarantined: set[str] = set()
+        """PD-11: scopes and projects whose context held another scope's canary."""
         self._posture_recorded = False
         self._event_seq = 0
 
@@ -252,6 +254,16 @@ class EgressGuard:
             if run_id is None:
                 return tuple(self._open_items.values())
             return tuple(self._open_items[p] for p in self._run_paths.get(run_id, ()))
+
+    def quarantine(self, *scopes: str) -> None:
+        """PD-11: mark scopes whose context carried another scope's canary. In process only
+        (a SecurityEvent row carries no scope to rebuild it from at the next start)."""
+        with self._lock:
+            self._quarantined.update(s for s in scopes if s)
+
+    def quarantined(self, scope: str) -> bool:
+        with self._lock:
+            return scope in self._quarantined
 
     @property
     def local(self) -> LocalServices:
@@ -329,6 +341,12 @@ class EgressGuard:
     def _decide(self, intent: CallIntent) -> _Outcome:
         dest_class = self._destination_class(intent)
         cls = self._classify(intent.field_paths, intent.doc_types)
+
+        # PD-11: a quarantined context sends nothing more, however the text is rewritten
+        if self.quarantined(intent.project_id) or self.quarantined(intent.scope_id):
+            return _Outcome(
+                "block", "PD-11", DecisionReason.SECRET_IN_PAYLOAD, dest_class, cls.policy_class
+            )
 
         def block(hit: RuleHit, classification: Classification = cls) -> _Outcome:
             return _Outcome(
@@ -434,6 +452,7 @@ class EgressGuard:
             rule_id = "PD-7"
         elif self._scanner.scan_canaries(text, intent.scope_id):
             rule_id = "PD-11"
+            self.quarantine(intent.scope_id, intent.project_id)
         else:
             return decision
         outcome = _Outcome(
