@@ -16,8 +16,22 @@ lead_time:
     benchmark_allowed: true
     attribution: U.S. Department of Energy, Office of Electricity
 
-# C3 uses a synthetic snapshot fixture. Published sources require terms review.
-prequal: []
+# Prequalification registry sources (unreviewed rows remain automation_allowed: false).
+prequal:
+  sam_exclusions:
+    terms_url: https://sam.gov/content/exclusions
+    terms_checked_at: null
+    automation_allowed: false
+    storage_allowed: snapshot
+    benchmark_allowed: true
+    attribution: U.S. General Services Administration (SAM.gov)
+  sam_entity:
+    terms_url: https://open.gsa.gov/api/entity-api/
+    terms_checked_at: null
+    automation_allowed: false
+    storage_allowed: snapshot
+    benchmark_allowed: true
+    attribution: U.S. General Services Administration (SAM.gov)
 
 # C4 verifies adapters with the synthetic fixture. Live terms are reviewed separately.
 vendor_discovery:
@@ -33,6 +47,58 @@ vendor_discovery:
     storage_allowed: snapshot
     benchmark_allowed: true
     attribution: Hand-authored synthetic test fixture
+    offline_snapshot: true
+  gleif_api:
+    source_class: REGISTRY_IDENTITY
+    family: gleif
+    rank: 1
+    valid_days: 30
+    confers: [identity, location]
+    terms_url: https://www.gleif.org/en/lei-data/gleif-api
+    terms_checked_at: null
+    automation_allowed: false
+    storage_allowed: snapshot
+    benchmark_allowed: true
+    attribution: Global Legal Entity Identifier Foundation (GLEIF)
+    offline_snapshot: false
+  sam_entity:
+    source_class: REGISTRY_FEDERAL
+    family: sam
+    rank: 1
+    valid_days: 30
+    confers: [identity, location, naics_fit]
+    terms_url: https://open.gsa.gov/api/entity-api/
+    terms_checked_at: null
+    automation_allowed: false
+    storage_allowed: snapshot
+    benchmark_allowed: true
+    attribution: U.S. General Services Administration (SAM.gov)
+    offline_snapshot: true
+  sec_tickers:
+    source_class: REGISTRY_IDENTITY
+    family: sec
+    rank: 1
+    valid_days: 30
+    confers: [identity]
+    terms_url: https://www.sec.gov/os/accessing-edgar-data
+    terms_checked_at: null
+    automation_allowed: false
+    storage_allowed: snapshot
+    benchmark_allowed: true
+    attribution: U.S. Securities and Exchange Commission (EDGAR)
+    offline_snapshot: true
+  usaspending_recipients:
+    source_class: AWARD_NOTICE
+    family: usaspending
+    rank: 2
+    valid_days: 30
+    confers: [identity, naics_fit, location]
+    terms_url: https://api.usaspending.gov/
+    terms_checked_at: null
+    automation_allowed: false
+    storage_allowed: snapshot
+    benchmark_allowed: true
+    attribution: USAspending.gov (U.S. Department of the Treasury)
     offline_snapshot: true
 
 # Product discovery terms default to disabled until reviewed.
