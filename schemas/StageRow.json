@@ -1,0 +1,132 @@
+{
+  "$defs": {
+    "ChainStage": {
+      "enum": [
+        "SUBMITTAL_PREP",
+        "SUBMITTAL_REVIEW",
+        "APPROVAL",
+        "RELEASE_PO",
+        "FABRICATION",
+        "FAT",
+        "SHIP",
+        "DELIVER",
+        "RECEIVE_INSPECT",
+        "SET"
+      ],
+      "title": "ChainStage",
+      "type": "string"
+    }
+  },
+  "properties": {
+    "activity_ref": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Activity Ref"
+    },
+    "duration_p80_working_days": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Duration P80 Working Days"
+    },
+    "duration_working_days": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "title": "Duration Working Days"
+    },
+    "source": {
+      "enum": [
+        "schedule",
+        "lead_time",
+        "compliance",
+        "assumption"
+      ],
+      "title": "Source",
+      "type": "string"
+    },
+    "source_calendar": {
+      "anyOf": [
+        {
+          "enum": [
+            "CALENDAR_DAYS",
+            "WORKING_DAYS"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Source Calendar"
+    },
+    "source_p50_days": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Source P50 Days"
+    },
+    "source_p80_days": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Source P80 Days"
+    },
+    "source_ref": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Source Ref"
+    },
+    "stage": {
+      "$ref": "#/$defs/ChainStage"
+    }
+  },
+  "required": [
+    "stage",
+    "duration_working_days",
+    "source"
+  ],
+  "title": "StageRow",
+  "type": "object"
+}

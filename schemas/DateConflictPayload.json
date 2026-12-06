@@ -1,0 +1,136 @@
+{
+  "$defs": {
+    "ConflictOutcome": {
+      "properties": {
+        "finish_shift_p50_wd": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Finish Shift P50 Wd"
+        },
+        "finish_shift_p80_wd": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Finish Shift P80 Wd"
+        },
+        "need_by_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Need By Date"
+        },
+        "risk_class": {
+          "$ref": "#/$defs/RiskClass"
+        },
+        "source": {
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "need_by_date",
+        "risk_class",
+        "finish_shift_p50_wd",
+        "finish_shift_p80_wd"
+      ],
+      "title": "ConflictOutcome",
+      "type": "object"
+    },
+    "RiskClass": {
+      "enum": [
+        "can_delay_finish",
+        "watch",
+        "no_impact_current_logic",
+        "cannot_determine"
+      ],
+      "title": "RiskClass",
+      "type": "string"
+    }
+  },
+  "properties": {
+    "difference_working_days": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Difference Working Days"
+    },
+    "evidence_ids_a": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Evidence Ids A",
+      "type": "array"
+    },
+    "evidence_ids_b": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Evidence Ids B",
+      "type": "array"
+    },
+    "field": {
+      "enum": [
+        "need_by_date",
+        "po_date",
+        "approval_date",
+        "delivery_date",
+        "lead_time_pair"
+      ],
+      "title": "Field",
+      "type": "string"
+    },
+    "item_id": {
+      "title": "Item Id",
+      "type": "string"
+    },
+    "outcomes": {
+      "items": {
+        "$ref": "#/$defs/ConflictOutcome"
+      },
+      "title": "Outcomes",
+      "type": "array"
+    },
+    "value_a": {
+      "title": "Value A",
+      "type": "string"
+    },
+    "value_b": {
+      "title": "Value B",
+      "type": "string"
+    }
+  },
+  "required": [
+    "item_id",
+    "field",
+    "value_a",
+    "value_b",
+    "evidence_ids_a",
+    "evidence_ids_b"
+  ],
+  "title": "DateConflictPayload",
+  "type": "object"
+}

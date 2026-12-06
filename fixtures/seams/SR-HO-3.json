@@ -1,0 +1,30 @@
+{
+  "target_specialist": "spec_submittal_compliance",
+  "tool": "compliance.check_submittal",
+  "task": {
+    "requirement_set_id": "RS-SYN-1",
+    "spec_document_ids": [],
+    "spec_sections": [],
+    "drawing_document_ids": [],
+    "addendum_document_ids": [],
+    "submittal_id": "SUB-263213-01",
+    "submittal_revision": "R1",
+    "submittal_document_ids": [
+      "DOC-SUB-1"
+    ],
+    "offered_items": [
+      {
+        "item_id": "ITM-GEN-1",
+        "quantity": 1
+      }
+    ],
+    "long_lead": true,
+    "suggest_disposition": false,
+    "request_alternatives": true
+  },
+  "reason_code": "SR-HO-3",
+  "finding_ids": [
+    "F-SR-3"
+  ],
+  "mode": "follow_up"
+}

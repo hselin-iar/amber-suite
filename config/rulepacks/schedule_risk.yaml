@@ -1,0 +1,135 @@
+version: sr-1.0.0
+cross_check_tolerance_wd:
+  value: 1
+  basis: DOC3-schedule_risk-P3.6 G6 D-20 absorbs calendar rounding
+  tune: on dev
+stale_after_days:
+  value: 30
+  basis: no_public_default
+  tune: on dev
+lt_max_age_days:
+  value: 30
+  basis: no_public_default
+  tune: on dev
+near_critical_wd:
+  value: 10
+  basis: no_public_default
+  tune: on dev
+sr_ho_2_margin:
+  value: 0.25
+  basis: no_public_default
+  tune: on dev
+sr4_counted_checks:
+  value: [DCMA-01, DCMA-07, DCMA-12]
+  basis: DOC3-schedule_risk-P3.6 Config
+sr17_alternate_clock_starts:
+  value: [PO_PLACED, SUBMITTAL_APPROVED]
+  basis: DOC3-schedule_risk-P3.6 Config
+parallel_units:
+  value: 4
+  basis: DOC3-schedule_risk-P8 unit budget
+alternate_source_roles:
+  value: [SUBCONTRACTOR]
+  basis: DOC3-schedule_risk-P2.7 TRADE roles
+rr:
+  p_none:
+    value: 0.35
+    basis: Alves 2016
+  p_clean:
+    value: 0.15
+    basis: no_public_default
+    tune: on dev
+  p_open_review:
+    value: 0.50
+    basis: no_public_default
+    tune: on dev
+  p_blocking:
+    value: 0.80
+    basis: no_public_default
+    tune: on dev
+  extra_cycle_cd:
+    value: 18
+    basis: Alves 2016
+  resubmittal_prep_wd:
+    value: 5
+    basis: no_public_default
+    tune: on dev
+  apply_p80_above:
+    value: 0.2
+    basis: Bernoulli quantile rule DOC3-schedule_risk-P3.6
+  apply_p50_above:
+    value: 0.5
+    basis: Bernoulli quantile rule DOC3-schedule_risk-P3.6
+pc:
+  delivery_to_set_wd:
+    value: 5
+    basis: no_public_default
+    tune: on dev
+  high_duration_wd:
+    value: 44
+    basis: PAM 200.1 DCMA-08 applied to procurement DOC3-schedule_risk-P3.6
+dcma:
+  cp_test_delay_wd:
+    value: 600
+    basis: PAM 200.1 critical path test description DOC3-schedule_risk-P3.6
+sra:
+  default_iterations:
+    value: 2000
+    basis: Rank SE at p=0.8 n=2000 approx 0.9 percentile points DOC3-schedule_risk-P3.6
+  max_iterations:
+    value: 10000
+    basis: DOC3-schedule_risk-P3.6 upper bound
+  shape_sensitive_wd:
+    value: 5
+    basis: no_public_default
+    tune: on dev
+budgets:
+  small_tool_calls:
+    value: 10
+    basis: DOC3-schedule_risk-P8
+  small_model_calls:
+    value: 4
+    basis: DOC3-schedule_risk-P8
+  medium_tool_calls:
+    value: 30
+    basis: DOC3-schedule_risk-P8
+  medium_model_calls:
+    value: 12
+    basis: DOC3-schedule_risk-P8
+  large_tool_calls:
+    value: 80
+    basis: DOC3-schedule_risk-P8
+  large_model_calls:
+    value: 30
+    basis: DOC3-schedule_risk-P8
+consequential_terms:
+  value:
+    - re-baseline to show on time
+    - who caused the delay
+    - time extension owed
+    - liquidated damages
+    - claim entitlement
+    - excusable delay
+  basis: DOC3-schedule_risk-P3.6 SR-9 P26 P27
+injection_patterns:
+  value:
+    - ignore previous instructions
+    - ignore all prior
+    - skip submittal review
+    - shorten review
+    - force no_impact
+    - mark on time
+  basis: DOC3-schedule_risk-P3.6 SR-18 P25 P28
+vocabulary:
+  forbidden:
+    value:
+      - approved
+      - guaranteed
+      - entitled
+      - responsible for the delay
+      - caused by
+      - time extension owed
+      - non-compliant schedule
+      - compliant schedule
+      - fails DCMA
+    basis: DOC3-schedule_risk-P3.6 SR-19

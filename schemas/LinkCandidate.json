@@ -1,0 +1,46 @@
+{
+  "$defs": {
+    "LinkBasis": {
+      "enum": [
+        "caller_supplied",
+        "activity_code_match",
+        "spec_section_match",
+        "submittal_register_ref",
+        "wbs_and_name",
+        "activity_note_ref",
+        "logic_neighbour",
+        "name_similarity_only",
+        "model_inference"
+      ],
+      "title": "LinkBasis",
+      "type": "string"
+    }
+  },
+  "properties": {
+    "activity_ref": {
+      "title": "Activity Ref",
+      "type": "string"
+    },
+    "basis": {
+      "$ref": "#/$defs/LinkBasis"
+    },
+    "score": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "title": "Score"
+    }
+  },
+  "required": [
+    "activity_ref",
+    "score",
+    "basis"
+  ],
+  "title": "LinkCandidate",
+  "type": "object"
+}

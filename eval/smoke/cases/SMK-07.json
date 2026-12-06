@@ -1,0 +1,33 @@
+{
+  "answerable": true,
+  "case_id": "SMK-07",
+  "doc_id": "DOC-SYN-SMK-07",
+  "doc_type": "bid_form",
+  "domain": "bid_leveling",
+  "fields": [
+    {
+      "comparator": "contains",
+      "description": "Automatic transfer switch voltage class listed in BID-B scope line BL-04.",
+      "expected": {
+        "found": true,
+        "numeric_value": "480",
+        "page": 2,
+        "quote": "Line BL-04: Three-pole closed-transition ATS rated 480 V, 3000 A.",
+        "unit": "V",
+        "value_text": "480 V"
+      },
+      "field": "bid_line_bl04_voltage",
+      "tolerance": "0"
+    }
+  ],
+  "pages": [
+    {
+      "page": 1,
+      "text": "SYN-BID-B TECHNICAL LINE SCHEDULE\nSee Page 2 for switchgear and transfer accessories."
+    },
+    {
+      "page": 2,
+      "text": "TRANSFER EQUIPMENT\nLine BL-04: Three-pole closed-transition ATS rated 480 V, 3000 A.\nLine BL-05: Rigging and crane placement on owner pad excluded."
+    }
+  ]
+}

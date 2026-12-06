@@ -1,0 +1,29 @@
+{
+  "answerable": false,
+  "case_id": "SMK-05",
+  "doc_id": "DOC-SYN-SMK-05",
+  "doc_type": "spec",
+  "domain": "compliance",
+  "fields": [
+    {
+      "comparator": "max",
+      "description": "Maximum allowed exhaust NOx emission rate in g/(kW*h).",
+      "expected": {
+        "found": false,
+        "numeric_value": null,
+        "page": null,
+        "quote": null,
+        "unit": null,
+        "value_text": null
+      },
+      "field": "exhaust_nox_max_g_kwh",
+      "tolerance": "0"
+    }
+  ],
+  "pages": [
+    {
+      "page": 1,
+      "text": "SYN-EXHAUST SYSTEM\nProvide critical-grade stainless steel exhaust silencer with flexible bellows.\nEmission limits are deferred to Addendum 04 (not attached in this excerpt)."
+    }
+  ]
+}

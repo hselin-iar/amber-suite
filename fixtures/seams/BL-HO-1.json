@@ -1,0 +1,37 @@
+{
+  "target_specialist": "spec_submittal_compliance",
+  "tool": "compliance.check_candidate",
+  "task": {
+    "requirement_set_id": "RS-SYN-1",
+    "spec_document_ids": [],
+    "spec_sections": [],
+    "drawing_document_ids": [],
+    "addendum_document_ids": [],
+    "item_id": "ITM-GEN-1",
+    "candidate_document_ids": [
+      "DOC-CAND-1"
+    ],
+    "product_ref": {
+      "document_id": "DOC-CAND-1",
+      "locator": {
+        "page": 1,
+        "bbox": null,
+        "table_id": null,
+        "row": null,
+        "col": null,
+        "char_span": null
+      }
+    },
+    "bidder_scope_id": "SCOPE-BID-A",
+    "declared_deviation_refs": [],
+    "origin": "bid_alternate",
+    "caller_finding_ids": [
+      "F-BL-QSUB-1"
+    ]
+  },
+  "reason_code": "BL-HO-1",
+  "finding_ids": [
+    "F-BL-QSUB-1"
+  ],
+  "mode": "same_run"
+}

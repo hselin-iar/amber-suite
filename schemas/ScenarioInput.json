@@ -1,0 +1,154 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "award_by_date": {
+      "anyOf": [
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Award By Date"
+    },
+    "company_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Company Id"
+    },
+    "delivery_clock_phrase": {
+      "anyOf": [
+        {
+          "enum": [
+            "ARO",
+            "after_approved_drawings",
+            "after_release",
+            "unspecified"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Delivery Clock Phrase"
+    },
+    "delivery_clock_start": {
+      "anyOf": [
+        {
+          "enum": [
+            "RFQ_ISSUED",
+            "QUOTE_RECEIVED",
+            "SUBMITTAL_APPROVED",
+            "PO_PLACED",
+            "RELEASED_TO_PRODUCTION",
+            "READY_TO_SHIP",
+            "SHIPPED",
+            "DELIVERED_TO_SITE",
+            "ACCEPTED"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "UNKNOWN",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Delivery Clock Start"
+    },
+    "delivery_date": {
+      "anyOf": [
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Delivery Date"
+    },
+    "delivery_evidence_id": {
+      "title": "Delivery Evidence Id",
+      "type": "string"
+    },
+    "delivery_finding_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Delivery Finding Id"
+    },
+    "delivery_weeks_high": {
+      "anyOf": [
+        {
+          "maximum": 520.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Delivery Weeks High"
+    },
+    "delivery_weeks_low": {
+      "anyOf": [
+        {
+          "maximum": 520.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Delivery Weeks Low"
+    },
+    "item_id": {
+      "title": "Item Id",
+      "type": "string"
+    },
+    "scenario_label": {
+      "pattern": "^[A-Za-z0-9_]{1,24}$",
+      "title": "Scenario Label",
+      "type": "string"
+    }
+  },
+  "required": [
+    "scenario_label",
+    "item_id",
+    "delivery_evidence_id"
+  ],
+  "title": "ScenarioInput",
+  "type": "object"
+}

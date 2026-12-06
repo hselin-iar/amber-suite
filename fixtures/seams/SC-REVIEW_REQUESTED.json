@@ -1,0 +1,17 @@
+{
+  "target_specialist": "reviewer_challenger",
+  "tool": "reviewer.review_findings",
+  "task": {
+    "target_finding_ids": [
+      "F-SC-J6-1"
+    ],
+    "trigger_codes": [
+      "TR-6"
+    ]
+  },
+  "reason_code": "REVIEW_REQUESTED",
+  "finding_ids": [
+    "F-SC-J6-1"
+  ],
+  "mode": "same_run"
+}
