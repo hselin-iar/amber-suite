@@ -34,6 +34,8 @@ def _classify_post_link(facts: ClassFacts) -> tuple[RiskClass, tuple[str, ...]]:
         return RiskClass.cannot_determine, (SR_6,)
     if facts.date_conflict:
         return RiskClass.cannot_determine, (SR_3,)
+    if facts.ev.avail_p50 is None and facts.ev.avail_p80 is None:
+        return RiskClass.cannot_determine, (SR_6,)
     shift_p50 = facts.ev.shift_p50_wd or 0
     shift_p80 = facts.ev.shift_p80_wd or 0
     slack_p80 = facts.ev.slack_p80_wd

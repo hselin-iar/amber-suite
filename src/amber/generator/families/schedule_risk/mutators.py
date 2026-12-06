@@ -45,6 +45,17 @@ def build_dc_schedule(
         WbsNode(wbs_id=3, code="CONST", name="Construction", parent_id=1),
     ]
     base = data_date.replace(hour=8, minute=0, second=0, microsecond=0)
+    t_start = ScheduleTask(
+        task_id=100,
+        code="START",
+        name="Notice to Proceed",
+        wbs_id=1,
+        calendar_id=1,
+        duration_hours=Decimal("0"),
+        start=base,
+        finish=base,
+        task_type="TT_StartMile",
+    )
     t_sub = ScheduleTask(
         task_id=101,
         code="SUB-GEN-01",
@@ -102,8 +113,9 @@ def build_dc_schedule(
         finish=set_end + timedelta(days=14),
         task_type="TT_FinMile",
     )
-    tasks = [t_sub, t_fab, t_del, t_set, t_fin]
+    tasks = [t_start, t_sub, t_fab, t_del, t_set, t_fin]
     preds = [
+        Predecessor(pred_id=5, task_id=101, predecessor_task_id=100, relation="FS"),
         Predecessor(pred_id=1, task_id=102, predecessor_task_id=101, relation="FS"),
         Predecessor(
             pred_id=2,

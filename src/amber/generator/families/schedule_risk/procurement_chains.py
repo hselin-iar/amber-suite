@@ -121,6 +121,13 @@ class ScheduleProcurementAssessFamily:
             "submittal_id": f"SUB-{seed:04d}",
             "lead_time_result_id": lt_res_id,
             "compliance_result_id": comp_res_id,
+            "actual_dates": [
+                {
+                    "event": "PO_PLACED",
+                    "date": _AS_OF.isoformat(),
+                    "evidence_id": f"EV-SR-PA-PO-{seed:04d}",
+                }
+            ],
         }
 
         rows: list[GoldRow] = [
@@ -156,7 +163,7 @@ class ScheduleProcurementAssessFamily:
                         {"item_id": item_id},
                     ),
                     finding_type="delivery_risk_class",
-                    severity="info" if scenario == "clean_linked" else "blocking",
+                    severity="info" if scenario == "clean_linked" else "review",
                     fields={"item_id": item_id},
                     planted_issue_id=(
                         None if scenario == "clean_linked" else f"PI-SR-{scenario.upper()}"

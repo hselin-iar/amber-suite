@@ -13,6 +13,7 @@ from amber.core.contract.tasks.schedule_risk import ConstraintType, LagCalendar
 from amber.specialists.schedule_risk.adapters.csv_bundle import read_csv_bundle
 from amber.specialists.schedule_risk.adapters.field_maps import (
     map_mspdi_constraint,
+    map_xer_activity_type,
     map_xer_constraint,
 )
 from amber.specialists.schedule_risk.adapters.mpxj_reader import (
@@ -20,6 +21,7 @@ from amber.specialists.schedule_risk.adapters.mpxj_reader import (
     read_schedule_mpxj,
 )
 from amber.specialists.schedule_risk.adapters.raw_tables import (
+    parse_mspdi_to_model,
     read_mspdi_raw_tables,
     read_xer_raw_tables,
 )
@@ -217,3 +219,66 @@ def test_mspdi_field_map(tmp_path: Path) -> None:
     assert model.reader == "mpxj"
     assert len(model.activities) >= 2
     assert len(model.relationships) == 1
+
+
+def test_start_and_finish_milestone_classification(tmp_path: Path) -> None:
+    from datetime import datetime
+
+    from amber.generator.families.schedule_risk.mutators import (
+        build_dc_schedule,
+        serialize_schedule,
+    )
+
+    assert map_xer_activity_type("TT_StartMile") == "start_milestone"
+    assert map_xer_activity_type("TT_Mile") == "start_milestone"
+    assert map_xer_activity_type("TT_FinMile") == "finish_milestone"
+
+    mspdi_with_start = (
+        MINIMAL_MSPDI.replace(
+            "<Tasks>",
+            "<StatusDate>2026-11-18T08:00:00</StatusDate>\n  <Tasks>",
+        )
+        .replace(
+            "<UID>1</UID><ID>1</ID><Name>Deliver Generator</Name>",
+            "<UID>1</UID><ID>1</ID><Name>Start</Name>\n      "
+            "<Duration>PT0H0M0S</Duration><RemainingDuration>PT0H0M0S</RemainingDuration>\n      "
+            "<Milestone>1</Milestone><Summary>0</Summary><CalendarUID>1</CalendarUID>\n"
+            "    </Task>\n    <Task>\n      "
+            "<UID>3</UID><ID>3</ID><Name>Deliver Generator</Name>\n      "
+            "<PredecessorLink><PredecessorUID>1</PredecessorUID><Type>1</Type></PredecessorLink>",
+        )
+        .replace(
+            "<PredecessorUID>1</PredecessorUID><Type>1</Type><LinkLag>9600",
+            "<PredecessorUID>3</PredecessorUID><Type>1</Type><LinkLag>9600",
+        )
+    )
+    xml_path = tmp_path / "start_and_fin.xml"
+    xml_path.write_text(mspdi_with_start, encoding="utf-8")
+
+    raw_model = parse_mspdi_to_model(
+        mspdi_with_start, document_id="DOC-MS", document_version_hash="h-ms"
+    )
+    assert raw_model.activities["1"].activity_type == "start_milestone"
+    assert raw_model.activities["2"].activity_type == "finish_milestone"
+
+    mpxj_model = read_schedule_mpxj(
+        xml_path, document_id="DOC-MS", document_version_hash="h-ms", fmt="MSPDI"
+    )
+    assert mpxj_model.activities["1"].activity_type == "start_milestone"
+    assert mpxj_model.activities["2"].activity_type == "finish_milestone"
+
+    sched = build_dc_schedule(
+        project_id=99,
+        project_code="MS-99",
+        project_name="Milestone Test",
+        data_date=datetime(2026, 11, 18, 8, 0),
+    )
+    for fmt, start_ref, fin_ref in (("MSPDI", "100", "105"), ("XER", "START", "FINISH")):
+        fname, _, raw_bytes = serialize_schedule(sched, fmt)
+        fpath = tmp_path / f"{fmt}_{fname}"
+        fpath.write_bytes(raw_bytes)
+        loaded = ScheduleReaderRegistry().read(
+            fpath, document_id=f"DOC-{fmt}", document_version_hash=f"h-{fmt}"
+        )
+        assert loaded.activities[start_ref].activity_type == "start_milestone"
+        assert loaded.activities[fin_ref].activity_type == "finish_milestone"
