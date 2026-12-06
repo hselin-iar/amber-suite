@@ -1,0 +1,34 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "evidence_id": {
+      "title": "Evidence Id",
+      "type": "string"
+    },
+    "expiration_date": {
+      "title": "Expiration Date",
+      "type": "string"
+    },
+    "jurisdiction": {
+      "title": "Jurisdiction",
+      "type": "string"
+    },
+    "licence_class": {
+      "title": "Licence Class",
+      "type": "string"
+    },
+    "licensee_name": {
+      "title": "Licensee Name",
+      "type": "string"
+    }
+  },
+  "required": [
+    "licensee_name",
+    "licence_class",
+    "jurisdiction",
+    "expiration_date",
+    "evidence_id"
+  ],
+  "title": "_LicenceFlatSchema",
+  "type": "object"
+}
