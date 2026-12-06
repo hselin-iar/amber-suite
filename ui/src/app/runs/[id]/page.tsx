@@ -4,19 +4,19 @@ import { ListTree } from "lucide-react";
 import { FindingBoard, type VerifierMap } from "@/components/FindingBoard";
 import { SitRep, SpecialistMark, type SitCell } from "@/components/Intel";
 import Link from "next/link";
-import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import { Suspense, useMemo, useState } from "react";
 import { BudgetBar } from "@/components/BudgetBar";
 import { ControlBar, type PendingGate } from "@/components/ControlBar";
 import { ItemContext } from "@/components/ItemContext";
-import { LinePlan } from "@/components/LinePlan";
+import { WorkLog } from "@/components/ask/WorkLog";
 import { LocateTimeline } from "@/components/LocateTimeline";
 import { NeedsYouInbox } from "@/components/NeedsYouInbox";
 import { Empty, Loading } from "@/components/Notices";
 import { ReplayScrubber } from "@/components/ReplayScrubber";
 import { StatusChip } from "@/components/StatusChip";
 import { postControl } from "@/lib/api";
-import { evidenceHref, runHref, traceHref } from "@/lib/links";
+import { evidenceHref, traceHref } from "@/lib/links";
 import { locatePlan } from "@/lib/plan-lines";
 import { useRunData } from "@/lib/run-data";
 import { resumeRun } from "@/lib/sse";
@@ -34,7 +34,6 @@ function RunView() {
   const { id } = useParams<{ id: string }>();
   const runId = decodeURIComponent(id);
   const params = useSearchParams();
-  const router = useRouter();
   const [atSeq, setAtSeq] = useState<number | null>(null);
   const data = useRunData(runId, atSeq);
   const { stream, state, live } = data;
@@ -60,7 +59,6 @@ function RunView() {
   const plan = useMemo(() => locatePlan(visible, state), [visible, state]);
   const finished = visible.some((e) => e.kind === "run.finished");
   const isLive = atSeq === null && stream.connection === "open" && !finished;
-  const selectNode = (n: string) => router.replace(runHref(runId, n === selectedNode ? {} : { node: n }));
 
   const verifier: VerifierMap = {};
   const tally = { pass: 0, fail: 0, skip: 0 };
@@ -122,7 +120,7 @@ function RunView() {
     <main className="page">
       <header className="page-head">
         <div>
-          <h1 className="mono" style={{ fontSize: "var(--t-xl)" }}>{runId}</h1>
+          <h1 className="font-mono">{runId}</h1>
           <p className="sub">
             {state.size ?? "size not planned yet"} · {state.mode ?? "mode not recorded"} · profile{" "}
             {state.profile?.id ?? "not recorded"} · stream {stream.connection}
@@ -157,11 +155,8 @@ function RunView() {
           />
           <ReplayScrubber events={stream.events} value={atSeq} onChange={setAtSeq} />
           <section aria-labelledby="graph-h" className="run-plan">
-            <div className="section-head">
-              <h2 id="graph-h">Call plan</h2>
-              <span className="note">one line per node · stations are steps · select a line to follow it</span>
-            </div>
-            <LinePlan plan={plan} selected={selectedNode} onSelect={selectNode} />
+            <h2 id="graph-h" className="sr-only">Plan</h2>
+            <WorkLog runId={runId} events={visible} state={state} live={isLive} />
           </section>
           <div className="split">
             <div className="stack">

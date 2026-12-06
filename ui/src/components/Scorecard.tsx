@@ -44,9 +44,9 @@ function Interval({ ci }: { ci: RateCI }) {
       <span className="mono">{ci.k}/{ci.n} = {pct(ci.rate)}</span>{" "}
       <span className="note">[{pct(ci.ci_low)}, {pct(ci.ci_high)}]</span>
       <svg width="80" height="8" aria-hidden="true" className="ci-bar">
-        <rect x="0" y="3" width="80" height="2" fill="var(--rule)" />
-        <rect x={ci.ci_low * 80} y="1" width={Math.max(1, (ci.ci_high - ci.ci_low) * 80)} height="6" fill="var(--act-soft)" stroke="var(--ink)" />
-        <rect x={ci.rate * 80 - 1} y="0" width="2" height="8" fill="var(--ink)" />
+        <rect x="0" y="3" width="80" height="2" fill="var(--border)" />
+        <rect x={ci.ci_low * 80} y="1" width={Math.max(1, (ci.ci_high - ci.ci_low) * 80)} height="6" fill="var(--muted)" stroke="var(--muted-foreground)" />
+        <rect x={ci.rate * 80 - 1} y="0" width="2" height="8" fill="var(--foreground)" />
       </svg>
     </span>
   );

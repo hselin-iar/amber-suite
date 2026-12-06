@@ -154,7 +154,7 @@ function MissionControl() {
     <main className="page">
       <header className="page-head">
         <div>
-          <h1>Mission control</h1>
+          <h1>All runs</h1>
           <p className="sub">What needs you, what is running, what changed and what is unsafe, as the coordinator recorded it.</p>
         </div>
         <div className="tools">
@@ -203,8 +203,8 @@ function MissionControl() {
                   <Play size={15} aria-hidden="true" /> Start large run (stops at a gate)
                 </button>
               </div>
-              {(startError ?? failedStart) && <p className="note" role="alert" style={{ paddingLeft: "var(--s-5)", marginTop: "var(--s-3)" }}>{startError ?? failedStart}</p>}
-              <p className="note" style={{ paddingLeft: "var(--s-5)", marginTop: "var(--s-3)" }}>
+              {(startError ?? failedStart) && <p className="note" role="alert">{startError ?? failedStart}</p>}
+              <p className="note">
                 Both call <code>bid_leveling.level_bids</code> on the demo coordinator with its golden request. Or press <kbd className="mono">⌘K</kbd> and paste a run id.
               </p>
             </div>

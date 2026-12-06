@@ -89,7 +89,7 @@ export function EvidencePane({ target, onClose }: { target: EvidenceTarget; onCl
             onStep={(d) => { const ev = chain[(at < 0 ? 0 : at) + d]; if (ev) setActiveId(ev.evidence_id); }}
             canStep={{ prev: at > 0, next: at >= 0 && at < chain.length - 1 }}
             position={chain.length > 0 ? `${(at < 0 ? 0 : at) + 1} of ${chain.length}` : undefined}
-            width={680}
+            width={600}
             dispute={{ unavailable: "Disputing a finding is not handled by the coordinator yet" }}
           />
         )}

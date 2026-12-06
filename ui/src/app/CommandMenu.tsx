@@ -7,8 +7,8 @@ import { readinessHref, runHref, traceHref } from "@/lib/links";
 import { useEventStore } from "@/lib/sse";
 
 const VIEWS: [string, string][] = [
-  ["/", "Ask Amber"],
-  ["/mission", "Mission control"],
+  ["/", "New request"],
+  ["/mission", "All runs"],
   ["/needs-you", "Needs you"],
   ["/changes", "What changed"],
   ["/audit", "Audit"],
