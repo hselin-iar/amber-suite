@@ -19,7 +19,11 @@ assembles deployment internals.
 - PD-13 health poller: `poll_health()` runs one `ProbeHealth.poll()` under a call context of caller
   `deployment`, purpose `health.poll`, on the deployment system run; the guard allows it only
   through `config/egress_manifests/deployment.yaml`. The transport has no exemption.
-- `run_ended(run_id)` and `close()`: flush the chain and drain the security-event sink.
+- `ModelUses`: the models each run's calls were answered by (`core/wiring` passes
+  `record_model_use` to `LLMGateway`), with the probe-verified weights hash seen at use time.
+- `run_ended(run_id)`: the run is no longer active, the chain is flushed and the security-event
+  sink drained, lost `egress.decision` events are raised, and its system artefacts are released.
+  `close()`: the same flush and drain for the whole process.
 """
 
 from __future__ import annotations
@@ -27,6 +31,7 @@ from __future__ import annotations
 import asyncio
 import ipaddress
 import threading
+from collections import deque
 from collections.abc import Callable, Generator, Sequence
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass, field
@@ -57,7 +62,7 @@ from amber.core.store import schema as t
 from amber.core.store.engine import Store
 from amber.core.store.repos.deployment import SecurityEventRepo
 from amber.core.store.repos.shared import EgressLogRepo
-from amber.deployment import egress
+from amber.deployment import artefacts, egress
 from amber.deployment.classify import classify
 from amber.deployment.config import (
     CanarySet,
@@ -68,9 +73,9 @@ from amber.deployment.config import (
     load_rulepack,
     load_secret_patterns,
 )
-from amber.deployment.egress import EgressGuard
+from amber.deployment.egress import EgressGuard, scanner_posture
 from amber.deployment.egress_log import ChainWriter
-from amber.deployment.egress_types import RunRecord
+from amber.deployment.egress_types import RunRecord, ScannerPosture
 from amber.deployment.guard.client import (
     HEALTH_CALLER,
     HEALTH_PATH,
@@ -100,6 +105,8 @@ __all__ = [
     "CoreSubnetMissing",
     "DeploymentRuntime",
     "FetchCallContext",
+    "ModelUse",
+    "ModelUses",
     "RunBinding",
     "RunDecisionEmitter",
     "StoreDecisionSource",
@@ -237,12 +244,11 @@ class ActiveRuns:
                 self._events[run_id] = events
 
     def end(self, run_id: str) -> None:
-        """The run stays known (PD-1 then says NO_CALL_CONTEXT, not an unknown run) but is no
-        longer active; its event handle is dropped."""
+        """The run and its event handle are forgotten: a later call on it is refused by PD-1
+        with NO_CALL_CONTEXT, as for any run that is not active. Its seq range and model uses
+        stay (`RunDecisionEmitter`, `ModelUses`): run facts are asked for after the run ends."""
         with self._lock:
-            record = self._runs.get(run_id)
-            if record is not None:
-                self._runs[run_id] = RunRecord(run_id, record.project_id, False)
+            self._runs.pop(run_id, None)
             self._events.pop(run_id, None)
 
     def get(self, run_id: str) -> RunRecord | None:
@@ -259,26 +265,106 @@ class ActiveRuns:
 class RunDecisionEmitter:
     """`DecisionEmitter`: the guard is per process, events are per run, so a committed decision
     goes to the `EventHandle` its run registered. A run without one (the health system run, a
-    refusal with no run) emits nothing; its row is in the chain either way. Batching (A-DP-6)
-    is 12d-2."""
+    refusal with no run) emits nothing; its row is in the chain either way. The SSE stream
+    batches the frames (A-DP-6, `core/events/sse.py`).
+
+    The row is committed before the event is written, so a failed event write must not fail the
+    caller's request: it is recorded in `failures` and re-raised by `raise_failures` at the run's
+    end or at shutdown (no silent drop). `seq_range(run_id)` is the first and last chain seq of
+    every committed row of the run, with or without an event handle."""
+
+    MAX_FAILURES = 16
 
     def __init__(self, runs: ActiveRuns) -> None:
         self._runs = runs
+        self._lock = threading.Lock()
+        self._failed: dict[str, BaseException] = {}
+        self._history: deque[tuple[str, str]] = deque(maxlen=self.MAX_FAILURES)
+        self._seqs: dict[str, tuple[int, int]] = {}
+
+    @property
+    def failures(self) -> tuple[tuple[str, str], ...]:
+        """`(run_id, exception type name)` of the last `MAX_FAILURES` failed event writes."""
+        with self._lock:
+            return tuple(self._history)
+
+    def seq_range(self, run_id: str) -> tuple[int, int] | None:
+        with self._lock:
+            return self._seqs.get(run_id)
 
     def emit_decision(self, intent: CallIntent, decision: Decision) -> None:
-        events = self._runs.events_for(intent.run_id or None)
-        if events is None or decision.seq is None or decision.row_hash is None:
-            return  # no run stream, or no committed row to mirror
-        events.emit(
-            "egress.decision",
-            EgressDecisionPayload(
-                destination_class=decision.destination_class,
-                decision=decision.decision,
-                rule_id=decision.rule_id,
-                seq=decision.seq,
-                row_hash=decision.row_hash,
-            ),
-        )
+        run_id = intent.run_id or None
+        if run_id is None or decision.seq is None or decision.row_hash is None:
+            return  # no run, or no committed row to mirror
+        with self._lock:
+            first, last = self._seqs.get(run_id, (decision.seq, decision.seq))
+            self._seqs[run_id] = (min(first, decision.seq), max(last, decision.seq))
+        events = self._runs.events_for(run_id)
+        if events is None:
+            return  # no run stream
+        try:
+            events.emit(
+                "egress.decision",
+                EgressDecisionPayload(
+                    destination_class=decision.destination_class,
+                    decision=decision.decision,
+                    rule_id=decision.rule_id,
+                    seq=decision.seq,
+                    row_hash=decision.row_hash,
+                ),
+            )
+        except Exception as exc:
+            with self._lock:
+                self._failed.setdefault(run_id, exc)
+                self._history.append((run_id, type(exc).__name__))
+
+    def raise_failures(self, run_id: str | None = None) -> None:
+        """Raise the first failed event write of `run_id` (every run when None), once."""
+        with self._lock:
+            if run_id is None:
+                failed = next(iter(self._failed.values()), None)
+                self._failed.clear()
+            else:
+                failed = self._failed.pop(run_id, None)
+        if failed is not None:
+            raise failed
+
+
+# --- models used by a run -------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class ModelUse:
+    entry: ModelEntry
+    weights_sha256: str | None
+    """The probe-verified hash when the call was answered; None for CLOUD or unverified."""
+
+
+class ModelUses:
+    """What each run's model calls used. Kept for the life of the process: a replayed node is
+    asked about after its run ended."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._runs: dict[str, set[tuple[str, str | None]]] = {}
+        self._entries: dict[tuple[str, str], ModelEntry] = {}
+
+    def record(self, run_id: str, entry: ModelEntry, weights_sha256: str | None) -> None:
+        key = f"{entry.alias}/{entry.model_id}"
+        with self._lock:
+            self._entries[(run_id, key)] = entry
+            self._runs.setdefault(run_id, set()).add((key, weights_sha256))
+
+    def of(self, run_ids: Sequence[str]) -> list[ModelUse]:
+        """The uses of these runs: CLOUD first, then by alias and model."""
+        with self._lock:
+            found = [
+                (key, sha, self._entries[(run_id, key)])
+                for run_id in run_ids
+                for key, sha in self._runs.get(run_id, ())
+            ]
+        found.sort(key=lambda f: (f[2].location != "CLOUD", f[0], f[1] or ""))
+        return [ModelUse(entry, sha) for _, sha, entry in found]
 
 
 # --- the runtime ----------------------------------------------------------------------------------
@@ -324,6 +410,10 @@ class DeploymentRuntime:
     """`get_http_client` in core's shape (`caller: str`): the caller is validated as a
     `CallerId`, then the guarded factory of this runtime's guard makes the client."""
     health_client: GuardedClient
+    scanner: OutputScanner
+    """The PD-7/PD-11 scanner the guard uses; `guard_envelope` runs it too."""
+    scanner_posture: ScannerPosture
+    model_uses: ModelUses = field(default_factory=ModelUses)
     _closed: list[bool] = field(default_factory=lambda: [False], repr=False)
 
     # --- call contexts --------------------------------------------------------------------------
@@ -404,6 +494,11 @@ class DeploymentRuntime:
         so a down local model is MODEL_UNAVAILABLE before any request (§3.7 invariant 2)."""
         return self.health.healthy(urlsplit(entry.base_url).hostname or "")
 
+    def record_model_use(self, run_id: str, entry: ModelEntry) -> None:
+        """`LLMGateway(on_use=...)`."""
+        sha = self.weights.verified_hash(entry.alias) if entry.location == "LOCAL" else None
+        self.model_uses.record(run_id, entry, sha)
+
     # --- PD-13 health poller --------------------------------------------------------------------
 
     async def poll_health(self) -> None:
@@ -431,18 +526,23 @@ class DeploymentRuntime:
             await self.poll_health()
             await asyncio.sleep(interval)
 
-    # --- coordinator hooks (12d-2 calls them) ---------------------------------------------------
+    # --- coordinator hooks (`hooks.py` calls them) ------------------------------------------------
 
-    def open_items(self) -> tuple[OpenItem, ...]:
+    def open_items(self, run_id: str | None = None) -> tuple[OpenItem, ...]:
         """PD-4 `POLICY_DECISION_NEEDED` items the guard raised, for the coordinator to deliver."""
-        return self.guard.open_items()
+        return self.guard.open_items(run_id)
 
     async def run_ended(self, run_id: str) -> None:
         """End of a run: it is no longer active (PD-1), the chain's group rows are fsynced and
         its DB inserts awaited, and every security event is written. Raises `AuditUnavailable`
-        (broken chain) or the first lost security-event write."""
+        (broken chain), the first lost security-event write, or the first lost `egress.decision`
+        event write of the run. The run's system artefacts are released either way."""
         self.runs.end(run_id)
-        await self._flush()
+        try:
+            await self._flush()
+            self.emitter.raise_failures(run_id)
+        finally:
+            artefacts.release_run(run_id)
 
     async def close(self) -> None:
         """Shutdown: flush and drain as at a run end, close the health client, release the
@@ -452,6 +552,7 @@ class DeploymentRuntime:
         self._closed[0] = True
         try:
             await self._flush()
+            self.emitter.raise_failures()
         finally:
             await self.health_client.aclose()
             self.log.close()
@@ -589,6 +690,8 @@ def build_runtime(
         core_subnet=core_subnet or None,
         http_client=get_http_client,
         health_client=poll_client,
+        scanner=scanner,
+        scanner_posture=scanner_posture(patterns, canaries),
     )
 
 

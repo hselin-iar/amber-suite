@@ -1,0 +1,213 @@
+{
+  "$defs": {
+    "RiskClass": {
+      "enum": [
+        "can_delay_finish",
+        "watch",
+        "no_impact_current_logic",
+        "cannot_determine"
+      ],
+      "title": "RiskClass",
+      "type": "string"
+    }
+  },
+  "properties": {
+    "avail_p50_date": {
+      "anyOf": [
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Avail P50 Date"
+    },
+    "avail_p80_date": {
+      "anyOf": [
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Avail P80 Date"
+    },
+    "claim_outside_lead_time_range": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Claim Outside Lead Time Range"
+    },
+    "clock_start_used": {
+      "anyOf": [
+        {
+          "enum": [
+            "RFQ_ISSUED",
+            "QUOTE_RECEIVED",
+            "SUBMITTAL_APPROVED",
+            "PO_PLACED",
+            "RELEASED_TO_PRODUCTION",
+            "READY_TO_SHIP",
+            "SHIPPED",
+            "DELIVERED_TO_SITE",
+            "ACCEPTED"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "UNKNOWN",
+          "type": "string"
+        }
+      ],
+      "title": "Clock Start Used"
+    },
+    "clock_variant": {
+      "default": "stated",
+      "enum": [
+        "stated",
+        "assumed_alternative"
+      ],
+      "title": "Clock Variant",
+      "type": "string"
+    },
+    "column_basis": {
+      "default": "claim_range",
+      "enum": [
+        "percentile",
+        "claim_range"
+      ],
+      "title": "Column Basis",
+      "type": "string"
+    },
+    "company_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Company Id"
+    },
+    "delivery_evidence_id": {
+      "title": "Delivery Evidence Id",
+      "type": "string"
+    },
+    "finish_shift_p50_wd": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Finish Shift P50 Wd"
+    },
+    "finish_shift_p80_wd": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Finish Shift P80 Wd"
+    },
+    "item_id": {
+      "title": "Item Id",
+      "type": "string"
+    },
+    "need_by_date": {
+      "anyOf": [
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Need By Date"
+    },
+    "prequal_notice_finding_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Prequal Notice Finding Ids",
+      "type": "array"
+    },
+    "prequal_screen_result": {
+      "anyOf": [
+        {
+          "enum": [
+            "criteria_met",
+            "flagged",
+            "criterion_failed",
+            "insufficient_evidence"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Prequal Screen Result"
+    },
+    "prequal_valid_until": {
+      "anyOf": [
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Prequal Valid Until"
+    },
+    "risk_class": {
+      "$ref": "#/$defs/RiskClass"
+    },
+    "rule_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Rule Ids",
+      "type": "array"
+    },
+    "scenario_label": {
+      "title": "Scenario Label",
+      "type": "string"
+    }
+  },
+  "required": [
+    "scenario_label",
+    "item_id",
+    "risk_class",
+    "delivery_evidence_id",
+    "finish_shift_p50_wd",
+    "finish_shift_p80_wd",
+    "clock_start_used"
+  ],
+  "title": "ScenarioResultPayload",
+  "type": "object"
+}

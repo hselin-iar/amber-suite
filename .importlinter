@@ -1,6 +1,6 @@
 [importlinter]
 root_package = amber
-include_external_packages = False
+include_external_packages = True
 
 # DOC3-overall §3.0 Dependency Rule: contract and domain import nothing from infrastructure.
 [importlinter:contract:contract-domain-pure]
@@ -185,6 +185,41 @@ forbidden_modules =
     amber.core.verifier
     amber.core.evidence
     amber.core.ingest
+
+# DOC3-schedule_delivery_risk §P.12 (B2): domain/rules do not import adapters or tools;
+# adapters do not import rules.
+[importlinter:contract:schedule_risk-layers]
+name = schedule_risk domain and rules do not import adapters or tools; adapters do not import rules
+type = forbidden
+allow_indirect_imports = True
+source_modules =
+    amber.specialists.schedule_risk.domain
+    amber.specialists.schedule_risk.rules
+forbidden_modules =
+    amber.specialists.schedule_risk.adapters
+    amber.specialists.schedule_risk.tools
+
+[importlinter:contract:schedule_risk-adapters-no-rules]
+name = schedule_risk adapters do not import rules
+type = forbidden
+allow_indirect_imports = True
+source_modules =
+    amber.specialists.schedule_risk.adapters
+forbidden_modules =
+    amber.specialists.schedule_risk.rules
+
+[importlinter:contract:schedule_risk-jpype-adapter-only]
+name = only schedule_risk adapters.jvm imports jpype
+type = forbidden
+source_modules =
+    amber
+forbidden_modules =
+    jpype
+    jpype1
+ignore_imports =
+    amber.specialists.schedule_risk.adapters.jvm -> jpype
+    amber.specialists.schedule_risk.adapters.jvm -> jpype1
+unmatched_ignore_imports_alerting = none
 
 # DOC3-private_deployment §P.3.11 (A12 12c): the checker service runs as a standalone file in its
 # own image (stdlib + MiniCheck), so it imports nothing from amber. A contract cannot forbid the

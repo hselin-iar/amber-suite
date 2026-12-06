@@ -298,26 +298,17 @@ async def test_check_profile_unknown_profile_is_invalid(tmp_path: Path) -> None:
     assert env.status == "blocked"
 
 
-@pytest.mark.parametrize(
-    ("tool", "task", "row"),
-    [
-        ("deployment.audit_run", {"run_ref": {"request_id": "REQ-SYN-1"}}, "row 10"),
-        (
-            "deployment.compare_runs",
-            {"baseline_run_id": "RUN-SYN-A", "candidate_run_id": "RUN-SYN-B"},
-            "row 16",
-        ),
-    ],
-)
-async def test_unbuilt_tools_are_blocked_not_built(
-    tmp_path: Path, tool: str, task: dict[str, Any], row: str
-) -> None:
-    run = await _run(tmp_path, tool=tool, task=task)
+async def test_compare_runs_run_pair_is_blocked_not_built(tmp_path: Path) -> None:
+    run = await _run(
+        tmp_path,
+        tool="deployment.compare_runs",
+        task={"baseline_run_id": "RUN-SYN-A", "candidate_run_id": "RUN-SYN-B"},
+    )
     env = run.envelope
     assert env.status == "blocked"
     assert [e.code for e in env.errors] == ["POLICY_BLOCKED"]
     assert "not built" in env.errors[0].message
-    assert row in env.errors[0].message
+    assert "ledger fingerprint" in env.errors[0].message
     assert run.llm.calls == []
 
 

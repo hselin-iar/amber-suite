@@ -13,6 +13,7 @@ from pydantic import ValidationError
 from amber.core.contract.decisions import HumanDecision
 from amber.core.contract.events import EgressDecisionPayload
 from amber.core.contract.registries import DecisionKind
+from amber.core.contract.tasks.deployment import Decision, DecisionReason
 from amber.core.store import DecisionRepo
 from amber.core.store.scope import ScopeGuard
 from amber.deployment import (
@@ -25,14 +26,17 @@ from amber.deployment.egress_types import RunRecord
 from amber.deployment.runtime import (
     DEPLOYMENT_SCOPE,
     HEALTH_RUN,
+    ActiveRuns,
     CoreSubnetInvalid,
     CoreSubnetMissing,
     RunBinding,
+    RunDecisionEmitter,
     StoreDecisionSource,
     health_urls,
 )
-from tests.unit.deployment.dp_helpers import NOW, read, write
+from tests.unit.deployment.dp_helpers import NOW, SHA, read, write
 from tests.unit.deployment.dp_runtime import build, config_root, opened_store
+from tests.unit.deployment.egress_fakes import intent
 
 NODE_RUN = "RUN-" + "A" * 26
 """A node run id has the same `RUN-<26>` shape as a root run (core/coordinator/scheduler.py)."""
@@ -174,10 +178,9 @@ async def test_run_registry_accepts_node_runs_and_emits_decisions(tmp_path: Path
                 "product_discovery",
             )
             await rt.run_ended(NODE_RUN)
-            record = rt.runs.get(NODE_RUN)
-            assert record is not None
-            assert not record.active
+            assert rt.runs.get(NODE_RUN) is None  # pruned at run end
             assert rt.runs.events_for(NODE_RUN) is None
+            assert rt.emitter.seq_range(NODE_RUN) == (1, 1)  # kept for run facts
         finally:
             await rt.close()
 
@@ -364,3 +367,107 @@ async def test_decisions_are_read_from_the_install_scope_only(tmp_path: Path) ->
         found = source.get("HD-INSTALL")
         assert found is not None
         assert found.decision_id == "HD-INSTALL"
+
+
+# --- RunDecisionEmitter ---------------------------------------------------------------------------
+
+
+class FailingEvents:
+    def emit(self, kind: str, payload: Any, /) -> None:
+        raise RuntimeError("store writer stopped")
+
+
+def _committed(seq: int | None) -> Decision:
+    return Decision(
+        decision="block",
+        rule_id="PD-2",
+        reason_code=DecisionReason.NOT_IN_MANIFEST,
+        seq=seq,
+        row_hash=None if seq is None else f"{seq:064x}",
+        destination_class="external",
+        policy_class="internal",
+        profile_hash=SHA,
+    )
+
+
+def test_seq_range_is_tracked_with_and_without_an_event_handle() -> None:
+    runs = ActiveRuns()
+    emitter = RunDecisionEmitter(runs)
+    events = Events()
+    runs.start("RUN-1", "P1", events=events)
+    runs.start("RUN-2", "P1")
+    assert emitter.seq_range("RUN-1") is None
+    for seq, run_id in ((3, "RUN-1"), (4, "RUN-2"), (5, "RUN-1"), (9, "RUN-1")):
+        emitter.emit_decision(intent(run_id=run_id), _committed(seq))
+    emitter.emit_decision(intent(run_id="RUN-1"), _committed(None))  # no committed row
+    assert emitter.seq_range("RUN-1") == (3, 9)
+    assert emitter.seq_range("RUN-2") == (4, 4)
+    assert [p.seq for _, p in events.emitted] == [3, 5, 9]
+    assert emitter.seq_range("RUN-3") is None
+
+
+def test_seq_range_covers_emits_that_arrive_out_of_order() -> None:
+    emitter = RunDecisionEmitter(ActiveRuns())
+    for seq in (5, 7, 3, 4):  # threads can emit in another order than the chain's
+        emitter.emit_decision(intent(run_id="RUN-1"), _committed(seq))
+    assert emitter.seq_range("RUN-1") == (3, 7)
+
+
+def test_a_failed_event_write_is_kept_for_the_run_end() -> None:
+    runs = ActiveRuns()
+    emitter = RunDecisionEmitter(runs)
+    runs.start("RUN-1", "P1", events=FailingEvents())
+    runs.start("RUN-2", "P1", events=Events())
+    emitter.emit_decision(intent(run_id="RUN-1"), _committed(1))  # does not raise
+    emitter.emit_decision(intent(run_id="RUN-2"), _committed(2))
+    assert emitter.failures == (("RUN-1", "RuntimeError"),)
+    assert emitter.seq_range("RUN-1") == (1, 1)
+    emitter.raise_failures("RUN-2")  # another run is clean
+    with pytest.raises(RuntimeError, match="store writer stopped"):
+        emitter.raise_failures("RUN-1")
+    emitter.raise_failures("RUN-1")  # raised once
+    assert emitter.failures == (("RUN-1", "RuntimeError"),)
+
+
+async def _blocked_call(rt: DeploymentRuntime, run_id: str) -> None:
+    context = rt.fetch_call_context(RunBinding(run_id, "req-1", "corr-1", "proj-1", "scope-1"))
+    client = rt.http_client("product_discovery", "fetch.page")
+    with (
+        context(
+            caller="product_discovery",
+            purpose="fetch.page",
+            channel="core.fetch",
+            call_kind="fetch",
+            field_paths=(),
+        ),
+        pytest.raises(EgressBlocked),  # the guard's answer, not the lost event
+    ):
+        await client.get("https://maker.example/sheet")
+
+
+@pytest.mark.asyncio
+async def test_run_ended_raises_a_lost_decision_event(tmp_path: Path) -> None:
+    async with opened_store(tmp_path) as store:
+        rig = build(tmp_path, store)
+        rt = rig.rt
+        try:
+            rt.runs.start(NODE_RUN, "proj-1", events=FailingEvents())
+            await _blocked_call(rt, NODE_RUN)
+            [row] = rig.rows()
+            assert rt.emitter.seq_range(NODE_RUN) == (row["seq"], row["seq"])
+            with pytest.raises(RuntimeError, match="store writer stopped"):
+                await rt.run_ended(NODE_RUN)
+            assert rt.runs.get(NODE_RUN) is None  # pruned also when the run end raises
+        finally:
+            await rt.close()
+
+
+@pytest.mark.asyncio
+async def test_close_raises_a_lost_decision_event_of_a_live_run(tmp_path: Path) -> None:
+    async with opened_store(tmp_path) as store:
+        rig = build(tmp_path, store)
+        rig.rt.runs.start(NODE_RUN, "proj-1", events=FailingEvents())
+        await _blocked_call(rig.rt, NODE_RUN)
+        with pytest.raises(RuntimeError, match="store writer stopped"):
+            await rig.rt.close()
+        await rig.rt.close()  # closed once

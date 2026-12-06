@@ -13,6 +13,7 @@ import os
 from collections.abc import Mapping
 from contextvars import Token
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Final, cast
 
@@ -50,6 +51,7 @@ __all__ = [
     "model_registry",
     "posture",
     "posture_inputs",
+    "runtime_inputs",
 ]
 
 HOSTFACTS_MAX_AGE_KEY: Final = "posture.hostfacts_max_age_s"
@@ -311,9 +313,21 @@ def model_registry(ctx: RunContext, state: UnitState) -> int:
 
 
 def posture_inputs(ctx: RunContext, rt: DeploymentRuntime) -> PostureInputs:
+    return runtime_inputs(
+        rt,
+        now=ctx.clock.now(),
+        request_mode=str(ctx.request.mode),
+        snapshot_id=ctx.request.snapshot_id,
+    )
+
+
+def runtime_inputs(
+    rt: DeploymentRuntime, *, now: datetime, request_mode: str, snapshot_id: str | None
+) -> PostureInputs:
+    """The posture facts of the running stack, with or without a run (admission refresh)."""
     return PostureInputs(
         profile=rt.profile,
-        now=ctx.clock.now(),
+        now=now,
         probe_dir=rt.probe_dir,
         hostfacts_dir=rt.hostfacts_dir,
         config_root=rt.config_root,
@@ -322,8 +336,8 @@ def posture_inputs(ctx: RunContext, rt: DeploymentRuntime) -> PostureInputs:
         required_env={str(k): str(v) for k, v in dict(rt.rulepack[REQUIRED_ENV_KEY]).items()},
         environ=os.environ,
         weights_verified=rt.weights.verified,
-        request_mode=str(ctx.request.mode),
-        snapshot_id=ctx.request.snapshot_id,
+        request_mode=request_mode,
+        snapshot_id=snapshot_id,
         api_route_table=api_route_table(),
         socket_guard_mode=installed_mode(),
     )

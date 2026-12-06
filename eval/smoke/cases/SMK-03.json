@@ -1,0 +1,29 @@
+{
+  "answerable": true,
+  "case_id": "SMK-03",
+  "doc_id": "DOC-SYN-SMK-03",
+  "doc_type": "datasheet",
+  "domain": "compliance",
+  "fields": [
+    {
+      "comparator": "max",
+      "description": "Maximum step-load frequency dip in percent.",
+      "expected": {
+        "found": true,
+        "numeric_value": "10",
+        "page": 1,
+        "quote": "Transient frequency dip shall not exceed 10% on a single 100% block load step.",
+        "unit": "%",
+        "value_text": "10%"
+      },
+      "field": "transient_freq_dip_max_pct",
+      "tolerance": "0"
+    }
+  ],
+  "pages": [
+    {
+      "page": 1,
+      "text": "SYN-VENDOR-ALPHA GOVERNOR DATA\nTransient frequency dip shall not exceed 10% on a single 100% block load step.\nSteady-state speed regulation is isochronous."
+    }
+  ]
+}

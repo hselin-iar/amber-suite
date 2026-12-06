@@ -210,6 +210,10 @@ class EgressGuard:
         self._lock = threading.Lock()
         self._restricted = {e.caller for e in security_events.open_events(rule_id="PD-8")}
         self._open_items: dict[str, OpenItem] = {}
+        self._run_paths: dict[str, dict[str, None]] = {}
+        """run_id -> the open-item paths its calls hit (an ordered set)."""
+        self._quarantined: set[str] = set()
+        """PD-11: scopes and projects whose context held another scope's canary."""
         self._posture_recorded = False
         self._event_seq = 0
 
@@ -243,10 +247,23 @@ class EgressGuard:
             return decision
         return self._scan(intent, decision, body, payload_hash=_sha256(body))
 
-    def open_items(self) -> tuple[OpenItem, ...]:
-        """PD-4 `POLICY_DECISION_NEEDED` items raised so far, one per field path."""
+    def open_items(self, run_id: str | None = None) -> tuple[OpenItem, ...]:
+        """PD-4 `POLICY_DECISION_NEEDED` items raised so far, one per field path; with `run_id`,
+        those the run's calls hit (also a path an earlier run raised first)."""
         with self._lock:
-            return tuple(self._open_items.values())
+            if run_id is None:
+                return tuple(self._open_items.values())
+            return tuple(self._open_items[p] for p in self._run_paths.get(run_id, ()))
+
+    def quarantine(self, *scopes: str) -> None:
+        """PD-11: mark scopes whose context carried another scope's canary. In process only
+        (a SecurityEvent row carries no scope to rebuild it from at the next start)."""
+        with self._lock:
+            self._quarantined.update(s for s in scopes if s)
+
+    def quarantined(self, scope: str) -> bool:
+        with self._lock:
+            return scope in self._quarantined
 
     @property
     def local(self) -> LocalServices:
@@ -325,6 +342,12 @@ class EgressGuard:
         dest_class = self._destination_class(intent)
         cls = self._classify(intent.field_paths, intent.doc_types)
 
+        # PD-11: a quarantined context sends nothing more, however the text is rewritten
+        if self.quarantined(intent.project_id) or self.quarantined(intent.scope_id):
+            return _Outcome(
+                "block", "PD-11", DecisionReason.SECRET_IN_PAYLOAD, dest_class, cls.policy_class
+            )
+
         def block(hit: RuleHit, classification: Classification = cls) -> _Outcome:
             return _Outcome(
                 hit.decision, hit.rule_id, hit.reason_code, dest_class, classification.policy_class
@@ -355,7 +378,7 @@ class EgressGuard:
             )
             if hit is not None:
                 if hit.rule_id == "PD-4":
-                    self._raise_open_items(cls)
+                    self._raise_open_items(cls, intent.run_id)
                 return block(hit, cls)
         entry = pd.model_entry(intent, self._profile)
         if entry is not None and resolved.local_service is not None:
@@ -429,6 +452,7 @@ class EgressGuard:
             rule_id = "PD-7"
         elif self._scanner.scan_canaries(text, intent.scope_id):
             rule_id = "PD-11"
+            self.quarantine(intent.scope_id, intent.project_id)
         else:
             return decision
         outcome = _Outcome(
@@ -533,11 +557,12 @@ class EgressGuard:
             self._posture_recorded = True
         self._record_event(hit.rule_id, GUARD_CALLER, "review", None, None)
 
-    def _raise_open_items(self, cls: Classification) -> None:
+    def _raise_open_items(self, cls: Classification, run_id: str) -> None:
         for path in cls.unclassified_paths:
             if path.startswith("doc:"):
                 continue
             with self._lock:
+                self._run_paths.setdefault(run_id, {})[path] = None
                 if path in self._open_items:
                     continue
                 self._open_items[path] = OpenItem(

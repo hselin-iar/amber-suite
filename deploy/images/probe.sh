@@ -4,7 +4,12 @@
 # Writes <PROBE_OUT_DIR>/<PROBE_SERVICE>.json (probe schema v1) atomically:
 #   {"schema": 1, "service", "ts", "default_route", "egress_unreachable", "dns_blocked",
 #    "env_present": {NAME: bool}, "ok"} plus "weights" {file, size, mtime, sha256, match} when
-#    llm-entrypoint.sh passes the start-time facts of the weights file.
+#    llm-entrypoint.sh passes the start-time facts of the weights file, and "gpu" (RT-08) when
+#    PROBE_GPU=1: one {name, memory_total_mb, driver_version} per device from nvidia-smi; [] when
+#    nvidia-smi is absent or fails; the key is left out when its output cannot be parsed.
+# default_route covers IPv4 (PROBE_ROUTE_FILE) and IPv6: the ipv6_route table beside it
+# (PROBE_ROUTE6_FILE, default <dir of PROBE_ROUTE_FILE>/ipv6_route). A default row there is ::/0
+# without the reject flag; an absent IPv6 table means the kernel has no IPv6 (no route).
 # The script records facts only; api's posture code decides what they mean (deploy/ holds no
 # policy). Anything it cannot establish is recorded as the unsafe answer (fail closed).
 #
@@ -16,6 +21,10 @@
 #   PROBE_SERVICE        service name, [a-z][a-z0-9_-]* (required)
 #   PROBE_OUT_DIR        default /run/probes
 #   PROBE_ROUTE_FILE     default /proc/net/route
+#   PROBE_ROUTE6_FILE    default: ipv6_route in the directory of PROBE_ROUTE_FILE
+#   PROBE_GPU            1: add the gpu list (llm-entrypoint.sh sets it)
+#   PROBE_GPU_CMD        command printing `nvidia-smi --query-gpu=name,memory.total,driver_version
+#                        --format=csv,noheader,nounits` rows; default: nvidia-smi with those flags
 #   PROBE_INTERVAL_S     loop period, default 60
 #   PROBE_REQUIRED_ENV   names (comma or space separated) whose presence is reported, never values
 #   PROBE_CONNECT_CMD    command run as `<cmd> 192.0.2.1 443`; default: bash /dev/tcp, 3 s timeout
@@ -55,6 +64,7 @@ done
 SERVICE="${PROBE_SERVICE:-}"
 OUT_DIR="${PROBE_OUT_DIR:-/run/probes}"
 ROUTE_FILE="${PROBE_ROUTE_FILE:-/proc/net/route}"
+ROUTE6_FILE="${PROBE_ROUTE6_FILE:-$(dirname "$ROUTE_FILE")/ipv6_route}"
 INTERVAL="${PROBE_INTERVAL_S:-60}"
 
 [[ "$SERVICE" =~ ^[a-z][a-z0-9_-]*$ ]] || { echo "probe.sh: PROBE_SERVICE must match [a-z][a-z0-9_-]*" >&2; exit 2; }
@@ -116,7 +126,55 @@ default_route() {
     [ "$dest" = 00000000 ] && found=true
   done < "$ROUTE_FILE"
   [ "$header" = 0 ] || { echo true; return; }
-  echo "$found"
+  [ "$found" = true ] && { echo true; return; }
+  default_route6
+}
+
+# Prints true when the IPv6 table has a ::/0 row without RTF_REJECT (0x0200), or cannot be read
+# or parsed; false when it has none or the kernel has no IPv6 table at all.
+default_route6() {
+  [ -e "$ROUTE6_FILE" ] || { echo false; return; }
+  [ -r "$ROUTE6_FILE" ] || { echo true; return; }
+  local dest plen src splen gw metric refcnt use flags rest
+  while read -r dest plen src splen gw metric refcnt use flags rest || [ -n "$dest" ]; do
+    [ -n "$dest" ] || continue
+    if ! [[ "$dest" =~ ^[0-9a-fA-F]{32}$ && "$plen" =~ ^[0-9a-fA-F]{2}$ && "$flags" =~ ^[0-9a-fA-F]{8}$ ]]; then
+      echo true
+      return
+    fi
+    if [ "$dest" = 00000000000000000000000000000000 ] && [ "$plen" = 00 ] \
+        && [ $((16#$flags & 0x0200)) -eq 0 ]; then
+      echo true
+      return
+    fi
+  done < "$ROUTE6_FILE"
+  echo false
+}
+
+# Prints the gpu JSON array, or nothing when the nvidia-smi output cannot be parsed.
+gpu_json() {
+  local out line name mem driver json="" sep=""
+  if [ -n "${PROBE_GPU_CMD:-}" ]; then
+    out="$("$PROBE_GPU_CMD" 2>/dev/null)" || { echo "[]"; return; }
+  elif command -v nvidia-smi >/dev/null 2>&1; then
+    out="$(with_timeout nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader,nounits 2>/dev/null)" \
+      || { echo "[]"; return; }
+  else
+    echo "[]"
+    return
+  fi
+  while IFS= read -r line || [ -n "$line" ]; do
+    [ -n "$line" ] || continue
+    [[ "$line" =~ ^[[:space:]]*([^,]*[^,[:space:]])[[:space:]]*,[[:space:]]*([0-9]+)[[:space:]]*,[[:space:]]*([0-9A-Za-z.]+)[[:space:]]*$ ]] || return 0
+    name="$(printf '%s' "${BASH_REMATCH[1]}" | tr -c 'A-Za-z0-9 ._()/+-' '?')"
+    mem="${BASH_REMATCH[2]}"
+    driver="${BASH_REMATCH[3]}"
+    json="$json$sep{\"name\": \"$name\", \"memory_total_mb\": $((10#$mem)), \"driver_version\": \"$driver\"}"
+    sep=", "
+  done <<GPU_ROWS
+$out
+GPU_ROWS
+  echo "[$json]"
 }
 
 egress_unreachable() {
@@ -145,7 +203,7 @@ dns_blocked() {
 
 # Writes the probe file; sets PROBE_RC (0 ok, 10 default route, 1 other, 3 not written).
 probe_once() {
-  local route egress dns ts env_json="" env_ok=true weights="" ok name sep="" final tmp
+  local route egress dns ts env_json="" env_ok=true weights="" gpu="" ok name sep="" final tmp
   route="$(default_route)"
   egress="$(egress_unreachable)"
   dns="$(dns_blocked)"
@@ -175,10 +233,14 @@ probe_once() {
     weights=", \"weights\": {\"file\": \"$(basename "$WEIGHTS_FILE")\", \"size\": $size, \"mtime\": $mtime, \"sha256\": \"$PROBE_WEIGHTS_SHA256\", \"match\": $match}"
     [ "$match" = true ] || ok=false
   fi
+  if [ "${PROBE_GPU:-0}" = 1 ]; then
+    gpu="$(gpu_json)"
+    [ -z "$gpu" ] || gpu=", \"gpu\": $gpu"
+  fi
   final="$OUT_DIR/$SERVICE.json"
   tmp="$OUT_DIR/.$SERVICE.json.$$"
-  if printf '{"schema": 1, "service": "%s", "ts": "%s", "default_route": %s, "egress_unreachable": %s, "dns_blocked": %s, "env_present": {%s}, "ok": %s%s}\n' \
-      "$SERVICE" "$ts" "$route" "$egress" "$dns" "$env_json" "$ok" "$weights" > "$tmp" 2>/dev/null \
+  if printf '{"schema": 1, "service": "%s", "ts": "%s", "default_route": %s, "egress_unreachable": %s, "dns_blocked": %s, "env_present": {%s}, "ok": %s%s%s}\n' \
+      "$SERVICE" "$ts" "$route" "$egress" "$dns" "$env_json" "$ok" "$weights" "$gpu" > "$tmp" 2>/dev/null \
       && chmod 0644 "$tmp" && mv -f "$tmp" "$final"; then
     :
   else
