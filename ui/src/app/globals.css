@@ -493,8 +493,8 @@
     @apply outline-2 outline-offset-1 outline-foreground;
   }
   .lt-swath {
-    @apply absolute top-[48px] rounded-b-sm border-l-2;
-    border-color: var(--c);
+    @apply absolute top-[48px] rounded-sm border;
+    border-color: color-mix(in oklch, var(--c) 60%, transparent);
     background: color-mix(in oklch, var(--c) 28%, transparent);
   }
   .lt-flag {
@@ -550,7 +550,7 @@
   }
   .k-step { @apply h-2 w-4 rounded-full bg-muted-foreground; }
   .k-flag { @apply h-3 w-px bg-muted-foreground; }
-  .k-swath { @apply h-2 w-3 rounded-b-sm border-l-2 border-muted-foreground bg-muted-foreground/30; }
+  .k-swath { @apply h-2 w-3 rounded-sm border border-muted-foreground/60 bg-muted-foreground/30; }
   .k-checks { @apply size-1.5 rounded-full; background: var(--ok); }
   .k-pin { @apply size-2 rotate-45 bg-foreground; }
   .k-chalk { @apply w-4 border-t border-dashed border-muted-foreground; }
@@ -635,7 +635,7 @@
     @apply text-sm font-medium text-foreground;
   }
   .ev-quote {
-    @apply border-l-2 border-primary pl-3 leading-relaxed;
+    @apply rounded-md bg-muted px-3 py-2 leading-relaxed;
   }
   .ev-checks {
     @apply m-0 flex list-none flex-col gap-1.5 p-0;
@@ -746,7 +746,7 @@
     @apply m-0 flex list-none flex-col gap-2 p-0;
   }
   .src {
-    @apply flex flex-col gap-0.5 border-l-2 pl-3 text-sm;
+    @apply flex flex-col gap-0.5 rounded-md bg-background/50 px-3 py-2 text-sm;
   }
   .src-link {
     @apply inline-flex items-center gap-1 text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline;
@@ -812,7 +812,7 @@
     @apply grid items-center gap-3 p-3 md:grid-cols-[minmax(0,1fr)_auto_auto];
   }
   .board-row[data-attention="true"] {
-    box-shadow: inset 2px 0 0 var(--bad);
+    background: color-mix(in oklch, var(--bad) 6%, transparent);
   }
   .board-main {
     @apply flex min-w-0 flex-col gap-2;

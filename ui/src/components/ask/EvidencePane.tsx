@@ -75,7 +75,7 @@ export function EvidencePane({ target, onClose }: { target: EvidenceTarget; onCl
         ) : !doc ? (
           <div className="flex flex-col gap-2 text-sm">
             <p>This source is a web page or a calculation, not a document page.</p>
-            <blockquote className="border-l-2 pl-3 text-muted-foreground">{active.quote}</blockquote>
+            <blockquote className="rounded-md bg-muted px-3 py-2 text-muted-foreground">{active.quote}</blockquote>
             {active.url && <p className="font-mono text-xs break-all text-muted-foreground">{active.url}</p>}
             <StatusChip status={active.verified ? "pass" : "skipped"} label={active.verified ? "quote verified" : "quote not verified"} />
           </div>

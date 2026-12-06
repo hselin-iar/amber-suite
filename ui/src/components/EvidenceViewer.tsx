@@ -8,7 +8,7 @@
  */
 import "react-pdf/dist/Page/TextLayer.css";
 import { ChevronLeft, ChevronRight, CircleCheck, CircleX, Flag } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { Component, useState, type ReactNode } from "react";
 import { Document, Page, pdfjs } from "react-pdf";
 import type { Evidence } from "@/contract";
 import { BboxOverlay } from "./BboxOverlay";
@@ -23,6 +23,20 @@ const PDF_OPTIONS = {
   iccUrl: "/pdfjs/iccs/",
   isEvalSupported: false,
 };
+
+/** pdf.js can throw while rendering a file the server does not have (404): show the notice instead */
+class PdfBoundary extends Component<{ onError: (message: string) => void; children: ReactNode }, { broken: boolean }> {
+  override state = { broken: false };
+  static getDerivedStateFromError() {
+    return { broken: true };
+  }
+  override componentDidCatch(error: unknown) {
+    this.props.onError(error instanceof Error ? error.message : String(error));
+  }
+  override render() {
+    return this.state.broken ? null : this.props.children;
+  }
+}
 
 export interface EvidenceViewerProps {
   /** URL of the document's original PDF (same origin). */
@@ -59,20 +73,7 @@ export function EvidenceViewer({
 }: EvidenceViewerProps) {
   const [pageWidthPt, setPageWidthPt] = useState<number | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
-  // pdf.js turns a missing file into an uncaught render error, so ask the server first
-  const [probe, setProbe] = useState<{ file: string; error: string | null } | null>(null);
-  useEffect(() => {
-    let live = true;
-    fetch(file)
-      .then((r) => {
-        void r.body?.cancel();
-        if (live) setProbe({ file, error: r.ok ? null : r.status === 404 ? "The server has no original file for this document." : `The server answered HTTP ${r.status}.` });
-      })
-      .catch((e: unknown) => { if (live) setProbe({ file, error: e instanceof Error ? e.message : String(e) }); });
-    return () => { live = false; };
-  }, [file]);
-  const probed = probe?.file === file ? probe : null;
-  const failure = failed ?? probed?.error ?? null;
+  const failure = failed;
   const active = evidence.find((e) => e.evidence_id === activeId) ?? evidence[0] ?? null;
   const onPage = evidence.filter((e) => e.locator?.page === page);
   const checks = Object.entries((active?.verifier_log ?? {}) as Record<string, unknown>).map(([k, v]) => {
@@ -93,9 +94,8 @@ export function EvidenceViewer({
               <strong>The page could not be opened.</strong> {failure}
             </div>
           </div>
-        ) : !probed ? (
-          <div className="skeleton" style={{ height: width * 1.29 }} />
         ) : (
+          <PdfBoundary key={file} onError={setFailed}>
           <Document
             file={file}
             options={PDF_OPTIONS}
@@ -126,6 +126,7 @@ export function EvidenceViewer({
               )}
             </div>
           </Document>
+          </PdfBoundary>
         )}
       </div>
       <aside className="ev-side side-card" aria-label="Citation">

@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { events, reviewEnvelope, stateOf } from "@/test/fixtures";
 import { routePrompt } from "@/lib/ask-router";
@@ -46,12 +46,14 @@ describe("Composer", () => {
   it("shows the stand-in's pick and the attached documents, and sends on the button and on cmd+enter", async () => {
     const p = composer();
     expect(screen.getByText("Bid leveling", { selector: ".route-pill" })).toBeInTheDocument();
-    expect(screen.getByRole("option", { name: "auto: bid_leveling.level_bids" })).toBeInTheDocument();
-    expect(within(screen.getByRole("list", { name: "Attached documents" })).getByText("D-A")).toBeInTheDocument();
-    expect(screen.getByText(/console stand-in \(a keyword table, not a model\)/)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: /Send/ }));
+    expect(screen.getByRole("combobox", { name: "Route" })).toHaveTextContent(/Auto/);
+    const attached = screen.getByRole("list", { name: "Attached documents" });
+    expect(within(attached).getByText(/Switchgear rated 480 V/)).toBeInTheDocument();
+    expect(within(attached).getByRole("button", { name: "Detach D-A" })).toBeInTheDocument();
+    expect(screen.getByText(/Routing is a keyword match, not a model/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Send" }));
     expect(p.onSend).toHaveBeenCalledTimes(1);
-    await userEvent.type(screen.getByRole("textbox"), "{Meta>}{Enter}{/Meta}");
+    await userEvent.type(screen.getByRole("textbox", { name: "Ask the specialists" }), "{Enter}");
     expect(p.onSend).toHaveBeenCalledTimes(2);
   });
 
@@ -59,20 +61,21 @@ describe("Composer", () => {
     const p = composer({ blocked: "Attach at least one document from this package." });
     expect(screen.getByRole("button", { name: /Send/ })).toBeDisabled();
     expect(screen.getByText("Attach at least one document from this package.")).toBeInTheDocument();
-    await userEvent.type(screen.getByRole("textbox"), "{Meta>}{Enter}{/Meta}");
+    await userEvent.type(screen.getByRole("textbox", { name: "Ask the specialists" }), "{Enter}");
     expect(p.onSend).not.toHaveBeenCalled();
   });
 
   it("attaches only documents the API lists, and closes the picker on Escape", async () => {
     const p = composer();
-    await userEvent.click(screen.getByRole("button", { name: /Attach from this package/ }));
-    const picker = screen.getByRole("group", { name: "Documents in this package" });
-    expect(within(picker).getByRole("button", { name: /D-A/ })).toHaveAttribute("aria-pressed", "true");
-    await userEvent.click(within(picker).getByRole("button", { name: /D-SYN-TABLE60/ }));
+    // Radix opens its menu on a primary-button pointerdown
+    fireEvent.pointerDown(screen.getByRole("button", { name: /Attach from this package/ }), { button: 0, ctrlKey: false, pointerType: "mouse" });
+    const picker = await screen.findByRole("menu");
+    expect(within(picker).getByRole("menuitemcheckbox", { name: /D-A/ })).toHaveAttribute("aria-checked", "true");
+    await userEvent.click(within(picker).getByRole("menuitemcheckbox", { name: /D-SYN-TABLE60/ }));
     expect(p.onToggleDocument).toHaveBeenCalledWith("D-SYN-TABLE60");
-    expect(within(picker).getByText(/There is no upload route/)).toBeInTheDocument();
+    expect(within(picker).getByText(/no upload/)).toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
-    expect(screen.queryByRole("group", { name: "Documents in this package" })).toBeNull();
+    expect(screen.queryByRole("menu")).toBeNull();
   });
 
   it("disables attaching when the API serves no document list and says why", () => {
@@ -92,6 +95,7 @@ describe("WorkLog", () => {
 
     render(<WorkLog runId={state.run_id} events={evs} state={state} />);
     const log = screen.getByRole("list", { name: "Specialist work" });
+    for (const t of within(log).queryAllByRole("button", { expanded: false })) fireEvent.click(t);
     const rows = log.querySelectorAll(".wl-row");
     expect(rows.length).toBeGreaterThan(0);
     for (const a of log.querySelectorAll(".wl-row a")) expect(a.getAttribute("href")).toMatch(/\/trace\?step=\d+$/);
@@ -110,10 +114,11 @@ describe("Gates", () => {
   it("posts approve_handoff or deny_handoff and shows only what the coordinator answered", async () => {
     const onVerdict = vi.fn().mockResolvedValue({ state: "rejected", reason: "handoff H-1 is already denied" });
     render(<Gates gates={[{ handoffId: "H-1", question: "bid_leveling asks lead_time", verdict: null }]} onVerdict={onVerdict} />);
-    expect(screen.getByText("Handoff waiting for you")).toBeInTheDocument();
+    expect(screen.getByText(/^Bid leveling wants to bring in /)).toBeInTheDocument();
+    expect(screen.getByText("waiting for you")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Release" }));
     expect(onVerdict).toHaveBeenCalledWith("H-1", "approve_handoff");
-    expect(await screen.findByText("rejected: handoff H-1 is already denied")).toBeInTheDocument();
+    expect(await screen.findByText("Not recorded: handoff H-1 is already denied")).toBeInTheDocument();
   });
 
   it("offers to continue the run only once every gate is decided", async () => {
