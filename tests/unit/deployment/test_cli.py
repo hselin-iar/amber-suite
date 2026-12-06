@@ -9,6 +9,7 @@ import io
 import json
 import subprocess
 import sys
+import tempfile
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from datetime import timedelta
@@ -24,6 +25,7 @@ from amber.core.store import Store, open_store, sqlite_url
 from amber.core.store.repos.results import DecisionRepo
 from amber.core.store.repos.shared import EgressLogRepo
 from amber.core.store.scope import ScopeGuard
+from amber.deployment import cli
 from amber.deployment.cli import CONFIRM_WORD, NOT_COMPOSED, main
 from amber.deployment.config import config_hash
 from amber.deployment.egress_log import ChainWriter
@@ -655,3 +657,23 @@ async def test_printed_hash_inputs_are_what_the_profile_hash_covers(
     path = rig.root / "profiles" / f"{profile_id}.yaml"
     loaded = load_profile(path, StoreDecisionSource(rig.store), now=NOW, config_dir=rig.root)
     assert config_hash(load_hash_inputs(path, rig.root)) == loaded.hash
+
+
+@pytest.mark.asyncio
+async def test_control_client_gives_up_on_a_silent_server(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def silent(_reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        await asyncio.sleep(5)
+        writer.close()
+
+    monkeypatch.setattr(cli, "CONTROL_CLIENT_TIMEOUT_S", 0.1)
+    with tempfile.TemporaryDirectory(dir="/tmp") as short:  # AF_UNIX paths are length-limited
+        sock = Path(short) / "s"
+        server = await asyncio.start_unix_server(silent, path=str(sock))
+        try:
+            started = asyncio.get_running_loop().time()
+            with pytest.raises(TimeoutError):
+                await asyncio.wait_for(cli._ipc_call(sock, {"cmd": "check"}), timeout=3)  # pyright: ignore[reportPrivateUsage]
+            # The client's own limit fired, not the 3 s guard around it.
+            assert asyncio.get_running_loop().time() - started < 2
+        finally:
+            server.close()

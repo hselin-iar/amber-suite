@@ -9,8 +9,16 @@ Every inconsistency fails closed with a `CompareRefused` (the envelope is `block
 unreadable file, a manifest that names another run, a superseded manifest (`STALE_INPUT`),
 unequal `case_set_hash`es, different specialist sets, a case present in one run only, a case
 whose `profile_hash` is not its manifest's, a repeat count that differs from the manifest or
-between the runs or is below `parity.min_repeats`, and (cloud_vs_private) a candidate with no
-GPU recorded (E13). A gap in the inputs never reads as a measured gap of zero.
+between the runs or is below `parity.min_repeats`, a gold item of one run with no item for the
+same `subject_key` in the other run's same case, specialist and repeat, and (cloud_vs_private) a
+candidate with no GPU recorded (E13). A gap in the inputs never reads as a measured gap of zero.
+
+Gold items: §P.3.8 has the harness write every gold key into `EvalCaseResult.items`, as the
+emitted finding or as an omission entry (`finding_type` None), and `EvalItemResult.correct` is
+None only for a key with no gold row. So each run must carry an item for every gold key of the
+other run (an item with `correct` not None, or an omission entry); a run that lost items (an
+`error` result with `items: []`) would otherwise count fewer dangerous errors and hide PD-20. An
+extra finding (`correct` None) in one run only is an extra, not a gap.
 """
 
 from __future__ import annotations
@@ -29,6 +37,7 @@ from amber.core.contract.registries import ErrorCode
 from amber.core.contract.tasks.deployment import (
     ComparisonKind,
     EvalCaseResult,
+    EvalItemResult,
     EvalRunManifest,
 )
 
@@ -152,6 +161,42 @@ def _repeats(run: EvalRun, field: str) -> dict[tuple[str, str], list[int]]:
     return groups
 
 
+def check_complete(run: EvalRun, field: str) -> None:
+    """Refuse an eval run whose cases fall short of its own manifest (cases or repeats)."""
+    _repeats(run, field)
+
+
+def _is_gold(item: EvalItemResult) -> bool:
+    return item.correct is not None or item.finding_type is None
+
+
+def _check_gold_items(base: EvalRun, cand: EvalRun) -> None:
+    """Refuse when a gold item of either run has no item with its subject_key in the other run
+    for the same (case_id, specialist, repeat)."""
+    keys: dict[str, dict[tuple[str, str, int], set[str]]] = {}
+    for name, run in (("baseline", base), ("candidate", cand)):
+        keys[name] = {
+            (c.case_id, c.specialist, c.repeat): {i.subject_key for i in c.items} for c in run.cases
+        }
+    for name, run, other, field in (
+        ("baseline", base, "candidate", CANDIDATE_FIELD),
+        ("candidate", cand, "baseline", BASELINE_FIELD),
+    ):
+        for c in run.cases:
+            present = keys[other].get((c.case_id, c.specialist, c.repeat), set())
+            lost = sorted(
+                i.subject_key for i in c.items if _is_gold(i) and i.subject_key not in present
+            )
+            if lost:
+                raise CompareRefused(
+                    ErrorCode.SCHEMA_INVALID,
+                    field,
+                    f"case {c.case_id} ({c.specialist}) repeat {c.repeat}: the {other} run has no "
+                    f"item for {len(lost)} gold key(s) of the {name} run ({lost[0]}); a missing "
+                    "item is not scored",
+                )
+
+
 def check_pair(
     base: EvalRun,
     cand: EvalRun,
@@ -200,6 +245,7 @@ def check_pair(
             CANDIDATE_FIELD,
             f"cases present in one run only: {', '.join(missing[:5])}",
         )
+    _check_gold_items(base, cand)
     if comparison_kind == "cloud_vs_private":
         hw = cand.manifest.hardware
         if hw is None or not hw.gpu:

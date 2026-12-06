@@ -26,7 +26,7 @@ from amber.core.contract.envelope import Envelope
 from amber.core.contract.finding import Finding
 from amber.core.contract.tasks.deployment import SPECIALIST_ID, EvalCaseResult, ParityReport
 from amber.eval.digest import outcome_digest
-from amber.eval.parity_recompute import recompute_parity
+from amber.eval.parity_recompute import ParityInputIncomplete, recompute_parity
 from amber.eval.results import EvalFieldScore, EvalItemResult
 from amber.eval.scorers import generic_scorer, match_by_subject_key, register_scorer
 from amber.eval.stats import wilson_ci
@@ -138,11 +138,15 @@ def score_parity_row_agreement(
 ) -> MetricResult:
     """Share of reported rows whose values, `n_items` and counts equal the independent
     recompute; a reported row the recompute lacks, or a recomputed row the report lacks, counts
-    as a disagreement."""
+    as a disagreement, and so does every row of a report whose runs the recompute refuses."""
     k = n = 0
     for report in reports:
         base, cand = cases_by_report[report.report_id]
-        again = recompute_parity(base, cand, comparison_kind=report.comparison_kind)
+        try:
+            again = recompute_parity(base, cand, comparison_kind=report.comparison_kind)
+        except ParityInputIncomplete:
+            n += len(report.rows)  # rows over incomplete runs agree with nothing
+            continue
         seen: set[tuple[str, str, str, str | None, bool | None]] = set()
         for row in report.rows:
             n += 1
