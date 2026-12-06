@@ -191,21 +191,24 @@ def build() -> tuple[FastAPI, Live]:
 
     @app.get("/v1/runs", include_in_schema=False)
     async def run_index() -> dict[str, Any]:
-        """Stand-in index: the run ids in this server's event log (the A8 API serves no run list)."""
+        """Stand-in index: run ids in this server's event log (the A8 API has no run list)."""
         return {"runs": [{"run_id": rid} for rid in log.events]}
 
     @app.get("/v1/scorecard", include_in_schema=False)
     async def scorecard() -> Response:
-        """Stand-in: the committed dev-split scorecard that `make eval` wrote (fixtures/eval)."""
+        """Stand-in: the committed dev scorecard `make eval` wrote (fixtures/eval)."""
         return FileResponse(SCORECARD, media_type="application/json")
 
     @app.get("/e2e/demo", include_in_schema=False)
     async def demo_links() -> dict[str, Any]:
-        """Deep links for the recorded demo: the review run, its reviewer run and the deployment results."""
+        """Deep links for the recorded demo: review run, reviewer run, deployment results."""
         return {
             "review_run": env.run.run_id,
             "reviewer_run": reviewer.run.run_id,
-            "deployment": f"/deployment?check={deployment_ids['check_profile']}&audit={deployment_ids['audit_run']}",
+            "deployment": (
+                f"/deployment?check={deployment_ids['check_profile']}"
+                f"&audit={deployment_ids['audit_run']}"
+            ),
         }
 
     @app.get("/v1/documents/{document_id}/original", include_in_schema=False)
