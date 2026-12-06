@@ -1,0 +1,90 @@
+# Smoke-test model shortlist (DOC3-private_deployment §P.3.13, DOC2 §S.11.3; A13 row 15).
+# Consumed by `deploy/weights/fetch_weights.py` and `amber.deployment.smoke`.
+# Revisions and sha256 values stay `no_public_default` placeholders until Nilesh finalises the
+# candidate pins; fetch_weights.py refuses to download placeholders. Never add non-commercial weights.
+version: 1
+basis: "no_public_default: DOC3 §P.3.13 shortlist; revisions and sha256 hashes pending candidate freeze by Nilesh"
+candidates:
+  - id: C1-8gb
+    family: qwen3.5
+    repo: unsloth/Qwen3.5-9B-GGUF
+    file: Qwen3.5-9B-Q4_K_M.gguf
+    quant: Q4_K_M
+    size_gb: 5.68
+    vram_tiers: [8]
+    revision: TBD
+    licence: Apache-2.0
+    sha256: null
+    is_stretch: false
+    notes: "8 GB card candidate; supports thinking toggle via enable_thinking"
+    basis: "no_public_default: revision and sha256 pending Nilesh candidate freeze (DOC4 A13)"
+
+  - id: C1-12gb
+    family: qwen3.5
+    repo: unsloth/Qwen3.5-9B-GGUF
+    file: Qwen3.5-9B-Q5_K_M.gguf
+    quant: Q5_K_M
+    size_gb: 6.58
+    vram_tiers: [12]
+    revision: TBD
+    licence: Apache-2.0
+    sha256: null
+    is_stretch: false
+    notes: "12 GB card candidate"
+    basis: "no_public_default: revision and sha256 pending Nilesh candidate freeze (DOC4 A13)"
+
+  - id: C2-12gb
+    family: gemma4
+    repo: bartowski/gemma-4-12B-it-GGUF
+    file: gemma-4-12B-it-Q4_K_M.gguf
+    quant: Q4_K_M
+    size_gb: 7.66
+    vram_tiers: [12]
+    revision: TBD
+    licence: Apache-2.0
+    sha256: null
+    is_stretch: false
+    notes: "12 GB card candidate (8 GB only if context ladder reaches 16384)"
+    basis: "no_public_default: revision and sha256 pending Nilesh candidate freeze (DOC4 A13)"
+
+  - id: C3a-8gb
+    family: ministral3
+    repo: bartowski/mistralai_Ministral-3-8B-Instruct-2512-GGUF
+    file: mistralai_Ministral-3-8B-Instruct-2512-Q4_K_M.gguf
+    quant: Q4_K_M
+    size_gb: 5.20
+    vram_tiers: [8]
+    revision: TBD
+    licence: Apache-2.0
+    sha256: null
+    is_stretch: false
+    notes: "8 GB card candidate; third family for heterogeneity"
+    basis: "no_public_default: revision and sha256 pending Nilesh candidate freeze (DOC4 A13)"
+
+  - id: C3b-12gb
+    family: ministral3
+    repo: bartowski/mistralai_Ministral-3-14B-Instruct-2512-GGUF
+    file: mistralai_Ministral-3-14B-Instruct-2512-Q4_K_M.gguf
+    quant: Q4_K_M
+    size_gb: 8.24
+    vram_tiers: [12]
+    revision: TBD
+    licence: Apache-2.0
+    sha256: null
+    is_stretch: false
+    notes: "12 GB card candidate upper bound"
+    basis: "no_public_default: revision and sha256 pending Nilesh candidate freeze (DOC4 A13)"
+
+  - id: stretch
+    family: gpt-oss
+    repo: ggml-org/gpt-oss-20b-GGUF
+    file: gpt-oss-20b-MXFP4.gguf
+    quant: MXFP4
+    size_gb: 12.1
+    vram_tiers: [12]
+    revision: TBD
+    licence: Apache-2.0
+    sha256: null
+    is_stretch: true
+    notes: "Stretch candidate only if C1-C3 are all ineligible; requires CPU MoE offload"
+    basis: "no_public_default: revision and sha256 pending Nilesh candidate freeze (DOC4 A13)"

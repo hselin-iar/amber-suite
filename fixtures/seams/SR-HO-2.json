@@ -1,0 +1,41 @@
+{
+  "target_specialist": "lead_time_prediction",
+  "tool": "lead_time.check_quote",
+  "task": {
+    "item": {
+      "item_id": "ITM-GEN-1",
+      "product_id": "PRD-1",
+      "equipment_class": "generator_diesel",
+      "rating": {
+        "value": "2000",
+        "unit": "kW"
+      },
+      "quantity": 1,
+      "construction": "unknown",
+      "origin": "unknown",
+      "testing": "unknown",
+      "spec_section": "263213",
+      "quote_refs": [],
+      "maker_evidence_refs": []
+    },
+    "quote_ref": {
+      "finding_id": "F-SR-Q-1"
+    },
+    "milestones": {
+      "start_event": "PO_PLACED",
+      "end_event": "DELIVERED_TO_SITE",
+      "calendar": "CALENDAR_DAYS"
+    },
+    "accept_default_milestones": true,
+    "ship_to_region": {
+      "postal_code": "20147",
+      "iso_3166_2": "US-VA",
+      "country": "US"
+    }
+  },
+  "reason_code": "SR-HO-2",
+  "finding_ids": [
+    "F-SR-2"
+  ],
+  "mode": "follow_up"
+}

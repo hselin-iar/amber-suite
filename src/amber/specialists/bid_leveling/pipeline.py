@@ -92,9 +92,31 @@ def _cite_doc(
     side: str = "bid",
     tier: str | None = None,
 ) -> Evidence:
+    char_span: tuple[int, int] | None = None
+    try:
+        pg = ctx.docs.page(document_id, page)
+        ptext = pg.text
+        pos = ptext.find(quote) if quote else -1
+        if quote and pos >= 0:
+            raw_start, raw_end = pos, pos + len(quote)
+        else:
+            raw_start, raw_end = 0, min(len(ptext), max(1, len(quote or "") or 80))
+        spanned = [t.char_span for t in pg.tokens if t.char_span is not None]
+        if spanned:
+            starts = [sp[0] for sp in spanned if sp[0] <= raw_start]
+            ends = [sp[1] for sp in spanned if sp[1] >= raw_end]
+            s_idx = max(starts) if starts else spanned[0][0]
+            e_idx = min(ends) if ends else spanned[-1][1]
+            if e_idx <= s_idx:
+                s_idx, e_idx = spanned[0][0], spanned[-1][1]
+            char_span = (s_idx, e_idx)
+        elif ptext and raw_end > raw_start:
+            char_span = (raw_start, raw_end)
+    except Exception:
+        char_span = None
     ev = ctx.docs.cite(
         document_id,
-        Locator(page=page, bbox=None),
+        Locator(page=page, bbox=None, char_span=char_span),
         quote=quote,
         data_class=data_class,
         side=side,

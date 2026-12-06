@@ -1,0 +1,28 @@
+{
+  "properties": {
+    "computation_id": {
+      "title": "Computation Id",
+      "type": "string"
+    },
+    "max_abs_diff_working_days": {
+      "title": "Max Abs Diff Working Days",
+      "type": "integer"
+    },
+    "mismatched_count": {
+      "title": "Mismatched Count",
+      "type": "integer"
+    },
+    "reference": {
+      "title": "Reference",
+      "type": "string"
+    }
+  },
+  "required": [
+    "computation_id",
+    "reference",
+    "max_abs_diff_working_days",
+    "mismatched_count"
+  ],
+  "title": "CpmCrosscheckEvent",
+  "type": "object"
+}

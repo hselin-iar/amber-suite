@@ -1,0 +1,22 @@
+{
+  "caller": "amber",
+  "correlation_id": "COR-SYN-SR-1",
+  "deployment_profile_id": "private",
+  "document_ids": [
+    "DOC-SYN-DC1-SCH"
+  ],
+  "jurisdiction_profile_id": "us_federal_default",
+  "options": {
+    "max_findings": 50,
+    "response_format": "detailed"
+  },
+  "package_id": "PKG-GEN-1",
+  "project_id": "PRJ-SYN-DC1",
+  "request_id": "REQ-SYN-SR-1",
+  "schema_version": "1.0.0",
+  "snapshot_id": "SNAP-SYN-SR",
+  "task": {
+    "schedule_document_id": "DOC-SYN-DC1-SCH",
+    "stale_after_days": 30
+  }
+}

@@ -78,6 +78,19 @@ def profile_hash(
     capabilities: PrivateCapabilities,
     hybrid_redaction: HybridRedactionTable | None = None,
 ) -> str:
+    return config_hash(
+        hash_inputs(profile, class_registry, manifests, capabilities, hybrid_redaction)
+    )
+
+
+def hash_inputs(
+    profile: ProfileFile,
+    class_registry: ClassRegistry,
+    manifests: ManifestRegistry,
+    capabilities: PrivateCapabilities,
+    hybrid_redaction: HybridRedactionTable | None = None,
+) -> dict[str, Any]:
+    """What `profile_hash` hashes (§P.3.1), by input name."""
     inputs: dict[str, Any] = {
         "profile": profile.model_dump(mode="json", exclude=APPROVAL_FIELDS),
         "class_registry": class_registry.model_dump(mode="json"),
@@ -88,7 +101,23 @@ def profile_hash(
         if hybrid_redaction is None:
             raise ValueError("a hybrid profile hashes its redaction table")
         inputs["hybrid_redaction"] = hybrid_redaction.model_dump(mode="json")
-    return config_hash(inputs)
+    return inputs
+
+
+def load_hash_inputs(path: Path, config_dir: Path | None = None) -> dict[str, Any]:
+    """The hash inputs of the profile at `path` as `load_profile` reads them (for the diff
+    `amber-deploy approve` prints); `config_hash` of the result is `load_profile(...).hash`."""
+    root = config_dir if config_dir is not None else path.parent.parent
+    profile = load_profile_file(path, defer_invariants=True)
+    return hash_inputs(
+        profile,
+        load_class_registry(root / "deployment" / "class_registry.yaml"),
+        load_manifests(root / "egress_manifests"),
+        load_private_capabilities(root / "deployment" / "private_capabilities.yaml"),
+        load_hybrid_redaction(root / "deployment" / "hybrid_redaction.yaml")
+        if profile.kind == "hybrid"
+        else None,
+    )
 
 
 def build_view(profile: ProfileFile, hash_: str) -> ProfileView:
@@ -243,6 +272,8 @@ __all__ = [
     "DecisionSource",
     "build_view",
     "default_request_mode",
+    "hash_inputs",
+    "load_hash_inputs",
     "load_profile",
     "profile_hash",
     "resolve_decision_ref",
