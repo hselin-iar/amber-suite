@@ -187,7 +187,9 @@ async def test_pq_private_two_step_coverage_and_model_unavailable_vs_check_expir
     # Dead local model raises MODEL_UNAVAILABLE and releases nothing; check_expiry still runs
     down = FakeOpenAIServer()
     down.down_hosts.add("llm:8080")
-    assessed_down, _ = await run_coverage(tmp_path, gateway_over(down.transport(), "private"))
+    down_dir = tmp_path / "down"
+    down_dir.mkdir()
+    assessed_down, _ = await run_coverage(down_dir, gateway_over(down.transport(), "private"))
     assert assessed_down.status == "error"
     assert any(err.code == ErrorCode.MODEL_UNAVAILABLE for err in assessed_down.errors)
     assert not assessed_down.findings
