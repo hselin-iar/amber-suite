@@ -8,6 +8,7 @@ from amber.generator.families.lead_time.f1_clean_quote import FAMILY as lead_tim
 from amber.generator.families.prequal.insurance import FAMILY as prequal
 from amber.generator.families.prequal.licence import FAMILY as licence
 from amber.generator.families.prequal.registry import FAMILY as sam_exclusion
+from amber.generator.families.prequal.registry import RegistryParams
 from amber.generator.families.vendor_discovery.recheck import FAMILY as vendor_discovery
 from amber.generator.families.vendor_discovery.resolve import FAMILY as resolve_entity
 from tests.integration.eval.track_c_plugin import run_track_c
@@ -51,3 +52,20 @@ async def test_dev_runner_verifies_generated_registry_observations(
     verified = {item.evidence_id for item in result.envelope.evidence if item.verified}
     assert finding.evidence_ids
     assert set(finding.evidence_ids) <= verified
+
+
+@pytest.mark.asyncio
+async def test_dev_runner_keeps_a_name_only_exclusion_as_a_possible_match() -> None:
+    case = sam_exclusion.generate(1, RegistryParams(issue="PQ-PI-REG-02"))
+    result = await run_track_c(case, _PIPELINE, 1)
+    findings = {finding.type: finding for finding in result.envelope.findings}
+    assert "registry_exclusion_hit" not in findings
+    match = findings["registry_possible_match"]
+    assert match.payload["identifier_agreement"] is False
+    verified = {item.evidence_id for item in result.envelope.evidence if item.verified}
+    assert match.evidence_ids
+    assert set(match.evidence_ids) <= verified
+    assert any(
+        item.reason_code == "POSSIBLE_MATCH" and not item.blocking
+        for item in result.envelope.open_items
+    )

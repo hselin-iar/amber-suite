@@ -204,7 +204,7 @@ async def _seed_vendor_recheck(
     )
 
 
-def _dev_exact_exclusion(
+def _dev_sam_exclusion(
     case: Case, request: Request, task: dict[str, Any]
 ) -> SamExclusionSnapshot | None:
     if case.family != "prequal.registry" or request.snapshot_id is None:
@@ -213,12 +213,13 @@ def _dev_exact_exclusion(
     extract = next(doc for doc in case.documents if doc.file_name == f"registry_{seed:04d}.csv")
     _, raw = extract.content.decode("utf-8").splitlines()
     legal_name, uei, _, observed_status = raw.rsplit(",", 3)
-    if observed_status != "excluded_uei":
+    if observed_status not in {"excluded_uei", "possible_match"}:
         return None
     as_of = date.fromisoformat(task["as_of_date"])
-    for vendor in task["vendors"]:
-        if vendor.get("legal_name") == legal_name:
-            vendor.setdefault("identifiers", {})["uei"] = uei
+    if observed_status == "excluded_uei":
+        for vendor in task["vendors"]:
+            if vendor.get("legal_name") == legal_name:
+                vendor.setdefault("identifiers", {})["uei"] = uei
     task["registry_checks"] = {"enabled": ["sam_exclusions"], "mode": "snapshot"}
     # The fixture asserts the observation on its synthetic assessment date only.
     record = ExclusionRow(
@@ -325,7 +326,7 @@ async def run_track_c(case: Case, config: RunConfig, repeat: int) -> RunOutput:
                     manifest[registry.row["content_hash"]] = registry.row
             if case.specialist == "vendor_prequalification":
                 task_data: dict[str, Any] = dict(raw_req["task"])
-                exclusion = _dev_exact_exclusion(case, req, task_data)
+                exclusion = _dev_sam_exclusion(case, req, task_data)
                 if exclusion is not None:
                     registries = Registries({exclusion.source_id: exclusion})
                     manifest = exclusion.verifier_manifest()
