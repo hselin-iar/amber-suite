@@ -60,13 +60,20 @@ refs.mkdir(parents=True, exist_ok=True)
 (cache / "MODEL_CARD.md").write_text((path / "README.md").read_text())
 assert nltk.download("punkt_tab", download_dir="/models/nltk_data", raise_on_error=True)
 PY
+# One hash of the weights directory (snapshot dir, symlinks followed): the manifest and its sha256
+# are baked beside the cache; checker-entrypoint.sh recomputes the hash at every start.
+COPY src/amber/deployment/local/weights_manifest.py /app/weights_manifest.py
+RUN set -eu; snap="$(ls -d /models/minicheck/models--*/snapshots/*/)"; \
+    python /app/weights_manifest.py "$snap" --write-manifest /models/minicheck/WEIGHTS.manifest \
+        > /models/minicheck/WEIGHTS.sha256
 
 FROM python:3.12.16-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS runtime
 RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin amber
 COPY --from=build /opt/venv /opt/venv
 COPY --from=build /models /models
 COPY src/amber/deployment/local/checker_service.py /app/checker_service.py
-COPY --chmod=0755 deploy/images/probe.sh /usr/local/bin/probe.sh
+COPY src/amber/deployment/local/weights_manifest.py /app/weights_manifest.py
+COPY --chmod=0755 deploy/images/probe.sh deploy/images/checker-entrypoint.sh /usr/local/bin/
 ENV PATH=/opt/venv/bin:${PATH} PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \
     HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 HF_DATASETS_OFFLINE=1 HF_HUB_DISABLE_TELEMETRY=1 \
     HF_HUB_DISABLE_UPDATE_CHECK=1 HF_HUB_DISABLE_IMPLICIT_TOKEN=1 DO_NOT_TRACK=1 \
@@ -75,5 +82,7 @@ ENV PATH=/opt/venv/bin:${PATH} PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \
     PROBE_SERVICE=checker PROBE_REQUIRED_ENV="HF_HUB_OFFLINE TRANSFORMERS_OFFLINE"
 USER 10001:10001
 EXPOSE 8081
+# The entrypoint re-verifies the weights hash, exports PROBE_WEIGHTS_*, then execs the CMD.
+ENTRYPOINT ["/usr/local/bin/checker-entrypoint.sh"]
 # The self-probe loop runs beside the service and stops with it ($$ becomes python's pid on exec).
 CMD ["bash", "-c", "probe.sh --watch-pid $$ & exec python /app/checker_service.py --host 0.0.0.0 --port 8081"]
