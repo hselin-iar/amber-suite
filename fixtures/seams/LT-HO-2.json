@@ -1,0 +1,37 @@
+{
+  "target_specialist": "vendor_discovery",
+  "tool": "vendor_discovery.find_vendors",
+  "task": {
+    "need": {
+      "kind": "PRODUCT_CLASS",
+      "equipment_class": "switchgear_lv",
+      "spec_section": "26 24 13",
+      "product_id": "PD-1",
+      "scope_summary": "switchgear_lv"
+    },
+    "region": {
+      "anchor": {
+        "iso_3166_2": "US-VA",
+        "country": "US"
+      },
+      "radius_km": "100",
+      "jurisdictions": []
+    },
+    "roles": [
+      "MANUFACTURER",
+      "AUTHORIZED_DISTRIBUTOR"
+    ],
+    "target_count": 10,
+    "exclude_company_ids": [],
+    "context": {
+      "upstream_result_ids": [
+        "R-LT-1"
+      ]
+    }
+  },
+  "reason_code": "LT-HO-2",
+  "finding_ids": [
+    "F-YDVTV2P2LQM53WFTWDLVN5VQAJ"
+  ],
+  "mode": "same_run"
+}

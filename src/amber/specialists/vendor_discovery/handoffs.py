@@ -2,7 +2,7 @@
 
 from collections.abc import Mapping, Sequence
 
-from amber.core.contract import Finding, HandoffRequest
+from amber.core.contract import Evidence, Finding, HandoffRequest
 from amber.core.contract.tasks.vendor_discovery import (
     EntityStatus,
     IdentityStatus,
@@ -11,6 +11,8 @@ from amber.core.contract.tasks.vendor_discovery import (
     PrequalVendorRef,
     VendorCandidatePayload,
 )
+from amber.core.specialist import RunContext
+from amber.core.store import ParentRef, Ref, Staleness
 
 
 def build_prequal_handoff(
@@ -91,3 +93,35 @@ def build_review_handoff(findings: Sequence[Finding]) -> tuple[HandoffRequest, .
         for start in range(0, len(eligible), 40)
         if (batch := eligible[start : start + 40])
     )
+
+
+async def record_vd_edges(
+    staleness: Staleness,
+    ctx: RunContext,
+    findings: Sequence[Finding],
+    evidence: Mapping[str, Evidence],
+    *,
+    registry_parents: Mapping[str, Sequence[ParentRef]] | None = None,
+) -> None:
+    """Record DOC3-VD §P.5 staleness edges (snapshot, config, docs, receipts, registry)."""
+    base_parents: list[ParentRef] = [
+        ParentRef(f"rulepack:{ctx.rulepack.id}", "config", ctx.rulepack.hash),
+        ParentRef(f"jurisdiction:{ctx.jurisdiction.id}", "config", ctx.jurisdiction.hash),
+    ]
+    if ctx.request.snapshot_id:
+        base_parents.append(ParentRef(ctx.request.snapshot_id, "snapshot", ctx.request.snapshot_id))
+
+    for finding in findings:
+        parents = list(base_parents)
+        company_id = finding.payload.get("company_id")
+        if registry_parents and isinstance(company_id, str):
+            parents.extend(registry_parents.get(company_id, ()))
+        for eid in finding.evidence_ids:
+            ev = evidence.get(eid)
+            if ev is None:
+                continue
+            if ev.document_id and ev.document_version_hash:
+                parents.append(ParentRef(ev.document_id, "document", ev.document_version_hash))
+            if ev.fetch_receipt_id:
+                parents.append(ParentRef(ev.fetch_receipt_id, "fetch_receipt", ev.content_hash))
+        await staleness.record_edges(Ref(finding.finding_id, "finding"), parents)

@@ -12,7 +12,7 @@ from amber.core.agent import (
     PipelineSpec,
     register_agent_spec,
 )
-from amber.core.contract import Envelope, ErrorItem, Evidence, SpecialistId, StrictModel
+from amber.core.contract import Envelope, ErrorItem, Evidence, Finding, SpecialistId, StrictModel
 from amber.core.contract.registries import ErrorCode, RoleAlias
 from amber.core.contract.tasks.product_discovery import (
     DOMAIN_EVENTS,
@@ -31,12 +31,14 @@ from amber.core.specialist import (
     ToolEntry,
     register_specialist,
 )
+from amber.core.store import ParentRef, Ref, Staleness, output_hash
 from amber.core.tools import ToolSet
 from amber.specialists.product_discovery.handoffs import (
     build_pd_ho_1,
     build_pd_ho_2,
     build_pd_ho_3,
     build_pd_ho_4,
+    build_pd_ho_5,
 )
 from amber.specialists.product_discovery.pipeline import (
     COMPARE_PIPELINE,
@@ -77,6 +79,44 @@ def _resolve_product_scope(
             return ctx.docs.document(doc_id).scope_id
         return sid
     return None
+
+
+async def record_product_discovery_edges(
+    staleness: Staleness,
+    ctx: RunContext,
+    findings: Sequence[Finding],
+    evidence: Mapping[str, Evidence],
+) -> None:
+    """Record DOC3 §P.5 staleness edges from actual cited reads and matrix cells."""
+    base_parents: list[ParentRef] = [
+        ParentRef(f"rulepack:{ctx.rulepack.id}", "config", ctx.rulepack.hash),
+        ParentRef(f"jurisdiction:{ctx.jurisdiction.id}", "config", ctx.jurisdiction.hash),
+    ]
+    if ctx.request.snapshot_id:
+        base_parents.append(ParentRef(ctx.request.snapshot_id, "snapshot", ctx.request.snapshot_id))
+    cells_by_product: dict[str, list[Finding]] = {}
+    for finding in findings:
+        if finding.type == "product_discovery.matrix_cell":
+            pid = finding.payload.get("product_id")
+            if isinstance(pid, str):
+                cells_by_product.setdefault(pid, []).append(finding)
+    for finding in findings:
+        parents = list(base_parents)
+        if finding.type == "product_discovery.candidate_completeness":
+            pid = finding.payload.get("product_id")
+            if isinstance(pid, str):
+                for cell in cells_by_product.get(pid, ()):
+                    parents.append(ParentRef(cell.finding_id, "finding", output_hash(cell)))
+        else:
+            for eid in finding.evidence_ids:
+                ev = evidence.get(eid)
+                if ev is None:
+                    continue
+                if ev.document_id and ev.document_version_hash:
+                    parents.append(ParentRef(ev.document_id, "document", ev.document_version_hash))
+                if ev.fetch_receipt_id:
+                    parents.append(ParentRef(ev.fetch_receipt_id, "fetch_receipt", ev.content_hash))
+        await staleness.record_edges(Ref(finding.finding_id, "finding"), parents)
 
 
 @register_specialist
@@ -287,6 +327,15 @@ class ProductDiscoverySpecialist(BaseSpecialist):
             outcome.data.mentions
         ):
             outcome.gates.append(GateEffect("A1-H2", "partial"))
+        if outcome.findings:
+            try:
+                staleness = ctx.store.repo(Staleness)
+            except RuntimeError:
+                staleness = None
+            if isinstance(staleness, Staleness):
+                await record_product_discovery_edges(
+                    staleness, ctx, outcome.findings, outcome.evidence
+                )
         return outcome
 
     def assemble(self, tool: str, outcome: CoreOutcome, ctx: RunContext) -> Envelope:
@@ -327,6 +376,8 @@ class ProductDiscoverySpecialist(BaseSpecialist):
             maker_handoff = build_pd_ho_3(makers)
             if maker_handoff is not None:
                 outcome.handoff_requests.append(maker_handoff)
+            if (review_handoff := build_pd_ho_5(outcome.findings)) is not None:
+                outcome.handoff_requests.append(review_handoff)
         return super().assemble(tool, outcome, ctx)
 
 

@@ -1,0 +1,31 @@
+{
+  "target_specialist": "lead_time_prediction",
+  "tool": "lead_time.estimate_lead_time",
+  "task": {
+    "items": [
+      {
+        "item_id": "IT-PD-1",
+        "product_id": "PD-CAND-1",
+        "equipment_class": "generator_diesel",
+        "rating": null,
+        "voltage_kv": null,
+        "quantity": 1,
+        "construction": "unknown",
+        "origin": "unknown",
+        "testing": "unknown",
+        "spec_section": "26 32 13",
+        "maker_evidence_refs": []
+      }
+    ],
+    "accept_default_milestones": true,
+    "needed_by_date": "2027-08-01",
+    "ship_to_region": {
+      "postal_code": null,
+      "iso_3166_2": "US-VA",
+      "country": "US"
+    }
+  },
+  "reason_code": "PD-HO-2",
+  "finding_ids": [],
+  "mode": "same_run"
+}
