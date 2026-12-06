@@ -529,7 +529,7 @@
   grid-template-columns: minmax(0, 1fr) 248px;
   gap: var(--s-5);
   padding-top: var(--s-3);
-  border-top: 2px solid var(--ink);
+  border-top: 1px solid var(--rule-strong);
 }
 
 .turn + .turn {
@@ -745,7 +745,7 @@
 .wl-row {
   position: relative;
   display: grid;
-  grid-template-columns: 52px 16px 72px minmax(0, 1fr) auto;
+  grid-template-columns: 52px 16px 84px minmax(0, 1fr) auto;
   align-items: baseline;
   gap: 0 var(--s-2);
   padding: 3px 0;

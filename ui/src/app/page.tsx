@@ -80,7 +80,7 @@ function Ask() {
   const routesNote = served.error ? `route table not read: ${(served.error as Error).message}` : !routes ? "reading the API's routes…" : routes.length === 0 ? "this API publishes no run route" : null;
 
   const blocked = !text.trim() ? "Write a request first."
-    : !route ? null
+    : !route ? "Pick a route: the stand-in found none for these words."
     : documents && attached.length === 0 ? "Attach at least one document from this package."
     : !profile.data ? "Waiting for the active profile." : null;
   const noRoute = text.trim() && routes && !route;

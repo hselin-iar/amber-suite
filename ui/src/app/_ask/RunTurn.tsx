@@ -13,7 +13,8 @@ import { Gates, type GateView } from "@/components/ask/Gates";
 import { fmtMs, WorkLog } from "@/components/ask/WorkLog";
 import { BudgetBar } from "@/components/BudgetBar";
 import { FindingBoard, type VerifierMap } from "@/components/FindingBoard";
-import { PipelineStrip } from "@/components/Intel";
+import { LinePlan } from "@/components/LinePlan";
+import { LocateTimeline } from "@/components/LocateTimeline";
 import { ItemContext } from "@/components/ItemContext";
 import { NeedsYouInbox } from "@/components/NeedsYouInbox";
 import { Loading } from "@/components/Notices";
@@ -21,6 +22,7 @@ import { ReplayScrubber } from "@/components/ReplayScrubber";
 import { StatusChip } from "@/components/StatusChip";
 import { postControl, useResults } from "@/lib/api";
 import { evidenceHref, runHref, traceHref } from "@/lib/links";
+import { locatePlan } from "@/lib/plan-lines";
 import { useRunData } from "@/lib/run-data";
 import { resumeRun } from "@/lib/sse";
 
@@ -44,10 +46,12 @@ export interface RunTurnProps {
 export function RunTurn(p: RunTurnProps) {
   const { runId } = p;
   const [atSeq, setAtSeq] = useState<number | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
   const data = useRunData(runId, atSeq);
   const roots = useResults(p.resultIds).map((q) => q.data).filter((e): e is Envelope => e !== undefined);
   const { stream, state, live } = data;
   const visible = useMemo(() => (atSeq === null ? stream.events : stream.events.filter((e) => e.seq <= atSeq)), [stream.events, atSeq]);
+  const plan = useMemo(() => locatePlan(visible, state), [visible, state]);
   const finished = visible.some((e) => e.kind === "run.finished");
   const streaming = atSeq === null && !finished && stream.connection !== "closed";
   const root = roots.find((e) => e.run.run_id === runId) ?? null;
@@ -120,7 +124,7 @@ export function RunTurn(p: RunTurnProps) {
         </header>
 
         <div className="turn-plan">
-          <PipelineStrip state={state} />
+          <LinePlan plan={plan} selected={selected} onSelect={(n) => setSelected((cur) => (cur === n ? null : n))} />
         </div>
 
         <WorkLog runId={runId} events={visible} state={state} />
@@ -160,6 +164,14 @@ export function RunTurn(p: RunTurnProps) {
           </section>
         )}
 
+        <section className="turn-block turn-timeline" aria-label="Timeline">
+          <h3 className="turn-h">Timeline <span className="note">one time scale for every specialist · drag the replay to rewind this response</span></h3>
+          <LocateTimeline runId={runId} plan={plan} live={streaming} selected={selected} />
+          <div className="turn-replay">
+            <ReplayScrubber events={stream.events} value={atSeq} onChange={setAtSeq} />
+          </div>
+        </section>
+
         {finished && (
           <section className="turn-summary" aria-label="Run summary">
             <div className="turn-summary-head">
@@ -179,9 +191,6 @@ export function RunTurn(p: RunTurnProps) {
           </section>
         )}
 
-        <div className="turn-replay">
-          <ReplayScrubber events={stream.events} value={atSeq} onChange={setAtSeq} />
-        </div>
       </div>
 
       <aside className="turn-side" aria-label="Run readings">
