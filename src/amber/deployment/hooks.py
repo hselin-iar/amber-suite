@@ -79,6 +79,9 @@ class DeploymentCoordinatorHooks:
         self._scopes: dict[str, str] = {}
         """run_id -> project_id, the home scope of the run's envelope (PD-11): set at admission
         and at `run_started`, taken by `guard_envelope` (after the run's `run_ended`)."""
+        self._pd15_deferred: set[str] = set()
+        """Runs that entered through a code-only `private_deployment` tool and so skipped the
+        run-start PD-15 gate: each of their other nodes is gated by `admit_node`."""
         self._event_seq = itertools.count()
 
     async def refresh_posture(self) -> None:
@@ -86,12 +89,26 @@ class DeploymentCoordinatorHooks:
 
     # --- admission -------------------------------------------------------------------------------
 
-    def admit_run(self, request: Request, profile: ProfileView, run_id: str) -> ErrorItem | None:
+    def admit_run(
+        self,
+        request: Request,
+        profile: ProfileView,
+        run_id: str,
+        *,
+        entry_specialist: str | None = None,
+    ) -> ErrorItem | None:
         self._scopes[run_id] = request.project_id
         verdict = admission.admit_scope(request, self.rt.guard.quarantined)
         if verdict.allowed:
-            verdict = admission.admit_run(request, self.rt.profile, self.posture, self._caps)
+            verdict = admission.admit_run(
+                request, self.rt.profile, self.posture, self._caps, entry_specialist
+            )
         if verdict.allowed:
+            if (
+                entry_specialist == admission.CAPABILITY_EXEMPT
+                and self.rt.profile.file.kind == "private"
+            ):
+                self._pd15_deferred.add(run_id)
             return None
         if (
             verdict.reason is DecisionReason.PROFILE_MISMATCH
@@ -112,7 +129,14 @@ class DeploymentCoordinatorHooks:
     ) -> ErrorItem | None:
         verdict = admission.admit_scope(request, self.rt.guard.quarantined)
         if verdict.allowed:
-            verdict = admission.admit_node(request, self.rt.profile, self._caps, specialist, tool)
+            verdict = admission.admit_node(
+                request,
+                self.rt.profile,
+                self._caps,
+                specialist,
+                tool,
+                self.posture if run_id in self._pd15_deferred else None,
+            )
         if verdict.allowed:
             return None
         if verdict.rule_id == "PD-9":
@@ -137,6 +161,7 @@ class DeploymentCoordinatorHooks:
         self.rt.runs.start(run_id, request.project_id, events=events)
 
     async def run_ended(self, run_id: str) -> None:
+        self._pd15_deferred.discard(run_id)
         await self.rt.run_ended(run_id)
 
     def run_facts(self, run_ids: Sequence[str]) -> RunFacts:

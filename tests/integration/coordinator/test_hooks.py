@@ -32,6 +32,7 @@ RUNTIME = ModelRuntime(location="LOCAL", provider="vllm", model="q", version="1"
 class Recorder(NoDeploymentHooks):
     def __init__(self) -> None:
         self.admitted: list[str] = []
+        self.entries: list[str | None] = []
         self.started: list[str] = []
         self.ended: list[str] = []
         self.events: dict[str, EventHandle | None] = {}
@@ -43,8 +44,16 @@ class Recorder(NoDeploymentHooks):
         self.refuse: str | None = None
         self.switch_actors: list[str] = []
 
-    def admit_run(self, request: Request, profile: Any, run_id: str) -> ErrorItem | None:
+    def admit_run(
+        self,
+        request: Request,
+        profile: Any,
+        run_id: str,
+        *,
+        entry_specialist: str | None = None,
+    ) -> ErrorItem | None:
         self.admitted.append(run_id)
+        self.entries.append(entry_specialist)
         return self.refuse_admission
 
     def narrow_access(self, specialist: str, access: Access) -> Access:
@@ -120,6 +129,12 @@ def test_an_admission_refusal_blocks_the_run_before_any_node() -> None:
     assert env.status == "blocked"
     assert bl.contexts == []
     assert hooks.started == hooks.ended == []
+
+
+def test_admit_run_is_told_the_specialist_the_run_enters_through() -> None:
+    hooks = Recorder()
+    run(build(hooks, toy("bid_leveling")))
+    assert hooks.entries == ["bid_leveling"]
 
 
 def test_every_run_id_is_started_and_ended_and_nodes_are_narrowed_and_stamped() -> None:
@@ -326,7 +341,14 @@ def test_a_childs_node_runs_are_in_the_parents_facts_also_on_replay() -> None:
 
 def test_a_follow_up_child_is_admitted_and_a_refusal_stops_it() -> None:
     class RefuseChild(Recorder):
-        def admit_run(self, request: Request, profile: Any, run_id: str) -> ErrorItem | None:
+        def admit_run(
+            self,
+            request: Request,
+            profile: Any,
+            run_id: str,
+            *,
+            entry_specialist: str | None = None,
+        ) -> ErrorItem | None:
             self.admitted.append(run_id)
             if request.caller == "amber":
                 return None
