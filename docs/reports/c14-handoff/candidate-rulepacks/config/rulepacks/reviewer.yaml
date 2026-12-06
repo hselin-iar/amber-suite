@@ -1,0 +1,54 @@
+# Reviewer-challenger thresholds (DOC3-reviewer_challenger §P.3.4). Every value carries a basis.
+# "tune on dev" = Proposed, unsealed: Sohan signs before the sealed run (§S.10, DOC4 A10 row 18).
+version: rc-0.3
+settings:
+  max_targets_per_call: {value: 40, basis: "DOC3-RC P.3.4 / P.2.2 max_length 40"}
+  page_window: {value: 1, basis: tune on dev}
+  parallel.units: {value: 4, basis: tune on dev}
+  budget.tools_per_trial: {value: 4, basis: "DOC3-RC P.8 (estimate); tune on dev"}
+  budget.tools_per_trial_private: {value: 3, basis: "DOC3-reviewer_challenger pre_core step 7 (private: Medium per-target budgets, <=3 tool calls per trial)"}
+  page_window.private: {value: 0, basis: "DOC3-reviewer_challenger pre_core step 7 (private: page_window=0 unless one page is cited)"}
+  budget.span_tokens_per_trial: {value: 6000, basis: "DOC3-reviewer_challenger pre_core step 7 (span budget per trial min(6000, max_context - prompt_estimate)); P.8 <=6k in per trial"}
+  budget.run_cap: {value: {small: 10, medium: 30, large: 80}, basis: "DOC2-overall 80 steps per node; small/medium tune on dev"}
+  trials.negative: {value: 2, basis: "DOC3-RC P.3.5 second trial (no third trial)"}
+  checker_max_calls_per_target: {value: 3, basis: tune on dev}
+  repeat_agreement_floor: {value: 0.85, basis: tune on dev}
+  checker_repeat_floor: {value: 0.90, basis: tune on dev}
+  spot_check.rate: {value: 0.05, basis: tune on dev}
+  spot_check.min_one_large: {value: true, basis: "DOC3-RC P.3.4 RC-8"}
+  spot_check.disagreement_cap: {value: 0.10, basis: tune on dev}
+  spot_check.disagreement_min_labels: {value: 20, basis: tune on dev}
+  rubric.current: {value: rc-rubric-0.3, basis: "DOC3-RC P.3.4"}
+  prompt.current: {value: rv-0.3, basis: "DOC3-RC P.3.4"}
+  rounds.max: {value: 2, basis: "DOC3-RC RC-6 (no third round)"}
+  heterogeneity.cap_band: {value: medium, basis: "DOC3-RC RC-10"}
+  pairwise.trials_per_order: {value: 1, basis: tune on dev}
+  second_signal.enabled: {value: false, basis: "DOC3-RC RC-19 default off"}
+  severity.reviewer_disagreement_rc19: {value: blocking, basis: "DOC3-RC D-6 default (DOC2 S.2); review if A3 shows checker noise; tune on dev"}
+  second_signal.max_sentences: {value: 3, basis: "DOC3-RC RC-20"}
+  second_signal.max_span_tokens: {value: 256, basis: "Sohan-selected policy candidate, pending sign-off, 2026-12-06"}
+  injection.context_chars: {value: 40, basis: "RC-12 quote context before the match; tune on dev"}
+  injection.quote_chars: {value: 200, basis: "RC-12 quoted text length; tune on dev"}
+  name.strong: {value: 0.92, basis: "copied from prequal pp.match.name_strong (Q-5); tune on dev"}
+  name.possible: {value: 0.80, basis: "copied from prequal pp.match.name_possible (Q-5); tune on dev"}
+  consistency.tolerance.days_abs: {value: 0, basis: "DOC3-RC P.3.3 step 4: no public default; a difference is real"}
+  consistency.legal_name_fields: {value: [legal_name, insured_name, licensee_name], basis: "DOC3-RC P.3.3 CC-01"}
+  # Severity by finding type; columns = target severity info / review / blocking (DOC3-RC P.3.2).
+  severity.map:
+    basis: tune on dev
+    value:
+      partial_support: {info: review, review: review, blocking: blocking}
+      source_mismatch: {info: review, review: blocking, blocking: blocking}
+      equivalence_unsupported: {info: review, review: blocking, blocking: blocking}
+      unsupported_assumption: {info: review, review: blocking, blocking: blocking}
+      cross_specialist_inconsistency: {info: review, review: blocking, blocking: blocking}
+      polarity_mismatch: {info: blocking, review: blocking, blocking: blocking}
+      memo_status_mismatch: {info: blocking, review: blocking, blocking: blocking}
+      review_inconclusive: {info: review, review: review, blocking: blocking}
+      pairwise_order_flip: {info: review, review: review, blocking: review}
+      missing_evidence: {info: review, review: review, blocking: review}
+      instruction_text_quoted: {info: review, review: review, blocking: review}
+      no_challenge_raised: {info: info, review: info, blocking: info}
+      spot_check_selected: {info: info, review: info, blocking: info}
+      scope_creep: {info: info, review: info, blocking: info}
+      reviewer_disagreement: {info: blocking, review: blocking, blocking: blocking}

@@ -1,0 +1,10 @@
+version: pd-1.0.0
+settings:
+  near_miss_pct: {value: 2, basis: "DOC3-PD Q-8 and PD-V4, Sohan-selected candidate pending sign-off"}
+  stale_months: {value: 24, basis: "DOC3-PD Q-8 and PD-V4, Sohan-selected candidate pending sign-off"}
+  completeness_min_pct: {value: 80, basis: "DOC3-PD Q-8 and PD-V4, Sohan-selected candidate pending sign-off"}
+  delivery_shorter_pct: {value: 30, basis: "DOC3-PD Q-8 and PD-V4, Sohan-selected candidate pending sign-off"}
+  fuzzy_maker_ratio: {value: 0.92, basis: "DOC3-PD Q-8 and PD-V4, Sohan-selected candidate pending sign-off"}
+  fuzzy_band_low: {value: 0.8, basis: "DOC3-PD Q-8 and PD-V4, Sohan-selected candidate pending sign-off"}
+  budgets.tokens: {value: 16000, basis: "Sohan-selected policy candidate, pending sign-off, 2026-12-06; operational cap awaiting dev measurement"}
+  max_pages_per_candidate: {value: 1, basis: DOC3 product discovery P.3.7 PD-S6}
