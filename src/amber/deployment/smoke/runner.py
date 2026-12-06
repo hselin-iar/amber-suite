@@ -65,6 +65,7 @@ __all__ = [
     "select_candidates_for_vram",
 ]
 
+_SIX_GB_CEILING_MB = 7168
 _EIGHT_GB_CEILING_MB = 9216
 _TOOL_SELECT_TOOLS = [
     {
@@ -220,6 +221,16 @@ def select_candidates_for_vram(
     """Select up to 3 primary candidates matching VRAM tier + optional stretch candidate."""
     stretch = next((c for c in candidates if c.is_stretch), None)
     non_stretch = [c for c in candidates if not c.is_stretch]
+    if vram_total_mb is not None and vram_total_mb <= _SIX_GB_CEILING_MB:
+        tier6 = [c for c in non_stretch if 6 in c.vram_tiers]
+        if tier6:
+            preferred = list(tier6)
+            for cand in non_stretch:
+                if len(preferred) >= 3:
+                    break
+                if 8 in cand.vram_tiers and cand not in preferred:
+                    preferred.append(cand)
+            return preferred[:3], stretch
     tier = 8 if (vram_total_mb is not None and vram_total_mb <= _EIGHT_GB_CEILING_MB) else 12
     preferred = [c for c in non_stretch if tier in c.vram_tiers]
     if len(preferred) < 3 and tier == 8:

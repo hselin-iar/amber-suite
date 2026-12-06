@@ -31,6 +31,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta, timezone, tzinfo
 from pathlib import Path
 from typing import Any, Final, TextIO, cast
+from urllib.parse import urlsplit
 
 from pydantic import ValidationError
 from sqlalchemy.engine import make_url
@@ -41,14 +42,25 @@ from amber.core.contract.envelope import Envelope
 from amber.core.contract.ids import digest26
 from amber.core.contract.registries import DecisionKind, RoleAlias
 from amber.core.contract.tasks.deployment import (
+    PLACEHOLDER_BASIS,
     CaptureSummary,
+    HardwareProfile,
     ModelSelectionRecord,
     PolicyChangePayload,
 )
+from amber.core.llm.capabilities import Capabilities
+from amber.core.llm.egress_stub import call_context, stub_http_client_factory
+from amber.core.llm.gateway import LLMGateway
+from amber.core.llm.models import ModelsFile
 from amber.core.ports import Clock
 from amber.core.store import Store, open_store
 from amber.core.store.migrate import DEFAULT_DB_PATH
-from amber.core.store.repos.deployment import CaptureSummaryRepo, ParityReportRepo
+from amber.core.store.repos.deployment import (
+    CaptureSummaryRepo,
+    HardwareProfileRepo,
+    ParityReportRepo,
+    SmokeTestResultRepo,
+)
 from amber.core.store.repos.results import DecisionRepo, ResultRepo
 from amber.core.store.repos.shared import EgressLogRepo
 from amber.core.store.scope import ScopeGuard
@@ -89,6 +101,27 @@ from amber.deployment.runtime import (
     StoreDecisionSource,
     WallClock,
 )
+from amber.deployment.smoke.protocol import (
+    CANDIDATES_PATH,
+    PROTOCOL_LOCK,
+    PROTOCOL_PATH,
+    ProtocolLockError,
+    SmokeCandidateEntry,
+    committed_hash,
+    load_candidates,
+    load_protocol,
+    load_smoke_cases,
+    verify_protocol_lock,
+)
+from amber.deployment.smoke.report import write_report as write_smoke_report
+from amber.deployment.smoke.runner import run_smoke, select_candidates_for_vram
+from amber.deployment.smoke.server import (
+    GENERIC_CHAT_FORMAT,
+    ManagedLlmServer,
+    StartedServer,
+    model_entry_for_candidate,
+    probe_hardware_profile,
+)
 from amber.deployment.steps.compare_runs import compute
 
 __all__ = ["CONFIRM_WORD", "EXIT_FAIL", "EXIT_OK", "EXIT_UNAVAILABLE", "NOT_COMPOSED", "main"]
@@ -100,7 +133,8 @@ CONFIRM_WORD: Final = "APPROVE"
 PROG: Final = "amber-deploy"
 DEFAULT_LOGS_DIR: Final = "/var/amber/logs"
 DEFAULT_CONTROL_SOCKET: Final = "/tmp/amber-deploy-control.sock"
-NOT_BUILT_A13: Final = "not built (step A13)"
+DEFAULT_SMOKE_BASE_URL: Final = "http://127.0.0.1:8080/v1"
+_LOCAL_SMOKE_HOSTS: Final = frozenset({"127.0.0.1", "localhost", "::1", "llm"})
 NOT_COMPOSED: Final = {
     "check": (
         "serving api process is not reachable on the control socket; start the stack so "
@@ -218,9 +252,248 @@ def _remote_audit(args: argparse.Namespace, io: _Io) -> int:
     )
 
 
-def _not_built(args: argparse.Namespace, io: _Io) -> int:
-    io.err(NOT_BUILT_A13)
-    return EXIT_UNAVAILABLE
+class _SmokeHttpGetter:
+    """`HttpGetter` backed by `stub_http_client_factory` inside a local health-poll context."""
+
+    def __init__(self) -> None:
+        self._factory = stub_http_client_factory()
+        self._client = self._factory("deployment", "health.poll")
+
+    async def get(self, url: str) -> Any:
+        with call_context(
+            run_id="SYS-deployment-smoke-health",
+            request_id="REQ-SMOKE-HEALTH",
+            correlation_id="COR-SMOKE-HEALTH",
+            project_id="SYS-deployment",
+            scope_id=DEPLOYMENT_SCOPE,
+            caller="deployment",
+            channel="guarded_client",
+            call_kind="model",
+            purpose="health.poll",
+        ):
+            return await self._client.get(url)
+
+    async def aclose(self) -> None:
+        await self._client.aclose()
+
+
+def _validate_local_smoke_url(base_url: str) -> str:
+    parsed = urlsplit(base_url)
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme not in {"http", "https"} or host not in _LOCAL_SMOKE_HOSTS:
+        raise _Refused(
+            f"smoke --base-url must target a local llama-server host ({sorted(_LOCAL_SMOKE_HOSTS)})"
+        )
+    return base_url.rstrip("/")
+
+
+def _smoke_gateway_for(
+    candidate: SmokeCandidateEntry,
+    started: StartedServer,
+    *,
+    base_url: str,
+) -> LLMGateway:
+    entry = model_entry_for_candidate(
+        candidate,
+        ctx_tokens=started.ctx_tokens,
+        base_url=base_url,
+        server_version=started.props.build_info,
+    )
+    caps = Capabilities(
+        json_schema=True,
+        tools=started.props.chat_format != GENERIC_CHAT_FORMAT,
+        logprobs=False,
+        vision=False,
+        max_context=max(512, started.ctx_tokens),
+        reasoning=False,
+        basis="DOC3 §P.3.13 smoke candidate props",
+    )
+    models = ModelsFile.model_validate(
+        {
+            "version": 1,
+            "capabilities": {entry.provider: caps},
+            "costs": [],
+            "profiles": {"smoke": {"mid": entry}},
+        }
+    )
+    return LLMGateway(
+        models,
+        "smoke",
+        get_http_client=stub_http_client_factory(),
+        call_context=call_context,
+    )
+
+
+def _smoke_candidate_subset(
+    all_candidates: Sequence[SmokeCandidateEntry], selected_ids: Sequence[str]
+) -> list[SmokeCandidateEntry]:
+    if not selected_ids:
+        return list(all_candidates)
+    by_id = {c.id: c for c in all_candidates}
+    unknown = [cid for cid in selected_ids if cid not in by_id]
+    if unknown:
+        raise _Refused(f"unknown smoke candidate(s): {', '.join(unknown)}")
+    return [by_id[cid] for cid in selected_ids]
+
+
+def _smoke_refusal_reasons(
+    proto_basis: str,
+    server_digest: str,
+    candidates_basis: str,
+    candidates: Sequence[SmokeCandidateEntry],
+) -> list[str]:
+    reasons: list[str] = []
+    if proto_basis.startswith(PLACEHOLDER_BASIS) or server_digest.startswith(PLACEHOLDER_BASIS):
+        reasons.append(
+            "smoke protocol or server_image_digest still carries an unsigned placeholder"
+        )
+    if candidates_basis.startswith(PLACEHOLDER_BASIS):
+        reasons.append("smoke_candidates.yaml still carries an unsigned placeholder basis")
+    placeholders = [c.id for c in candidates if c.is_placeholder]
+    if placeholders:
+        reasons.append(f"placeholder candidate revisions: {', '.join(placeholders)}")
+    return reasons
+
+
+def _smoke_dry_run_payload(
+    *,
+    hw: HardwareProfile,
+    proto_hash: str,
+    lock_digest: str | None,
+    lock_verified: bool,
+    cases_count: int,
+    primaries: Sequence[SmokeCandidateEntry],
+    stretch: SmokeCandidateEntry | None,
+    placeholders: Sequence[str],
+) -> dict[str, Any]:
+    return {
+        "dry_run": True,
+        "hardware": hw.model_dump(mode="json"),
+        "protocol_hash": proto_hash,
+        "protocol_lock": lock_digest,
+        "lock_verified": lock_verified,
+        "cases_count": cases_count,
+        "shortlist_ids": [c.id for c in primaries],
+        "stretch_id": None if stretch is None else stretch.id,
+        "placeholder_candidates": list(placeholders),
+    }
+
+
+def _smoke(args: argparse.Namespace, io: _Io) -> int:
+    """DOC3 §P.3.13: evaluate pinned local GGUF candidates across the frozen 10-case harness."""
+    if args.dry_run and args.register:
+        raise _Refused("--register persists smoke rows; a --dry-run persists nothing")
+    host_os = _host_os(args)
+    if not args.dry_run and host_os == "Darwin":
+        raise _Unavailable("DEV MODE (macOS): no decision report is written on this host")
+    proto_path = Path(args.protocol)
+    lock_path = Path(args.lock)
+    candidates_path = Path(args.candidates)
+    try:
+        candidates_file = load_candidates(candidates_path)
+        proto, proto_hash = load_protocol(proto_path)
+    except (OSError, ValueError, ValidationError) as exc:
+        raise _Unavailable(
+            f"smoke protocol or candidates unreadable ({type(exc).__name__})"
+        ) from exc
+    lock_digest = committed_hash(lock_path)
+    lock_verified = False
+    if args.require_lock:
+        try:
+            verify_protocol_lock(proto_path, lock_path)
+            lock_verified = True
+        except ProtocolLockError as exc:
+            raise _Refused(str(exc)) from exc
+    elif lock_digest is not None:
+        lock_verified = lock_digest == proto_hash
+    try:
+        cases = load_smoke_cases(proto_path, proto)
+    except ProtocolLockError as exc:
+        raise _Refused(str(exc)) from exc
+    except (OSError, ValueError, ValidationError) as exc:
+        raise _Unavailable(f"smoke cases unreadable ({type(exc).__name__})") from exc
+
+    selected_pool = _smoke_candidate_subset(candidates_file.candidates, args.candidate)
+    hw = probe_hardware_profile()
+    primaries, stretch = select_candidates_for_vram(selected_pool, hw.vram_total_mb)
+    placeholders = [c.id for c in selected_pool if c.is_placeholder]
+
+    if args.dry_run:
+        payload = _smoke_dry_run_payload(
+            hw=hw,
+            proto_hash=proto_hash,
+            lock_digest=lock_digest,
+            lock_verified=lock_verified,
+            cases_count=len(cases),
+            primaries=primaries,
+            stretch=stretch,
+            placeholders=placeholders,
+        )
+        io.out(json.dumps(payload, indent=2, sort_keys=True))
+        io.err("DRY RUN: not a smoke decision (nothing started or written)")
+        return EXIT_OK
+
+    refusals = _smoke_refusal_reasons(
+        proto.basis, proto.server_image_digest, candidates_file.basis, primaries
+    )
+    if refusals:
+        raise _Refused("; ".join(refusals))
+    base_url = _validate_local_smoke_url(args.base_url)
+    amber_home = args.amber_home or io.env.get("AMBER_HOME") or "/var/amber"
+
+    async def _execute() -> Any:
+        http = _SmokeHttpGetter()
+        server = ManagedLlmServer(
+            base_url=base_url,
+            http_client=http,
+            compose_file=args.compose_file,
+            env_file=args.env_file,
+            amber_home=amber_home,
+            override_dir=args.override_dir,
+            server_image_digest=proto.server_image_digest,
+        )
+        try:
+            outcome = await run_smoke(
+                selected_pool,
+                server=server,
+                gateway_for=lambda cand, started: _smoke_gateway_for(
+                    cand, started, base_url=base_url
+                ),
+                protocol_path=proto_path,
+                lock_path=lock_path,
+                require_lock=bool(args.require_lock),
+                hardware=hw,
+                now=io.clock.now(),
+            )
+            if args.register:
+                store = await open_store(io.db_url())
+                try:
+                    await HardwareProfileRepo(store).put(hw)
+                    await SmokeTestResultRepo(store).put_many(
+                        [r.model_dump(mode="python") for r in outcome.results]
+                    )
+                finally:
+                    await store.stop()
+                    store.close()
+            return outcome
+        finally:
+            await server.stop()
+            await http.aclose()
+
+    try:
+        outcome = asyncio.run(_execute())
+    except _Refused:
+        raise
+    except _Unavailable:
+        raise
+    except (ProtocolLockError, ValueError) as exc:
+        raise _Refused(str(exc)) from exc
+    except Exception as exc:
+        raise _Unavailable(f"smoke run failed ({type(exc).__name__}: {exc})") from exc
+
+    write_smoke_report(outcome.report, Path(args.out_dir))
+    io.out(outcome.report.model_dump_json(indent=2))
+    return EXIT_OK
 
 
 def _verify_log(args: argparse.Namespace, io: _Io) -> int:
@@ -834,7 +1107,40 @@ def _parser() -> argparse.ArgumentParser:
     approve.add_argument("--alias", help="the role alias the model selection backs")
     approve.add_argument("--by", required=True, help="your name (recorded as human:<name>)")
     approve.add_argument("--reason", required=True)
-    sub.add_parser("smoke", help=NOT_BUILT_A13)
+    smoke = sub.add_parser("smoke", help="DOC3 §P.3.13 GPU candidate screening smoke harness")
+    smoke.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="validate protocol/cases and print VRAM shortlist only",
+    )
+    smoke.add_argument("--protocol", default=str(PROTOCOL_PATH), help="smoke protocol.yaml path")
+    smoke.add_argument("--lock", default=str(PROTOCOL_LOCK), help="smoke protocol.lock path")
+    smoke.add_argument(
+        "--candidates", default=str(CANDIDATES_PATH), help="smoke_candidates.yaml path"
+    )
+    smoke.add_argument("--candidate", action="append", default=[], help="limit to these ids")
+    smoke.add_argument("--out-dir", default="reports", help="where smoke_<date>.json/.md go")
+    smoke.add_argument(
+        "--base-url", default=DEFAULT_SMOKE_BASE_URL, help="local llama-server OpenAI base URL"
+    )
+    smoke.add_argument("--compose-file", default="deploy/private.yml", help="compose stack file")
+    smoke.add_argument("--env-file", default="deploy/.env", help="deployment env file")
+    smoke.add_argument("--amber-home", help="AMBER_HOME directory holding weights/ and probes/")
+    smoke.add_argument(
+        "--override-dir",
+        default="/tmp/amber-smoke-overrides",
+        help="directory for generated compose smoke overrides",
+    )
+    smoke.add_argument(
+        "--require-lock",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="require eval/smoke/protocol.lock to match protocol.yaml",
+    )
+    smoke.add_argument(
+        "--register", action="store_true", help="persist HardwareProfile + SmokeTestResult"
+    )
+    smoke.add_argument("--host-os", help="override the detected host OS (dry run only)")
     compare = sub.add_parser("compare", help="deployment.compare_runs over two eval runs")
     compare.add_argument("--baseline-eval", required=True, help="baseline eval_run_id")
     compare.add_argument("--candidate-eval", required=True, help="candidate eval_run_id")
@@ -900,7 +1206,7 @@ _COMMANDS = {
     "verify-switch": _verify_switch,
     "approve": _approve,
     "compare": _compare,
-    "smoke": _not_built,
+    "smoke": _smoke,
     "proof": _proof,
 }
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import ast
 import asyncio
+import hashlib
 import io
 import json
 import subprocess
@@ -18,10 +19,13 @@ from typing import Any
 
 import pytest
 import pytest_asyncio
+import yaml
 
 from amber.core.contract.decisions import HumanDecision
 from amber.core.contract.registries import DecisionKind
+from amber.core.contract.tasks.deployment import HardwareProfile
 from amber.core.store import Store, open_store, sqlite_url
+from amber.core.store.repos.deployment import HardwareProfileRepo, SmokeTestResultRepo
 from amber.core.store.repos.results import DecisionRepo
 from amber.core.store.repos.shared import EgressLogRepo
 from amber.core.store.scope import ScopeGuard
@@ -33,6 +37,10 @@ from amber.deployment.models import SwitchVerdict
 from amber.deployment.profile import load_hash_inputs, load_profile
 from amber.deployment.profile_switch import REQUEST_FILE, record_switch
 from amber.deployment.runtime import DEPLOYMENT_SCOPE, StoreDecisionSource
+from amber.deployment.smoke.decide import CandidateStats, SmokeDecision, VariantStats
+from amber.deployment.smoke.protocol import SmokeTestResult, current_hash
+from amber.deployment.smoke.report import build_report
+from amber.deployment.smoke.runner import SmokeRunOutcome
 from tests.unit.deployment.dp_helpers import NOW, SHA, copy_config, read, write
 from tests.unit.deployment.egress_fakes import FakeClock
 from tests.unit.deployment.test_egress_log import make_row, policy
@@ -169,11 +177,319 @@ async def arun(rig: Rig, *argv: str, stdin: str = "") -> Out:
 # --- not built / not composed ---------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("command", ["smoke"])
-async def test_a13_commands_exit_2_not_built(rig: Rig, command: str) -> None:
-    out = run(rig, command)
-    assert out.code == 2
-    assert "not built (step A13)" in out.stderr
+def _write_smoke_fixtures(
+    root: Path, *, placeholder: bool = False, write_lock: bool = True
+) -> tuple[Path, Path, Path]:
+    case_path = root / "SMK-01.json"
+    case_obj = {
+        "case_id": "SMK-01",
+        "domain": "compliance",
+        "answerable": True,
+        "doc_id": "DOC-SMK-01",
+        "doc_type": "spec",
+        "pages": [{"page": 1, "text": "Ambient rating 40 C."}],
+        "fields": [
+            {
+                "field": "ambient_c",
+                "description": "Ambient rating",
+                "comparator": "eq",
+                "tolerance": "0",
+                "expected": {
+                    "found": True,
+                    "value_text": "40",
+                    "unit": "Cel",
+                    "page": 1,
+                    "quote": "Ambient rating 40 C.",
+                    "numeric_value": "40",
+                },
+            }
+        ],
+    }
+    case_bytes = json.dumps(case_obj, indent=2).encode("utf-8")
+    case_path.write_bytes(case_bytes)
+    case_sha = "sha256:" + hashlib.sha256(case_bytes).hexdigest()
+
+    proto_path = root / "protocol.yaml"
+    proto_obj = {
+        "version": 1,
+        "basis": "no_public_default" if placeholder else "synthetic smoke fixture",
+        "server_image_digest": "no_public_default" if placeholder else "ghcr.io/ggml/llama:sha256",
+        "server_flags": ["-c", "16384", "--offline"],
+        "ladder": {
+            "start_ctx": 8192,
+            "steps": [8192, 16384],
+            "vram_reserve_mb": 512,
+            "prompt_fill_ratio": 0.75,
+        },
+        "variants": ["one_step"],
+        "repeats": 1,
+        "tool_selection_prompts": 1,
+        "cases": [
+            {
+                "case_id": "SMK-01",
+                "domain": "compliance",
+                "path": "SMK-01.json",
+                "sha256": case_sha,
+            }
+        ],
+        "decision_rule": {
+            "max_dangerous_errors": 0,
+            "min_json_valid_after_repair": 1,
+            "min_max_stable_ctx": 8192,
+            "max_latency_p95_ms": 15000,
+            "verifier_pass_tie_numerator": 9,
+            "verifier_pass_tie_denominator": 10,
+            "allowed_licences": ["Apache-2.0"],
+            "fallback_status": "t1_extraction_only",
+            "basis": "synthetic smoke fixture",
+        },
+    }
+    proto_path.write_text(yaml.safe_dump(proto_obj, sort_keys=False), encoding="utf-8")
+    lock_path = root / "protocol.lock"
+    if write_lock:
+        lock_path.write_text(current_hash(proto_path) + "\n", encoding="utf-8")
+
+    cand_path = root / "smoke_candidates.yaml"
+    rev = "tbd" if placeholder else "a" * 40
+    basis = "no_public_default" if placeholder else "synthetic fixture candidate"
+    cands_obj = {
+        "version": 1,
+        "basis": basis,
+        "candidates": [
+            {
+                "id": "C1-8gb",
+                "family": "qwen3",
+                "repo": "syn/cand-repo",
+                "file": "cand.gguf",
+                "quant": "Q4_K_M",
+                "size_gb": 4.2,
+                "vram_tiers": [8],
+                "revision": rev,
+                "licence": "Apache-2.0",
+                "sha256": "sha256:" + "1" * 64,
+                "is_stretch": False,
+                "basis": basis,
+            }
+        ],
+    }
+    cand_path.write_text(yaml.safe_dump(cands_obj, sort_keys=False), encoding="utf-8")
+    return proto_path, lock_path, cand_path
+
+
+async def test_smoke_dry_run_no_lock_exits_0_and_prints_shortlist(
+    rig: Rig, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    proto, lock, cands = _write_smoke_fixtures(tmp_path, placeholder=True, write_lock=False)
+    monkeypatch.setattr(
+        cli,
+        "probe_hardware_profile",
+        lambda: HardwareProfile(
+            hw_id="hw-syn-6gb",
+            os="Linux",
+            cpu="x86_64",
+            ram_gb=16,
+            runtime="docker_linux_nvidia_ctk",
+            gpu_name="SYN GPU",
+            vram_total_mb=6141,
+        ),
+    )
+    out = run(
+        rig,
+        "smoke",
+        "--dry-run",
+        "--no-require-lock",
+        "--protocol",
+        str(proto),
+        "--lock",
+        str(lock),
+        "--candidates",
+        str(cands),
+    )
+    assert out.code == 0, out.stderr
+    assert "DRY RUN" in out.stderr
+    data = json.loads(out.stdout)
+    assert data["dry_run"] is True
+    assert data["lock_verified"] is False
+    assert data["shortlist_ids"] == ["C1-8gb"]
+    assert data["cases_count"] == 1
+
+
+async def test_smoke_refusals_and_darwin_live_gate(rig: Rig, tmp_path: Path) -> None:
+    proto, lock, cands = _write_smoke_fixtures(tmp_path, placeholder=True, write_lock=False)
+    # Missing protocol.lock refused
+    no_lock = run(
+        rig,
+        "smoke",
+        "--protocol",
+        str(proto),
+        "--lock",
+        str(lock),
+        "--candidates",
+        str(cands),
+    )
+    assert no_lock.code == 1
+    assert "missing" in no_lock.stderr
+
+    # Placeholder revisions refused even when lock matches
+    lock.write_text(current_hash(proto) + "\n", encoding="utf-8")
+    ph = run(
+        rig,
+        "smoke",
+        "--protocol",
+        str(proto),
+        "--lock",
+        str(lock),
+        "--candidates",
+        str(cands),
+    )
+    assert ph.code == 1
+    assert "placeholder" in ph.stderr
+
+    # --dry-run + --register refused
+    reg_dry = run(rig, "smoke", "--dry-run", "--register")
+    assert reg_dry.code == 1
+
+    # Darwin refuses live run
+    darwin = run(rig, "smoke", "--host-os", "Darwin")
+    assert darwin.code == 2
+    assert "DEV MODE" in darwin.stderr
+
+
+async def test_smoke_live_writes_report_and_registers_store(
+    rig: Rig, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    proto, lock, cands = _write_smoke_fixtures(tmp_path, placeholder=False, write_lock=True)
+    proto_hash = current_hash(proto)
+    hw = HardwareProfile(
+        hw_id="hw-syn-live",
+        os="Linux",
+        cpu="x86_64",
+        ram_gb=16,
+        runtime="docker_linux_nvidia_ctk",
+        gpu_name="SYN GPU",
+        vram_total_mb=8192,
+    )
+    monkeypatch.setattr(cli, "probe_hardware_profile", lambda: hw)
+
+    class _DummyServer:
+        def __init__(self, **_kwargs: Any) -> None:
+            pass
+
+        async def stop(self) -> None:
+            return None
+
+    async def _fake_run_smoke(*_args: Any, **_kwargs: Any) -> SmokeRunOutcome:
+        row = SmokeTestResult(
+            result_id="SMKR-C1-8gb-one_step-r1-SMK-01",
+            protocol_hash=proto_hash,
+            candidate_id="C1-8gb",
+            variant="one_step",
+            repeat=1,
+            hw_id=hw.hw_id,
+            case_id="SMK-01",
+            case_answerable=True,
+            field_scores={"ambient_c": "exact"},
+            json_valid_first=True,
+            json_valid_after_repair=True,
+            verifier_pass_claims=1,
+            claims_total=1,
+            abstained=False,
+            dangerous_error=False,
+            latency_ms_step1=120,
+            prompt_tokens=200,
+            completion_tokens=40,
+            tokens_per_s=45.0,
+            vram_peak_mb=4200,
+            ctx_tokens=8192,
+            chat_format="llama3",
+        )
+        vstats = VariantStats(
+            candidate_id="C1-8gb",
+            variant="one_step",
+            runs_count=1,
+            field_accuracy_points=2,
+            field_accuracy_rate=1.0,
+            verifier_pass_claims=1,
+            claims_total=1,
+            verifier_pass_rate=1.0,
+            json_valid_first=1,
+            json_valid_after_repair=1,
+            wrong_valid_schema_count=0,
+            wrong_valid_schema_rate=0.0,
+            abstained_answerable=0,
+            answerable_runs=1,
+            abstained_unanswerable=0,
+            unanswerable_runs=0,
+            dangerous_errors=0,
+            latency_p50_ms=120,
+            latency_p95_ms=120,
+            step1_p50_ms=120,
+            step1_p95_ms=120,
+            tokens_per_s_mean=45.0,
+            vram_peak_mb=4200,
+            max_stable_ctx=8192,
+            tool_call_parse_rate=1.0,
+            chat_formats=["llama3"],
+            licence_ok=True,
+            eligible=True,
+            failed_criteria=[],
+            result_ids=[row.result_id],
+        )
+        decision = SmokeDecision(
+            outcome="selected",
+            selected_candidate_id="C1-8gb",
+            selected_variant="one_step",
+            used_stretch=False,
+            candidates=[
+                CandidateStats(
+                    candidate_id="C1-8gb",
+                    is_stretch=False,
+                    chosen_variant="one_step",
+                    better=vstats,
+                    variants={"one_step": vstats},
+                    eligible=True,
+                    failed_criteria=[],
+                )
+            ],
+            reason="selected primary candidate",
+        )
+        report = build_report(
+            decision,
+            hardware=hw,
+            protocol_hash=proto_hash,
+            server_digest="sha256:" + "9" * 64,
+            created_at=NOW,
+            prompt_versions={"smoke_step1_extract": "smoke_step1_extract@v1"},
+            tool_call_parse_rates={"C1-8gb": 1.0},
+        )
+        return SmokeRunOutcome(decision=decision, report=report, results=[row])
+
+    monkeypatch.setattr(cli, "ManagedLlmServer", _DummyServer)
+    monkeypatch.setattr(cli, "run_smoke", _fake_run_smoke)
+
+    out_dir = tmp_path / "reports"
+    out = await arun(
+        rig,
+        "smoke",
+        "--protocol",
+        str(proto),
+        "--lock",
+        str(lock),
+        "--candidates",
+        str(cands),
+        "--out-dir",
+        str(out_dir),
+        "--register",
+    )
+    assert out.code == 0, out.stderr
+    payload = json.loads(out.stdout)
+    assert payload["decision"]["selected_candidate_id"] == "C1-8gb"
+    assert (out_dir / "smoke_2026-12-04.json").is_file()
+    assert (out_dir / "smoke_2026-12-04.md").is_file()
+    assert HardwareProfileRepo(rig.store).get(hw.hw_id) is not None
+    rows = SmokeTestResultRepo(rig.store).by_protocol(proto_hash, candidate_id="C1-8gb")
+    assert len(rows) == 1
+    assert rows[0]["result_id"] == "SMKR-C1-8gb-one_step-r1-SMK-01"
 
 
 @pytest.mark.parametrize(
@@ -199,13 +515,13 @@ async def test_usage_error_exits_2(rig: Rig) -> None:
 @pytest.mark.filterwarnings("ignore")
 def test_python_dash_m_runs() -> None:
     proc = subprocess.run(
-        [sys.executable, "-m", "amber.deployment.cli", "smoke"],
+        [sys.executable, "-m", "amber.deployment.cli", "smoke", "--dry-run"],
         capture_output=True,
         text=True,
         check=False,
     )
-    assert proc.returncode == 2
-    assert "not built (step A13)" in proc.stderr
+    assert proc.returncode == 1
+    assert "protocol.lock is missing" in proc.stderr
 
 
 def test_cli_is_imported_by_no_other_module() -> None:
