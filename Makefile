@@ -1,5 +1,5 @@
 # Amber Specialist Suite. Targets named in DOC4.md §4.3/§4.4.
-# Built: setup, test, gates, schemas, test-contract, test-integration, test-seams, demo, db-upgrade, gen, eval, eval-sealed, ui, ui-api, ui-demo-run, ui-check, ui-e2e, private-build, private-up, private-down, private-check, private-egress-rule, redteam. Every other target (private-proof, private-smoke, private-parity: A13) exits non-zero until its step lands.
+# Built: setup, test, gates, schemas, test-contract, test-integration, test-seams, demo, db-upgrade, gen, eval, eval-sealed, ui, ui-api, ui-demo-run, ui-check, ui-e2e, private-build, private-up, private-down, private-check, private-egress-rule, redteam. private-proof and private-parity (A13) refuse a decision report on macOS; private-smoke (A13) exits non-zero until its step lands.
 
 SHELL := /bin/bash
 .SHELLFLAGS := -eu -o pipefail -c
@@ -144,8 +144,19 @@ else
 endif
 private-smoke:
 	$(not_built_a13)
+# Compare step of the parity run (A13 row 16). The two eval runs (cloud with BYOK keys, private on
+# the reference box GPU) are produced by `make eval` there; this target never starts or fakes them.
+# DRY_RUN=1 compares the recorded synthetic fixtures and writes no report.
+PARITY_FIXTURES := tests/fixtures/deployment/parity
 private-parity:
-	$(not_built_a13)
+	@if [ "$$(uname -s)" = Darwin ]; then echo "make $@: DEV MODE (macOS): no decision report is written on this host" >&2; fi
+ifdef DRY_RUN
+	$(PY) -m amber.deployment.cli compare --dry-run --eval-dir $(PARITY_FIXTURES)/eval --baseline-eval "$$(cat $(PARITY_FIXTURES)/baseline_id)" --candidate-eval "$$(cat $(PARITY_FIXTURES)/candidate_id)" --case-set-hash "$$(cat $(PARITY_FIXTURES)/case_set_hash)" --resamples 200 --host-os "$$(uname -s)"
+else
+	@if [ "$$(uname -s)" = Darwin ]; then exit 2; fi
+	@if [ -z "$(BASELINE)" ] || [ -z "$(CANDIDATE)" ] || [ -z "$(CASE_SET_HASH)" ]; then echo "make $@: needs BASELINE=<eval_run_id> CANDIDATE=<eval_run_id> CASE_SET_HASH=sha256:<hex> from eval runs on the reference box" >&2; exit 2; fi
+	$(PY) -m amber.deployment.cli compare --baseline-eval "$(BASELINE)" --candidate-eval "$(CANDIDATE)" --case-set-hash "$(CASE_SET_HASH)" --register
+endif
 
 # C2 development-only pool selection.
 lt-select-pool:

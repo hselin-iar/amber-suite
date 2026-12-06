@@ -167,7 +167,7 @@ async def arun(rig: Rig, *argv: str, stdin: str = "") -> Out:
 # --- not built / not composed ---------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("command", ["compare", "smoke"])
+@pytest.mark.parametrize("command", ["smoke"])
 async def test_a13_commands_exit_2_not_built(rig: Rig, command: str) -> None:
     out = run(rig, command)
     assert out.code == 2

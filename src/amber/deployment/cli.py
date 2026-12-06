@@ -43,10 +43,18 @@ from amber.core.contract.tasks.deployment import ModelSelectionRecord, PolicyCha
 from amber.core.ports import Clock
 from amber.core.store import Store, open_store
 from amber.core.store.migrate import DEFAULT_DB_PATH
-from amber.core.store.repos.deployment import CaptureSummaryRepo
+from amber.core.store.repos.deployment import CaptureSummaryRepo, ParityReportRepo
 from amber.core.store.repos.results import DecisionRepo
 from amber.core.store.repos.shared import EgressLogRepo
 from amber.core.store.scope import ScopeGuard
+from amber.deployment.compare import (
+    CompareRefused,
+    build_report,
+    load_eval_run,
+    parity_rules,
+    write_report,
+)
+from amber.deployment.compare.sources import BASELINE_FIELD, CANDIDATE_FIELD
 from amber.deployment.config import config_hash, load_rulepack
 from amber.deployment.egress_log import verify_log
 from amber.deployment.models import ProfileInvalidError
@@ -74,6 +82,7 @@ from amber.deployment.runtime import (
     StoreDecisionSource,
     WallClock,
 )
+from amber.deployment.steps.compare_runs import compute
 
 __all__ = ["CONFIRM_WORD", "EXIT_FAIL", "EXIT_OK", "EXIT_UNAVAILABLE", "NOT_COMPOSED", "main"]
 
@@ -540,6 +549,70 @@ def _proof(args: argparse.Namespace, io: _Io) -> int:
     return EXIT_OK if report.passed else EXIT_FAIL
 
 
+def _rulepack_path(io: _Io) -> Path:
+    if io.env.get("AMBER_PROFILE_PATH"):
+        return io.config_root() / "rulepacks" / "deployment.yaml"
+    return Path("config") / "rulepacks" / "deployment.yaml"
+
+
+def _compare(args: argparse.Namespace, io: _Io) -> int:
+    """`deployment.compare_runs` over two eval runs on this host (no serving process needed:
+    the comparison reads files only and calls no model). Exit 0: report built, PD-20 did not
+    fire; 1: refused or PD-20 fired; 2: could not run. Darwin writes no report (DEV MODE)."""
+    host_os = str(args.host_os or platform.system())
+    if not args.dry_run and host_os == "Darwin":
+        raise _Unavailable("DEV MODE (macOS): no decision report is written on this host")
+    try:
+        rulepack = load_rulepack(Path(args.rulepack) if args.rulepack else _rulepack_path(io))
+        rules = parity_rules(rulepack)
+    except (OSError, ValueError, KeyError) as exc:
+        raise _Unavailable(f"deployment rule pack unreadable ({type(exc).__name__})") from exc
+    root = Path(args.eval_dir)
+    try:
+        base = load_eval_run(root, args.baseline_eval, field=BASELINE_FIELD)
+        cand = load_eval_run(root, args.candidate_eval, field=CANDIDATE_FIELD)
+        comp = compute(
+            base,
+            cand,
+            case_set_hash=args.case_set_hash,
+            comparison_kind=args.comparison_kind,
+            specialists=args.specialist or None,
+            latency_scopes=["per_llm_call", "per_specialist_run", "end_to_end"],
+            resamples=args.resamples,
+            rules=rules,
+        )
+    except CompareRefused as exc:
+        raise _Refused(f"{exc.code} {exc.field}: {exc.message}") from exc
+    assert comp.flags is not None
+    report = build_report(
+        comparison_kind=args.comparison_kind,
+        case_set_hash=args.case_set_hash,
+        base=base,
+        cand=cand,
+        rows=comp.flags.rows,
+        pd20_specialists=comp.flags.pd20_specialists,
+        created_at=io.clock.now(),
+    )
+    if not args.dry_run:
+        write_report(report, base, cand, Path(args.out_dir), args.output_format)
+    if args.register:
+
+        async def _store_report() -> None:
+            store = await open_store(io.db_url())
+            try:
+                await ParityReportRepo(store).put(report)
+            finally:
+                await store.stop()
+                store.close()
+
+        try:
+            asyncio.run(_store_report())
+        except Exception as exc:
+            raise _Unavailable(f"parity report registration failed ({type(exc).__name__})") from exc
+    io.out(report.model_dump_json(indent=2))
+    return EXIT_FAIL if report.pd20_fired else EXIT_OK
+
+
 # --- parsing --------------------------------------------------------------------------------------
 
 
@@ -562,8 +635,27 @@ def _parser() -> argparse.ArgumentParser:
     approve.add_argument("--alias", help="the role alias the model selection backs")
     approve.add_argument("--by", required=True, help="your name (recorded as human:<name>)")
     approve.add_argument("--reason", required=True)
-    for name in ("compare", "smoke"):
-        sub.add_parser(name, help=NOT_BUILT_A13)
+    sub.add_parser("smoke", help=NOT_BUILT_A13)
+    compare = sub.add_parser("compare", help="deployment.compare_runs over two eval runs")
+    compare.add_argument("--baseline-eval", required=True, help="baseline eval_run_id")
+    compare.add_argument("--candidate-eval", required=True, help="candidate eval_run_id")
+    compare.add_argument("--case-set-hash", required=True, help="sha256:<hex> of the case set")
+    compare.add_argument("--eval-dir", default="reports/eval", help="harness eval report root")
+    compare.add_argument("--out-dir", default="reports", help="where parity_<id>.json/.md go")
+    compare.add_argument(
+        "--comparison-kind",
+        choices=("cloud_vs_private", "agentic_vs_pipeline", "prompt_versions", "model_versions"),
+        default="cloud_vs_private",
+    )
+    compare.add_argument("--specialist", action="append", default=[], help="limit to these")
+    compare.add_argument(
+        "--resamples", type=int, default=2000, choices=range(200, 20001), metavar="N"
+    )
+    compare.add_argument("--output-format", choices=("json", "md", "both"), default="both")
+    compare.add_argument("--dry-run", action="store_true", help="print the report; write no file")
+    compare.add_argument("--register", action="store_true", help="persist into parity_report")
+    compare.add_argument("--host-os", help="override detected host OS name")
+    compare.add_argument("--rulepack", help="deployment rule pack (default: the config root's)")
     proof = sub.add_parser("proof", help="parse zero-egress capture and evaluate the A13 proof")
     proof.add_argument(
         "--dry-run", action="store_true", help="dry run against recorded capture files"
@@ -593,7 +685,7 @@ _COMMANDS = {
     "verify-log": _verify_log,
     "verify-switch": _verify_switch,
     "approve": _approve,
-    "compare": _not_built,
+    "compare": _compare,
     "smoke": _not_built,
     "proof": _proof,
 }

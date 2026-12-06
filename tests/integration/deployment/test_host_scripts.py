@@ -503,7 +503,7 @@ def test_ipv6_default_route_reaches_rt02(probes: Host, v6: str | None, default_r
 # --- Makefile (A13 targets) ------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("target", ["private-smoke", "private-parity"])
+@pytest.mark.parametrize("target", ["private-smoke"])
 @pytest.mark.parametrize("os_name", ["Darwin", "Linux"])
 def test_a13_targets_are_not_built(tmp_path: Path, target: str, os_name: str) -> None:
     host = Host(tmp_path, os_name)
@@ -519,6 +519,25 @@ def test_a13_targets_are_not_built(tmp_path: Path, target: str, os_name: str) ->
     assert proc.returncode != 0
     assert "not built (step A13)" in proc.stderr
     assert ("no decision report is written" in proc.stderr) is (os_name == "Darwin")
+
+
+@pytest.mark.parametrize("os_name", ["Darwin", "Linux"])
+def test_private_parity_needs_reference_box_runs(tmp_path: Path, os_name: str) -> None:
+    """The compare step never starts or fakes the eval runs: without them it refuses, and on
+    macOS it writes no decision report."""
+    host = Host(tmp_path, os_name)
+    proc = subprocess.run(
+        ["make", "-s", "private-parity"],
+        cwd=REPO_ROOT,
+        env=host.env,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+    assert proc.returncode != 0
+    assert ("no decision report is written" in proc.stderr) is (os_name == "Darwin")
+    assert ("needs BASELINE" in proc.stderr) is (os_name == "Linux")
 
 
 @pytest.mark.parametrize("os_name", ["Darwin", "Linux"])
