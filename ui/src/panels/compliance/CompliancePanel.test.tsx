@@ -296,7 +296,7 @@ describe("CompliancePanel", () => {
     const drawer = screen.getByTestId("cell-drawer");
     expect(within(drawer).getByText(/Emergency Standby rating ISO 8528 ESP/)).toBeInTheDocument();
     expect(within(drawer).getByText(/Model SYN-2000 Standby output 1850 kW/)).toBeInTheDocument();
-    expect(within(drawer).getAllByText(/pass: kW/)).toHaveLength(2);
+    expect(within(drawer).getAllByText("kW")).toHaveLength(2) // V4 note, one per citation (verdict is a separate chip);
     expect(within(drawer).getByText(/recomputed \(early cutoff\)/)).toBeInTheDocument();
     expect(within(drawer).getByTestId("bbox-E-REQ-1")).toHaveAttribute("data-active", "true");
     expect(within(drawer).getByTestId("bbox-E-OFF-1")).toHaveAttribute("data-active", "true");

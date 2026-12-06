@@ -838,3 +838,40 @@ a.sit:focus-visible {
   letter-spacing: 0;
   color: var(--ink-2);
 }
+
+/* compare: results the desk can already name */
+.sec-h {
+  font-size: var(--t-sm);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink-2);
+  margin: 0;
+}
+
+.pick-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  border-top: 1px solid var(--rule);
+}
+
+.pick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2) var(--s-3);
+  align-items: center;
+  padding: var(--s-2) 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.pick-act {
+  margin-left: auto;
+  display: flex;
+  gap: var(--s-2);
+}
+
+.pick-act .btn[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--sheet);
+}

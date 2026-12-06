@@ -32,6 +32,14 @@ export default function PackagesPage() {
         <button type="submit" className="btn" data-variant="primary">Open readiness</button>
         {hint && <span className="note" role="status">{hint}</span>}
       </form>
+      <section className="notice" aria-label="What this view needs">
+        <div>
+          <strong>Readiness reads one package at a time.</strong> It shows the blocking items, the leveled price range with its
+          drivers, delivery against need-by and the compliance counts, each from the stored results of that package. The API
+          route that lists a package&apos;s stored results (<code>GET /v1/packages/&#123;id&#125;/readiness</code>) is not served on
+          every deployment; when it is missing the view says so instead of guessing, and the same findings stay readable on each run.
+        </div>
+      </section>
     </main>
   );
 }

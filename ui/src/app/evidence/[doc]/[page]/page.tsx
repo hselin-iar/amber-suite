@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { ErrorNotice, Loading } from "@/components/Notices";
+import { ConfidenceGauge } from "@/components/Intel";
 import { StatusChip } from "@/components/StatusChip";
 import { documentFileUrl, useResult } from "@/lib/api";
 import { evidenceHref } from "@/lib/links";
@@ -57,10 +58,9 @@ function EvidenceView() {
             {resultId && <> · result <span className="mono">{resultId}</span></>}
           </p>
         </div>
-        {finding && (
+        {env && (
           <div className="tools">
-            <StatusChip status={finding.severity} />
-            <span>{finding.statement}</span>
+            <Link className="btn" href={`/runs/${encodeURIComponent(env.run.run_id)}`}>Back to the run</Link>
           </div>
         )}
       </header>
@@ -82,13 +82,24 @@ function EvidenceView() {
           }}
           onStep={(d) => go((at < 0 ? 0 : at) + d)}
           canStep={{ prev: at > 0, next: at >= 0 && at < chain.length - 1 }}
+          position={chain.length > 0 ? `${(at < 0 ? 0 : at) + 1} of ${chain.length}` : undefined}
+          header={
+            finding ? (
+              <div className="ev-for" data-testid="ev-for">
+                <span className="note">Cited for</span>
+                <p>{finding.statement}</p>
+                <div className="ev-for-row">
+                  <StatusChip status={finding.severity} />
+                  <ConfidenceGauge confidence={finding.confidence} />
+                </div>
+              </div>
+            ) : undefined
+          }
           dispute={{ unavailable: "dispute_finding is not handled by the coordinator yet" }}
         />
       )}
-      {env && finding && (
-        <p className="note">
-          {finding.evidence_ids.length} citation(s) on this finding · <Link href={`/runs/${encodeURIComponent(env.run.run_id)}`}>back to the run</Link>
-        </p>
+      {env && activeId && at < 0 && (
+        <p className="note" role="status">Citation <span className="mono">{activeId}</span> is not on this {finding ? "finding" : "document"}; showing the first one.</p>
       )}
     </main>
   );

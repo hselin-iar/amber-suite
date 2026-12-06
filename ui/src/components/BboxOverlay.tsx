@@ -1,3 +1,6 @@
+"use client";
+import { useEffect, useRef } from "react";
+
 /**
  * Citation boxes over a rendered page. `bbox` is (x0, top, x1, bottom) in PDF points, top-left
  * origin (Locator, L-4); `scale` is rendered pixels per point. A citation with no bbox is not
@@ -23,8 +26,16 @@ export function BboxOverlay({
   activeId: string | null;
   onSelect?: (id: string) => void;
 }) {
+  const activeRef = useRef<HTMLButtonElement | null>(null);
+  // bring the cited region into view (smooth only when the viewer allows motion)
+  useEffect(() => {
+    const el = activeRef.current;
+    if (!el || typeof el.scrollIntoView !== "function") return;
+    const calm = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el.scrollIntoView({ block: "center", behavior: calm ? "auto" : "smooth" });
+  }, [activeId]);
   return (
-    <div className="bbox-layer" aria-label="Cited regions">
+    <div className="bbox-layer" aria-label="Cited regions" data-spotlight={activeId ? "on" : undefined}>
       {boxes.map((b) => {
         if (!b.bbox || b.bbox.length !== 4) return null;
         const [x0, top, x1, bottom] = b.bbox.map(Number) as [number, number, number, number];
@@ -32,6 +43,7 @@ export function BboxOverlay({
         return (
           <button
             key={b.id}
+            ref={active ? activeRef : undefined}
             type="button"
             className="bbox"
             data-active={active || undefined}

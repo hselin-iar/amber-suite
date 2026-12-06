@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useMemo, useState } from "react";
 import { EgressPanel } from "@/components/EgressPanel";
+import { SitRep, type SitCell } from "@/components/Intel";
 import { Empty } from "@/components/Notices";
 import { StatusChip } from "@/components/StatusChip";
 import { describe } from "@/components/TraceTimeline";
@@ -48,6 +49,22 @@ function Audit() {
   });
   const egress = all.filter((e) => e.kind === "egress.decision");
 
+  const egressRows = decisionRows(egress);
+  const denied = egressRows.filter((r) => r.decision !== "allow" && r.decision !== "ok_redacted").length;
+  const kindCount = (pred: (k: string) => boolean) => all.filter((e) => pred(e.kind)).length;
+  const cells: SitCell[] = [
+    { id: "events", label: "Audited events", value: rows.length, unit: query ? "matching" : "recorded", sub: `${ids.length - 1} run${ids.length === 2 ? "" : "s"} in view` },
+    { id: "controls", label: "Operator controls", value: kindCount((k) => k.startsWith("control.")), unit: "issued", sub: "each attributed to its actor" },
+    { id: "decisions", label: "Decisions", value: kindCount((k) => k === "decision.recorded"), unit: "recorded", sub: "humans decide; agents never do" },
+    { id: "gates", label: "Gates and handoffs", value: kindCount((k) => k === "gate.fired" || k.startsWith("handoff.")), unit: "events" },
+    {
+      id: "egress", label: "Egress rows", value: egressRows.length, unit: "on runs in view",
+      status: denied > 0 ? "blocked" : egressRows.length > 0 ? "pass" : undefined,
+      statusLabel: denied > 0 ? `${denied} blocked` : egressRows.length > 0 ? "none blocked" : undefined,
+      sub: egressRows.length === 0 ? "none recorded on these runs" : undefined,
+    },
+  ];
+
   const exportBundle = () => {
     const bundle = rows.map((e) => ({
       event_id: e.event_id, run_id: e.run_id, seq: e.seq, ts: e.ts, kind: e.kind, actor: e.actor,
@@ -79,6 +96,7 @@ function Audit() {
           </button>
         </div>
       </header>
+      <SitRep label="Audit situation" cells={cells} />
       <div className="split">
         {rows.length === 0 ? (
           <div className="sheet"><Empty title={query ? "Nothing matches." : "No audited events on the runs in view."} /></div>

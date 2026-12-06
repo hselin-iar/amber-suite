@@ -757,6 +757,13 @@
     0 2px 6px rgb(32 38 36 / 0.18);
 }
 
+/* the cited region is the one lit thing on the page: everything else steps back */
+.bbox-layer[data-spotlight="on"] .bbox[data-active] {
+  box-shadow:
+    0 0 0 3px rgb(194 65 42 / 0.3),
+    0 0 0 4000px rgb(32 38 36 / 0.14);
+}
+
 .bbox[data-verified="false"] {
   border-style: dashed;
 }
@@ -790,8 +797,51 @@
   padding: 0;
   list-style: none;
   display: grid;
-  gap: 2px;
+  gap: var(--s-2);
   font-size: var(--t-sm);
+}
+
+.ev-checks li {
+  display: grid;
+  grid-template-columns: 2rem auto;
+  gap: 2px var(--s-2);
+  align-items: center;
+}
+
+.ev-checks li .chip {
+  justify-self: start;
+}
+
+.ev-check-note {
+  grid-column: 2;
+  color: var(--ink-2);
+  font-size: var(--t-xs);
+}
+
+.ev-pos {
+  display: grid;
+  gap: 0;
+  text-align: center;
+}
+
+.ev-for {
+  display: grid;
+  gap: var(--s-2);
+  padding: var(--s-3) 0;
+  border-bottom: 1px solid var(--rule);
+  margin-bottom: var(--s-3);
+}
+
+.ev-for p {
+  margin: 0;
+  font-weight: 600;
+}
+
+.ev-for-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  align-items: center;
 }
 
 .react-pdf__Page__canvas {

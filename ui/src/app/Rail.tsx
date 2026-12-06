@@ -16,15 +16,31 @@ import { usePathname } from "next/navigation";
 import { useProfile, useServerRunStates } from "@/lib/api";
 import { useEventStore } from "@/lib/sse";
 
-const VIEWS = [
-  { href: "/", label: "Mission control", Icon: Radar },
-  { href: "/needs-you", label: "Needs you", Icon: Hand, tally: true },
-  { href: "/changes", label: "What changed", Icon: History },
-  { href: "/audit", label: "Audit", Icon: ShieldCheck },
-  { href: "/deployment", label: "Egress & profile", Icon: Network },
-  { href: "/packages", label: "Readiness", Icon: ClipboardList },
-  { href: "/compare", label: "Compare", Icon: GitCompareArrows },
-  { href: "/scorecard", label: "Scorecard", Icon: BookOpenCheck },
+/** Grouped by what the supervisor is doing: watching work, deciding, proving what ran where. */
+const GROUPS = [
+  {
+    name: "Watch",
+    views: [
+      { href: "/", label: "Mission control", Icon: Radar },
+      { href: "/changes", label: "What changed", Icon: History },
+    ],
+  },
+  {
+    name: "Decide",
+    views: [
+      { href: "/needs-you", label: "Needs you", Icon: Hand, tally: true },
+      { href: "/packages", label: "Readiness", Icon: ClipboardList },
+    ],
+  },
+  {
+    name: "Prove",
+    views: [
+      { href: "/audit", label: "Audit", Icon: ShieldCheck },
+      { href: "/deployment", label: "Egress & profile", Icon: Network },
+      { href: "/compare", label: "Compare", Icon: GitCompareArrows },
+      { href: "/scorecard", label: "Scorecard", Icon: BookOpenCheck },
+    ],
+  },
 ] as const;
 
 export function Rail() {
@@ -42,23 +58,28 @@ export function Rail() {
         Amber <small>console</small>
       </div>
       <nav aria-label="Views">
-        {VIEWS.map((v) => {
-          const current = v.href === "/" ? path === "/" || path.startsWith("/runs") || path.startsWith("/evidence") : path.startsWith(v.href);
-          return (
-            <Link key={v.href} href={v.href} aria-current={current ? "page" : undefined}>
-              <v.Icon size={16} aria-hidden="true" />
-              {v.label}
-              {"tally" in v && open > 0 && (
-                <span className="count" aria-label={`${open} open`}>{open}</span>
-              )}
-            </Link>
-          );
-        })}
+        {GROUPS.map((g) => (
+          <div key={g.name} role="group" aria-label={g.name} className="rail-group">
+            <span className="rail-group-h" aria-hidden="true">{g.name}</span>
+            {g.views.map((v) => {
+              const current = v.href === "/" ? path === "/" || path.startsWith("/runs") || path.startsWith("/evidence") : path.startsWith(v.href);
+              return (
+                <Link key={v.href} href={v.href} aria-current={current ? "page" : undefined}>
+                  <v.Icon size={16} aria-hidden="true" />
+                  {v.label}
+                  {"tally" in v && open > 0 && (
+                    <span className="count" aria-label={`${open} open`}>{open}</span>
+                  )}
+                </Link>
+              );
+            })}
+          </div>
+        ))}
       </nav>
       <div className="rail-foot">
         <span>
           <LayoutList size={12} aria-hidden="true" /> profile{" "}
-          <strong>{profile.data ? `${profile.data.id} · ${profile.data.location_policy}` : "…"}</strong>
+          <strong>{profile.data ? `${profile.data.id} · ${profile.data.location_policy}` : profile.isError ? "not read" : "…"}</strong>
         </span>
         <span>
           <span className="rail-kbd">⌘K</span> command palette

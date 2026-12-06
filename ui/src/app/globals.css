@@ -189,6 +189,21 @@ code,
   gap: 2px;
 }
 
+.rail-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: var(--s-3);
+}
+
+.rail-group-h {
+  padding: 0 var(--s-2) var(--s-1);
+  font-size: var(--t-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--rail-ink-2);
+}
+
 .rail a {
   color: var(--rail-ink);
   text-decoration: none;
@@ -708,6 +723,16 @@ aside.stack {
   .rail nav {
     flex-direction: row;
     flex-wrap: wrap;
+  }
+
+  .rail-group {
+    flex-direction: row;
+    flex-wrap: wrap;
+    margin: 0;
+  }
+
+  .rail-group-h {
+    display: none;
   }
 
   .rail-brand {

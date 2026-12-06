@@ -8,10 +8,11 @@
  */
 import "react-pdf/dist/Page/TextLayer.css";
 import { ChevronLeft, ChevronRight, CircleCheck, CircleX, Flag } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Document, Page, pdfjs } from "react-pdf";
 import type { Evidence } from "@/contract";
 import { BboxOverlay } from "./BboxOverlay";
+import { StatusChip } from "./StatusChip";
 
 pdfjs.GlobalWorkerOptions.workerSrc = "/pdfjs/pdf.worker.min.mjs";
 const PDF_OPTIONS = {
@@ -37,6 +38,10 @@ export interface EvidenceViewerProps {
   /** Why disputing is unavailable (no `dispute_finding` control yet), or the handler. */
   dispute?: { onDispute: () => void } | { unavailable: string };
   width?: number;
+  /** What the citation is cited for (the finding, its confidence): shown above the quote. */
+  header?: ReactNode;
+  /** Position of the active citation in the finding's chain, e.g. "2 of 3". */
+  position?: string;
 }
 
 export function EvidenceViewer({
@@ -49,12 +54,20 @@ export function EvidenceViewer({
   canStep,
   dispute,
   width = 720,
+  header,
+  position,
 }: EvidenceViewerProps) {
   const [pageWidthPt, setPageWidthPt] = useState<number | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const active = evidence.find((e) => e.evidence_id === activeId) ?? evidence[0] ?? null;
   const onPage = evidence.filter((e) => e.locator?.page === page);
-  const checks = Object.entries((active?.verifier_log ?? {}) as Record<string, unknown>);
+  const checks = Object.entries((active?.verifier_log ?? {}) as Record<string, unknown>).map(([k, v]) => {
+    // the recorded log reads "pass: quote found at locator"; split verdict from note, never re-judge
+    const text = String(v);
+    const cut = text.indexOf(":");
+    const verdict = (cut > 0 ? text.slice(0, cut) : text).trim().toLowerCase();
+    return { id: k, verdict, note: cut > 0 ? text.slice(cut + 1).trim() : "" };
+  });
 
   return (
     <div className="ev">
@@ -100,6 +113,7 @@ export function EvidenceViewer({
         )}
       </div>
       <aside className="ev-side side-card" aria-label="Citation">
+        {header}
         <div className="ev-nav">
           <button
             type="button"
@@ -110,7 +124,10 @@ export function EvidenceViewer({
           >
             <ChevronLeft size={16} aria-hidden="true" />
           </button>
-          <span className="mono">{active?.evidence_id ?? "no citation"}</span>
+          <span className="ev-pos">
+            {position ? <strong>Citation {position}</strong> : <strong>Citation</strong>}
+            <span className="mono" title={active?.evidence_id}>{active ? `${active.evidence_id.slice(0, 12)}…` : "none"}</span>
+          </span>
           <button
             type="button"
             className="btn"
@@ -152,10 +169,12 @@ export function EvidenceViewer({
             </dl>
             <h3>Verifier checks</h3>
             {checks.length > 0 ? (
-              <ul className="ev-checks">
-                {checks.map(([k, v]) => (
-                  <li key={k}>
-                    <span className="mono">{k}</span> {String(v)}
+              <ul className="ev-checks" data-testid="ev-checks">
+                {checks.map((c) => (
+                  <li key={c.id}>
+                    <span className="mono ev-check-id">{c.id}</span>
+                    <StatusChip status={c.verdict === "pass" ? "pass" : c.verdict === "fail" ? "fail" : "skipped"} label={c.verdict} />
+                    {c.note && <span className="ev-check-note">{c.note}</span>}
                   </li>
                 ))}
               </ul>

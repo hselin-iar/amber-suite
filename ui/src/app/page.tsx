@@ -6,9 +6,9 @@
  */
 import { CirclePause, FolderOpen, Play, X } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
-import { ErrorNotice } from "@/components/Notices";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useMemo, useState } from "react";
+import { ErrorNotice, Loading } from "@/components/Notices";
 import { PipelineStrip, SitRep, SpecialistMark, type SitCell } from "@/components/Intel";
 import { StatusChip } from "@/components/StatusChip";
 import { describe } from "@/components/TraceTimeline";
@@ -26,14 +26,22 @@ const FEED_KINDS = new Set([
   "handoff.requested", "handoff.released", "handoff.denied", "run.finished", "control.applied",
 ]);
 
-export default function MissionControl() {
+export default function MissionControlPage() {
+  return (
+    <Suspense fallback={<main className="page"><Loading label="Loading" /></main>}>
+      <MissionControl />
+    </Suspense>
+  );
+}
+
+function MissionControl() {
   const router = useRouter();
   const recent = useEventStore((s) => s.recent);
   const remember = useEventStore((s) => s.remember);
   const forget = useEventStore((s) => s.forget);
   const index = useRunIndex();
-  const indexed = index.data?.runs.map((r) => r.run_id) ?? [];
-  const ids = useMemo(() => [...new Set([...recent, ...indexed])].slice(0, 30), [recent, indexed.join("|")]); // eslint-disable-line react-hooks/exhaustive-deps
+  const indexKey = (index.data?.runs ?? []).map((r) => r.run_id).join("|");
+  const ids = useMemo(() => [...new Set([...recent, ...(indexKey ? indexKey.split("|") : [])])].slice(0, 30), [recent, indexKey]);
   const states = useServerRunStates(ids);
   const streams = useRunStreams(ids.slice(0, STREAMED));
   const profile = useProfile();
@@ -42,6 +50,10 @@ export default function MissionControl() {
   const [pausing, setPausing] = useState(false);
   const [starting, setStarting] = useState<DemoSize | null>(null);
   const [startError, setStartError] = useState<string | null>(null);
+  // the command palette sends a failed "start demo run" here
+  const failedStart = useSearchParams().get("start") === "failed"
+    ? "The demo run could not be started: this API does not serve bid_leveling.level_bids (the demo coordinator does). Open a run by its id instead."
+    : null;
 
   const rows = ids.map((id, i) => ({ id, q: states[i], onDesk: recent.includes(id) }));
   const loaded = rows.filter((r) => r.q?.data) as { id: string; q: { data: RunState }; onDesk: boolean }[];
@@ -191,7 +203,7 @@ export default function MissionControl() {
                   <Play size={15} aria-hidden="true" /> Start large run (stops at a gate)
                 </button>
               </div>
-              {startError && <p className="note" role="alert" style={{ paddingLeft: "var(--s-5)", marginTop: "var(--s-3)" }}>{startError}</p>}
+              {(startError ?? failedStart) && <p className="note" role="alert" style={{ paddingLeft: "var(--s-5)", marginTop: "var(--s-3)" }}>{startError ?? failedStart}</p>}
               <p className="note" style={{ paddingLeft: "var(--s-5)", marginTop: "var(--s-3)" }}>
                 Both call <code>bid_leveling.level_bids</code> on the demo coordinator with its golden request. Or press <kbd className="mono">⌘K</kbd> and paste a run id.
               </p>
