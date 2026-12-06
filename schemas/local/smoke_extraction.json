@@ -1,0 +1,56 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "items": {
+      "description": "Extracted items matching the requested fields.",
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "field": {
+            "description": "Requested field identifier.",
+            "type": "string"
+          },
+          "found": {
+            "description": "True when stated in the source; false when absent.",
+            "type": "boolean"
+          },
+          "page": {
+            "description": "1-based page number where quote appears, or 0 when not found.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "quote": {
+            "description": "Verbatim substring from the page text, or empty string when not found.",
+            "type": "string"
+          },
+          "unit": {
+            "description": "Normalized unit symbol or null.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "value_text": {
+            "description": "Extracted value text verbatim, or empty string when not found.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "value_text",
+          "unit",
+          "page",
+          "quote",
+          "found"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "items"
+  ],
+  "title": "SmokeExtractionOutput",
+  "type": "object"
+}

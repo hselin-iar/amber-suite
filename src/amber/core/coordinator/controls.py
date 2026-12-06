@@ -6,7 +6,7 @@ and pauses in-flight agentic units between steps; `resume_run` continues from th
 repeated completed step. `approve_handoff` / `deny_handoff` release or stop a gated handoff.
 `set_budget` changes the run's remaining tool and token caps, capped at the profile maximum for
 the run's size. `switch_profile` changes the profile for NEW runs only; leaving `private` needs a
-typed confirmation (the target profile id in `args.confirm`).
+typed confirmation (`SWITCH <target>` in `args.confirm`).
 """
 
 from __future__ import annotations

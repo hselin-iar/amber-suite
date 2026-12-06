@@ -4,7 +4,7 @@
  * recorded on the runs in view, each mirroring a hash-chained EgressLog row. Chain verification
  * and the allowlist live in `deployment/` (A12-A13); until they are served this panel says so.
  * Switching the profile goes through the `switch_profile` control (new runs only; leaving
- * `private` needs the target profile id typed as confirmation).
+ * `private` needs the words `SWITCH <target>` typed as confirmation).
  */
 import { ShieldAlert } from "lucide-react";
 import { useState } from "react";
@@ -15,7 +15,10 @@ import { StatusChip } from "./StatusChip";
 export interface EgressPanelProps {
   profile: ProfileInfo | null;
   decisions: RunEvent[];
-  onSwitchProfile?: (profileId: string, confirm: string | null) => Promise<{ state: string; reason?: string | null }>;
+  onSwitchProfile?: (
+    profileId: string,
+    confirm: string | null,
+  ) => Promise<{ state: string; reason?: string | null; detail?: Record<string, unknown> }>;
 }
 
 type P = Record<string, unknown>;
@@ -71,10 +74,15 @@ export function EgressPanel({ profile, decisions, onSwitchProfile }: EgressPanel
           onSubmit={(e) => {
             e.preventDefault();
             if (!target) return setResult("Type a profile id first.");
-            if (leavingPrivate && confirm !== target) return setResult(`Type ${target} to confirm leaving private.`);
-            void onSwitchProfile(target, leavingPrivate ? confirm : null).then((r) =>
-              setResult(r.state === "applied" ? `New runs use ${target}.` : `Not switched: ${r.reason ?? r.state}`),
-            );
+            if (leavingPrivate && confirm !== `SWITCH ${target}`) return setResult(`Type SWITCH ${target} to confirm leaving private.`);
+            void onSwitchProfile(target, leavingPrivate ? confirm : null).then((r) => {
+              if (r.state !== "applied") return setResult(`Not switched: ${r.reason ?? r.state}`);
+              setResult(
+                r.detail?.state === "awaiting_host_restart"
+                  ? `Switch to ${target} recorded. It takes effect after the host restarts.`
+                  : `New runs use ${target}.`,
+              );
+            });
           }}
         >
           <label className="field">
@@ -83,7 +91,7 @@ export function EgressPanel({ profile, decisions, onSwitchProfile }: EgressPanel
           </label>
           {leavingPrivate && (
             <label className="field">
-              <span><ShieldAlert size={13} aria-hidden="true" /> Leaving private: type <code>{target}</code> to confirm</span>
+              <span><ShieldAlert size={13} aria-hidden="true" /> Leaving private: type <code>SWITCH {target}</code> to confirm</span>
               <input className="input mono" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
             </label>
           )}

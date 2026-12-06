@@ -219,7 +219,7 @@ def test_a_refused_control_is_rejected_and_not_applied() -> None:
     hooks = Recorder()
     hooks.refuse = "PD-9: policy cannot be edited at run time"
     coord = build(hooks, toy("bid_leveling"), active_profile="private")
-    result = control(coord, "S-1", "switch_profile", profile_id="cloud", confirm="cloud")
+    result = control(coord, "S-1", "switch_profile", profile_id="cloud", confirm="SWITCH cloud")
     assert result.state == "rejected"
     assert "PD-9" in (result.reason or "")
     assert hooks.switch_actors == []
@@ -242,9 +242,9 @@ def test_a_deployment_switch_returns_its_detail_and_keeps_the_active_profile() -
     assert "PD-22" in (refused.reason or "")
 
     hooks.outcome = None  # not handled: the A8 in-process switch
-    assert control(coord, "S-3", "switch_profile", profile_id="cloud", confirm="cloud").state == (
-        "applied"
-    )
+    assert control(
+        coord, "S-3", "switch_profile", profile_id="cloud", confirm="SWITCH cloud"
+    ).state == ("applied")
     assert coord.active_profile == "cloud"
 
 

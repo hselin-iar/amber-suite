@@ -7,6 +7,7 @@
   "dns_blocked": true,
   "env_present": {"MODEL_FILE": true, "MODEL_SHA256": true, "CTX_TOKENS": true},
   "ok": true,
+  "gpu": [],
   "weights": {
     "file": "model.gguf",
     "size": 4,
