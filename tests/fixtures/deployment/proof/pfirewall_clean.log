@@ -3,6 +3,7 @@
 #Time Format: Local
 #Fields: date time action protocol src-ip dst-ip src-port dst-port size tcpflags tcpsyn tcpack tcpwin icmptype icmpcode info path
 
+2026-12-05 11:59:58 ALLOW TCP 172.28.0.10 172.28.0.11 49999 8080 0 - 0 0 0 - - - SEND
 2026-12-05 12:00:01 ALLOW TCP 172.28.0.10 172.28.0.11 50000 8080 0 - 0 0 0 - - - SEND
 2026-12-05 12:00:01 ALLOW UDP 192.168.1.50 1.1.1.1 51234 53 60 - - - - - - - SEND
 2026-12-05 12:00:02 DROP TCP 172.28.0.10 93.184.216.34 40123 443 0 - 0 0 0 - - - SEND

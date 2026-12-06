@@ -442,7 +442,12 @@ def test_pd20_count_rule() -> None:
 
 
 def test_review_flags_use_rulepack_tolerances() -> None:
-    comp = _compute(*_runs(lambda i, r: {"abstained": True, "items": []} if i <= 2 else {}))
+    def abstain(i: int, r: int) -> dict[str, Any]:
+        # the harness writes the gold key the abstaining run did not emit as an omission entry
+        omitted = _item(f"SYN-C-{i}", finding=False, correct=False, score="omitted")
+        return {"abstained": True, "items": [omitted]} if i <= 2 else {}
+
+    comp = _compute(*_runs(abstain))
     abst = _row(comp, "abstention_rate_answerable")
     assert abst.delta == Decimal("0.500000")
     assert abst.flag == "review"
@@ -752,11 +757,24 @@ def test_cli_compare_dry_run_and_darwin_refusal(tmp_path: Path) -> None:
     assert list(tmp_path.iterdir()) == []
 
 
-def test_cli_compare_writes_report_on_linux(tmp_path: Path) -> None:
+def test_cli_compare_writes_report_on_linux(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("platform.system", lambda: "Linux")
     code, out, err = _cli(*_fixture_args(), "--host-os", "Linux", "--out-dir", str(tmp_path))
     assert code == 0, err
     rid = json.loads(out)["report_id"]
     assert sorted(p.name for p in tmp_path.iterdir()) == [f"parity_{rid}.json", f"parity_{rid}.md"]
+
+
+def test_cli_compare_host_os_cannot_unlock_a_report_on_macos(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("platform.system", lambda: "Darwin")
+    code, _, err = _cli(*_fixture_args(), "--host-os", "Linux", "--out-dir", str(tmp_path))
+    assert code == 1
+    assert "--host-os" in err
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_cli_compare_refusal_exits_1() -> None:
@@ -765,3 +783,129 @@ def test_cli_compare_refusal_exits_1() -> None:
     code, _, err = _cli(*args, "--dry-run")
     assert code == 1
     assert "/task/case_set_hash" in err
+
+
+# --- review fixes: missing items, --register with --dry-run, unmeasured claims ----------
+
+
+def _with_case(run: EvalRun, case_id: str, repeat: int, **update: Any) -> EvalRun:
+    cases = tuple(
+        c.model_copy(update=update) if (c.case_id, c.repeat) == (case_id, repeat) else c
+        for c in run.cases
+    )
+    return EvalRun(run.manifest, cases, run.manifest_sha256, run.cases_sha256)
+
+
+def test_candidate_without_gold_items_is_refused_not_scored_as_fewer_dangers() -> None:
+    def danger(i: int, r: int) -> dict[str, Any]:
+        return {"dangerous": True, "correct": False} if i == 1 else {}
+
+    base, cand = _runs()
+    base = EvalRun(
+        base.manifest,
+        tuple(
+            _case("EVAL-BASE", c.case_id, repeat=c.repeat, **danger(int(c.case_id[-1]), c.repeat))
+            for c in base.cases
+        ),
+        "",
+        "",
+    )
+    errored = _with_case(cand, "SYN-C-2", 1, status="error", items=[])
+    refused = _refused(base, errored)
+    assert refused.code == ErrorCode.SCHEMA_INVALID
+    assert "SYN-C-2" in refused.message
+
+
+def test_baseline_without_a_gold_item_the_candidate_has_is_refused() -> None:
+    base, cand = _runs()
+    lacking = _with_case(base, "SYN-C-3", 2, items=[])
+    assert _refused(lacking, cand).code == ErrorCode.SCHEMA_INVALID
+
+
+def test_omission_entry_missing_on_the_other_side_is_refused() -> None:
+    base, cand = _runs()
+    omitted = _item("SYN-C-1", finding=False, correct=False)
+    other = omitted.model_copy(update={"subject_key": "SK-" + "Z" * 26})
+    cand = _with_case(cand, "SYN-C-1", 1, items=[omitted])
+    base = _with_case(base, "SYN-C-1", 1, items=[_item("SYN-C-1"), other])
+    assert _refused(base, cand).code == ErrorCode.SCHEMA_INVALID
+
+
+def test_spurious_extra_finding_on_one_side_is_not_refused() -> None:
+    base, cand = _runs()
+    extra = _item("SYN-C-1", correct=None).model_copy(update={"subject_key": "SK-" + "X" * 26})
+    cand = _with_case(cand, "SYN-C-1", 1, items=[_item("SYN-C-1"), extra])
+    comp = _compute(base, cand)
+    assert comp.flags is not None
+    assert comp.flags.pd20_specialists == []
+
+
+def test_cli_compare_refuses_register_with_dry_run() -> None:
+    code, out, err = _cli(*_fixture_args(), "--dry-run", "--register")
+    assert code == 1
+    assert out == ""
+    assert "--register" in err
+
+
+def test_unsupported_claims_not_measured_on_one_side_is_flagged_review() -> None:
+    def no_claims(i: int, r: int) -> dict[str, Any]:
+        item = _item(f"SYN-C-{i}").model_copy(
+            update={"claims_total": 0, "claims_first_pass_verified": 0}
+        )
+        return {"items": [item]}
+
+    comp = _compute(*_runs(no_claims))
+    row = _row(comp, "unsupported_claim_rate")
+    assert row.baseline_value == Decimal(0)
+    assert row.candidate_value is None
+    assert row.flag == "review"
+
+
+def test_unsupported_claims_not_measured_on_either_side_is_flagged_review() -> None:
+    base, cand = _runs()
+    strip = {"claims_total": 0, "claims_first_pass_verified": 0}
+
+    def bare(run: EvalRun) -> EvalRun:
+        cases = tuple(
+            c.model_copy(update={"items": [i.model_copy(update=strip) for i in c.items]})
+            for c in run.cases
+        )
+        return EvalRun(run.manifest, cases, "", "")
+
+    row = _row(_compute(bare(base), bare(cand)), "unsupported_claim_rate")
+    assert row.baseline_value is None
+    assert row.candidate_value is None
+    assert row.flag == "review"
+
+
+def test_recompute_independently_refuses_a_missing_item() -> None:
+    from amber.eval.parity_recompute import ParityInputIncomplete, recompute_parity
+
+    base, cand = _runs()
+    errored = _with_case(cand, "SYN-C-2", 1, status="error", items=[])
+    with pytest.raises(ParityInputIncomplete, match="SYN-C-2"):
+        recompute_parity(base.cases, errored.cases)
+    extra = _item("SYN-C-1", correct=None).model_copy(update={"subject_key": "SK-" + "X" * 26})
+    spurious = _with_case(cand, "SYN-C-1", 1, items=[_item("SYN-C-1"), extra])
+    assert recompute_parity(base.cases, spurious.cases)
+
+
+def test_scorer_counts_a_report_over_incomplete_runs_as_disagreement() -> None:
+    base, cand = _runs()
+    comp = _compute(base, cand)
+    assert comp.flags is not None
+    report = build_report(
+        comparison_kind="cloud_vs_private",
+        case_set_hash=SHA_CASE,
+        base=base,
+        cand=cand,
+        rows=comp.flags.rows,
+        pd20_specialists=comp.flags.pd20_specialists,
+        created_at=NOW,
+    )
+    errored = _with_case(cand, "SYN-C-2", 1, status="error", items=[])
+    agreement = score_parity_row_agreement(
+        [report], {report.report_id: (base.cases, errored.cases)}
+    )
+    assert agreement.k == 0
+    assert agreement.n == len(report.rows)
