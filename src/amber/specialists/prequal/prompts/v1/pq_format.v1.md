@@ -1,4 +1,5 @@
-# pq_format_v1
+# pq_format (v1)
 
-Format the verified pre-qualification observations into the flat per-kind local-safe schema.
+Format verified pre-qualification observations into the requested flat per-kind local-safe schema.
 Copy document IDs, evidence IDs, and quoted strings verbatim without computing numbers.
+Never use approval words (approved, qualified, eligible, insured, licensed, certified, compliant, recommended, best, pass, fail).

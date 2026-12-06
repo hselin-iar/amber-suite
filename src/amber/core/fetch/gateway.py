@@ -363,7 +363,10 @@ class FetchGateway:
         return await self._replay(page)
 
     async def fetch(
-        self, target: FetchTarget, *, purpose: Literal["verify_candidate"]
+        self,
+        target: FetchTarget,
+        *,
+        purpose: Literal["fetch.verify_candidate", "verify_candidate"] = "fetch.verify_candidate",
     ) -> FetchedPage | FetchRefused:
         hit = self._hits.get(target.hit_id or "")
         page_id = target.snapshot_page_id or (hit.snapshot_page_id if hit else None)
@@ -382,7 +385,8 @@ class FetchGateway:
             return _refuse("OFFLINE_NO_SNAPSHOT", url, "target has no active snapshot")
         if self._evaluation or self._http is None:
             return _refuse("EGRESS_DENIED", url, "online transport is disabled")
-        result = await self._online(url, purpose)
+        normalized_purpose = "fetch.verify_candidate" if purpose == "verify_candidate" else purpose
+        result = await self._online(url, normalized_purpose)
         assert result is not None
         return result
 

@@ -153,7 +153,7 @@ class HttpFetch:
         if host is None:
             raise ValueError("HTTP URL requires a hostname")
         await self._pacer.wait(host)
-        call_kind = "search" if purpose == "search" else "fetch"
+        call_kind = "search" if (purpose == "search" or purpose.startswith("search.")) else "fetch"
         with self._call_context(
             caller=self._caller,
             purpose=purpose,
@@ -177,7 +177,7 @@ class HttpFetch:
             expires, status, body = self._robots.get(origin, (0, None, ""))
             if now >= expires:
                 try:
-                    response = await self.get(origin + "/robots.txt", "robots")
+                    response = await self.get(origin + "/robots.txt", "fetch.robots")
                     status, body = response.status_code, response.text
                 except PermissionError:
                     raise

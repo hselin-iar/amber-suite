@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Mapping, MutableMapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from decimal import Decimal
+from pathlib import Path
 from typing import Any, Literal, Self
 
 from pydantic import ConfigDict, Field, TypeAdapter, field_validator, model_validator
@@ -48,6 +50,7 @@ from amber.core.contract.tasks.lead_time import (
 )
 from amber.core.evidence import CiteError
 from amber.core.fetch import FetchRefused
+from amber.core.llm import to_local_safe
 from amber.core.specialist import RunContext
 from amber.core.tools import Tool, ToolArgsInvalid, ToolSet, record_evidence, shared_toolset
 from amber.core.verifier import Claim
@@ -177,20 +180,77 @@ class LtDatesTool(Tool[LtDatesArgs, LtDatesResult]):
         return LtDatesResult(date=calendar.add_working_days(args.start_date, args.days))
 
 
-def build_default_toolset(ctx: RunContext) -> ToolSet:
-    """Build standalone lead-time toolset respecting private snapshot-only policy."""
+def _build_default_bands_table() -> SizeBandTable:
+    return {}
+
+
+class _LtClassifyLocalArgs(StrictModel):
+    item_id: str
+    equipment_subclass: EquipmentSubclass
+    subclass_quote: str | None = None
+    document_id: str | None = None
+    finding_id: str | None = None
+
+
+class _LtExtractQuoteLocalArgs(StrictModel):
+    document_id: str
+    field: QuoteField
+    quote: str = Field(min_length=1)
+    page: int = Field(ge=1)
+
+
+LOCAL_SCHEMA_DIR = Path(__file__).resolve().parents[4] / "schemas" / "local"
+
+
+def flat_schemas() -> dict[str, dict[str, Any]]:
+    """Local-safe JSON schemas for lead_time tools and two-step formatting (DOC3 §P.4)."""
+    models: dict[str, type[StrictModel]] = {
+        "lead_time_classify": _LtClassifyLocalArgs,
+        "lead_time_dates": LtDatesArgs,
+        "lead_time_extract_quote": _LtExtractQuoteLocalArgs,
+        "lead_time_propose_row": LtProposeRowArgs,
+        "lead_time_registry_sources": LtRegistrySourcesArgs,
+    }
+    return {name: to_local_safe(model.model_json_schema()) for name, model in models.items()}
+
+
+def _render_schema(schema: Mapping[str, Any]) -> str:
+    return json.dumps(schema, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
+
+
+def write_local_schemas(out_dir: Path = LOCAL_SCHEMA_DIR, *, check: bool = False) -> list[Path]:
+    """Write (or compare when ``check=True``) local-safe schemas; return stale paths."""
+    stale: list[Path] = []
+    for name, schema in sorted(flat_schemas().items()):
+        path = out_dir / f"{name}.json"
+        text = _render_schema(schema)
+        if path.exists() and path.read_text(encoding="utf-8") == text:
+            continue
+        stale.append(path)
+        if not check:
+            out_dir.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+    return stale
+
+
+def build_default_toolset(
+    ctx: RunContext,
+    *,
+    bands: SizeBandTable | None = None,
+    sources: Sequence[SourceRegistryEntry] = (),
+) -> ToolSet:
+    """Read-only toolset for AgentLoop phases respecting private snapshot policy."""
     shared = shared_toolset()
-    private = ctx.profile.location_policy == "LOCAL_ONLY" or ctx.profile.kind == "private"
     tools_list: list[Tool[Any, Any]] = [
         *(shared[name] for name in shared if name != "get_finding"),
         LeadTimeGetFindingTool(),
         LtDatesTool(),
         LtExtractQuoteTool(),
+        LtClassifyTool(bands if bands is not None else _build_default_bands_table()),
+        LtRegistrySourcesTool(sources),
     ]
-    if not private:
-        # fetch_page is snapshot-only in private mode via ctx.fetch, kept explicit here.
-        tools_list.append(LtDatesTool())
-    # Deduplicate by name preserving order
+    if ctx.profile.kind != "private" and ctx.profile.location_policy != "LOCAL_ONLY" and sources:
+        tools_list.append(FetchPageTool(sources))
     unique = {tool.name: tool for tool in tools_list}
     return ToolSet.of(*unique.values())
 

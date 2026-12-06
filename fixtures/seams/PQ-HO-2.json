@@ -1,0 +1,32 @@
+{
+  "target_specialist": "vendor_discovery",
+  "tool": "vendor_discovery.find_vendors",
+  "task": {
+    "need": {
+      "kind": "TRADE",
+      "trade_code": "ELECTRICAL",
+      "spec_section": "26 32 13",
+      "scope_summary": "Pre-qualification candidate search: trades ELECTRICAL; CSI 26 32 13; states VA",
+      "size_band": "USD_1M_5M"
+    },
+    "region": {
+      "anchor": {
+        "iso_3166_2": "US-VA",
+        "country": "US"
+      },
+      "radius_km": "160",
+      "jurisdictions": []
+    },
+    "roles": [
+      "SUBCONTRACTOR",
+      "INSTALLER"
+    ],
+    "target_count": 2,
+    "exclude_company_ids": [
+      "CMP-1"
+    ]
+  },
+  "reason_code": "PQ-HO-2",
+  "finding_ids": [],
+  "mode": "follow_up"
+}

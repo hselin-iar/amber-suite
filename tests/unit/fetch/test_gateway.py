@@ -72,7 +72,9 @@ async def test_offline_online_envelope_shape():
     pages: list[FetchedPage] = []
     for gateway in (offline, online):
         link = gateway.channel_pages("maker", "test")[0]
-        page = await gateway.fetch(FetchTarget(link_id=link.link_id), purpose="verify_candidate")
+        page = await gateway.fetch(
+            FetchTarget(link_id=link.link_id), purpose="fetch.verify_candidate"
+        )
         assert isinstance(page, FetchedPage)
         assert gateway.check_receipt(page.receipt.receipt_id).valid
         pages.append(page)
@@ -83,6 +85,10 @@ async def test_offline_online_envelope_shape():
     assert replayed.receipt.content_hash == fetched.receipt.content_hash
     assert not offline_transport.requests
     assert online_transport.requests == ["https://maker.example/robots.txt", URL]
+    assert online_transport.calls == [
+        ("product_discovery", "fetch.robots", "fetch"),
+        ("product_discovery", "fetch.verify_candidate", "fetch"),
+    ]
 
 
 @pytest.mark.asyncio
@@ -98,7 +104,9 @@ async def test_search_egress_denied(mode: Mode, evaluation: bool) -> None:
 async def test_fetch_refuses_before_transport():
     gateway, transport = setup("ONLINE", allowed=False)
     link = gateway.channel_pages("maker", "test")[0]
-    result = await gateway.fetch(FetchTarget(link_id=link.link_id), purpose="verify_candidate")
+    result = await gateway.fetch(
+        FetchTarget(link_id=link.link_id), purpose="fetch.verify_candidate"
+    )
     assert isinstance(result, FetchRefused)
     assert result.code == "TERMS_RESTRICTED"
     assert not transport.requests
@@ -143,7 +151,56 @@ async def test_fetch_refuses_before_registering_nonstorable_page(
     )
     link = gateway.channel_pages("maker", "test")[0]
     assert link.terms_ok
-    result = await gateway.fetch(FetchTarget(link_id=link.link_id), purpose="verify_candidate")
+    result = await gateway.fetch(
+        FetchTarget(link_id=link.link_id), purpose="fetch.verify_candidate"
+    )
     assert isinstance(result, FetchRefused)
     assert result.code == "TERMS_RESTRICTED"
     assert transport.requests == ["https://maker.example/robots.txt", URL]
+
+
+@pytest.mark.asyncio
+async def test_brave_search_uses_search_query_purpose() -> None:
+    import json
+
+    from amber.core.fetch.search_brave import BRAVE_HOST, search_brave
+
+    async def noop_sleep(_delay: float) -> None:
+        return None
+
+    payload = json.dumps({"web": {"results": [{"title": "Alpha", "url": "https://a.example"}]}})
+    transport = FakeFetchTransport(
+        {
+            f"https://{BRAVE_HOST}/res/v1/web/search": FakeResponse(
+                200, payload.encode("utf-8"), {"content-type": "application/json"}
+            )
+        }
+    )
+    http = HttpFetch(
+        transport.get_http_client,
+        transport.call_context,
+        HostPacer(1, lambda: 0.0, noop_sleep),
+        caller="product_discovery",
+    )
+    rows = await search_brave(http, "diesel generator", 1, "test-key", noop_sleep)
+    assert rows == [("Alpha", "https://a.example")]
+    assert transport.calls == [("product_discovery", "search.query", "search")]
+
+
+def test_track_c_manifests_populate_model_fields_sent() -> None:
+    from amber.deployment.manifest import load_manifests
+
+    shipped = load_manifests(ROOT / "config" / "egress_manifests")
+    for specialist_id in (
+        "lead_time_prediction",
+        "product_discovery",
+        "vendor_discovery",
+        "vendor_prequalification",
+    ):
+        manifest = shipped.manifests[specialist_id]
+        model_entries = [entry for entry in manifest.entries if entry.purpose.startswith("llm.")]
+        assert len(model_entries) == 4
+        assert all(
+            entry.fields_sent == ["messages.*", "response_schema", "tools.*"]
+            for entry in model_entries
+        )

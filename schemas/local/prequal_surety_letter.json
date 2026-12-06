@@ -1,0 +1,39 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "aggregate_limit_text": {
+      "default": "",
+      "title": "Aggregate Limit Text",
+      "type": "string"
+    },
+    "contractor_name": {
+      "title": "Contractor Name",
+      "type": "string"
+    },
+    "evidence_id": {
+      "title": "Evidence Id",
+      "type": "string"
+    },
+    "issue_date": {
+      "title": "Issue Date",
+      "type": "string"
+    },
+    "issuer_role": {
+      "title": "Issuer Role",
+      "type": "string"
+    },
+    "single_limit_text": {
+      "default": "",
+      "title": "Single Limit Text",
+      "type": "string"
+    }
+  },
+  "required": [
+    "contractor_name",
+    "issuer_role",
+    "issue_date",
+    "evidence_id"
+  ],
+  "title": "_SuretyFlatSchema",
+  "type": "object"
+}

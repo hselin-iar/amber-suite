@@ -1,0 +1,41 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "calendar": {
+      "enum": [
+        "CALENDAR_DAYS",
+        "WORKING_DAYS"
+      ],
+      "title": "Calendar",
+      "type": "string"
+    },
+    "calendar_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Calendar Id"
+    },
+    "days": {
+      "title": "Days",
+      "type": "integer"
+    },
+    "start_date": {
+      "format": "date",
+      "title": "Start Date",
+      "type": "string"
+    }
+  },
+  "required": [
+    "start_date",
+    "days",
+    "calendar"
+  ],
+  "title": "LtDatesArgs",
+  "type": "object"
+}

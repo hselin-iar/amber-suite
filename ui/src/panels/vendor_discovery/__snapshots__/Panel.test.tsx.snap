@@ -1,0 +1,57 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`VendorDiscoveryPanel > renders abstained fixture and shortlist candidate + duplicate merge events cleanly 1`] = `
+<section
+  class="panel"
+  data-testid="vd-panel"
+>
+  <div
+    class="empty"
+  >
+    No verified shortlist candidates recorded.
+  </div>
+  <figure
+    class="card"
+    data-testid="vd-discovery-map"
+  >
+    <figcaption>
+      Offline Site Offset Map (east/north km)
+    </figcaption>
+    <svg
+      aria-label="Vendor site offset map"
+      height="260"
+      role="img"
+      width="260"
+    >
+      <g
+        class="visx-group"
+        transform="translate(20, 20)"
+      >
+        <circle
+          class="visx-circle"
+          cx="110"
+          cy="110"
+          fill="#f8fafc"
+          r="88"
+          stroke="#cbd5e1"
+          stroke-dasharray="3 3"
+        />
+        <circle
+          class="visx-circle"
+          cx="110"
+          cy="110"
+          fill="#0f172a"
+          r="4"
+        />
+      </g>
+    </svg>
+  </figure>
+  <footer
+    class="note"
+    data-testid="vd-attribution"
+  >
+    Sources: 
+    Contains D&B Open Data via SAM.gov
+  </footer>
+</section>
+`;

@@ -1,6 +1,8 @@
-default: linear_pool
-basis: DOC3-LT P.3.6 pre-dev choice
-method_by_family: {}
-decided_at: null
-dev_split_hash: null
-sha256: null
+{
+  "basis": "DOC2-LT S.4 LT-15 development selection",
+  "decided_at": "2026-12-03",
+  "default": "linear_pool",
+  "dev_split_hash": "78e3e46679938662986afd7108012ed7ebbd14009b272bae2e6b3a6246a7d8af",
+  "method_by_family": {},
+  "sha256": "aa7f43acd7f890592abbd6ec0ec175c5e06237ffc64a6b56adf7f2b7e4f37f70"
+}

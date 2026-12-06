@@ -5,6 +5,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
+from pathlib import Path
 from typing import Any, Literal
 
 from pydantic import Field, ValidationError
@@ -20,7 +21,7 @@ from amber.core.contract import (
 )
 from amber.core.contract.tasks.prequal import RegistryChecks, VendorRef
 from amber.core.domain import name_match
-from amber.core.llm import LlmError, ModelUnavailable
+from amber.core.llm import LlmError, ModelUnavailable, to_local_safe
 from amber.core.specialist import RunContext
 from amber.core.store import ScopeViolation
 from amber.core.tools import Tool, ToolSet, shared_toolset
@@ -42,12 +43,13 @@ def read_vendor_prepasses(
     documents = set(ctx.request.document_ids)
     if not set(document_ids) <= documents:
         raise ScopeViolation("Vendor documents must be listed on the assessment request")
+    allowed_scopes = ctx.scope_ids or frozenset({ctx.store.write_scope})
     results: list[PrepassResult] = []
     for document_id in dict.fromkeys(document_ids):
         document = ctx.docs.document(document_id)
-        if document.scope_id != ctx.store.write_scope:
+        if document.scope_id not in allowed_scopes:
             raise ScopeViolation(
-                "Assessment documents must belong to the writable assessment scope"
+                "Assessment documents must belong to an authorized assessment scope"
             )
         if document.doc_type != DataClass.PRICE:
             results.append(run_prepass(ctx, document_id, layouts))
@@ -69,10 +71,6 @@ class CoverageResponse(StrictModel):
 class CoverageReview:
     supported: tuple[CoverageCandidate, ...] = ()
     unverified: bool = False
-
-
-def _is_private(ctx: RunContext) -> bool:
-    return ctx.profile.location_policy == "LOCAL_ONLY" or ctx.profile.kind == "private"
 
 
 async def review_coverage(
@@ -295,6 +293,10 @@ async def possible_exclusions(
     return tuple(matches.values()), not rows
 
 
+def _is_private(ctx: RunContext) -> bool:
+    return ctx.profile.location_policy == "LOCAL_ONLY" or ctx.profile.kind == "private"
+
+
 class _PqToolResult(OpenModel):
     status: str = "ok"
 
@@ -305,11 +307,12 @@ class _CriteriaSetArgs(StrictModel):
 
 class _GetCriteriaSetTool(Tool[_CriteriaSetArgs, _PqToolResult]):
     name = "get_criteria_set"
-    description = "Read frozen prequalification criteria metadata."
+    description = "Read frozen package qualification criteria (thresholds are read-only)."
     args_model = _CriteriaSetArgs
     result_model = _PqToolResult
 
     async def run(self, args: _CriteriaSetArgs, ctx: RunContext) -> _PqToolResult:
+        del args, ctx
         return _PqToolResult()
 
 
@@ -326,6 +329,7 @@ class _RegistryLookupTool(Tool[_RegistryLookupArgs, _PqToolResult]):
     result_model = _PqToolResult
 
     async def run(self, args: _RegistryLookupArgs, ctx: RunContext) -> _PqToolResult:
+        del args, ctx
         return _PqToolResult()
 
 
@@ -344,6 +348,7 @@ class _RecordClaimTool(Tool[_UnionClaimArgs, _PqToolResult]):
     result_model = _PqToolResult
 
     async def run(self, args: _UnionClaimArgs, ctx: RunContext) -> _PqToolResult:
+        del args, ctx
         return _PqToolResult()
 
 
@@ -407,6 +412,93 @@ class _InsufficientArgs(StrictModel):
     document_id: str = ""
 
 
+class _CoiFlatSchema(StrictModel):
+    insured_name: str
+    policy_expiration: str
+    policy_line: str
+    limit_text: str = ""
+    additional_insured: str = ""
+    evidence_id: str
+
+
+class _SuretyFlatSchema(StrictModel):
+    contractor_name: str
+    issuer_role: str
+    issue_date: str
+    single_limit_text: str = ""
+    aggregate_limit_text: str = ""
+    evidence_id: str
+
+
+class _EmrFlatSchema(StrictModel):
+    contractor_name: str
+    factor_text: str
+    effective_date: str
+    issuer_name: str = ""
+    evidence_id: str
+
+
+class _OshaFlatSchema(StrictModel):
+    employer_name: str
+    year_text: str
+    hours_worked_text: str = ""
+    case_count_text: str = ""
+    evidence_id: str
+
+
+class _LicenceFlatSchema(StrictModel):
+    licensee_name: str
+    licence_class: str
+    jurisdiction: str
+    expiration_date: str
+    evidence_id: str
+
+
+class _QuestionnaireFlatSchema(StrictModel):
+    entity_name: str
+    project_label: str = ""
+    disclosure_text: str = ""
+    evidence_id: str
+
+
+LOCAL_SCHEMA_DIR = Path(__file__).resolve().parents[4] / "schemas" / "local"
+
+
+def flat_schemas() -> dict[str, dict[str, Any]]:
+    """Local-safe per-form and per-kind JSON schemas for prequal (DOC3 §P.4)."""
+    models: dict[str, type[StrictModel]] = {
+        "prequal_coi_liability_cert": _CoiFlatSchema,
+        "prequal_osha_300a": _OshaFlatSchema,
+        "prequal_emr_worksheet": _EmrFlatSchema,
+        "prequal_emr_letter": _EmrFlatSchema,
+        "prequal_surety_letter": _SuretyFlatSchema,
+        "prequal_licence_record": _LicenceFlatSchema,
+        "prequal_questionnaire": _QuestionnaireFlatSchema,
+        "prequal_coverage_term": _CoverageTermArgs,
+        "prequal_policy_line_mapping": _PolicyLineMappingArgs,
+    }
+    return {name: to_local_safe(model.model_json_schema()) for name, model in models.items()}
+
+
+def _render_schema(schema: Mapping[str, Any]) -> str:
+    return json.dumps(schema, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
+
+
+def write_local_schemas(out_dir: Path = LOCAL_SCHEMA_DIR, *, check: bool = False) -> list[Path]:
+    """Write (or compare when ``check=True``) local-safe schemas; return stale paths."""
+    stale: list[Path] = []
+    for name, schema in sorted(flat_schemas().items()):
+        path = out_dir / f"{name}.json"
+        text = _render_schema(schema)
+        if path.exists() and path.read_text(encoding="utf-8") == text:
+            continue
+        stale.append(path)
+        if not check:
+            out_dir.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+    return stale
+
+
 def _flat_claim_tool(tool_name: str, desc: str, schema: type[StrictModel]) -> Tool[Any, Any]:
     class _FlatTool(Tool[schema, _PqToolResult]):  # type: ignore[valid-type]
         name = tool_name
@@ -415,6 +507,7 @@ def _flat_claim_tool(tool_name: str, desc: str, schema: type[StrictModel]) -> To
         result_model = _PqToolResult
 
         async def run(self, args: Any, ctx: RunContext) -> _PqToolResult:
+            del args, ctx
             return _PqToolResult()
 
     return _FlatTool()
