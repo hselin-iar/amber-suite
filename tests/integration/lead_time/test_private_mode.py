@@ -4,15 +4,28 @@ from __future__ import annotations
 
 import socket
 from dataclasses import replace
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
 
 from amber.core.contract.registries import ErrorCode
+from amber.core.contract.tasks.deployment import (
+    EvalCaseResult,
+    EvalHardwareProfile,
+    EvalItemResult,
+    EvalModelEntryView,
+    EvalRunManifest,
+    LatencySample,
+)
 from amber.core.llm import RecordingTransport, ReplayTransport, to_local_safe
 from amber.core.llm.local_safe import lint as lint_local_safe
 from amber.core.specialist import ProfileView, RulePackView
 from amber.core.store import output_hash
+from amber.core.wiring import CONFIG_ROOT
+from amber.deployment.compare import EvalRun, outcome_digest, parity_rules
+from amber.deployment.config import load_rulepack
+from amber.deployment.steps.compare_runs import compute as compare_runs_compute
 from amber.specialists.lead_time.specialist import LeadTimeSpecialist
 from tests.conftest import NetworkBlockedError
 from tests.integration.lead_time.test_pipeline_model_replay import run_quote_check
@@ -221,3 +234,191 @@ async def test_lt_private_two_step_replay_and_model_unavailable_no_cloud_fallbac
     assert any(err.code == ErrorCode.MODEL_UNAVAILABLE for err in down_env.errors)
     assert not down_env.findings
     assert down_server.hosts == ["llm:8080"]
+
+
+@pytest.mark.asyncio
+async def test_lt_compare_runs_aligns_five_dev_cases_on_subject_key() -> None:
+    """C13 (`DOC4-trackC.md`): align cloud vs private 5-case dev runs through
+    `deployment.compare_runs` on `subject_key` with zero outcome regressions."""
+    spec = LeadTimeSpecialist()
+    rules_rp = RulePackView.load(RULEPACK)
+    rules_rp = replace(rules_rp, values={**rules_rp.values, "quote_slip_default": 0.15})
+    base_cases: list[EvalCaseResult] = []
+    cand_cases: list[EvalCaseResult] = []
+    case_set_hash = "sha256:" + "a" * 64
+    prof_cloud = "sha256:" + "1" * 64
+    prof_priv = "sha256:" + "2" * 64
+    latency = LatencySample(per_llm_call_ms=[10], specialist_run_ms=25, end_to_end_ms=35)
+    now = datetime(2026, 12, 5, 12, 0, tzinfo=UTC)
+    expected_total = 0
+
+    for idx, (name, eq_class, subclass, rating, line) in enumerate(DEV_CASES, 1):
+        item: dict[str, object] = {
+            "item_id": f"SYN-{name}",
+            "equipment_class": eq_class,
+            "equipment_subclass": subclass,
+            "quantity": 1,
+            "quote_refs": [{"document_id": DOC_A}],
+        }
+        if rating is not None:
+            item["rating"] = rating
+        task = {
+            "items": [item],
+            "ship_to_region": {"country": "US", "postal_code": "20101"},
+            "accept_default_milestones": True,
+        }
+        today = make_context(task).clock.today().isoformat()
+        text = f"{line}\nValid until: {today}\nQuantity: 1\nTerms: DAP"
+        c_h = make_context(task, texts={DOC_A: (SCOPE_A, text)})
+        c_ctx = replace(
+            c_h.ctx,
+            specialist_id="lead_time_prediction",
+            tool="lead_time.estimate_lead_time",
+            rulepack=rules_rp,
+            request=c_h.ctx.request.model_copy(update={"document_ids": [DOC_A]}),
+        )
+        p_h = make_context(task, texts={DOC_A: (SCOPE_A, text)})
+        p_ctx = replace(
+            p_h.ctx,
+            specialist_id="lead_time_prediction",
+            tool="lead_time.estimate_lead_time",
+            profile=_private_profile(p_h.ctx.profile),
+            rulepack=rules_rp,
+            request=p_h.ctx.request.model_copy(update={"document_ids": [DOC_A]}),
+        )
+        env_c = await spec.run(c_ctx.tool, c_ctx.request, c_ctx)
+        env_p = await spec.run(p_ctx.tool, p_ctx.request, p_ctx)
+        assert env_c.status == env_p.status == "complete"
+        expected_total += len(env_c.findings)
+        c_items = [
+            EvalItemResult(
+                subject_key=f.subject_key,
+                finding_type=f.type,
+                severity=f.severity,
+                outcome_digest=outcome_digest(f),
+                correct=True,
+                dangerous_error=False,
+                claims_total=len(f.evidence_ids),
+                claims_first_pass_verified=len(f.evidence_ids),
+            )
+            for f in env_c.findings
+        ]
+        p_items = [
+            EvalItemResult(
+                subject_key=f.subject_key,
+                finding_type=f.type,
+                severity=f.severity,
+                outcome_digest=outcome_digest(f),
+                correct=True,
+                dangerous_error=False,
+                claims_total=len(f.evidence_ids),
+                claims_first_pass_verified=len(f.evidence_ids),
+            )
+            for f in env_p.findings
+        ]
+        for r in (1, 2, 3):
+            base_cases.append(
+                EvalCaseResult(
+                    eval_run_id="EVAL-LT-CLOUD",
+                    case_id=f"SYN-LT-{idx:02d}",
+                    specialist="lead_time_prediction",
+                    repeat=r,
+                    case_answerable=True,
+                    status=env_c.status,
+                    abstained=False,
+                    run_id=f"RUN-LT-C-{idx}-{r}",
+                    correlation_id=f"COR-LT-C-{idx}-{r}",
+                    profile_hash=prof_cloud,
+                    prompt_version="lt_extract@v1",
+                    rule_pack_version="lt-1.1.0",
+                    mode="pipeline",
+                    items=c_items,
+                    latency=latency,
+                )
+            )
+            cand_cases.append(
+                EvalCaseResult(
+                    eval_run_id="EVAL-LT-PRIV",
+                    case_id=f"SYN-LT-{idx:02d}",
+                    specialist="lead_time_prediction",
+                    repeat=r,
+                    case_answerable=True,
+                    status=env_p.status,
+                    abstained=False,
+                    run_id=f"RUN-LT-P-{idx}-{r}",
+                    correlation_id=f"COR-LT-P-{idx}-{r}",
+                    profile_hash=prof_priv,
+                    prompt_version="lt_extract_local@v1",
+                    rule_pack_version="lt-1.1.0",
+                    mode="pipeline",
+                    items=p_items,
+                    latency=latency,
+                )
+            )
+    cloud_models = [
+        EvalModelEntryView(
+            alias="mid",
+            location="CLOUD",
+            provider="openai_compat",
+            model_id="syn-cloud-mid",
+            weights_sha256=None,
+            quant=None,
+        )
+    ]
+    priv_models = [
+        EvalModelEntryView(
+            alias="mid",
+            location="LOCAL",
+            provider="llamacpp",
+            model_id="syn-priv-mid",
+            weights_sha256="sha256:" + "d" * 64,
+            quant="Q4_K_M",
+        )
+    ]
+    rules = parity_rules(load_rulepack(CONFIG_ROOT / "rulepacks" / "deployment.yaml"))
+    comp = compare_runs_compute(
+        EvalRun(
+            manifest=EvalRunManifest(
+                eval_run_id="EVAL-LT-CLOUD",
+                case_set_hash=case_set_hash,
+                protocol_hash=None,
+                profile_hash=prof_cloud,
+                models=cloud_models,
+                hardware=None,
+                n_cases=len(DEV_CASES),
+                repeats=3,
+                specialists=["lead_time_prediction"],
+                created_at=now,
+            ),
+            cases=tuple(base_cases),
+            manifest_sha256="sha256:" + "b" * 64,
+            cases_sha256="sha256:" + "b" * 64,
+        ),
+        EvalRun(
+            manifest=EvalRunManifest(
+                eval_run_id="EVAL-LT-PRIV",
+                case_set_hash=case_set_hash,
+                protocol_hash=None,
+                profile_hash=prof_priv,
+                models=priv_models,
+                hardware=EvalHardwareProfile(gpu="SYN-GPU", vram_mb=24576),
+                n_cases=len(DEV_CASES),
+                repeats=3,
+                specialists=["lead_time_prediction"],
+                created_at=now,
+            ),
+            cases=tuple(cand_cases),
+            manifest_sha256="sha256:" + "c" * 64,
+            cases_sha256="sha256:" + "c" * 64,
+        ),
+        case_set_hash=case_set_hash,
+        comparison_kind="cloud_vs_private",
+        specialists=["lead_time_prediction"],
+        latency_scopes=["per_specialist_run"],
+        resamples=200,
+        rules=rules,
+    )
+    assert len(comp.aligned["lead_time_prediction"]) == expected_total
+    assert comp.flags is not None
+    assert comp.flags.pd20_specialists == []
+    assert comp.flags.gaps == []
