@@ -212,20 +212,26 @@ class RunWindow:
         return bool(self.events or self.rows or self.first_seq is not None)
 
 
-def resolve_run(sources: AuditSources, ref: RunRef, *, exclude_run_id: str) -> RunWindow:
-    """Expand a request or correlation id to its run ids, events and log rows. `exclude_run_id`
-    is the audit's own run. `first_seq..last_seq` also covers the seqs this process committed
-    for those runs, so rows deleted from the end of the DB are still expected."""
-    events = tuple(
-        e for e in sources.run_events(ref) if exclude_run_id not in (e.run_id, event_run_id(e))
-    )
+def resolve_run(sources: AuditSources, refs: Sequence[RunRef], *, exclude_run_id: str) -> RunWindow:
+    """Expand request or correlation ids (an eval run's, several) to their run ids, events and
+    log rows. `exclude_run_id` is the audit's own run. `first_seq..last_seq` also covers the
+    seqs this process committed for those runs, so rows deleted from the end of the DB are
+    still expected."""
+    if any(r.eval_run_id is not None for r in refs):
+        raise ValueError("resolve_run takes request or correlation refs; expand eval runs first")
+    seen: dict[str, RunEvent] = {}
+    for ref in refs:
+        for e in sources.run_events(ref):
+            if exclude_run_id not in (e.run_id, event_run_id(e)):
+                seen.setdefault(e.event_id, e)
+    events = tuple(seen.values())
     run_ids = {e.run_id for e in events} | {event_run_id(e) for e in events}
     every = sources.egress_rows()
+    request_ids = {r.request_id for r in refs if r.request_id is not None}
+    correlation_ids = {r.correlation_id for r in refs if r.correlation_id is not None}
 
     def named(row: EgressRow) -> bool:
-        if ref.request_id is not None:
-            return row.request_id == ref.request_id
-        return row.correlation_id == ref.correlation_id
+        return row.request_id in request_ids or row.correlation_id in correlation_ids
 
     run_ids |= {r.run_id for r in every if named(r) and r.run_id is not None}
     run_ids.discard(exclude_run_id)

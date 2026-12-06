@@ -1,10 +1,40 @@
 """Independent recompute of parity rows from raw `EvalCaseResult` files (DOC3-private_deployment
 §P.10 scorer `parity_row_agreement`).
 
-A second implementation of the metric rows `deployment.compare_runs` reports, written from the
-metric definitions (§P.3.8 and the definitions block of `deployment/compare/metrics.py`) without
-importing anything from `amber.deployment`: if the two disagree, one of them is wrong. Intervals
-and flags are not recomputed (the bootstrap and the rule pack are not part of the row values).
+A second implementation of the rows `deployment.compare_runs` reports, written from the DOC3
+§P.3.8 text alone (the "Alignment" paragraph and the "Metrics" table) and from the
+`EvalItemResult` field docs, without importing or reading `amber.deployment`: if the two disagree,
+one of them is wrong. Intervals and flags are not recomputed (the bootstrap and the rule pack are
+not part of the row values).
+
+Rules taken from §P.3.8, with the reading used where the text leaves a choice:
+- Alignment: items align on (case_id, specialist, subject_key); repeats of one case are grouped
+  per run. Gold keys the run did not emit arrive as `finding_type=None` entries written by the
+  harness, so every gold key is in both runs. An input where a gold item (`correct` not None, or
+  a `finding_type=None` entry) of one run has no item with its subject_key in the other run's
+  same case, specialist and repeat is refused (`ParityInputIncomplete`): a lost item would
+  otherwise lower that run's dangerous-error count. An extra (`correct` None) is not gold.
+- `per_field_accuracy`: fields scored exact/tolerance_ok over gold fields (exact, tolerance_ok,
+  wrong, omitted), per field_type and over all ("_all").
+- `hallucinated_field_rate`: fields scored hallucinated over emitted fields (exact, tolerance_ok,
+  wrong, hallucinated).
+- `per_item_agreement`: keys with a finding in both runs whose majority outcome digest is equal,
+  over those keys; candidate value only.
+- `agreement_2x2`: over keys with a gold row in either run, right = right in more than half the
+  repeats (`majority`) or in all (`all`).
+- `abstention_rate_*`: abstained case runs over case runs, split by `case_answerable`.
+- `dangerous_error_rate`: keys with `dangerous_error` in any repeat (or a majority, when
+  `dangerous_any_repeat` is false) over the keys of both runs ("on the same items"); counts kept.
+- `unsupported_claim_rate`: unsupported_claims / claims_total; always reported when either run
+  has items ("must be 0 in both"), a run with no claims giving a null value.
+- `verifier_pass_rate`: claims_first_pass_verified / claims_total.
+- json flags: share of items whose flag is true among items that carry it.
+- `pass3_rate`: gold keys right in every repeat over gold keys.
+- latency: numpy linear percentiles of the pooled samples per scope, cold and warm apart.
+- `tokens_per_s`, `vram_peak_mb`, `ctx_tokens`: median over the candidate's recorded values.
+- process metrics: only for agentic_vs_pipeline / prompt_versions; any missing value -> null.
+- `n_items`: distinct (case, subject_key) in either run with the metric's input; cases for case
+  level metrics.
 
 Output: `{(specialist, field_type, metric, scope, cold): RecomputedRow}`.
 """
@@ -20,7 +50,7 @@ import numpy as np
 
 from amber.core.contract.tasks.deployment import EvalCaseResult, EvalItemResult
 
-__all__ = ["RecomputedRow", "RowKey", "recompute_parity"]
+__all__ = ["ParityInputIncomplete", "RecomputedRow", "RowKey", "recompute_parity"]
 
 RowKey = tuple[str, str, str, str | None, bool | None]
 _Q = Decimal("0.000001")
@@ -29,6 +59,10 @@ _RIGHT = ("exact", "tolerance_ok")
 _EMITTED = ("exact", "tolerance_ok", "wrong", "hallucinated")
 _SCOPES = ("per_llm_call", "per_specialist_run", "end_to_end")
 _PROCESS_KINDS = ("agentic_vs_pipeline", "prompt_versions")
+
+
+class ParityInputIncomplete(ValueError):
+    """A gold item of one run has no counterpart in the other run (see the module rules)."""
 
 
 @dataclass(frozen=True)
@@ -133,6 +167,23 @@ def _latency(run: dict[str, list[EvalCaseResult]], scope: str, cold: bool) -> li
     return vals
 
 
+def _require_gold_counterparts(
+    left: Sequence[EvalCaseResult], right: Sequence[EvalCaseResult], left_name: str
+) -> None:
+    held: dict[tuple[str, str, int], frozenset[str]] = {}
+    for r in right:
+        held[(r.case_id, r.specialist, r.repeat)] = frozenset(i.subject_key for i in r.items)
+    for c in left:
+        there = held.get((c.case_id, c.specialist, c.repeat), frozenset())
+        for i in c.items:
+            gold = i.finding_type is None or i.correct is not None
+            if gold and i.subject_key not in there:
+                raise ParityInputIncomplete(
+                    f"{left_name} gold key {i.subject_key} of {c.case_id}/{c.specialist} repeat "
+                    f"{c.repeat} has no item in the other run"
+                )
+
+
 def recompute_parity(
     base_cases: Sequence[EvalCaseResult],
     cand_cases: Sequence[EvalCaseResult],
@@ -142,6 +193,8 @@ def recompute_parity(
     item_rule: str = "majority",
     dangerous_any_repeat: bool = True,
 ) -> dict[RowKey, RecomputedRow]:
+    _require_gold_counterparts(base_cases, cand_cases, "baseline")
+    _require_gold_counterparts(cand_cases, base_cases, "candidate")
     base, cand = _index(base_cases), _index(cand_cases)
     out: dict[RowKey, RecomputedRow] = {}
 
@@ -289,12 +342,12 @@ def recompute_parity(
         n_cl = len(
             {(c, sk) for c, sk, reps in both if any(r.claims_total > 0 for r in _present(reps))}
         )
-        put(
-            (spec, "_all", "unsupported_claim_rate", None, None),
-            claim(b_items, "unsupported_claims"),
-            claim(c_items, "unsupported_claims"),
-            n_cl,
-        )
+        if any(_present(reps) for _, _, reps in both):
+            out[(spec, "_all", "unsupported_claim_rate", None, None)] = RecomputedRow(
+                _q(claim(b_items, "unsupported_claims")),
+                _q(claim(c_items, "unsupported_claims")),
+                n_cl,
+            )
         put(
             (spec, "_all", "verifier_pass_rate", None, None),
             claim(b_items, "claims_first_pass_verified"),

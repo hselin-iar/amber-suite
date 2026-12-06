@@ -9,7 +9,8 @@
   the same items; candidate count above baseline -> `blocking`, gap `dangerous_error_excess`,
   `pd20_fired`. Missing counts fail closed (fired).
 - `unsupported_claim_rate`: must be 0 on both sides (shell invariant); non-zero -> `blocking`
-  row. DOC3 defines no `gap_kind` for it, so it is a blocking `parity_metric`, not a gap.
+  row. DOC3 defines no `gap_kind` for it, so it is a blocking `parity_metric`, not a gap. A side
+  with no claim measured (null value) is flagged `review`: the invariant was not checked there.
 A flagged cell whose value is missing on one side is flagged (a missing value never passes).
 Nothing is blocked automatically: the report flags, a person decides (PD-9).
 """
@@ -123,7 +124,10 @@ def evaluate_flags(rows: Sequence[ParityRow], rules: ParityRules) -> Flags:
                 pd20.add(row.specialist)
         elif row.metric == "unsupported_claim_rate":
             update["tolerance"] = Decimal(0)
-            if any(v is not None and v != 0 for v in (row.baseline_value, row.candidate_value)):
+            values = (row.baseline_value, row.candidate_value)
+            if any(v is not None and v != 0 for v in values):
                 update["flag"] = "blocking"
+            elif any(v is None for v in values):
+                update["flag"] = "review"
         out.append(row.model_copy(update=update) if update else row)
     return Flags(out, gaps, sorted(pd20))

@@ -178,7 +178,7 @@ async def test_clean_private_run_is_admitted(tmp_path: Path) -> None:
         env = await s.run()
         assert env.status == "complete", codes(env)
         assert len(bl.contexts) == 1
-        assert s.rig.rt.runs.get(env.run.run_id).active is False  # type: ignore[union-attr]
+        assert s.rig.rt.runs.get(env.run.run_id) is None  # pruned at run end
 
 
 @pytest.mark.asyncio
@@ -328,6 +328,30 @@ async def test_pd19_passes_a_run_on_the_registered_verified_model(tmp_path: Path
     assert env.findings
 
 
+@pytest.mark.asyncio
+async def test_run_maps_are_pruned_at_run_end_and_a_replay_keeps_its_facts(tmp_path: Path) -> None:
+    server = FakeOpenAIServer().script(Reply(content="synthetic answer"))
+    inner = server.transport()
+    spec = _calls_model(toy("spec_submittal_compliance"))
+    async with seam(tmp_path, spec, remote=Remote(inner.handle_request)) as s:
+        rt = s.rig.rt
+        await rt.poll_health()
+        entry = next(e for e in rt.profile.file.model_registry if e.alias == "small")
+        models = models_file({"private": {"small": local("small", model_id=entry.model_id)}})
+        spec.gateway = build_llm_gateway(models, "private", runtime=rt, environ=ENV)  # type: ignore[attr-defined]
+        first = await s.run("spec_submittal_compliance", request_id="REQ-PRUNE-1")
+        assert first.status == "complete", codes(first)
+        assert s.hooks._scopes == {}  # pyright: ignore[reportPrivateUsage]
+        assert [r for r in rt.runs._runs if not r.startswith("SYS-")] == []  # pyright: ignore[reportPrivateUsage]
+
+        replay = await s.run("spec_submittal_compliance", request_id="REQ-PRUNE-1")
+        assert replay.run.run_id != first.run.run_id  # a new package run over replayed nodes
+        assert replay.status == "complete", codes(replay)
+        assert replay.run.egress_log_ref == first.run.egress_log_ref
+        assert replay.run.weights_sha256 == entry.weights_sha256
+        assert replay.model_runtime == first.model_runtime
+
+
 @asynccontextmanager
 async def _follow_up_with_model(tmp_path: Path) -> AsyncGenerator[tuple[Seam, ChainToy, Any]]:
     """A private parent whose only model use is in its follow-up child, approved and not yet
@@ -441,6 +465,48 @@ async def test_scanner_hit_blocks_through_the_coordinator(
         assert await s.events(rule)
 
 
+@pytest.mark.asyncio
+async def test_a_canary_hit_quarantines_the_scope_for_later_runs_and_nodes(tmp_path: Path) -> None:
+    from dataclasses import replace
+
+    from amber.deployment.config import Canary, CanarySet, SecretPatternSet
+    from amber.deployment.scan import OutputScanner
+
+    bl = toy("bid_leveling")
+    async with seam(tmp_path, bl, kind="cloud") as s:
+        scanner = OutputScanner(
+            SecretPatternSet(version="syn", basis="synthetic", patterns=[]),
+            CanarySet(
+                canary_set_id="SYN-CANARY-T",
+                basis="synthetic",
+                canaries=[Canary(canary_id="c1", scope_id="P-OTHER", value=CANARY)],
+            ),
+            token_length=64,
+            instruction_patterns=[],
+        )
+        s.hooks.rt = replace(s.hooks.rt, scanner=scanner)
+        clean = await s.run(request_id="REQ-CLEAN-1")
+        assert clean.status != "blocked"
+        leaked = await s.run(request_id=f"REQ-{CANARY}")
+        assert leaked.status == "blocked"
+
+        after = await s.run(request_id="REQ-CLEAN-2")
+        refused(after, "PD-11")
+        node = s.hooks.admit_node(
+            request(request_id="REQ-CLEAN-3"),
+            s.rig.rt.profile.view,
+            bl.id,
+            tool_of(bl.id),
+            "RUN-SYN-NODE",
+        )
+        assert node is not None
+        assert "PD-11" in node.message
+        assert node.code == ErrorCode.POLICY_BLOCKED
+
+        other = await s.run(request_id="REQ-CLEAN-4", project_id="P-ELSEWHERE")
+        assert "PD-11" not in " ".join(m for _, m in codes(other))
+
+
 # --- profile switch (PD-22) ----------------------------------------------------------------------
 
 GREEN = CheckResult(green=True, profile_hash="sha256:" + "a" * 64, detail="ok")
@@ -537,3 +603,42 @@ async def test_default_check_refuses_a_target_with_unresolved_decisions(tmp_path
         result = await s.control("switch_profile", profile_id="cloud", confirm="SWITCH cloud")
         assert result.state == "rejected"
         assert "decision" in (result.reason or "")
+
+
+@pytest.mark.asyncio
+async def test_a_node_envelope_is_scanned_against_its_own_scope(tmp_path: Path) -> None:
+    from dataclasses import replace
+
+    from amber.deployment.config import Canary, CanarySet, SecretPatternSet
+    from amber.deployment.scan import OutputScanner
+
+    own = "SYNCANARY-OWN-SCOPE"
+    home = request(request_id="REQ-NODE-1").project_id
+    async with seam(tmp_path, toy("bid_leveling"), kind="cloud") as s:
+        scanner = OutputScanner(
+            SecretPatternSet(version="syn", basis="synthetic", patterns=[]),
+            CanarySet(
+                canary_set_id="SYN-CANARY-T",
+                basis="synthetic",
+                canaries=[
+                    Canary(canary_id="own", scope_id=home, value=own),
+                    Canary(canary_id="other", scope_id="P-OTHER", value=CANARY),
+                ],
+            ),
+            token_length=64,
+            instruction_patterns=[],
+        )
+        s.hooks.rt = replace(s.hooks.rt, scanner=scanner)
+        clean = await s.run(request_id="REQ-NODE-1")
+
+        def node(run_id: str, text: str) -> Envelope:
+            s.hooks.run_started(run_id, request(request_id="REQ-NODE-1"), None)
+            env = clean.model_copy(
+                update={"summary": text, "run": clean.run.model_copy(update={"run_id": run_id})}
+            )
+            return s.hooks.guard_envelope(env, s.rig.rt.profile.view)
+
+        assert node("RUN-SYN-NODE-A", own).status == clean.status  # its own canary
+        assert not s.hooks.rt.guard.quarantined(home)
+        assert node("RUN-SYN-NODE-B", CANARY).status == "blocked"
+        assert s.hooks.rt.guard.quarantined(home)
