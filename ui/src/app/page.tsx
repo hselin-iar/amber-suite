@@ -6,13 +6,19 @@
  * the run then renders below as Amber's response, live from the coordinator's recorded events.
  * Earlier threads stay on this desk; runs the API recorded elsewhere can be opened the same way.
  */
-import { CornerDownRight, MessageSquareText, Plus, Trash2 } from "lucide-react";
+import { FileText, History, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
+import { Conversation, ConversationContent, ConversationScrollButton } from "@/components/ai-elements/conversation";
+import { Message, MessageContent } from "@/components/ai-elements/message";
+import { Shimmer } from "@/components/ai-elements/shimmer";
+import { Suggestion, Suggestions } from "@/components/ai-elements/suggestion";
 import { Composer, routeTitle } from "@/components/ask/Composer";
+import { EvidencePane, type EvidenceTarget } from "@/components/ask/EvidencePane";
 import { ErrorNotice, Loading } from "@/components/Notices";
 import { StatusChip } from "@/components/StatusChip";
+import { Button } from "@/components/ui/button";
 import {
   ApiError,
   getJson,
@@ -33,7 +39,7 @@ import { RunTurn } from "./_ask/RunTurn";
 
 export default function AskPage() {
   return (
-    <Suspense fallback={<main className="page"><Loading label="Loading" /></main>}>
+    <Suspense fallback={<main className="mx-auto w-full max-w-3xl p-6"><Loading label="Loading" /></main>}>
       <Ask />
     </Suspense>
   );
@@ -69,6 +75,7 @@ function Ask() {
   const [routeOverride, setRouteOverride] = useState<string | null>(null);
   const [sizeOverride, setSizeOverride] = useState<Size | null>(null);
   const [sending, setSending] = useState(false);
+  const [evidence, setEvidence] = useState<EvidenceTarget | null>(null);
 
   const outcome = useMemo(() => (routes && text.trim() ? routePrompt(text, routes) : null), [routes, text]);
   const route = routeOverride ? (routes?.find((r) => r.path === routeOverride) ?? null) : outcome?.ok ? outcome.choice.route : null;
@@ -157,29 +164,53 @@ function Ask() {
       compact={Boolean(thread || recordedRun)}
     />
   );
-
-  return (
-    <main className="page ask-page">
-      <header className="ask-head">
-        <h1><MessageSquareText size={20} aria-hidden="true" /> Ask Amber</h1>
-        {(thread || recordedRun) && (
-          <Link href="/" className="btn btn-quiet"><Plus size={15} aria-hidden="true" /> New thread</Link>
-        )}
-      </header>
-
-      {composer}
+  const routeNotes = (
+    <>
       {noRoute && outcome && !outcome.ok && <RouteMiss reason={outcome.reason} unserved={outcome.unserved} routes={routes!} />}
       {outcome?.ok && !routeOverride && outcome.choice.unserved.length > 0 && (
-        <p className="note ask-aside">Your words also point at {outcome.choice.unserved.join(", ").replace(/_/g, " ")}, which this API does not serve.</p>
+        <p className="px-1 text-xs text-muted-foreground">Your words also mention {outcome.choice.unserved.join(", ").replace(/_/g, " ")}, which this API does not run.</p>
       )}
+    </>
+  );
 
-      {thread ? (
-        <ThreadView thread={thread} onContinue={() => void send({ recall: thread })} sending={sending} />
-      ) : recordedRun ? (
-        <RecordedView runId={recordedRun} />
-      ) : (
+  if (!thread && !recordedRun) {
+    return (
+      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-8 px-4 pt-[12vh] pb-12">
+        <div className="flex flex-col gap-2">
+          <h1 className="text-2xl font-semibold tracking-tight">What should Amber look at?</h1>
+          <p className="text-sm text-muted-foreground">
+            Describe what you need for this package and attach the documents it should read. The specialists do the work below your
+            request, and anything that needs your decision stops and asks.
+          </p>
+        </div>
+        <div className="flex flex-col gap-3">
+          {composer}
+          {routeNotes}
+        </div>
         <Home threads={threads} onPick={setText} onForget={remove} routes={routes} />
-      )}
+      </main>
+    );
+  }
+
+  return (
+    <main className="flex h-[calc(100svh-3rem)] min-h-0 flex-none overflow-hidden">
+      <div className="flex min-w-0 flex-1 flex-col">
+        <Conversation className="min-h-0 flex-1">
+          <ConversationContent className="mx-auto w-full max-w-3xl gap-6 px-4 py-6">
+            {thread ? (
+              <ThreadView thread={thread} onContinue={() => void send({ recall: thread })} sending={sending} onOpenEvidence={setEvidence} />
+            ) : (
+              <RecordedView runId={recordedRun!} onOpenEvidence={setEvidence} />
+            )}
+          </ConversationContent>
+          <ConversationScrollButton />
+        </Conversation>
+        <div className="mx-auto flex w-full max-w-3xl flex-col gap-2 px-4 pb-4">
+          {composer}
+          {routeNotes}
+        </div>
+      </div>
+      {evidence && <EvidencePane target={evidence} onClose={() => setEvidence(null)} />}
     </main>
   );
 }
@@ -187,16 +218,16 @@ function Ask() {
 function RouteMiss({ reason, unserved, routes }: { reason: string; unserved: string[]; routes: ServedRoute[] }) {
   const can = routable(routes);
   return (
-    <div className="route-miss" role="status">
+    <div className="route-miss rounded-lg border bg-card p-3 text-sm" role="status">
       <p>
         {reason === "not-served"
-          ? <>Your words point at {unserved.join(", ").replace(/_/g, " ")}, which this API does not serve.</>
-          : <>The stand-in router found no route for these words.</>}{" "}
-        It can route these on this API; pick one in the route list or use its words:
+          ? <>Your words point at {unserved.join(", ").replace(/_/g, " ")}, which this API does not run.</>
+          : <>Amber could not tell which specialists to use for that.</>}{" "}
+        It can route these here; pick one in the route menu or use its words:
       </p>
-      <ul>
+      <ul className="mt-2 flex flex-col gap-1 text-muted-foreground">
         {can.map(({ intent, route }) => (
-          <li key={intent.target}><strong>{intent.label}</strong> <span className="mono">{route.name}</span></li>
+          <li key={intent.target}><span className="text-foreground">{intent.label}</span> · {routeTitle(route)}</li>
         ))}
       </ul>
     </div>
@@ -213,7 +244,15 @@ function RunProbe({ runId, requestId, onMatch }: { runId: string; requestId: str
   return null;
 }
 
-function ThreadView({ thread, onContinue, sending }: { thread: Thread; onContinue: () => void; sending: boolean }) {
+function AmberMark() {
+  return (
+    <span aria-hidden="true" className="grid size-6 shrink-0 place-items-center rounded-md bg-primary text-xs font-bold text-primary-foreground">A</span>
+  );
+}
+
+function ThreadView({ thread, onContinue, sending, onOpenEvidence }: {
+  thread: Thread; onContinue: () => void; sending: boolean; onOpenEvidence: (t: EvidenceTarget) => void;
+}) {
   const addRun = useThreads((s) => s.addRun);
   const update = useThreads((s) => s.update);
   const remember = useEventStore((s) => s.remember);
@@ -223,30 +262,29 @@ function ThreadView({ thread, onContinue, sending }: { thread: Thread; onContinu
     ? (index.data?.runs ?? []).map((r) => r.run_id).filter((id) => !thread.before.includes(id) && !thread.runIds.includes(id))
     : [];
   const onMatch = useMemo(() => (runId: string) => { addRun(thread.id, runId); remember(runId); }, [addRun, remember, thread.id]);
-  const docTitles = thread.documentIds;
   return (
-    <div className="thread">
+    <>
       {candidates.map((id) => <RunProbe key={id} runId={id} requestId={thread.requestId} onMatch={onMatch} />)}
-      <article className="msg-you" aria-label="Your request">
-        <p className="msg-text">{thread.prompt}</p>
-        <div className="msg-meta">
-          {docTitles.map((d) => <span key={d} className="doc-chip doc-chip-static mono">{d}</span>)}
-          <span>{new Date(thread.createdAt).toLocaleString()}</span>
-          <span className="mono">{thread.requestId}</span>
+      <Message from="user" role="article" aria-label="Your request">
+        <MessageContent>
+          <p className="whitespace-pre-wrap">{thread.prompt}</p>
+        </MessageContent>
+        <div className="ml-auto flex flex-wrap justify-end gap-1.5 text-xs text-muted-foreground">
+          {thread.documentIds.map((d) => (
+            <span key={d} className="inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5"><FileText className="size-3" aria-hidden="true" /><span className="font-mono">{d}</span></span>
+          ))}
+          <span className="py-0.5">{new Date(thread.createdAt).toLocaleString()}</span>
         </div>
-      </article>
+      </Message>
 
-      <article className="msg-amber" aria-label="Amber's response">
-        <header className="amber-head">
-          <span className="amber-mark" aria-hidden="true">A</span>
-          <strong>Amber</strong>
-          <span className="routed">
-            <CornerDownRight size={13} aria-hidden="true" />
-            routed by the console stand-in to <span className="mono">POST /v1{thread.path}</span> · {thread.size}
-          </span>
-        </header>
+      <Message from="assistant" role="article" aria-label="Amber's response" className="max-w-full">
+        <div className="flex items-center gap-2 text-sm">
+          <AmberMark />
+          <span className="font-medium">Amber</span>
+          <span className="text-xs text-muted-foreground">sent to {routeTitle({ kind: thread.path.startsWith("/suite/") ? "suite" : "tool", path: thread.path, specialist: thread.path.split("/")[1] ?? null, name: thread.routeName, summary: null })} · {thread.size}</span>
+        </div>
         {thread.runIds.length === 0 && inFlight && (
-          <p className="waiting"><span className="live-dot" aria-hidden="true" /> Calling <span className="mono">{thread.routeName}</span>; the run appears here as soon as the coordinator records it.</p>
+          <Shimmer className="text-sm">Starting the specialists. Their work shows here as soon as it is recorded.</Shimmer>
         )}
         {thread.state === "failed" && thread.runIds.length === 0 && <ErrorNotice error={thread.error} />}
         {thread.runIds.map((id, i) => (
@@ -260,30 +298,29 @@ function ThreadView({ thread, onContinue, sending }: { thread: Thread; onContinu
             continuing={sending || inFlight}
             requestId={thread.requestId}
             continued={i > 0}
+            onOpenEvidence={onOpenEvidence}
           />
         ))}
         {thread.state === "failed" && thread.runIds.length > 0 && <ErrorNotice error={thread.error} />}
-      </article>
-    </div>
+      </Message>
+    </>
   );
 }
 
-function RecordedView({ runId }: { runId: string }) {
+function RecordedView({ runId, onOpenEvidence }: { runId: string; onOpenEvidence: (t: EvidenceTarget) => void }) {
   const [verdicts, setVerdicts] = useState<Record<string, "released" | "denied">>({});
   return (
-    <div className="thread">
-      <article className="msg-you" data-recorded="true" aria-label="Request">
-        <p className="msg-text note">No prompt on this desk: this run was started outside Ask Amber. Its recorded work is shown as it happened.</p>
-      </article>
-      <article className="msg-amber" aria-label="Amber's response">
-        <header className="amber-head">
-          <span className="amber-mark" aria-hidden="true">A</span>
-          <strong>Amber</strong>
-          <span className="routed">recorded run</span>
-        </header>
-        <RunTurn runId={runId} resultIds={[]} verdicts={verdicts} onVerdict={(h, v) => setVerdicts((x) => ({ ...x, [h]: v }))} />
-      </article>
-    </div>
+    <>
+      <Message from="user" role="article" aria-label="Request">
+        <MessageContent>
+          <p className="text-muted-foreground">This run was started outside this chat, so there is no request text. Its recorded work is shown as it happened.</p>
+        </MessageContent>
+      </Message>
+      <Message from="assistant" role="article" aria-label="Amber's response" className="max-w-full">
+        <div className="flex items-center gap-2 text-sm"><AmberMark /><span className="font-medium">Amber</span><span className="text-xs text-muted-foreground">recorded run</span></div>
+        <RunTurn runId={runId} resultIds={[]} verdicts={verdicts} onVerdict={(h, v) => setVerdicts((x) => ({ ...x, [h]: v }))} onOpenEvidence={onOpenEvidence} />
+      </Message>
+    </>
   );
 }
 
@@ -295,63 +332,64 @@ function Home({ threads, onPick, onForget, routes }: {
   const stateOf = new Map(lastRuns.map((id, i) => [id, states[i]?.data]));
   const index = useRunIndex();
   const mine = new Set(threads.flatMap((t) => t.runIds));
-  const others = (index.data?.runs ?? []).map((r) => r.run_id).filter((id) => !mine.has(id)).reverse().slice(0, 8);
+  const others = (index.data?.runs ?? []).map((r) => r.run_id).filter((id) => !mine.has(id)).reverse().slice(0, 6);
+  const recent = [...threads].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 5);
   return (
-    <div className="ask-home">
-      <section aria-labelledby="try-h" className="ask-try">
-        <h2 id="try-h">Try</h2>
-        <ul>
+    <div className="flex flex-col gap-8">
+      <section aria-label="Suggested requests" className="flex flex-col gap-2">
+        <Suggestions className="w-full flex-wrap">
           {SUGGESTIONS.map((s) => {
             const o = routes ? routePrompt(s, routes) : null;
             return (
-              <li key={s}>
-                <button type="button" onClick={() => { onPick(s); document.getElementById("ask-input")?.focus(); }}>
-                  <span className="try-text">{s}</span>
-                  <span className="try-route">{o === null ? "…" : o.ok ? <>{routeTitle(o.choice.route)} · {o.choice.size}</> : "not routable on this API"}</span>
-                </button>
-              </li>
+              <Suggestion
+                key={s}
+                suggestion={s}
+                disabled={o !== null && !o.ok}
+                title={o === null ? undefined : o.ok ? `${routeTitle(o.choice.route)} · ${o.choice.size}` : "Not available on this API"}
+                onClick={(v) => { onPick(v); document.getElementById("ask-input")?.focus(); }}
+                className="h-auto max-w-full py-1.5 font-normal whitespace-normal text-left"
+              />
             );
           })}
-        </ul>
+        </Suggestions>
       </section>
 
-      <section aria-labelledby="threads-h" className="ask-history">
-        <h2 id="threads-h">Threads</h2>
-        {threads.length === 0 ? (
-          <p className="note">No threads on this desk yet. Each request you send starts one; it keeps the prompt, the route and the runs it started.</p>
-        ) : (
-          <ul className="history">
-            {threads.map((t) => {
+      {recent.length > 0 && (
+        <section aria-labelledby="threads-h" className="flex flex-col gap-2">
+          <h2 id="threads-h" className="text-sm font-medium text-muted-foreground">Recent</h2>
+          <ul className="history flex flex-col divide-y rounded-lg border">
+            {recent.map((t) => {
               const last = t.runIds[t.runIds.length - 1];
               const st = last ? stateOf.get(last) : undefined;
               return (
-                <li key={t.id}>
-                  <Link href={`/?t=${t.id}`} className="history-link">
-                    <span className="history-prompt">{t.prompt}</span>
-                    <span className="history-meta">
-                      <span className="mono">{t.routeName}</span> · {t.size} · {t.runIds.length} run{t.runIds.length === 1 ? "" : "s"} · {new Date(t.createdAt).toLocaleString()}
+                <li key={t.id} className="flex items-center gap-3 px-3 py-2.5">
+                  <Link href={`/?t=${t.id}`} className="min-w-0 flex-1">
+                    <span className="block truncate text-sm">{t.prompt}</span>
+                    <span className="block truncate text-xs text-muted-foreground">
+                      {routeTitle({ kind: t.path.startsWith("/suite/") ? "suite" : "tool", path: t.path, specialist: t.path.split("/")[1] ?? null, name: t.routeName, summary: null })} · {new Date(t.createdAt).toLocaleString()}
                     </span>
                   </Link>
                   {st ? <StatusChip status={st.paused ? "paused" : st.status} /> : <StatusChip status={t.state === "failed" ? "error" : "pending"} label={t.state === "failed" ? "failed" : t.state} />}
-                  <button type="button" className="trace-toggle" onClick={() => onForget(t.id)} aria-label={`Remove thread "${t.prompt.slice(0, 40)}" from this desk`}>
-                    <Trash2 size={14} aria-hidden="true" />
-                  </button>
+                  <Button variant="ghost" size="icon" className="size-7" onClick={() => onForget(t.id)} aria-label={`Remove "${t.prompt.slice(0, 40)}" from this desk`}>
+                    <Trash2 className="size-4" aria-hidden="true" />
+                  </Button>
                 </li>
               );
             })}
           </ul>
-        )}
-        {others.length > 0 && (
-          <>
-            <h3 className="ask-sub">Recorded on this API</h3>
-            <ul className="history history-runs">
-              {others.map((id) => (
-                <li key={id}><Link href={`/?run=${encodeURIComponent(id)}`} className="mono">{id}</Link></li>
-              ))}
-            </ul>
-          </>
-        )}
-      </section>
+        </section>
+      )}
+
+      {others.length > 0 && (
+        <section aria-labelledby="recorded-h" className="flex flex-col gap-2">
+          <h2 id="recorded-h" className="flex items-center gap-1.5 text-sm font-medium text-muted-foreground"><History className="size-4" aria-hidden="true" /> Runs recorded on this server</h2>
+          <ul className="history history-runs flex flex-wrap gap-2">
+            {others.map((id) => (
+              <li key={id}><Link href={`/?run=${encodeURIComponent(id)}`} className="inline-flex rounded-md border px-2 py-1 font-mono text-xs text-muted-foreground hover:bg-accent hover:text-foreground">{id}</Link></li>
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }

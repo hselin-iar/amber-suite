@@ -1,12 +1,13 @@
 "use client";
 /**
- * Amber's working, as a chat response: one block per plan node (a specialist's tool call) with
- * the steps, tool calls, model calls, verifier checks, findings and handoffs it recorded, in seq
- * order. Every row is a recorded event and links to it in the trace. Formatting only.
+ * Amber's plan as the specialists work it (AI Elements Plan + Task): one task per plan node (a
+ * specialist's tool call) that ticks off as the coordinator records it, and inside each task the
+ * steps, tool calls, model calls, verifier checks, findings and handoffs it recorded, in order.
+ * Every row is a recorded event and links to it in the trace. Formatting only.
  */
 import {
   ArrowRightLeft,
-  ChevronRight,
+  ChevronDown,
   Cpu,
   Diamond,
   FileSearch,
@@ -19,12 +20,14 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { Plan, PlanContent, PlanDescription, PlanHeader, PlanTitle, PlanTrigger } from "@/components/ai-elements/plan";
+import { Task, TaskContent, TaskItem, TaskTrigger } from "@/components/ai-elements/task";
 import type { RunEvent } from "@/contract";
 import { traceHref } from "@/lib/links";
 import type { RunState } from "@/lib/reducer";
 import { specialistLabel, specialistPaint, toolShort } from "@/lib/specialists";
 import { describe } from "../TraceTimeline";
-import { StatusChip } from "../StatusChip";
+import { StatusIcon, statusTone } from "../StatusChip";
 
 type P = Record<string, unknown>;
 
@@ -77,9 +80,12 @@ function Checks({ e }: { e: RunEvent }) {
   const checks = Object.entries(((e.payload as P).checks ?? {}) as Record<string, string>);
   if (checks.length === 0) return null;
   return (
-    <span className="vchips" aria-label="Verifier checks">
+    <span className="ml-1 inline-flex flex-wrap gap-1 align-middle" aria-label="Verifier checks">
       {checks.map(([k, v]) => (
-        <span key={k} className="vchip" data-out={v}>{k}<span className="sr-only"> {v}</span></span>
+        <span key={k} data-out={v} className="vchip inline-flex h-5 items-center rounded-full px-1.5 font-mono text-[11px]"
+          style={{ background: `var(--${v === "pass" ? "ok" : v === "fail" ? "bad" : "quiet"}-soft)`, color: `var(--${v === "pass" ? "ok" : v === "fail" ? "bad" : "quiet"})` }}>
+          {k}<span className="sr-only"> {v}</span>
+        </span>
       ))}
     </span>
   );
@@ -129,69 +135,99 @@ export function nodeBlocks(events: readonly RunEvent[], state: RunState): NodeBl
   });
 }
 
-function NodeBlock({ runId, b }: { runId: string; b: NodeBlockData }) {
-  // open once anything is recorded; the handler's own toggle wins afterwards
+const DONE = new Set(["complete", "partial", "abstained", "needs_human", "blocked", "error"]);
+
+function NodeTask({ runId, b }: { runId: string; b: NodeBlockData }) {
+  // open while it runs; the handler's own toggle wins afterwards
   const [toggled, setToggled] = useState<boolean | null>(null);
-  const open = toggled ?? b.status !== "planned";
+  const open = toggled ?? b.status === "running";
   const [all, setAll] = useState(false);
   const every = b.events.filter((e) => SHOWN[e.kind] && !(e.kind === "step.finished" && isNodeStep(e)));
   const rows = all ? every : every.slice(-ROWS);
   const t0 = b.events[0]?.ts;
   const parts = [
-    `${b.counts.steps} step${b.counts.steps === 1 ? "" : "s"}`,
-    `${b.counts.tools} tool call${b.counts.tools === 1 ? "" : "s"}`,
-    b.counts.models > 0 ? `${b.counts.models} model call${b.counts.models === 1 ? "" : "s"}` : "no model call",
+    b.counts.steps > 0 ? `${b.counts.steps} step${b.counts.steps === 1 ? "" : "s"}` : null,
+    b.counts.tools > 0 ? `${b.counts.tools} tool call${b.counts.tools === 1 ? "" : "s"}` : null,
+    b.counts.models > 0 ? `${b.counts.models} model call${b.counts.models === 1 ? "" : "s"}` : null,
     b.counts.findings > 0 ? `${b.counts.findings} finding${b.counts.findings === 1 ? "" : "s"}` : null,
+    b.ms > 0 ? fmtMs(b.ms) : null,
   ].filter(Boolean);
+  const tone = statusTone(b.status);
   return (
     <li className="wl-node" data-paint={specialistPaint(b.specialist)} data-status={b.status}>
-      <button type="button" className="wl-head" aria-expanded={open} onClick={() => setToggled(!open)}>
-        <ChevronRight size={14} aria-hidden="true" className="wl-caret" />
-        <i className="wl-line" aria-hidden="true" />
-        <span className="wl-name">{specialistLabel(b.specialist)}</span>
-        {b.tool && <span className="wl-tool mono">{toolShort(b.tool)}</span>}
-        <StatusChip status={b.status} />
-        <span className="wl-meta">{parts.join(" · ")}{b.ms > 0 ? ` · ${fmtMs(b.ms)}` : ""}</span>
-      </button>
-      {open && (
-        rows.length === 0 ? (
-          <p className="wl-empty note">{b.status === "planned" ? "Planned; nothing recorded yet." : "No step recorded yet."}</p>
-        ) : (
-          <>
-          {every.length > rows.length && (
-            <button type="button" className="wl-more" onClick={() => setAll(true)}>
-              Show {every.length - rows.length} earlier event{every.length - rows.length === 1 ? "" : "s"}
-            </button>
+      <Task open={open} onOpenChange={setToggled}>
+        <TaskTrigger title={specialistLabel(b.specialist)}>
+          <button type="button" aria-expanded={open} className="group flex w-full items-center gap-2.5 rounded-md py-1 text-left text-sm hover:text-foreground">
+            <StatusIcon
+              status={b.status}
+              aria-hidden="true"
+              className={`size-4 shrink-0 ${b.status === "running" ? "animate-spin" : ""}`}
+              style={{ color: `var(--${tone === "stale" ? "warn" : tone})` }}
+            />
+            <span className="font-medium">{specialistLabel(b.specialist)}</span>
+            <span aria-hidden="true" className="size-1.5 rounded-full" style={{ background: `var(--paint-${specialistPaint(b.specialist)})` }} />
+            {b.tool && <span className="hidden truncate text-xs text-muted-foreground sm:inline">{toolShort(b.tool).replace(/_/g, " ")}</span>}
+            <span className="sr-only">{b.status}</span>
+            <span className="ml-auto truncate text-xs text-muted-foreground">{parts.join(" · ")}</span>
+            <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" aria-hidden="true" />
+          </button>
+        </TaskTrigger>
+        <TaskContent>
+          {rows.length === 0 ? (
+            <TaskItem>{b.status === "planned" ? "Waiting to start." : "Nothing recorded yet."}</TaskItem>
+          ) : (
+            <>
+              {every.length > rows.length && (
+                <button type="button" className="wl-more text-xs text-muted-foreground underline-offset-2 hover:underline" onClick={() => setAll(true)}>
+                  Show {every.length - rows.length} earlier event{every.length - rows.length === 1 ? "" : "s"}
+                </button>
+              )}
+              <ol className="wl-rows flex flex-col gap-1.5">
+                {rows.map((e) => {
+                  const [Icon, word] = SHOWN[e.kind]!;
+                  return (
+                    <li key={e.seq} className="wl-row" data-kind={e.kind}>
+                      <TaskItem className="grid grid-cols-[3.5rem_1rem_minmax(0,1fr)] items-baseline gap-2">
+                        <span className="font-mono text-[11px] tabular-nums" title={e.ts}>+{fmtMs(span(t0, e.ts))}</span>
+                        <Icon className="size-3.5 self-center" aria-hidden="true" />
+                        <span className="min-w-0">
+                          <span className="sr-only">{word}: </span>
+                          <Link href={traceHref(runId, { step: e.seq })} className="text-foreground/90 hover:underline">{rowText(e)}</Link>
+                          {e.kind === "verifier.result" && <Checks e={e} />}
+                        </span>
+                      </TaskItem>
+                    </li>
+                  );
+                })}
+              </ol>
+            </>
           )}
-          <ol className="wl-rows">
-            {rows.map((e) => {
-              const [Icon, word] = SHOWN[e.kind]!;
-              return (
-                <li key={e.seq} className="wl-row" data-kind={e.kind}>
-                  <span className="wl-t mono" title={e.ts}>+{fmtMs(span(t0, e.ts))}</span>
-                  <Icon size={13} aria-hidden="true" className="wl-icon" />
-                  <span className="wl-kind">{word}</span>
-                  <Link href={traceHref(runId, { step: e.seq })} className="wl-text">
-                    {rowText(e)}
-                  </Link>
-                  {e.kind === "verifier.result" && <Checks e={e} />}
-                </li>
-              );
-            })}
-          </ol>
-          </>
-        )
-      )}
+        </TaskContent>
+      </Task>
     </li>
   );
 }
 
-export function WorkLog({ runId, events, state }: { runId: string; events: readonly RunEvent[]; state: RunState }) {
+export function WorkLog({ runId, events, state, live }: { runId: string; events: readonly RunEvent[]; state: RunState; live?: boolean }) {
   const blocks = nodeBlocks(events, state);
-  if (blocks.length === 0) return <p className="note">No plan recorded yet.</p>;
+  if (blocks.length === 0) return <p className="text-sm text-muted-foreground">No plan recorded yet.</p>;
+  const done = blocks.filter((b) => DONE.has(b.status)).length;
+  const title = live ? "Working through the plan" : "Plan";
+  const description = `${done} of ${blocks.length} specialist task${blocks.length === 1 ? "" : "s"} finished`;
   return (
-    <ol className="worklog" aria-label="Specialist work">
-      {blocks.map((b) => <NodeBlock key={b.nodeId} runId={runId} b={b} />)}
-    </ol>
+    <Plan defaultOpen isStreaming={Boolean(live)} className="gap-3 py-4">
+      <PlanHeader className="px-4">
+        <div>
+          <PlanTitle className="text-sm">{title}</PlanTitle>
+          <PlanDescription className="text-xs">{description}</PlanDescription>
+        </div>
+        <PlanTrigger aria-label="Show or hide the plan" />
+      </PlanHeader>
+      <PlanContent className="px-4">
+        <ol className="worklog flex flex-col gap-1" aria-label="Specialist work">
+          {blocks.map((b) => <NodeTask key={b.nodeId} runId={runId} b={b} />)}
+        </ol>
+      </PlanContent>
+    </Plan>
   );
 }
