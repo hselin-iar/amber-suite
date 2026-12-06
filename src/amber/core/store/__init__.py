@@ -5,6 +5,11 @@ sweep and starts the single writer. Company write methods are deliberately not e
 (`repos/company_write.py`; import-linter contract `company-write-access`).
 """
 
+from amber.core.store.adapters import (
+    StoreBlobStore,
+    StoreDocumentRepoPort,
+    StoreSnapshotRegistrySource,
+)
 from amber.core.store.engine import Store, WriteOp, sqlite_url
 from amber.core.store.errors import AppendOnlyViolation, SchemaInvalid, ScopeViolation, StoreError
 from amber.core.store.ledger import AlreadyDone, Claimed, InFlight, Ledger, StepKey
@@ -82,7 +87,10 @@ __all__ = [
     "Staleness",
     "StepKey",
     "Store",
+    "StoreBlobStore",
+    "StoreDocumentRepoPort",
     "StoreError",
+    "StoreSnapshotRegistrySource",
     "TraceBlobRepo",
     "WriteOp",
     "migrate",

@@ -1,0 +1,111 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "amount": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Amount"
+    },
+    "baseline_line_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Baseline Line Id"
+    },
+    "bidder_id": {
+      "title": "Bidder Id",
+      "type": "string"
+    },
+    "currency": {
+      "anyOf": [
+        {
+          "pattern": "^[A-Z]{3}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Currency"
+    },
+    "evidence_ids": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Evidence Ids",
+      "type": "array"
+    },
+    "is_stated_total": {
+      "default": false,
+      "title": "Is Stated Total",
+      "type": "boolean"
+    },
+    "kind": {
+      "enum": [
+        "price_line",
+        "lump_sum",
+        "alternate",
+        "allowance",
+        "unit_rate",
+        "adder",
+        "deduct"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "quantity": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Quantity"
+    },
+    "unit": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Unit"
+    },
+    "version_tag": {
+      "default": "v1",
+      "title": "Version Tag",
+      "type": "string"
+    }
+  },
+  "required": [
+    "bidder_id",
+    "kind",
+    "evidence_ids"
+  ],
+  "title": "RecordBidLineArgs",
+  "type": "object"
+}

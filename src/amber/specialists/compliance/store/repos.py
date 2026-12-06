@@ -205,6 +205,21 @@ class RequirementRepo:
             )
         return [RequirementRecord.model_validate(row["record"]) for row in rows]
 
+    def finding_ids_for_set(
+        self, guard: ScopeGuard, scope_id: str, requirement_set_id: str
+    ) -> dict[str, str]:
+        guard.check(scope_id)
+        t = self._table
+        with self._store.read() as conn:
+            rows = conn.execute(
+                select(t.c.requirement_id, t.c.finding_id).where(
+                    t.c.scope_id == scope_id,
+                    t.c.requirement_set_id == requirement_set_id,
+                    t.c.finding_id.is_not(None),
+                )
+            ).all()
+        return {str(r[0]): str(r[1]) for r in rows if r[1] is not None}
+
 
 class ClaimRepo:
     """Scoped CRUD for `compliance_claim`."""

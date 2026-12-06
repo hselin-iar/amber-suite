@@ -13,11 +13,14 @@ from typing import Any
 import httpx
 import pytest
 
+from amber.core.contract.evidence import FetchReceipt
 from amber.core.fetch.fetch_http import HostPacer, HttpFetch
 from amber.core.fetch.fetch_snapshot import load_snapshot_manifest
 from amber.core.fetch.gateway import FetchGateway, FetchRefused, FetchTarget
 from amber.core.fetch.terms import ChannelSource, SourcePolicy
+from amber.core.store.repos import EgressRow
 from amber.deployment import EgressBlocked
+from amber.deployment.audit import RunWindow, join_receipts
 from tests.fakes.fake_fetch_gateway import register_web
 from tests.fakes.fake_fetch_receipt_repo import FakeFetchReceiptRepo
 from tests.integration.deployment.dp_seam import Recorder, SeamRig, build, fetch_context
@@ -114,6 +117,46 @@ async def test_cloud_declared_fetch_commits_one_allow_row(tmp_path: Path) -> Non
     )
     assert (row["request_id"], row["run_id"]) == ("req-1", "run-1")
     assert rig.writer.verify_chain(0, 1).ok
+
+
+@pytest.mark.asyncio
+async def test_cloud_fetch_row_joins_its_receipt_in_audit_run(tmp_path: Path) -> None:
+    """The row a real `HttpFetch` committed joins a FetchReceipt by URL host inside the run
+    window (DOC3 §P.3.6 step 3; there is no shared request/payload key to join on)."""
+    rig = build(
+        tmp_path, "cloud", manifests={"product_discovery": [FETCH_ENTRY]}, allowlist=[MAKER]
+    )
+    await _http(rig, Recorder()).get(URL, "fetch.page")
+    [line] = rig.rows()
+    values: dict[str, Any] = {**line, "ts": datetime.fromisoformat(line["ts"])}
+    row = EgressRow(**values)
+    window = RunWindow(
+        run_ids=frozenset({"run-1"}),
+        events=(),
+        rows=(row,),
+        unattributed_sockets=(),
+        segment=(row,),
+        history=(),
+        first_seq=1,
+        last_seq=1,
+        first_ts=row.ts,
+        last_ts=row.ts,
+    )
+    receipt = FetchReceipt(
+        receipt_id="FR-SYN-1",
+        url=URL,
+        final_url=URL,
+        http_status=200,
+        fetched_at=row.ts,
+        content_hash="sha256:" + "2" * 64,
+        warc_record_id=None,
+        provider="http",
+        terms_decision="allowed",
+        liveness_checked_at=None,
+    )
+    joined = join_receipts(window, [receipt])
+    assert (joined.matched, joined.extra, joined.ambiguous) == (1, (), ())
+    assert join_receipts(window, []).extra == (("receipt:seq-1", 1, 1),)
 
 
 @pytest.mark.asyncio

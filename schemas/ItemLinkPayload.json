@@ -1,0 +1,106 @@
+{
+  "$defs": {
+    "ChainStage": {
+      "enum": [
+        "SUBMITTAL_PREP",
+        "SUBMITTAL_REVIEW",
+        "APPROVAL",
+        "RELEASE_PO",
+        "FABRICATION",
+        "FAT",
+        "SHIP",
+        "DELIVER",
+        "RECEIVE_INSPECT",
+        "SET"
+      ],
+      "title": "ChainStage",
+      "type": "string"
+    },
+    "LinkBasis": {
+      "enum": [
+        "caller_supplied",
+        "activity_code_match",
+        "spec_section_match",
+        "submittal_register_ref",
+        "wbs_and_name",
+        "activity_note_ref",
+        "logic_neighbour",
+        "name_similarity_only",
+        "model_inference"
+      ],
+      "title": "LinkBasis",
+      "type": "string"
+    },
+    "LinkStatus": {
+      "enum": [
+        "proposed",
+        "confirmed_by_caller",
+        "confirmed_by_human"
+      ],
+      "title": "LinkStatus",
+      "type": "string"
+    }
+  },
+  "properties": {
+    "activity_ref": {
+      "title": "Activity Ref",
+      "type": "string"
+    },
+    "agreement": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Agreement"
+    },
+    "alternate_activity_refs": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Alternate Activity Refs",
+      "type": "array"
+    },
+    "chain_stage": {
+      "$ref": "#/$defs/ChainStage"
+    },
+    "decision_ref": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Decision Ref"
+    },
+    "item_id": {
+      "title": "Item Id",
+      "type": "string"
+    },
+    "link_basis": {
+      "$ref": "#/$defs/LinkBasis"
+    },
+    "link_status": {
+      "$ref": "#/$defs/LinkStatus"
+    }
+  },
+  "required": [
+    "item_id",
+    "activity_ref",
+    "chain_stage",
+    "link_basis",
+    "link_status"
+  ],
+  "title": "ItemLinkPayload",
+  "type": "object"
+}

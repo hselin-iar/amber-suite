@@ -1,0 +1,53 @@
+{
+  "properties": {
+    "compared_count": {
+      "title": "Compared Count",
+      "type": "integer"
+    },
+    "computation_id": {
+      "title": "Computation Id",
+      "type": "string"
+    },
+    "max_abs_diff_working_days": {
+      "title": "Max Abs Diff Working Days",
+      "type": "integer"
+    },
+    "mismatched_activity_refs": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 20,
+      "title": "Mismatched Activity Refs",
+      "type": "array"
+    },
+    "reference": {
+      "enum": [
+        "mpxj_primavera",
+        "mpxj_microsoft",
+        "file_dates"
+      ],
+      "title": "Reference",
+      "type": "string"
+    },
+    "reference_computation_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Reference Computation Id"
+    }
+  },
+  "required": [
+    "max_abs_diff_working_days",
+    "reference",
+    "computation_id",
+    "compared_count"
+  ],
+  "title": "CpmCrossCheckPayload",
+  "type": "object"
+}

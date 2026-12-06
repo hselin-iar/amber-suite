@@ -56,7 +56,11 @@ def test_rulepack_values_and_placeholders() -> None:
     assert pack["limits.blocked_per_run"] == 5
     assert pack["limits.new_destination_history_days"] == 7
     assert pack["limits.private_repairs"] == 1
-    assert pack.placeholders() == ["limits.instruction_patterns"]
+    assert pack.placeholders() == [
+        "limits.control_wait_s",
+        "limits.instruction_patterns",
+        "parity.min_repeats",
+    ]
     assert pack.hash.startswith("sha256:")
 
 

@@ -199,6 +199,7 @@ def make_gateway(
     guard: StubEgressGuard | None = None,
     health: Callable[[ModelEntry], bool] | None = None,
     transport: httpx.AsyncBaseTransport | None = None,
+    on_use: Callable[[str, ModelEntry], None] | None = None,
 ) -> tuple[LLMGateway, StubEgressGuard]:
     guard = guard or StubEgressGuard()
     factory = stub_http_client_factory(guard, transport or _async(routed(server, checker)))
@@ -210,6 +211,7 @@ def make_gateway(
         environ=ENV,
         clock=fixed_clock(),
         new_id=counter_ids(),
+        on_use=on_use,
     )
     return gateway, guard
 

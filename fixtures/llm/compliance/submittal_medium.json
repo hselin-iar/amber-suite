@@ -2768,7 +2768,7 @@
               "role": "system"
             },
             {
-              "content": "{\"document_ids\":[\"DOC-LZVFNE4MBVA4OSHKDDKXJWESIQ\",\"DOC-ZQJQF2FGK5MDA3NM5SKX66AE2H\"],\"phase\":\"claims\",\"task\":{\"equipment_class\":\"generator_diesel\",\"offered_items\":[{\"item_id\":\"IT-1\"}],\"spec_document_ids\":[\"DOC-ZQJQF2FGK5MDA3NM5SKX66AE2H\"],\"spec_sections\":[\"26 32 15\"],\"submittal_document_ids\":[\"DOC-LZVFNE4MBVA4OSHKDDKXJWESIQ\"],\"submittal_id\":\"SUB-SYN-1\",\"submittal_revision\":\"R0\"},\"tool\":\"compliance.check_submittal\",\"unit_id\":\"run\"}",
+              "content": "{\"document_ids\":[\"DOC-LZVFNE4MBVA4OSHKDDKXJWESIQ\",\"DOC-ZQJQF2FGK5MDA3NM5SKX66AE2H\"],\"phase\":\"claims\",\"task\":{\"equipment_class\":\"generator_diesel\",\"offered_items\":[{\"item_id\":\"IT-1\"}],\"spec_document_ids\":[\"DOC-ZQJQF2FGK5MDA3NM5SKX66AE2H\"],\"spec_sections\":[\"26 32 15\"],\"submittal_document_ids\":[\"DOC-LZVFNE4MBVA4OSHKDDKXJWESIQ\"],\"submittal_id\":\"SUB-SYN-1\",\"submittal_revision\":\"R0\"},\"tool\":\"compliance.check_submittal\",\"unit_id\":\"DOC-LZVFNE4MBVA4OSHKDDKXJWESIQ\"}",
               "role": "user"
             }
           ],
@@ -3353,7 +3353,7 @@
               "role": "system"
             },
             {
-              "content": "{\"document_ids\":[\"DOC-LZVFNE4MBVA4OSHKDDKXJWESIQ\",\"DOC-ZQJQF2FGK5MDA3NM5SKX66AE2H\"],\"phase\":\"claims\",\"task\":{\"equipment_class\":\"generator_diesel\",\"offered_items\":[{\"item_id\":\"IT-1\"}],\"spec_document_ids\":[\"DOC-ZQJQF2FGK5MDA3NM5SKX66AE2H\"],\"spec_sections\":[\"26 32 15\"],\"submittal_document_ids\":[\"DOC-LZVFNE4MBVA4OSHKDDKXJWESIQ\"],\"submittal_id\":\"SUB-SYN-1\",\"submittal_revision\":\"R0\"},\"tool\":\"compliance.check_submittal\",\"unit_id\":\"run\"}",
+              "content": "{\"document_ids\":[\"DOC-LZVFNE4MBVA4OSHKDDKXJWESIQ\",\"DOC-ZQJQF2FGK5MDA3NM5SKX66AE2H\"],\"phase\":\"claims\",\"task\":{\"equipment_class\":\"generator_diesel\",\"offered_items\":[{\"item_id\":\"IT-1\"}],\"spec_document_ids\":[\"DOC-ZQJQF2FGK5MDA3NM5SKX66AE2H\"],\"spec_sections\":[\"26 32 15\"],\"submittal_document_ids\":[\"DOC-LZVFNE4MBVA4OSHKDDKXJWESIQ\"],\"submittal_id\":\"SUB-SYN-1\",\"submittal_revision\":\"R0\"},\"tool\":\"compliance.check_submittal\",\"unit_id\":\"DOC-LZVFNE4MBVA4OSHKDDKXJWESIQ\"}",
               "role": "user"
             },
             {
@@ -3957,7 +3957,7 @@
               "role": "system"
             },
             {
-              "content": "{\"document_ids\":[\"DOC-LZVFNE4MBVA4OSHKDDKXJWESIQ\",\"DOC-ZQJQF2FGK5MDA3NM5SKX66AE2H\"],\"phase\":\"claims\",\"task\":{\"equipment_class\":\"generator_diesel\",\"offered_items\":[{\"item_id\":\"IT-1\"}],\"spec_document_ids\":[\"DOC-ZQJQF2FGK5MDA3NM5SKX66AE2H\"],\"spec_sections\":[\"26 32 15\"],\"submittal_document_ids\":[\"DOC-LZVFNE4MBVA4OSHKDDKXJWESIQ\"],\"submittal_id\":\"SUB-SYN-1\",\"submittal_revision\":\"R0\"},\"tool\":\"compliance.check_submittal\",\"unit_id\":\"run\"}",
+              "content": "{\"document_ids\":[\"DOC-LZVFNE4MBVA4OSHKDDKXJWESIQ\",\"DOC-ZQJQF2FGK5MDA3NM5SKX66AE2H\"],\"phase\":\"claims\",\"task\":{\"equipment_class\":\"generator_diesel\",\"offered_items\":[{\"item_id\":\"IT-1\"}],\"spec_document_ids\":[\"DOC-ZQJQF2FGK5MDA3NM5SKX66AE2H\"],\"spec_sections\":[\"26 32 15\"],\"submittal_document_ids\":[\"DOC-LZVFNE4MBVA4OSHKDDKXJWESIQ\"],\"submittal_id\":\"SUB-SYN-1\",\"submittal_revision\":\"R0\"},\"tool\":\"compliance.check_submittal\",\"unit_id\":\"DOC-LZVFNE4MBVA4OSHKDDKXJWESIQ\"}",
               "role": "user"
             },
             {
@@ -4580,7 +4580,7 @@
               "role": "system"
             },
             {
-              "content": "{\"document_ids\":[\"DOC-LZVFNE4MBVA4OSHKDDKXJWESIQ\",\"DOC-ZQJQF2FGK5MDA3NM5SKX66AE2H\"],\"phase\":\"claims\",\"task\":{\"equipment_class\":\"generator_diesel\",\"offered_items\":[{\"item_id\":\"IT-1\"}],\"spec_document_ids\":[\"DOC-ZQJQF2FGK5MDA3NM5SKX66AE2H\"],\"spec_sections\":[\"26 32 15\"],\"submittal_document_ids\":[\"DOC-LZVFNE4MBVA4OSHKDDKXJWESIQ\"],\"submittal_id\":\"SUB-SYN-1\",\"submittal_revision\":\"R0\"},\"tool\":\"compliance.check_submittal\",\"unit_id\":\"run\"}",
+              "content": "{\"document_ids\":[\"DOC-LZVFNE4MBVA4OSHKDDKXJWESIQ\",\"DOC-ZQJQF2FGK5MDA3NM5SKX66AE2H\"],\"phase\":\"claims\",\"task\":{\"equipment_class\":\"generator_diesel\",\"offered_items\":[{\"item_id\":\"IT-1\"}],\"spec_document_ids\":[\"DOC-ZQJQF2FGK5MDA3NM5SKX66AE2H\"],\"spec_sections\":[\"26 32 15\"],\"submittal_document_ids\":[\"DOC-LZVFNE4MBVA4OSHKDDKXJWESIQ\"],\"submittal_id\":\"SUB-SYN-1\",\"submittal_revision\":\"R0\"},\"tool\":\"compliance.check_submittal\",\"unit_id\":\"DOC-LZVFNE4MBVA4OSHKDDKXJWESIQ\"}",
               "role": "user"
             },
             {

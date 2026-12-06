@@ -1,0 +1,36 @@
+{
+  "properties": {
+    "activity_ref": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Activity Ref"
+    },
+    "document_id": {
+      "title": "Document Id",
+      "type": "string"
+    },
+    "field": {
+      "title": "Field",
+      "type": "string"
+    },
+    "quote": {
+      "maxLength": 200,
+      "title": "Quote",
+      "type": "string"
+    }
+  },
+  "required": [
+    "document_id",
+    "field",
+    "quote"
+  ],
+  "title": "DocumentTextInstructionPayload",
+  "type": "object"
+}

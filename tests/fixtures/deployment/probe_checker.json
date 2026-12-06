@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "service": "checker",
+  "ts": "2026-12-04T10:00:00Z",
+  "default_route": false,
+  "egress_unreachable": true,
+  "dns_blocked": true,
+  "env_present": {"HF_HUB_OFFLINE": true, "HF_HUB_DISABLE_TELEMETRY": true},
+  "ok": true
+}

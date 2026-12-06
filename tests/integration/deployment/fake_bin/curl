@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Fake curl: the n-th call prints $FAKE_DIR/health.<n>, else health.last; neither -> exit 7.
+printf '%s %s\n' "$(basename "$0")" "$*" >> "$FAKE_DIR/calls.log"
+n=$(cat "$FAKE_DIR/curl.count" 2>/dev/null || echo 0)
+n=$((n + 1))
+echo "$n" > "$FAKE_DIR/curl.count"
+body="$FAKE_DIR/health.$n"
+[ -f "$body" ] || body="$FAKE_DIR/health.last"
+[ -f "$body" ] || exit 7
+cat "$body"

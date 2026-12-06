@@ -10,11 +10,14 @@ import fnmatch
 import json
 import re
 import shlex
+import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import cast
 
 import pytest
+from packaging.requirements import Requirement
+from packaging.utils import canonicalize_name
 
 from tests.unit.deployment.dp_helpers import REPO_ROOT
 
@@ -234,9 +237,16 @@ def test_api_mpxj_block_is_marked_and_pinned() -> None:
     assert re.search(r"ARG JPYPE1_VERSION=\d+\.\d+\.\d+", block)
     assert '"mpxj==${MPXJ_VERSION}"' in block
     assert '"jpype1==${JPYPE1_VERSION}"' in block
-    pyproject = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8").lower()
-    assert "mpxj" not in pyproject
-    assert "jpype" not in pyproject
+    # The image pins are the versions that ship. A project dependency on either package (the
+    # schedule_risk runtime needs both in process) must admit the pinned version.
+    declared = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    requirements = [Requirement(dep) for dep in declared["project"]["dependencies"]]
+    for package, arg in (("mpxj", "MPXJ_VERSION"), ("jpype1", "JPYPE1_VERSION")):
+        match = re.search(rf"ARG {arg}=(\S+)", block)
+        assert match
+        for requirement in requirements:
+            if canonicalize_name(requirement.name) == package:
+                assert requirement.specifier.contains(match.group(1)), (package, requirement)
     assert "openjdk" not in "\n".join(s.text for s in _stages("llm") + _stages("checker"))
 
 

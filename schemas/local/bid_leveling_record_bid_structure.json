@@ -1,0 +1,49 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "bidder_id": {
+      "title": "Bidder Id",
+      "type": "string"
+    },
+    "doc_kind": {
+      "enum": [
+        "price_form",
+        "quote_letter",
+        "qualification_letter",
+        "terms_and_conditions",
+        "datasheet",
+        "certificate",
+        "vendor_credential",
+        "cover_letter",
+        "other"
+      ],
+      "title": "Doc Kind",
+      "type": "string"
+    },
+    "document_id": {
+      "title": "Document Id",
+      "type": "string"
+    },
+    "evidence_ids": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Evidence Ids",
+      "type": "array"
+    },
+    "governs": {
+      "default": false,
+      "title": "Governs",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "bidder_id",
+    "document_id",
+    "doc_kind",
+    "evidence_ids"
+  ],
+  "title": "RecordBidStructureArgs",
+  "type": "object"
+}
