@@ -8,7 +8,7 @@ RUN := $(UV) run --frozen
 PY ?= $(RUN) python
 
 .PHONY: setup test gates schemas test-contract test-integration test-seams eval eval-sealed \
-        gen ui ui-api ui-demo-run ui-check ui-install ui-e2e demo db-upgrade lt-select-pool \
+        gen gen-hero ui ui-api ui-demo-run ui-check ui-install ui-e2e demo db-upgrade lt-select-pool \
         private-build private-up private-down private-check private-proof private-smoke private-parity \
         private-egress-rule redteam
 
@@ -18,6 +18,10 @@ endef
 
 setup:
 	$(UV) sync --frozen
+	$(RUN) python -m amber.generator.hero --out fixtures/hero --seed 2026
+
+gen-hero:
+	$(RUN) python -m amber.generator.hero --out fixtures/hero --seed 2026
 
 test:
 	$(RUN) pytest
