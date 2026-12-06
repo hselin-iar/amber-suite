@@ -15,7 +15,7 @@ from typing import cast, get_args
 
 from amber.eval import prereg, splits
 from amber.eval.ablations import AblationUnsupported, RunConfig, get_ablation
-from amber.eval.harness import EvalRun, load_scorers, run_eval
+from amber.eval.harness import EvalRun, QuotaPaused, load_scorers, run_eval
 from amber.eval.scorecard import load_run, write_scorecard
 from amber.generator.case import Split
 
@@ -35,6 +35,22 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--reports", type=Path, default=Path("reports"))
     run.add_argument("--i-know-this-is-sealed", dest="sealed_flag", action="store_true")
     run.add_argument("--prereg-hash")
+    run.add_argument(
+        "--checkpoint",
+        type=Path,
+        default=None,
+        help="dev-only checkpoint directory to pause/resume incomplete repeats",
+    )
+    run.add_argument(
+        "--expected-profile-hash",
+        default=None,
+        help="pinned deployment profile hash required with --checkpoint",
+    )
+    run.add_argument(
+        "--execution-hash",
+        default=None,
+        help="pinned runner/prompt/rulepack hash required with --checkpoint",
+    )
     lock = sub.add_parser("lock", help="record a split's case_set_hash")
     lock.add_argument("--split", required=True, choices=get_args(Split))
     lock.add_argument("--splits", type=Path, default=splits.SPLITS_PATH)
@@ -72,6 +88,9 @@ def _run(args: argparse.Namespace) -> int:
                     config=config,
                     repeats=args.repeats,
                     reports=args.reports,
+                    checkpoint=args.checkpoint,
+                    expected_profile_hash=args.expected_profile_hash,
+                    execution_hash=args.execution_hash,
                 )
             )
         )
@@ -96,6 +115,12 @@ def main(argv: list[str] | None = None) -> int:
         md, js = write_scorecard([load_run(d) for d in args.runs], args.reports)
         print(f"scorecard: {md} {js}")
         return 0
+    except QuotaPaused as exc:
+        print(
+            f"amber.eval: quota pause: {exc} (re-run with the same --checkpoint to resume)",
+            file=sys.stderr,
+        )
+        return 4
     except AblationUnsupported as exc:
         print(f"amber.eval: ablation not run: {exc}", file=sys.stderr)
         return 3

@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from amber.core.contract.envelope import Envelope
+from amber.core.contract.registries import ErrorCode
 from amber.core.llm.quota import watch_quota
 from amber.eval import reextract, scorers
 from amber.eval.ablations import RunConfig
@@ -36,7 +37,7 @@ from amber.generator.case import Case, Split
 
 __all__ = [
     "EvalRun",
-    "QuotaPause",
+    "QuotaPaused",
     "RunOutput",
     "Runner",
     "eval_run_id_for",
@@ -46,26 +47,6 @@ __all__ = [
     "run_eval",
     "score_run",
 ]
-
-
-class QuotaPause(RuntimeError):
-    """The model provider refused a call for rate or quota reasons during a repeat.
-
-    Raised before that repeat is scored or checkpointed: a specialist turns the refusal into a
-    `MODEL_UNAVAILABLE` envelope, and scoring that would record the provider's pause as a result.
-    Rows already checkpointed stay valid; run the same command again after `retry_after_s` (when
-    the provider gave one) and the run resumes at this repeat.
-    """
-
-    def __init__(self, case_id: str, repeat: int, hits: int, retry_after_s: float | None) -> None:
-        super().__init__(
-            f"provider quota pause at {case_id} repeat {repeat} ({hits} refused call(s)); "
-            + (f"retry after {retry_after_s:.0f}s" if retry_after_s is not None else "retry later")
-        )
-        self.case_id = case_id
-        self.repeat = repeat
-        self.hits = hits
-        self.retry_after_s = retry_after_s
 
 
 @dataclass(frozen=True)
@@ -190,6 +171,33 @@ def _dump(model: Any) -> str:
     return json.dumps(model.model_dump(mode="json"), sort_keys=True, separators=(",", ":"))
 
 
+class QuotaPaused(RuntimeError):
+    """Raised when a dev run hits a provider quota or a retryable model interruption.
+
+    Raised before the repeat is scored or checkpointed, so the pause is never recorded as a
+    result. `retry_after_s` is the provider's own hint when it gave one.
+    """
+
+    def __init__(self, message: str, *, retry_after_s: float | None = None) -> None:
+        super().__init__(message)
+        self.retry_after_s = retry_after_s
+
+
+_QUOTA_TOKENS = ("http 429", "quota", "rate limit", "rate_limit", "resource exhausted")
+
+
+def _quota_interruption(envelope: Envelope) -> str | None:
+    """Return a diagnostic message if `envelope.errors` records a quota or transient model stall."""
+    for err in envelope.errors:
+        msg_low = err.message.lower()
+        is_transient_model = err.code == ErrorCode.MODEL_UNAVAILABLE and (
+            err.retryable or any(tok in msg_low for tok in ("429", "quota", "rate"))
+        )
+        if is_transient_model or any(tok in msg_low for tok in _QUOTA_TOKENS):
+            return f"{err.code}: {err.message}"
+    return None
+
+
 def _write_checkpoint(path: Path, content: str) -> None:
     with tempfile.NamedTemporaryFile(
         mode="w", encoding="utf-8", dir=path.parent, delete=False
@@ -230,10 +238,11 @@ async def run_eval(
             or len({c.case_id for c in ordered}) != len(ordered)
         ):
             raise ValueError("Checkpointing requires dev cases and pinned profile/execution hashes")
+        expected_profile = _sha(expected_profile_hash)
         identity = json.dumps(
             {
                 "eval_run_id": eval_run_id,
-                "profile_hash": expected_profile_hash,
+                "profile_hash": expected_profile,
                 "execution_hash": execution_hash,
                 "cases": {c.case_id: case_hash(c) for c in ordered},
                 "models": [entry.model_dump(mode="json") for entry in models],
@@ -250,6 +259,8 @@ async def run_eval(
             if any(checkpoint.iterdir()):
                 raise ValueError("Dev checkpoint has rows without its identity")
             _write_checkpoint(metadata, identity)
+    else:
+        expected_profile = None
     results: list[EvalCaseResult] = []
     for case in ordered:
         runner = get_runner(case.specialist)
@@ -263,20 +274,30 @@ async def run_eval(
                     or row.repeat != repeat
                     or row.specialist != case.specialist
                     or row.mode != config.mode
-                    or row.profile_hash != expected_profile_hash
+                    or row.profile_hash != expected_profile
                 ):
                     raise ValueError(f"Invalid dev checkpoint row: {case.case_id} repeat {repeat}")
             else:
                 with watch_quota() as quota_hits:
                     output = await runner(case, config, repeat)
                 if quota_hits:
+                    # The adapter saw a provider 429 even if the specialist swallowed it into an
+                    # ordinary envelope: an exact signal, with or without a checkpoint.
                     waits = [h.retry_after_s for h in quota_hits if h.retry_after_s is not None]
-                    raise QuotaPause(
-                        case.case_id, repeat, len(quota_hits), max(waits) if waits else None
+                    raise QuotaPaused(
+                        f"{case.case_id} repeat {repeat} paused on provider quota "
+                        f"({len(quota_hits)} refused call(s))",
+                        retry_after_s=max(waits) if waits else None,
                     )
+                if checkpoint is not None:
+                    interrupted = _quota_interruption(output.envelope)
+                    if interrupted is not None:
+                        raise QuotaPaused(
+                            f"{case.case_id} repeat {repeat} paused on quota ({interrupted})"
+                        )
                 row = score_run(case, output, eval_run_id=eval_run_id, repeat=repeat)
                 if path is not None:
-                    if row.profile_hash != expected_profile_hash:
+                    if row.profile_hash != expected_profile:
                         raise ValueError("Dev runner reported a different deployment profile")
                     _write_checkpoint(path, _dump(row))
             results.append(row)
