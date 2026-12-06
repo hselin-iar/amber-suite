@@ -1,0 +1,40 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "baseline_line_id": {
+      "title": "Baseline Line Id",
+      "type": "string"
+    },
+    "basis": {
+      "enum": [
+        "P2_owner_estimate",
+        "P3_peer_priced"
+      ],
+      "title": "Basis",
+      "type": "string"
+    },
+    "bidder_id": {
+      "title": "Bidder Id",
+      "type": "string"
+    },
+    "evidence_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Evidence Ids",
+      "type": "array"
+    },
+    "ref": {
+      "title": "Ref",
+      "type": "string"
+    }
+  },
+  "required": [
+    "bidder_id",
+    "baseline_line_id",
+    "basis",
+    "ref"
+  ],
+  "title": "ProposePlugBasisArgs",
+  "type": "object"
+}

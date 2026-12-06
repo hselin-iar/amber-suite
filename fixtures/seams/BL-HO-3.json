@@ -1,0 +1,27 @@
+{
+  "target_specialist": "schedule_delivery_risk",
+  "tool": "schedule_risk.run_delivery_scenarios",
+  "task": {
+    "schedule_document_id": "DOC-SCH-1",
+    "need_by_date": "2027-06-01",
+    "need_by_override": [],
+    "scenarios": [
+      {
+        "scenario_label": "SCEN_ALPHA",
+        "item_id": "ITM-GEN-1",
+        "company_id": "CMP-ALPHA",
+        "delivery_weeks_low": "22",
+        "delivery_weeks_high": "26",
+        "delivery_clock_start": "PO_PLACED",
+        "delivery_clock_phrase": "ARO",
+        "delivery_evidence_id": "E-BL-DC-1",
+        "delivery_finding_id": "F-BL-DC-1"
+      }
+    ]
+  },
+  "reason_code": "BL-HO-3",
+  "finding_ids": [
+    "F-BL-DC-1"
+  ],
+  "mode": "same_run"
+}

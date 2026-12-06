@@ -62,8 +62,8 @@ def _intent(**update: Any) -> CallIntent:
 def test_every_specialist_has_manifest() -> None:
     callers = set(SHIPPED.manifests)
     assert set(get_args(SpecialistId)) <= callers
-    assert {"coordinator", "eval"} <= callers
-    assert len(callers) == 11
+    assert {"coordinator", "eval", "deployment"} <= callers
+    assert len(callers) == 12
 
 
 def test_shipped_manifests_have_hashes() -> None:

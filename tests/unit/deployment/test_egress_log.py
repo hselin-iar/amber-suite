@@ -647,6 +647,20 @@ def test_undecodable_mirror_lines_are_reported_not_raised(tmp_path: Path) -> Non
 
 
 @posix_only
+@pytest.mark.parametrize("bad_seq", [0, -1])
+def test_non_positive_seq_in_mirror_is_reported(tmp_path: Path, bad_seq: int) -> None:
+    path = tmp_path / "egress.jsonl"
+    w = mirror_writer(path)
+    w.append(make_row(0), durable="every_row")
+    w.close()
+    bad_line = json.dumps({"seq": bad_seq, "row_hash": "0" * 64}).encode("utf-8") + b"\n"
+    path.write_bytes(bad_line + path.read_bytes())
+    report = verify(path, 0, 1)
+    assert not report.ok
+    assert any(i.kind == "mirror_mismatch" for i in report.issues)
+
+
+@posix_only
 def test_an_undecodable_last_mirror_line_starts_broken(tmp_path: Path) -> None:
     path = tmp_path / "egress.jsonl"
     path.write_bytes(b"\xff\xfe\n")

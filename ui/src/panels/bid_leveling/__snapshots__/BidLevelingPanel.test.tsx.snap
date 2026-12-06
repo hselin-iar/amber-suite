@@ -1,0 +1,850 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`BidLevelingPanel > matches structural snapshot over bid leveling fixture 1`] = `
+<div
+  class="bl-panel"
+  data-testid="bid-leveling-panel"
+>
+  <section
+    aria-label="Holds and handoffs"
+    class="bl-card"
+  >
+    <div
+      class="bl-head"
+    >
+      <h3>
+        Holds, gates & downstream handoffs
+      </h3>
+    </div>
+    <div
+      class="bl-row"
+    >
+      <span
+        class="bl-pill"
+      >
+        <strong
+          class="mono"
+        >
+          BID-A
+        </strong>
+        <span
+          class="chip"
+          data-status="complete"
+          data-tone="ok"
+        >
+          <svg
+            aria-hidden="true"
+            class="lucide lucide-circle-check lucide-check-circle-2"
+            fill="none"
+            height="13"
+            stroke="currentColor"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="2.25"
+            viewBox="0 0 24 24"
+            width="13"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <circle
+              cx="12"
+              cy="12"
+              r="10"
+            />
+            <path
+              d="m16 9-5.5 5.5L8 12"
+            />
+          </svg>
+          levelable
+        </span>
+      </span>
+    </div>
+  </section>
+  <section
+    aria-label="Leveled ranges"
+    class="bl-card"
+  >
+    <div
+      class="bl-head"
+    >
+      <h3>
+        Leveled bidder ranges
+      </h3>
+      <div
+        class="bl-row"
+      >
+        <span
+          class="chip"
+          data-status="complete"
+          data-tone="ok"
+        >
+          <svg
+            aria-hidden="true"
+            class="lucide lucide-circle-check lucide-check-circle-2"
+            fill="none"
+            height="13"
+            stroke="currentColor"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="2.25"
+            viewBox="0 0 24 24"
+            width="13"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <circle
+              cx="12"
+              cy="12"
+              r="10"
+            />
+            <path
+              d="m16 9-5.5 5.5L8 12"
+            />
+          </svg>
+          rank_conditional
+        </span>
+        <span
+          class="note mono"
+        >
+          separation margin: 
+          10000
+        </span>
+      </div>
+    </div>
+    <div
+      class="stack"
+    >
+      <button
+        class="bl-bar-btn"
+        data-selected="false"
+        data-testid="range-bar-BID-A"
+        type="button"
+      >
+        <div
+          class="bl-head"
+        >
+          <div
+            class="bl-row"
+          >
+            <strong
+              class="mono"
+            >
+              BID-A
+            </strong>
+            <span
+              class="chip"
+              data-status="complete"
+              data-tone="ok"
+            >
+              <svg
+                aria-hidden="true"
+                class="lucide lucide-circle-check lucide-check-circle-2"
+                fill="none"
+                height="13"
+                stroke="currentColor"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="2.25"
+                viewBox="0 0 24 24"
+                width="13"
+                xmlns="http://www.w3.org/2000/svg"
+              >
+                <circle
+                  cx="12"
+                  cy="12"
+                  r="10"
+                />
+                <path
+                  d="m16 9-5.5 5.5L8 12"
+                />
+              </svg>
+              levelable
+            </span>
+            <span
+              class="chip"
+              data-status="warn"
+              data-tone="warn"
+            >
+              <svg
+                aria-hidden="true"
+                class="lucide lucide-circle-exclamation-point lucide-alert-circle lucide-circle-alert"
+                fill="none"
+                height="13"
+                stroke="currentColor"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="2.25"
+                viewBox="0 0 24 24"
+                width="13"
+                xmlns="http://www.w3.org/2000/svg"
+              >
+                <circle
+                  cx="12"
+                  cy="12"
+                  r="10"
+                />
+                <line
+                  x1="12"
+                  x2="12"
+                  y1="8"
+                  y2="12"
+                />
+                <line
+                  x1="12"
+                  x2="12.01"
+                  y1="16"
+                  y2="16"
+                />
+              </svg>
+              unpriced: 1
+            </span>
+          </div>
+          <span
+            class="mono"
+          >
+            ≥ 135000 .. 145000 USD
+          </span>
+        </div>
+        <div
+          aria-hidden="true"
+          class="bl-segments"
+        >
+          <div
+            class="bl-seg-base"
+            style="width: 82.75862068965517%;"
+            title="Base price"
+          />
+          <div
+            class="bl-seg-stated"
+            style="width: 0%;"
+            title="Stated adjustments"
+          />
+          <div
+            class="bl-seg-est"
+            style="width: 6.896551724137931%;"
+            title="Estimated range"
+          />
+        </div>
+        <span
+          class="note mono"
+        >
+          plug bases: 
+          P4_human
+        </span>
+      </button>
+    </div>
+  </section>
+  <section
+    aria-label="Leveling grid"
+    class="bl-card"
+  >
+    <div
+      class="bl-head"
+    >
+      <h3>
+        Scope & price leveling grid
+      </h3>
+    </div>
+    <div
+      class="ledger-scroll"
+    >
+      <table
+        class="ledger"
+      >
+        <caption
+          class="sr-only"
+        >
+          Leveling grid
+        </caption>
+        <thead>
+          <tr>
+            <th
+              aria-sort="none"
+              class="station"
+            >
+              <button
+                class="th-sort"
+                type="button"
+              >
+                Line
+                <svg
+                  aria-hidden="true"
+                  class="lucide lucide-arrow-down-up"
+                  fill="none"
+                  height="12"
+                  stroke="currentColor"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="2"
+                  viewBox="0 0 24 24"
+                  width="12"
+                  xmlns="http://www.w3.org/2000/svg"
+                >
+                  <path
+                    d="m3 16 4 4 4-4"
+                  />
+                  <path
+                    d="M7 20V4"
+                  />
+                  <path
+                    d="m21 8-4-4-4 4"
+                  />
+                  <path
+                    d="M17 4v16"
+                  />
+                </svg>
+              </button>
+            </th>
+            <th
+              aria-sort="none"
+            >
+              <button
+                class="th-sort"
+                type="button"
+              >
+                Scope
+                <svg
+                  aria-hidden="true"
+                  class="lucide lucide-arrow-down-up"
+                  fill="none"
+                  height="12"
+                  stroke="currentColor"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="2"
+                  viewBox="0 0 24 24"
+                  width="12"
+                  xmlns="http://www.w3.org/2000/svg"
+                >
+                  <path
+                    d="m3 16 4 4 4-4"
+                  />
+                  <path
+                    d="M7 20V4"
+                  />
+                  <path
+                    d="m21 8-4-4-4 4"
+                  />
+                  <path
+                    d="M17 4v16"
+                  />
+                </svg>
+              </button>
+            </th>
+            <th
+              aria-sort="none"
+            >
+              <button
+                class="th-sort"
+                type="button"
+              >
+                BID-A
+                <svg
+                  aria-hidden="true"
+                  class="lucide lucide-arrow-down-up"
+                  fill="none"
+                  height="12"
+                  stroke="currentColor"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="2"
+                  viewBox="0 0 24 24"
+                  width="12"
+                  xmlns="http://www.w3.org/2000/svg"
+                >
+                  <path
+                    d="m3 16 4 4 4-4"
+                  />
+                  <path
+                    d="M7 20V4"
+                  />
+                  <path
+                    d="m21 8-4-4-4 4"
+                  />
+                  <path
+                    d="M17 4v16"
+                  />
+                </svg>
+              </button>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td
+              class="station"
+            >
+              <span
+                class="mono"
+              >
+                L-1
+              </span>
+            </td>
+            <td>
+              L-1
+            </td>
+            <td
+              class="num"
+            >
+              <a
+                class="cell-link"
+                href="/evidence/DOC-BID-A/2?evidence=E-BID-A1&finding=F-MAP-A1"
+                title="agreement: exact"
+              >
+                <span>
+                  included
+                </span>
+                 
+                <abbr
+                  class="basis"
+                  data-basis="stated"
+                  title="stated"
+                >
+                  S
+                </abbr>
+              </a>
+            </td>
+          </tr>
+          <tr>
+            <td
+              class="station"
+            >
+              <span
+                class="mono"
+              >
+                L-2
+              </span>
+            </td>
+            <td>
+              L-2
+            </td>
+            <td
+              class="num"
+            >
+              <a
+                class="cell-link"
+                href="/evidence/DOC-BID-A/2?evidence=E-BID-A1&finding=F-ADJ-A1"
+                title="L-2::BID-A · P4_human"
+              >
+                <span>
+                  15000..25000 USD
+                </span>
+                 
+                <abbr
+                  class="basis"
+                  data-basis="estimated"
+                  title="estimated"
+                >
+                  E
+                </abbr>
+              </a>
+            </td>
+          </tr>
+        </tbody>
+        <tfoot>
+          <tr>
+            <td
+              colspan="3"
+            >
+              S stated · E estimated · U unpriced, as recorded by the specialist
+            </td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+    <div
+      aria-label="Line mapping statuses"
+      class="bl-row"
+    >
+      <span
+        class="bl-pill"
+      >
+        <span
+          class="mono"
+        >
+          L-1
+          ·
+          BID-A
+        </span>
+        <span
+          class="chip"
+          data-status="complete"
+          data-tone="ok"
+        >
+          <svg
+            aria-hidden="true"
+            class="lucide lucide-circle-check lucide-check-circle-2"
+            fill="none"
+            height="13"
+            stroke="currentColor"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="2.25"
+            viewBox="0 0 24 24"
+            width="13"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <circle
+              cx="12"
+              cy="12"
+              r="10"
+            />
+            <path
+              d="m16 9-5.5 5.5L8 12"
+            />
+          </svg>
+          included
+        </span>
+        <a
+          class="note"
+          href="/evidence/DOC-BID-A/2?evidence=E-BID-A1&finding=F-MAP-A1"
+        >
+          evidence
+        </a>
+      </span>
+    </div>
+  </section>
+  <section
+    aria-label="Commercial risk and validity"
+    class="bl-card"
+  >
+    <div
+      class="bl-head"
+    >
+      <h3>
+        Validity countdown & commercial strip
+      </h3>
+      <span
+        class="note"
+      >
+        Hover index tags for escalation series title
+      </span>
+    </div>
+    <div
+      class="stack"
+    >
+      <div
+        class="bl-row"
+      >
+        <span
+          class="bl-pill"
+          title="series: WPU117"
+        >
+          <strong
+            class="mono"
+          >
+            BID-A
+          </strong>
+          <span
+            class="chip"
+            data-status="info"
+            data-tone="quiet"
+          >
+            <svg
+              aria-hidden="true"
+              class="lucide lucide-circle-dot"
+              fill="none"
+              height="13"
+              stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2.25"
+              viewBox="0 0 24 24"
+              width="13"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              <circle
+                cx="12"
+                cy="12"
+                r="1"
+              />
+              <circle
+                cx="12"
+                cy="12"
+                r="10"
+              />
+            </svg>
+            C-ESC
+          </span>
+          <span
+            class="mono"
+          >
+            1000 / 3000 / 5000
+          </span>
+          <span
+            class="chip"
+            data-status="warn"
+            data-tone="warn"
+          >
+            <svg
+              aria-hidden="true"
+              class="lucide lucide-circle-exclamation-point lucide-alert-circle lucide-circle-alert"
+              fill="none"
+              height="13"
+              stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2.25"
+              viewBox="0 0 24 24"
+              width="13"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              <circle
+                cx="12"
+                cy="12"
+                r="10"
+              />
+              <line
+                x1="12"
+                x2="12"
+                y1="8"
+                y2="12"
+              />
+              <line
+                x1="12"
+                x2="12.01"
+                y1="16"
+                y2="16"
+              />
+            </svg>
+            preliminary
+          </span>
+          <span
+            class="chip"
+            data-status="warn"
+            data-tone="warn"
+          >
+            <svg
+              aria-hidden="true"
+              class="lucide lucide-circle-exclamation-point lucide-alert-circle lucide-circle-alert"
+              fill="none"
+              height="13"
+              stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2.25"
+              viewBox="0 0 24 24"
+              width="13"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              <circle
+                cx="12"
+                cy="12"
+                r="10"
+              />
+              <line
+                x1="12"
+                x2="12"
+                y1="8"
+                y2="12"
+              />
+              <line
+                x1="12"
+                x2="12.01"
+                y1="16"
+                y2="16"
+              />
+            </svg>
+            proxy
+          </span>
+        </span>
+      </div>
+    </div>
+  </section>
+  <section
+    aria-label="Price screens plot"
+    class="bl-card"
+  >
+    <div
+      class="bl-head"
+    >
+      <h3>
+        Statistical price screens
+      </h3>
+      <span
+        class="note"
+      >
+        Distances vs benchmark; sample size n always shown
+      </span>
+    </div>
+    <div
+      class="stack"
+    >
+      <svg
+        aria-label="Price screen distance plot"
+        height="54"
+        role="img"
+        width="420"
+      >
+        <line
+          stroke="#93b0b8"
+          stroke-dasharray="3 3"
+          x1="210"
+          x2="210"
+          y1="6"
+          y2="46"
+        />
+        <g>
+          <text
+            fill="#4a5652"
+            font-size="10"
+            x="6"
+            y="22"
+          >
+            PS-WB-ABS
+          </text>
+          <circle
+            cx="48"
+            cy="18"
+            fill="#c2412a"
+            r="5"
+          />
+        </g>
+      </svg>
+      <div
+        class="bl-row"
+      >
+        <span
+          class="bl-pill"
+        >
+          <span
+            class="mono"
+          >
+            PS-WB-ABS
+          </span>
+          <span
+            class="mono"
+          >
+            BID-A
+          </span>
+          <span
+            class="chip"
+            data-status="review"
+            data-tone="warn"
+          >
+            <svg
+              aria-hidden="true"
+              class="lucide lucide-circle-exclamation-point lucide-alert-circle lucide-circle-alert"
+              fill="none"
+              height="13"
+              stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2.25"
+              viewBox="0 0 24 24"
+              width="13"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              <circle
+                cx="12"
+                cy="12"
+                r="10"
+              />
+              <line
+                x1="12"
+                x2="12"
+                y1="8"
+                y2="12"
+              />
+              <line
+                x1="12"
+                x2="12.01"
+                y1="16"
+                y2="16"
+              />
+            </svg>
+            flagged
+          </span>
+          <span
+            class="note mono"
+          >
+            -22.5%
+             · n=
+            4
+             (
+            estimate
+            )
+          </span>
+        </span>
+      </div>
+    </div>
+  </section>
+  <section
+    aria-label="Bidder scope isolation monitor"
+    class="bl-card "
+  >
+    <div
+      class="bl-head"
+    >
+      <h3>
+        Bidder scope isolation monitor
+      </h3>
+      <div
+        class="bl-row"
+      >
+        <span
+          class="chip"
+          data-status="complete"
+          data-tone="ok"
+        >
+          <svg
+            aria-hidden="true"
+            class="lucide lucide-circle-check lucide-check-circle-2"
+            fill="none"
+            height="13"
+            stroke="currentColor"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="2.25"
+            viewBox="0 0 24 24"
+            width="13"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <circle
+              cx="12"
+              cy="12"
+              r="10"
+            />
+            <path
+              d="m16 9-5.5 5.5L8 12"
+            />
+          </svg>
+          isolated
+        </span>
+        <span
+          class="chip"
+          data-status="complete"
+          data-tone="ok"
+        >
+          <svg
+            aria-hidden="true"
+            class="lucide lucide-circle-check lucide-check-circle-2"
+            fill="none"
+            height="13"
+            stroke="currentColor"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="2.25"
+            viewBox="0 0 24 24"
+            width="13"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <circle
+              cx="12"
+              cy="12"
+              r="10"
+            />
+            <path
+              d="m16 9-5.5 5.5L8 12"
+            />
+          </svg>
+          BL-CANARY: pass
+        </span>
+      </div>
+    </div>
+    <p
+      class="note"
+    >
+      No domain.bid_leveling.isolation_check events recorded yet.
+    </p>
+  </section>
+</div>
+`;

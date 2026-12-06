@@ -1,0 +1,140 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "address_text": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Address Text"
+    },
+    "bidder_id": {
+      "title": "Bidder Id",
+      "type": "string"
+    },
+    "country": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Country"
+    },
+    "domain": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Domain"
+    },
+    "evidence_ids": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Evidence Ids",
+      "type": "array"
+    },
+    "identifiers": {
+      "items": {
+        "properties": {
+          "jurisdiction": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Jurisdiction"
+          },
+          "scheme": {
+            "enum": [
+              "SOS",
+              "UEI",
+              "LEI",
+              "LICENCE",
+              "SEC_CIK"
+            ],
+            "title": "Scheme",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scheme",
+          "value"
+        ],
+        "title": "BidIdentifier",
+        "type": "object"
+      },
+      "title": "Identifiers",
+      "type": "array"
+    },
+    "phone_business": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Phone Business"
+    },
+    "postal_code": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Postal Code"
+    },
+    "source_document_id": {
+      "default": "",
+      "title": "Source Document Id",
+      "type": "string"
+    },
+    "source_page": {
+      "default": 1,
+      "minimum": 1,
+      "title": "Source Page",
+      "type": "integer"
+    },
+    "surface_name": {
+      "title": "Surface Name",
+      "type": "string"
+    }
+  },
+  "required": [
+    "bidder_id",
+    "surface_name",
+    "evidence_ids"
+  ],
+  "title": "RecordIdentityArgs",
+  "type": "object"
+}

@@ -1,0 +1,59 @@
+{
+  "$defs": {
+    "ChainStage": {
+      "enum": [
+        "SUBMITTAL_PREP",
+        "SUBMITTAL_REVIEW",
+        "APPROVAL",
+        "RELEASE_PO",
+        "FABRICATION",
+        "FAT",
+        "SHIP",
+        "DELIVER",
+        "RECEIVE_INSPECT",
+        "SET"
+      ],
+      "title": "ChainStage",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "activity_ref": {
+      "title": "Activity Ref",
+      "type": "string"
+    },
+    "chain_stage": {
+      "$ref": "#/$defs/ChainStage"
+    },
+    "item_id": {
+      "title": "Item Id",
+      "type": "string"
+    },
+    "rationale": {
+      "anyOf": [
+        {
+          "maxLength": 300,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Rationale"
+    },
+    "schedule_version_id": {
+      "title": "Schedule Version Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "item_id",
+    "chain_stage",
+    "activity_ref",
+    "schedule_version_id"
+  ],
+  "title": "LinkConfirmationDecision",
+  "type": "object"
+}

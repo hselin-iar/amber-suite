@@ -2,16 +2,18 @@
 
 Each rule returns None when it passes, else the `RuleHit` that decides the call. PD-5 lives in
 the EgressLog writer, PD-7/PD-11/PD-12 content scans in the transport (`EgressGuard.scan_*`),
-PD-18 in `redact.apply`. PD-9, PD-15 and PD-19..PD-23 are metadata here, built in 12d/12e.
+PD-18 in `redact.apply`. PD-9 and PD-15/PD-21 (admission) are here; PD-19 and PD-20 admission
+are in `admission.py`, PD-22 in `profile_switch.py`; PD-23 is built in 12e.
 """
 
 from __future__ import annotations
 
 import threading
 from collections import deque
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Literal
+from typing import Any, Literal, cast
 
 from amber.core.contract.tasks.deployment import (
     AllowEntry,
@@ -35,7 +37,7 @@ from amber.deployment.egress_types import (
     ScannerPosture,
 )
 from amber.deployment.manifest import ManifestRegistry
-from amber.deployment.models import LoadedProfile, ManifestMatch
+from amber.deployment.models import LoadedProfile, ManifestMatch, PostureResult
 
 RuleLayer = Literal["check", "transport", "admission", "coordinator", "core.llm", "compare", "ci"]
 
@@ -281,6 +283,38 @@ def pd14_weights(entry: ModelEntry, verified: bool) -> RuleHit | None:
     if entry.location == "LOCAL" and not verified:
         return _hit("PD-14", DecisionReason.WEIGHTS_HASH_MISMATCH)
     return None
+
+
+POLICY_KEYS = frozenset({"allowlist", "model_registry", "class_registry", "manifest", "profile"})
+"""PD-9: keys no request or control may carry (no registered task model has one)."""
+PD21_CHECKS = frozenset({"RT-04", "RT-09", "RT-11", "RT-12"})
+
+
+def refuse_policy_edit(payload: object) -> str | None:
+    """PD-9: the first policy key anywhere in a task or a control's args, else None."""
+    if isinstance(payload, Mapping):
+        for key, value in cast("Mapping[Any, Any]", payload).items():
+            found = str(key) if key in POLICY_KEYS else refuse_policy_edit(value)
+            if found is not None:
+                return found
+    elif isinstance(payload, (list, tuple)):
+        for item in cast("Sequence[Any]", payload):
+            found = refuse_policy_edit(item)
+            if found is not None:
+                return found
+    return None
+
+
+def pd15_posture_gate(results: Sequence[PostureResult] | None) -> tuple[str, str] | None:
+    """(rule_id, detail) that blocks a private run start: PD-15 for missing or stale results or
+    a failed check, PD-21 when only the RT-04/09/11/12 checks failed."""
+    if not results:
+        return "PD-15", "posture results missing or stale"
+    failed = [r.check_id for r in results if r.result == "fail"]
+    if not failed:
+        return None
+    rule_id = "PD-21" if set(failed) <= PD21_CHECKS else "PD-15"
+    return rule_id, "posture failed: " + ", ".join(failed)
 
 
 def pd16_schema_repair_budget(rulepack: DeploymentRulePack) -> int:

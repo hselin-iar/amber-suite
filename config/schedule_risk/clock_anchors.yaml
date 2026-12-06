@@ -1,0 +1,38 @@
+version: sr-clock-anchors-v1
+anchors:
+  RFQ_ISSUED:
+    stage: null
+    requires_actual_date: true
+    basis: DOC3-schedule_risk-P3.2 CLOCK_ANCHOR_STAGE
+  QUOTE_RECEIVED:
+    stage: null
+    requires_actual_date: true
+    basis: DOC3-schedule_risk-P3.2 CLOCK_ANCHOR_STAGE
+  PO_PLACED:
+    stage: RELEASE_PO
+    requires_actual_date: false
+    basis: DOC3-schedule_risk-P3.2 CLOCK_ANCHOR_STAGE
+  SUBMITTAL_APPROVED:
+    stage: APPROVAL
+    requires_actual_date: false
+    basis: DOC3-schedule_risk-P3.2 CLOCK_ANCHOR_STAGE
+  RELEASED_TO_PRODUCTION:
+    stage: RELEASE_PO
+    requires_actual_date: false
+    basis: DOC3-schedule_risk-P3.2 CLOCK_ANCHOR_STAGE
+  READY_TO_SHIP:
+    stage: FAT
+    requires_actual_date: false
+    basis: DOC3-schedule_risk-P3.2 CLOCK_ANCHOR_STAGE
+  SHIPPED:
+    stage: SHIP
+    requires_actual_date: false
+    basis: DOC3-schedule_risk-P3.2 CLOCK_ANCHOR_STAGE
+  DELIVERED_TO_SITE:
+    stage: DELIVER
+    requires_actual_date: false
+    basis: DOC3-schedule_risk-P3.2 CLOCK_ANCHOR_STAGE
+  ACCEPTED:
+    stage: RECEIVE_INSPECT
+    requires_actual_date: false
+    basis: DOC3-schedule_risk-P3.2 CLOCK_ANCHOR_STAGE

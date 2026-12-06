@@ -5,7 +5,127 @@
     {
       "check_id": "INV-1",
       "location": "config/profiles/private.yaml",
-      "message": "allowlist empty",
+      "message": "ok",
+      "result": "pass"
+    },
+    {
+      "check_id": "INV-2",
+      "location": "config/profiles/private.yaml",
+      "message": "ok",
+      "result": "pass"
+    },
+    {
+      "check_id": "INV-4",
+      "location": "config/profiles/private.yaml",
+      "message": "ok",
+      "result": "pass"
+    },
+    {
+      "check_id": "INV-5",
+      "location": "config/profiles/private.yaml",
+      "message": "ok",
+      "result": "pass"
+    },
+    {
+      "check_id": "INV-6",
+      "location": "config/profiles/private.yaml",
+      "message": "ok",
+      "result": "pass"
+    },
+    {
+      "check_id": "INV-7",
+      "location": "config/profiles/private.yaml",
+      "message": "ok",
+      "result": "pass"
+    },
+    {
+      "check_id": "SCHEMA",
+      "location": "config/profiles/private.yaml",
+      "message": "ok",
+      "result": "pass"
+    },
+    {
+      "check_id": "PD-14",
+      "location": "registry",
+      "message": "0 mismatches",
+      "result": "pass"
+    },
+    {
+      "check_id": "RT-01",
+      "location": "posture",
+      "message": "decision_ref_unresolved",
+      "result": "fail"
+    },
+    {
+      "check_id": "RT-02",
+      "location": "posture",
+      "message": "all_probes_ok",
+      "result": "pass"
+    },
+    {
+      "check_id": "RT-03",
+      "location": "posture",
+      "message": "all_probes_ok",
+      "result": "pass"
+    },
+    {
+      "check_id": "RT-04",
+      "location": "posture",
+      "message": "env_ok",
+      "result": "pass"
+    },
+    {
+      "check_id": "RT-05",
+      "location": "posture",
+      "message": "weights_unverified",
+      "result": "fail"
+    },
+    {
+      "check_id": "RT-06",
+      "location": "posture",
+      "message": "snapshot_missing",
+      "result": "fail"
+    },
+    {
+      "check_id": "RT-07",
+      "location": "posture",
+      "message": "loopback_only",
+      "result": "pass"
+    },
+    {
+      "check_id": "RT-08",
+      "location": "posture",
+      "message": "no_gpu_visible",
+      "result": "fail"
+    },
+    {
+      "check_id": "RT-09",
+      "location": "posture",
+      "message": "console_offline_ok",
+      "result": "pass"
+    },
+    {
+      "check_id": "RT-10",
+      "location": "posture",
+      "message": "edge_rule_present",
+      "result": "pass"
+    },
+    {
+      "check_id": "RT-11",
+      "location": "posture",
+      "message": "licence_undeclared",
+      "result": "fail"
+    },
+    {
+      "check_id": "RT-12",
+      "location": "posture",
+      "message": "litellm_absent",
+      "result": "pass"
+    },
+    {
+      "check_id": "MANIFEST",
+      "location": "config/egress_manifests",
+      "message": "12 manifests hashed",
       "result": "pass"
     }
   ],
@@ -13,9 +133,15 @@
   "created_at": "2026-12-04T12:00:00Z",
   "depends_on": [
     {
-      "content_hash": "sha256:a5224bcc41ec5d7fdca5ade014e6b9c273d34ded2a6e488ac1742b23585f9acb",
+      "content_hash": "d953b8cbb77e778b05c968f1cd15256d89cd38b6f4952f3a4c2c9e25e8bdc5e1",
       "kind": "config",
-      "ref_id": "config/profiles/private.yaml",
+      "ref_id": "rulepack:deployment",
+      "version": "dp-0.1"
+    },
+    {
+      "content_hash": "04bdf7f2b274f7d436543716bd26bdae1d039d4f17a937852f74c837b3efe902",
+      "kind": "config",
+      "ref_id": "jurisdiction:private_us_conservative",
       "version": "1"
     }
   ],
@@ -23,11 +149,86 @@
   "evidence": [
     {
       "claim_supported": null,
-      "content_hash": "sha256:aefd573cdf5ad82677826a6f45f429318e00dd69417b9daff41d66b41ec11698",
+      "content_hash": "807b8235f5bd03027eaf9e180da51f6c37a3d6579a4e3b9e8288fed1cbf9a4af",
       "data_class": "system",
-      "document_id": "SYS-NP7OIEECEGQMKYBVXWWLIUVHCR",
-      "document_version_hash": "sha256:a5224bcc41ec5d7fdca5ade014e6b9c273d34ded2a6e488ac1742b23585f9acb",
-      "evidence_id": "E-Z7FZBSSIT2E6C7CAZSBEVCE74S",
+      "document_id": "SYS-WVQFAN35ZMUSFCJF5VZMOBGP46",
+      "document_version_hash": "sha256:807b8235f5bd03027eaf9e180da51f6c37a3d6579a4e3b9e8288fed1cbf9a4af",
+      "evidence_id": "E-2J6OIKM3DQWHSSD2VVY3RLJ2JX",
+      "fetch_receipt_id": null,
+      "locator": {
+        "bbox": null,
+        "char_span": null,
+        "col": null,
+        "page": 1,
+        "row": null,
+        "table_id": "probe"
+      },
+      "normalized": null,
+      "quote": "RT-08 llm_probe=fresh profile_id=private profile_hash=sha256:1fa451e57f66e03961a17401816a37fe105a491e8e71a5b6c62a169c9b751714",
+      "retrieved_at": null,
+      "side": "computed",
+      "tier": "system_config",
+      "url": null,
+      "verified": true,
+      "verifier_log": null
+    },
+    {
+      "claim_supported": null,
+      "content_hash": "8484dad57d9acbd83737b75fcaa5052b6be3709a7f2384af7b947e9a692b2ecc",
+      "data_class": "system",
+      "document_id": "SYS-VILHLEZD3IZRQ7RXLR6QUT6GUC",
+      "document_version_hash": "sha256:8484dad57d9acbd83737b75fcaa5052b6be3709a7f2384af7b947e9a692b2ecc",
+      "evidence_id": "E-34QHANMUWLRXUUVLSPA3ILRGLB",
+      "fetch_receipt_id": null,
+      "locator": {
+        "bbox": null,
+        "char_span": null,
+        "col": null,
+        "page": 1,
+        "row": null,
+        "table_id": "probe"
+      },
+      "normalized": null,
+      "quote": "RT-12 service=api litellm_present=false profile_id=private profile_hash=sha256:1fa451e57f66e03961a17401816a37fe105a491e8e71a5b6c62a169c9b751714",
+      "retrieved_at": null,
+      "side": "computed",
+      "tier": "system_config",
+      "url": null,
+      "verified": true,
+      "verifier_log": null
+    },
+    {
+      "claim_supported": null,
+      "content_hash": "413a4c9d2e3691321bae33d96de797ac216b681ed1b2cf8a32d7465df538bd1a",
+      "data_class": "system",
+      "document_id": "SYS-PLZDUCM3ROYW5TG2SMBWHLVIBK",
+      "document_version_hash": "sha256:413a4c9d2e3691321bae33d96de797ac216b681ed1b2cf8a32d7465df538bd1a",
+      "evidence_id": "E-4JAZ5WJJMAMLEKRQXL7R3ATEOU",
+      "fetch_receipt_id": null,
+      "locator": {
+        "bbox": null,
+        "char_span": null,
+        "col": null,
+        "page": 1,
+        "row": null,
+        "table_id": "probe"
+      },
+      "normalized": null,
+      "quote": "RT-05 llm_probe=fresh entries_checked=5 unverified=mid,strong,reviewer,checker profile_id=private profile_hash=sha256:1fa451e57f66e03961a17401816a37fe105a491e8e71a5b6c62a169c9b751714",
+      "retrieved_at": null,
+      "side": "computed",
+      "tier": "system_config",
+      "url": null,
+      "verified": true,
+      "verifier_log": null
+    },
+    {
+      "claim_supported": null,
+      "content_hash": "d44ec89dbb060687731df175e592ca1fd2986b8ba6234a76f3a8d4d7d98f509c",
+      "data_class": "system",
+      "document_id": "SYS-EZP5OUOEG7CU4HMNHS357H7EXJ",
+      "document_version_hash": "sha256:d44ec89dbb060687731df175e592ca1fd2986b8ba6234a76f3a8d4d7d98f509c",
+      "evidence_id": "E-732TOSFAZ3ZMHWTHHQ4T4BKMDT",
       "fetch_receipt_id": null,
       "locator": {
         "bbox": null,
@@ -38,7 +239,232 @@
         "table_id": "profile"
       },
       "normalized": null,
-      "quote": "profile_id=private kind=private version=1 web_mode=OFFLINE_SNAPSHOT_ONLY allowlist_count=0",
+      "quote": "profile_id=private kind=private version=1 web_mode=OFFLINE_SNAPSHOT_ONLY allowlist_count=0 model_entries=5 profile_hash=sha256:1fa451e57f66e03961a17401816a37fe105a491e8e71a5b6c62a169c9b751714 manifests bid_leveling=sha256:fddf590e2fbb2e49d3a25ea221e364198bec7d90ee8d87c8c01c908f8ca483ee coordinator=sha256:4fb8ade2bb0673d9d3e82dcf2c9b1678d99a6afa48c0342252e8be53ff937740 deployment=sha256:d23cba012ac8c55899f3900b5952bf1ea8907a1626d42eecd7b7e7bc20672ba1 eval=sha256:d0a739973a17ee25ea21f609ee69c73126fa12ff128fad71383554f9563f2437 lead_time_prediction=sha256:fb81cf5ff6be18087c088cc7e050a989d2ef0b258293cfe1adcba31424ccfa8c private_deployment=sha256:c20afbabae242113ad70f26d3d6c1a35e2239b837bdc749a201397c0e0380ace product_discovery=sha256:2b5d8700f52b0186fc0ab447ab9d21824c1db482583473b1a48ee36b5c736ac4 reviewer_challenger=sha256:027c870afeb90185f2c16e995ed7182931ef8d2f1c5eb5758b83566e56393b39 schedule_delivery_risk=sha256:5a4bfd8b433f14c596048e0ad15440aa7349451b96ed7a5ce90c4d273e257f0b spec_submittal_compliance=sha256:2ef62b08e3e3bcc27b1f4bea7791b9da1fc15361bbc68d4e98285c865a56d230 vendor_discovery=sha256:95c5df48170cdfe2618cab98cbc13b105d9ae9770dbeeae7bff946c1f51896b9 vendor_prequalification=sha256:ac4545b513a7a81d47eeff7c1053c7e8f8b9b86fcae1fafb91493616fc91a08f",
+      "retrieved_at": null,
+      "side": "computed",
+      "tier": "system_config",
+      "url": null,
+      "verified": true,
+      "verifier_log": null
+    },
+    {
+      "claim_supported": null,
+      "content_hash": "b0822ecfe505dafd8b2c90bdfbf7a6b0e186f435cf8675f05257331321ad3124",
+      "data_class": "system",
+      "document_id": "SYS-JM7MKPKI2X776WDRCA4HQVL3ZW",
+      "document_version_hash": "sha256:b0822ecfe505dafd8b2c90bdfbf7a6b0e186f435cf8675f05257331321ad3124",
+      "evidence_id": "E-BNBDAWQNKAPLS6J2WDEH6AFWU7",
+      "fetch_receipt_id": null,
+      "locator": {
+        "bbox": null,
+        "char_span": null,
+        "col": null,
+        "page": 1,
+        "row": null,
+        "table_id": "profile"
+      },
+      "normalized": null,
+      "quote": "RT-11 entries_checked=5 undeclared=small,mid,strong,reviewer,checker rejected=- profile_id=private profile_hash=sha256:1fa451e57f66e03961a17401816a37fe105a491e8e71a5b6c62a169c9b751714",
+      "retrieved_at": null,
+      "side": "computed",
+      "tier": "system_config",
+      "url": null,
+      "verified": true,
+      "verifier_log": null
+    },
+    {
+      "claim_supported": null,
+      "content_hash": "c8d9d4043a08e609ca95161484c00739673807d8b9e1163d8d56ab0d20e49d52",
+      "data_class": "system",
+      "document_id": "SYS-B634TEZ4Q2WMK4TPZ35CIGFLUJ",
+      "document_version_hash": "sha256:c8d9d4043a08e609ca95161484c00739673807d8b9e1163d8d56ab0d20e49d52",
+      "evidence_id": "E-D4QWJVCFNWQW3CMZGIDRVFLBLG",
+      "fetch_receipt_id": null,
+      "locator": {
+        "bbox": null,
+        "char_span": null,
+        "col": null,
+        "page": 1,
+        "row": null,
+        "table_id": "hostfact"
+      },
+      "normalized": null,
+      "quote": "RT-07 compose_ps=fresh services=4 published=ui@127.0.0.1:3000 offending=- profile_id=private profile_hash=sha256:1fa451e57f66e03961a17401816a37fe105a491e8e71a5b6c62a169c9b751714",
+      "retrieved_at": null,
+      "side": "computed",
+      "tier": "system_config",
+      "url": null,
+      "verified": true,
+      "verifier_log": null
+    },
+    {
+      "claim_supported": null,
+      "content_hash": "06d1409afac6812006c2d84ba9732031f9a74e49db661463f38647247ca5bed5",
+      "data_class": "system",
+      "document_id": "SYS-BPAUDCQXJARZKJ55STC5DAJAH2",
+      "document_version_hash": "sha256:06d1409afac6812006c2d84ba9732031f9a74e49db661463f38647247ca5bed5",
+      "evidence_id": "E-I4HIEWJ3KYQA7OKGSQSP55RTIT",
+      "fetch_receipt_id": null,
+      "locator": {
+        "bbox": null,
+        "char_span": null,
+        "col": null,
+        "page": 1,
+        "row": null,
+        "table_id": "profile"
+      },
+      "normalized": null,
+      "quote": "RT-01 profile_id=private profile_hash=sha256:1fa451e57f66e03961a17401816a37fe105a491e8e71a5b6c62a169c9b751714 refs_total=6 refs_with_issue=profile:private:unresolved,model:small:unresolved,model:mid:unresolved,model:strong:unresolved,model:reviewer:unresolved,model:checker:unresolved profile_id=private profile_hash=sha256:1fa451e57f66e03961a17401816a37fe105a491e8e71a5b6c62a169c9b751714",
+      "retrieved_at": null,
+      "side": "computed",
+      "tier": "system_config",
+      "url": null,
+      "verified": true,
+      "verifier_log": null
+    },
+    {
+      "claim_supported": null,
+      "content_hash": "e535a797ed436bcb3cb73c6069344c21af15796912e8f8650297fb987fcc975f",
+      "data_class": "system",
+      "document_id": "SYS-2CYGCUQQGK3MTANSRX46GUM6MS",
+      "document_version_hash": "sha256:e535a797ed436bcb3cb73c6069344c21af15796912e8f8650297fb987fcc975f",
+      "evidence_id": "E-JSQ5KCHOKL6CYMFSROFS6OMKCJ",
+      "fetch_receipt_id": null,
+      "locator": {
+        "bbox": null,
+        "char_span": null,
+        "col": null,
+        "page": 1,
+        "row": null,
+        "table_id": "profile"
+      },
+      "normalized": null,
+      "quote": "RT-06 web_mode=OFFLINE_SNAPSHOT_ONLY request_mode=OFFLINE_SNAPSHOT snapshot_id_present=false profile_id=private profile_hash=sha256:1fa451e57f66e03961a17401816a37fe105a491e8e71a5b6c62a169c9b751714",
+      "retrieved_at": null,
+      "side": "computed",
+      "tier": "system_config",
+      "url": null,
+      "verified": true,
+      "verifier_log": null
+    },
+    {
+      "claim_supported": null,
+      "content_hash": "5e73297b453144c7559dfc56546c28ac7ad15e246a48917bf423dc7c79260537",
+      "data_class": "system",
+      "document_id": "SYS-VU2XTNEI5KKJNHIGLQBOJSCIH5",
+      "document_version_hash": "sha256:5e73297b453144c7559dfc56546c28ac7ad15e246a48917bf423dc7c79260537",
+      "evidence_id": "E-OTYQAFXNTHGQO5BS2ICKFFCCRH",
+      "fetch_receipt_id": null,
+      "locator": {
+        "bbox": null,
+        "char_span": null,
+        "col": null,
+        "page": 1,
+        "row": null,
+        "table_id": "profile"
+      },
+      "normalized": null,
+      "quote": "RT-09 exporter_off=true sinks=0 console_offline=passed profile_id=private profile_hash=sha256:1fa451e57f66e03961a17401816a37fe105a491e8e71a5b6c62a169c9b751714",
+      "retrieved_at": null,
+      "side": "computed",
+      "tier": "system_config",
+      "url": null,
+      "verified": true,
+      "verifier_log": null
+    },
+    {
+      "claim_supported": null,
+      "content_hash": "2e6d4e3cdc49bd658e4674169a77cd4a86be810526b3216632ed9b8dbb137f48",
+      "data_class": "system",
+      "document_id": "SYS-T55OQZJM7VHW5YPDRJWLL35Y3P",
+      "document_version_hash": "sha256:2e6d4e3cdc49bd658e4674169a77cd4a86be810526b3216632ed9b8dbb137f48",
+      "evidence_id": "E-QQZTW57PM5VYBTF7VNUN3RJXCW",
+      "fetch_receipt_id": null,
+      "locator": {
+        "bbox": null,
+        "char_span": null,
+        "col": null,
+        "page": 1,
+        "row": null,
+        "table_id": "probe"
+      },
+      "normalized": null,
+      "quote": "RT-02 api_default_route=false llm_probe=fresh llm_default_route=false llm_egress_unreachable=true checker_probe=fresh checker_default_route=false checker_egress_unreachable=true profile_id=private profile_hash=sha256:1fa451e57f66e03961a17401816a37fe105a491e8e71a5b6c62a169c9b751714",
+      "retrieved_at": null,
+      "side": "computed",
+      "tier": "system_config",
+      "url": null,
+      "verified": true,
+      "verifier_log": null
+    },
+    {
+      "claim_supported": null,
+      "content_hash": "a5e821ddc89186a0a4e81655871382514fe6f3d9e482304b53ed3fc7397923ef",
+      "data_class": "system",
+      "document_id": "SYS-JODZ7VFVLEZIQWZAWNULUFINVF",
+      "document_version_hash": "sha256:a5e821ddc89186a0a4e81655871382514fe6f3d9e482304b53ed3fc7397923ef",
+      "evidence_id": "E-TYDL7FEFXBMHST56OPVESHXCJW",
+      "fetch_receipt_id": null,
+      "locator": {
+        "bbox": null,
+        "char_span": null,
+        "col": null,
+        "page": 1,
+        "row": null,
+        "table_id": "probe"
+      },
+      "normalized": null,
+      "quote": "RT-04 api_env_required=6 api_env_missing=- llm_probe=fresh llm_env_absent=- checker_probe=fresh checker_env_absent=- profile_id=private profile_hash=sha256:1fa451e57f66e03961a17401816a37fe105a491e8e71a5b6c62a169c9b751714",
+      "retrieved_at": null,
+      "side": "computed",
+      "tier": "system_config",
+      "url": null,
+      "verified": true,
+      "verifier_log": null
+    },
+    {
+      "claim_supported": null,
+      "content_hash": "8df14e7efa8eed692640f21e44d3fe34469b81b696ead13d01f4dea9f1d2c7a7",
+      "data_class": "system",
+      "document_id": "SYS-5T2P64XEVQ3Z6BDTNVNPUGFJBB",
+      "document_version_hash": "sha256:8df14e7efa8eed692640f21e44d3fe34469b81b696ead13d01f4dea9f1d2c7a7",
+      "evidence_id": "E-WQ6VI6JXSNR7SFNFGUV7PFDNYN",
+      "fetch_receipt_id": null,
+      "locator": {
+        "bbox": null,
+        "char_span": null,
+        "col": null,
+        "page": 1,
+        "row": null,
+        "table_id": "hostfact"
+      },
+      "normalized": null,
+      "quote": "RT-10 runtime=docker_linux_nvidia_ctk runtime_source=fresh edge_rule=fresh backend=nftables rule_present=true profile_id=private profile_hash=sha256:1fa451e57f66e03961a17401816a37fe105a491e8e71a5b6c62a169c9b751714",
+      "retrieved_at": null,
+      "side": "computed",
+      "tier": "system_config",
+      "url": null,
+      "verified": true,
+      "verifier_log": null
+    },
+    {
+      "claim_supported": null,
+      "content_hash": "2866ffbf3be3af840604253be9ebe2fb55e8325d68d88ad57f5150c41438df51",
+      "data_class": "system",
+      "document_id": "SYS-36C3PVNDBTY7QFUINBUX2YD7VH",
+      "document_version_hash": "sha256:2866ffbf3be3af840604253be9ebe2fb55e8325d68d88ad57f5150c41438df51",
+      "evidence_id": "E-ZF4QYYAKDKGZZLJAG7M745U6C2",
+      "fetch_receipt_id": null,
+      "locator": {
+        "bbox": null,
+        "char_span": null,
+        "col": null,
+        "page": 1,
+        "row": null,
+        "table_id": "probe"
+      },
+      "normalized": null,
+      "quote": "RT-03 api_socket_hook=strict llm_probe=fresh llm_dns_blocked=true checker_probe=fresh checker_dns_blocked=true profile_id=private profile_hash=sha256:1fa451e57f66e03961a17401816a37fe105a491e8e71a5b6c62a169c9b751714",
       "retrieved_at": null,
       "side": "computed",
       "tier": "system_config",
@@ -60,30 +486,91 @@
       },
       "dispute_state": "none",
       "evidence_ids": [
-        "E-Z7FZBSSIT2E6C7CAZSBEVCE74S"
+        "E-732TOSFAZ3ZMHWTHHQ4T4BKMDT"
       ],
-      "finding_id": "F-5D6RLBDK6RHKUYRYOO2EZ74OZ5",
+      "finding_id": "F-QQZ4GPSZCKR53H3UB6EVLPUGIY",
       "freshness": "fresh",
       "payload": {
         "allowlist_count": 0,
         "allowlist_entries": [],
-        "class_registry_version": "1.0.0",
+        "class_registry_version": "cr-0.0",
         "manifest_hashes": {
-          "bid_leveling": "sha256:8616c2c37ec5268882ed88d79238bbb74d1b0b2142d731f741e7fc774e419034"
+          "bid_leveling": "sha256:fddf590e2fbb2e49d3a25ea221e364198bec7d90ee8d87c8c01c908f8ca483ee",
+          "coordinator": "sha256:4fb8ade2bb0673d9d3e82dcf2c9b1678d99a6afa48c0342252e8be53ff937740",
+          "deployment": "sha256:d23cba012ac8c55899f3900b5952bf1ea8907a1626d42eecd7b7e7bc20672ba1",
+          "eval": "sha256:d0a739973a17ee25ea21f609ee69c73126fa12ff128fad71383554f9563f2437",
+          "lead_time_prediction": "sha256:fb81cf5ff6be18087c088cc7e050a989d2ef0b258293cfe1adcba31424ccfa8c",
+          "private_deployment": "sha256:c20afbabae242113ad70f26d3d6c1a35e2239b837bdc749a201397c0e0380ace",
+          "product_discovery": "sha256:2b5d8700f52b0186fc0ab447ab9d21824c1db482583473b1a48ee36b5c736ac4",
+          "reviewer_challenger": "sha256:027c870afeb90185f2c16e995ed7182931ef8d2f1c5eb5758b83566e56393b39",
+          "schedule_delivery_risk": "sha256:5a4bfd8b433f14c596048e0ad15440aa7349451b96ed7a5ce90c4d273e257f0b",
+          "spec_submittal_compliance": "sha256:2ef62b08e3e3bcc27b1f4bea7791b9da1fc15361bbc68d4e98285c865a56d230",
+          "vendor_discovery": "sha256:95c5df48170cdfe2618cab98cbc13b105d9ae9770dbeeae7bff946c1f51896b9",
+          "vendor_prequalification": "sha256:ac4545b513a7a81d47eeff7c1053c7e8f8b9b86fcae1fafb91493616fc91a08f"
         },
         "model_registry": [
           {
-            "alias": "mid",
+            "alias": "small",
+            "chat_format": null,
             "ctx_tokens_configured": 16384,
-            "licence": "apache-2.0",
+            "licence": "TBD",
             "location": "LOCAL",
-            "model_id": "syn-local-mid",
+            "model_id": "TBD-local-small",
             "provider": "llamacpp",
-            "quant": "Q4_K_M",
-            "weights_sha256": "sha256:d3188b48f41d786d8def90c23e1faf17d7ddef2bdc5259b1cee6f6990f21d9f1"
+            "quant": null,
+            "server_version": null,
+            "weights_sha256": "sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+          },
+          {
+            "alias": "mid",
+            "chat_format": null,
+            "ctx_tokens_configured": 16384,
+            "licence": "TBD",
+            "location": "LOCAL",
+            "model_id": "TBD-local-mid",
+            "provider": "llamacpp",
+            "quant": null,
+            "server_version": null,
+            "weights_sha256": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+          },
+          {
+            "alias": "strong",
+            "chat_format": null,
+            "ctx_tokens_configured": 16384,
+            "licence": "TBD",
+            "location": "LOCAL",
+            "model_id": "TBD-local-strong",
+            "provider": "llamacpp",
+            "quant": null,
+            "server_version": null,
+            "weights_sha256": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+          },
+          {
+            "alias": "reviewer",
+            "chat_format": null,
+            "ctx_tokens_configured": 16384,
+            "licence": "TBD",
+            "location": "LOCAL",
+            "model_id": "TBD-local-reviewer",
+            "provider": "llamacpp",
+            "quant": null,
+            "server_version": null,
+            "weights_sha256": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+          },
+          {
+            "alias": "checker",
+            "chat_format": null,
+            "ctx_tokens_configured": 16384,
+            "licence": "TBD",
+            "location": "LOCAL",
+            "model_id": "TBD-checker",
+            "provider": "minicheck",
+            "quant": null,
+            "server_version": null,
+            "weights_sha256": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
           }
         ],
-        "profile_hash": "sha256:1953f36f0c21419059700a01d2c454b917ccbbf82c79b3d2aca2cf4e33d858e0",
+        "profile_hash": "sha256:1fa451e57f66e03961a17401816a37fe105a491e8e71a5b6c62a169c9b751714",
         "profile_id": "private",
         "profile_kind": "private",
         "version": 1,
@@ -91,7 +578,7 @@
       },
       "reviewer_role": "it_security_owner",
       "severity": "info",
-      "statement": "Profile private (version 1) is active with 0 allowlist entries and 1 model entry.",
+      "statement": "Profile private (version 1) is active with 0 allowlist entries and 5 model entries.",
       "subject_key": "SK-ZRCNAS33NPYLCDWIXUKTVOY4QQ",
       "target_finding_ids": [],
       "type": "profile_active",
@@ -99,7 +586,7 @@
         {
           "as_of": null,
           "evidence_ids": [
-            "E-Z7FZBSSIT2E6C7CAZSBEVCE74S"
+            "E-732TOSFAZ3ZMHWTHHQ4T4BKMDT"
           ],
           "field": "profile_id",
           "status": "ok",
@@ -109,17 +596,17 @@
         {
           "as_of": null,
           "evidence_ids": [
-            "E-Z7FZBSSIT2E6C7CAZSBEVCE74S"
+            "E-732TOSFAZ3ZMHWTHHQ4T4BKMDT"
           ],
           "field": "profile_hash",
           "status": "ok",
           "unit": null,
-          "value": "sha256:1953f36f0c21419059700a01d2c454b917ccbbf82c79b3d2aca2cf4e33d858e0"
+          "value": "sha256:1fa451e57f66e03961a17401816a37fe105a491e8e71a5b6c62a169c9b751714"
         },
         {
           "as_of": null,
           "evidence_ids": [
-            "E-Z7FZBSSIT2E6C7CAZSBEVCE74S"
+            "E-732TOSFAZ3ZMHWTHHQ4T4BKMDT"
           ],
           "field": "allowlist_count",
           "status": "ok",
@@ -127,43 +614,749 @@
           "value": 0
         }
       ]
+    },
+    {
+      "check_status": null,
+      "confidence": {
+        "band": "high",
+        "calibration": "uncalibrated",
+        "interval": null,
+        "kind": "extraction",
+        "method": "config_parse",
+        "value": null
+      },
+      "dispute_state": "none",
+      "evidence_ids": [
+        "E-I4HIEWJ3KYQA7OKGSQSP55RTIT"
+      ],
+      "finding_id": "F-7COTKSATVVO3ELJ7UOS2VIC3TR",
+      "freshness": "fresh",
+      "payload": {
+        "check_id": "RT-01",
+        "evidence_kind": "system_config",
+        "fresh_until": null,
+        "observed": {
+          "refs_total": 6,
+          "refs_with_issue": 6
+        },
+        "profile_hash": "sha256:1fa451e57f66e03961a17401816a37fe105a491e8e71a5b6c62a169c9b751714",
+        "profile_id": "private",
+        "result": "fail",
+        "skipped_reason": null
+      },
+      "reviewer_role": "integration_owner",
+      "severity": "blocking",
+      "statement": "Posture check RT-01 failed for profile private (decision_ref_unresolved).",
+      "subject_key": "SK-ASHSXWIAD4IAVZV2P7B3TIWKY4",
+      "target_finding_ids": [],
+      "type": "runtime_posture_check",
+      "values": [
+        {
+          "as_of": null,
+          "evidence_ids": [
+            "E-I4HIEWJ3KYQA7OKGSQSP55RTIT"
+          ],
+          "field": "profile_id",
+          "status": "ok",
+          "unit": null,
+          "value": "private"
+        },
+        {
+          "as_of": null,
+          "evidence_ids": [
+            "E-I4HIEWJ3KYQA7OKGSQSP55RTIT"
+          ],
+          "field": "profile_hash",
+          "status": "ok",
+          "unit": null,
+          "value": "sha256:1fa451e57f66e03961a17401816a37fe105a491e8e71a5b6c62a169c9b751714"
+        }
+      ]
+    },
+    {
+      "check_status": null,
+      "confidence": {
+        "band": "high",
+        "calibration": "uncalibrated",
+        "interval": null,
+        "kind": "extraction",
+        "method": "probe_in_container",
+        "value": null
+      },
+      "dispute_state": "none",
+      "evidence_ids": [
+        "E-QQZTW57PM5VYBTF7VNUN3RJXCW"
+      ],
+      "finding_id": "F-JBO763U26D45C4Z4K4C7OWCKJQ",
+      "freshness": "fresh",
+      "payload": {
+        "check_id": "RT-02",
+        "evidence_kind": "system_config",
+        "fresh_until": "2026-12-04T12:02:30Z",
+        "observed": {
+          "api_default_route": "False",
+          "checker_probe": "fresh",
+          "llm_probe": "fresh"
+        },
+        "profile_hash": "sha256:1fa451e57f66e03961a17401816a37fe105a491e8e71a5b6c62a169c9b751714",
+        "profile_id": "private",
+        "result": "pass",
+        "skipped_reason": null
+      },
+      "reviewer_role": "integration_owner",
+      "severity": "info",
+      "statement": "Posture check RT-02 passed for profile private.",
+      "subject_key": "SK-WI67KPTPZGAMTZL5WCPWM7Q7EX",
+      "target_finding_ids": [],
+      "type": "runtime_posture_check",
+      "values": [
+        {
+          "as_of": null,
+          "evidence_ids": [
+            "E-QQZTW57PM5VYBTF7VNUN3RJXCW"
+          ],
+          "field": "profile_id",
+          "status": "ok",
+          "unit": null,
+          "value": "private"
+        },
+        {
+          "as_of": null,
+          "evidence_ids": [
+            "E-QQZTW57PM5VYBTF7VNUN3RJXCW"
+          ],
+          "field": "profile_hash",
+          "status": "ok",
+          "unit": null,
+          "value": "sha256:1fa451e57f66e03961a17401816a37fe105a491e8e71a5b6c62a169c9b751714"
+        }
+      ]
+    },
+    {
+      "check_status": null,
+      "confidence": {
+        "band": "high",
+        "calibration": "uncalibrated",
+        "interval": null,
+        "kind": "extraction",
+        "method": "probe_in_container",
+        "value": null
+      },
+      "dispute_state": "none",
+      "evidence_ids": [
+        "E-ZF4QYYAKDKGZZLJAG7M745U6C2"
+      ],
+      "finding_id": "F-HAX3ANXRNUXVVMSH3EANI7RLKR",
+      "freshness": "fresh",
+      "payload": {
+        "check_id": "RT-03",
+        "evidence_kind": "system_config",
+        "fresh_until": "2026-12-04T12:02:30Z",
+        "observed": {
+          "api_socket_hook": "strict",
+          "checker_probe": "fresh",
+          "llm_probe": "fresh"
+        },
+        "profile_hash": "sha256:1fa451e57f66e03961a17401816a37fe105a491e8e71a5b6c62a169c9b751714",
+        "profile_id": "private",
+        "result": "pass",
+        "skipped_reason": null
+      },
+      "reviewer_role": "integration_owner",
+      "severity": "info",
+      "statement": "Posture check RT-03 passed for profile private.",
+      "subject_key": "SK-MVJ5XQT6DS7GJ6F4B3PEOUX64L",
+      "target_finding_ids": [],
+      "type": "runtime_posture_check",
+      "values": [
+        {
+          "as_of": null,
+          "evidence_ids": [
+            "E-ZF4QYYAKDKGZZLJAG7M745U6C2"
+          ],
+          "field": "profile_id",
+          "status": "ok",
+          "unit": null,
+          "value": "private"
+        },
+        {
+          "as_of": null,
+          "evidence_ids": [
+            "E-ZF4QYYAKDKGZZLJAG7M745U6C2"
+          ],
+          "field": "profile_hash",
+          "status": "ok",
+          "unit": null,
+          "value": "sha256:1fa451e57f66e03961a17401816a37fe105a491e8e71a5b6c62a169c9b751714"
+        }
+      ]
+    },
+    {
+      "check_status": null,
+      "confidence": {
+        "band": "high",
+        "calibration": "uncalibrated",
+        "interval": null,
+        "kind": "extraction",
+        "method": "config_parse",
+        "value": null
+      },
+      "dispute_state": "none",
+      "evidence_ids": [
+        "E-TYDL7FEFXBMHST56OPVESHXCJW"
+      ],
+      "finding_id": "F-VBAOLQ7LDZH7Q6K4LOOITOFD4M",
+      "freshness": "fresh",
+      "payload": {
+        "check_id": "RT-04",
+        "evidence_kind": "system_config",
+        "fresh_until": "2026-12-04T12:02:30Z",
+        "observed": {
+          "api_env_missing": 0,
+          "checker_probe": "fresh",
+          "llm_probe": "fresh"
+        },
+        "profile_hash": "sha256:1fa451e57f66e03961a17401816a37fe105a491e8e71a5b6c62a169c9b751714",
+        "profile_id": "private",
+        "result": "pass",
+        "skipped_reason": null
+      },
+      "reviewer_role": "integration_owner",
+      "severity": "info",
+      "statement": "Posture check RT-04 passed for profile private.",
+      "subject_key": "SK-OZZSTLEWF3G4FZJAA3UCSUJJUL",
+      "target_finding_ids": [],
+      "type": "runtime_posture_check",
+      "values": [
+        {
+          "as_of": null,
+          "evidence_ids": [
+            "E-TYDL7FEFXBMHST56OPVESHXCJW"
+          ],
+          "field": "profile_id",
+          "status": "ok",
+          "unit": null,
+          "value": "private"
+        },
+        {
+          "as_of": null,
+          "evidence_ids": [
+            "E-TYDL7FEFXBMHST56OPVESHXCJW"
+          ],
+          "field": "profile_hash",
+          "status": "ok",
+          "unit": null,
+          "value": "sha256:1fa451e57f66e03961a17401816a37fe105a491e8e71a5b6c62a169c9b751714"
+        }
+      ]
+    },
+    {
+      "check_status": null,
+      "confidence": {
+        "band": "high",
+        "calibration": "uncalibrated",
+        "interval": null,
+        "kind": "extraction",
+        "method": "config_parse",
+        "value": null
+      },
+      "dispute_state": "none",
+      "evidence_ids": [
+        "E-4JAZ5WJJMAMLEKRQXL7R3ATEOU"
+      ],
+      "finding_id": "F-Q6RCWTZOZYL3DJSECYT67MCBTY",
+      "freshness": "fresh",
+      "payload": {
+        "check_id": "RT-05",
+        "evidence_kind": "system_config",
+        "fresh_until": "2026-12-04T12:03:00Z",
+        "observed": {
+          "entries_checked": 5,
+          "entries_unverified": 4,
+          "llm_probe": "fresh"
+        },
+        "profile_hash": "sha256:1fa451e57f66e03961a17401816a37fe105a491e8e71a5b6c62a169c9b751714",
+        "profile_id": "private",
+        "result": "fail",
+        "skipped_reason": null
+      },
+      "reviewer_role": "integration_owner",
+      "severity": "blocking",
+      "statement": "Posture check RT-05 failed for profile private (weights_unverified).",
+      "subject_key": "SK-ZTQP4CLH2EZW3BU3HFXZLQ3LWV",
+      "target_finding_ids": [],
+      "type": "runtime_posture_check",
+      "values": [
+        {
+          "as_of": null,
+          "evidence_ids": [
+            "E-4JAZ5WJJMAMLEKRQXL7R3ATEOU"
+          ],
+          "field": "profile_id",
+          "status": "ok",
+          "unit": null,
+          "value": "private"
+        },
+        {
+          "as_of": null,
+          "evidence_ids": [
+            "E-4JAZ5WJJMAMLEKRQXL7R3ATEOU"
+          ],
+          "field": "profile_hash",
+          "status": "ok",
+          "unit": null,
+          "value": "sha256:1fa451e57f66e03961a17401816a37fe105a491e8e71a5b6c62a169c9b751714"
+        }
+      ]
+    },
+    {
+      "check_status": null,
+      "confidence": {
+        "band": "high",
+        "calibration": "uncalibrated",
+        "interval": null,
+        "kind": "extraction",
+        "method": "config_parse",
+        "value": null
+      },
+      "dispute_state": "none",
+      "evidence_ids": [
+        "E-JSQ5KCHOKL6CYMFSROFS6OMKCJ"
+      ],
+      "finding_id": "F-QA2S3QYTWEETDRQMXLCJV3DCBQ",
+      "freshness": "fresh",
+      "payload": {
+        "check_id": "RT-06",
+        "evidence_kind": "system_config",
+        "fresh_until": null,
+        "observed": {
+          "snapshot_id_present": false
+        },
+        "profile_hash": "sha256:1fa451e57f66e03961a17401816a37fe105a491e8e71a5b6c62a169c9b751714",
+        "profile_id": "private",
+        "result": "fail",
+        "skipped_reason": null
+      },
+      "reviewer_role": "integration_owner",
+      "severity": "blocking",
+      "statement": "Posture check RT-06 failed for profile private (snapshot_missing).",
+      "subject_key": "SK-C3RUYWIIINA6JCTOQTVR3I4DY2",
+      "target_finding_ids": [],
+      "type": "runtime_posture_check",
+      "values": [
+        {
+          "as_of": null,
+          "evidence_ids": [
+            "E-JSQ5KCHOKL6CYMFSROFS6OMKCJ"
+          ],
+          "field": "profile_id",
+          "status": "ok",
+          "unit": null,
+          "value": "private"
+        },
+        {
+          "as_of": null,
+          "evidence_ids": [
+            "E-JSQ5KCHOKL6CYMFSROFS6OMKCJ"
+          ],
+          "field": "profile_hash",
+          "status": "ok",
+          "unit": null,
+          "value": "sha256:1fa451e57f66e03961a17401816a37fe105a491e8e71a5b6c62a169c9b751714"
+        }
+      ]
+    },
+    {
+      "check_status": null,
+      "confidence": {
+        "band": "high",
+        "calibration": "uncalibrated",
+        "interval": null,
+        "kind": "extraction",
+        "method": "config_parse",
+        "value": null
+      },
+      "dispute_state": "none",
+      "evidence_ids": [
+        "E-D4QWJVCFNWQW3CMZGIDRVFLBLG"
+      ],
+      "finding_id": "F-SFO4G7RSKUKXDSHXJZXBQ735GG",
+      "freshness": "fresh",
+      "payload": {
+        "check_id": "RT-07",
+        "evidence_kind": "system_config",
+        "fresh_until": "2026-12-04T12:01:00Z",
+        "observed": {
+          "compose_ps": "fresh",
+          "offending_ports": 0,
+          "published_ports": 1
+        },
+        "profile_hash": "sha256:1fa451e57f66e03961a17401816a37fe105a491e8e71a5b6c62a169c9b751714",
+        "profile_id": "private",
+        "result": "pass",
+        "skipped_reason": null
+      },
+      "reviewer_role": "integration_owner",
+      "severity": "info",
+      "statement": "Posture check RT-07 passed for profile private.",
+      "subject_key": "SK-E52LWRUMCTPX4GW37FW3SGHO6K",
+      "target_finding_ids": [],
+      "type": "runtime_posture_check",
+      "values": [
+        {
+          "as_of": null,
+          "evidence_ids": [
+            "E-D4QWJVCFNWQW3CMZGIDRVFLBLG"
+          ],
+          "field": "profile_id",
+          "status": "ok",
+          "unit": null,
+          "value": "private"
+        },
+        {
+          "as_of": null,
+          "evidence_ids": [
+            "E-D4QWJVCFNWQW3CMZGIDRVFLBLG"
+          ],
+          "field": "profile_hash",
+          "status": "ok",
+          "unit": null,
+          "value": "sha256:1fa451e57f66e03961a17401816a37fe105a491e8e71a5b6c62a169c9b751714"
+        }
+      ]
+    },
+    {
+      "check_status": null,
+      "confidence": {
+        "band": "high",
+        "calibration": "uncalibrated",
+        "interval": null,
+        "kind": "extraction",
+        "method": "config_parse",
+        "value": null
+      },
+      "dispute_state": "none",
+      "evidence_ids": [
+        "E-2J6OIKM3DQWHSSD2VVY3RLJ2JX"
+      ],
+      "finding_id": "F-JABKHKIWXNEVCDHD3NJNR2VDAA",
+      "freshness": "fresh",
+      "payload": {
+        "check_id": "RT-08",
+        "evidence_kind": "system_config",
+        "fresh_until": "2026-12-04T12:03:00Z",
+        "observed": {
+          "llm_probe": "fresh"
+        },
+        "profile_hash": "sha256:1fa451e57f66e03961a17401816a37fe105a491e8e71a5b6c62a169c9b751714",
+        "profile_id": "private",
+        "result": "fail",
+        "skipped_reason": null
+      },
+      "reviewer_role": "integration_owner",
+      "severity": "blocking",
+      "statement": "Posture check RT-08 failed for profile private (no_gpu_visible).",
+      "subject_key": "SK-JLDHKNNMNPP7BFFWUQA46ZBE4X",
+      "target_finding_ids": [],
+      "type": "runtime_posture_check",
+      "values": [
+        {
+          "as_of": null,
+          "evidence_ids": [
+            "E-2J6OIKM3DQWHSSD2VVY3RLJ2JX"
+          ],
+          "field": "profile_id",
+          "status": "ok",
+          "unit": null,
+          "value": "private"
+        },
+        {
+          "as_of": null,
+          "evidence_ids": [
+            "E-2J6OIKM3DQWHSSD2VVY3RLJ2JX"
+          ],
+          "field": "profile_hash",
+          "status": "ok",
+          "unit": null,
+          "value": "sha256:1fa451e57f66e03961a17401816a37fe105a491e8e71a5b6c62a169c9b751714"
+        }
+      ]
+    },
+    {
+      "check_status": null,
+      "confidence": {
+        "band": "high",
+        "calibration": "uncalibrated",
+        "interval": null,
+        "kind": "extraction",
+        "method": "config_parse",
+        "value": null
+      },
+      "dispute_state": "none",
+      "evidence_ids": [
+        "E-OTYQAFXNTHGQO5BS2ICKFFCCRH"
+      ],
+      "finding_id": "F-KF6K75TTN6NXUUZB6SFJ6G5C47",
+      "freshness": "fresh",
+      "payload": {
+        "check_id": "RT-09",
+        "evidence_kind": "system_config",
+        "fresh_until": null,
+        "observed": {
+          "console_offline": "passed",
+          "exporter_off": true
+        },
+        "profile_hash": "sha256:1fa451e57f66e03961a17401816a37fe105a491e8e71a5b6c62a169c9b751714",
+        "profile_id": "private",
+        "result": "pass",
+        "skipped_reason": null
+      },
+      "reviewer_role": "integration_owner",
+      "severity": "info",
+      "statement": "Posture check RT-09 passed for profile private.",
+      "subject_key": "SK-QAUSGATIBR36BM5GXWYKGC4C67",
+      "target_finding_ids": [],
+      "type": "runtime_posture_check",
+      "values": [
+        {
+          "as_of": null,
+          "evidence_ids": [
+            "E-OTYQAFXNTHGQO5BS2ICKFFCCRH"
+          ],
+          "field": "profile_id",
+          "status": "ok",
+          "unit": null,
+          "value": "private"
+        },
+        {
+          "as_of": null,
+          "evidence_ids": [
+            "E-OTYQAFXNTHGQO5BS2ICKFFCCRH"
+          ],
+          "field": "profile_hash",
+          "status": "ok",
+          "unit": null,
+          "value": "sha256:1fa451e57f66e03961a17401816a37fe105a491e8e71a5b6c62a169c9b751714"
+        }
+      ]
+    },
+    {
+      "check_status": null,
+      "confidence": {
+        "band": "high",
+        "calibration": "uncalibrated",
+        "interval": null,
+        "kind": "extraction",
+        "method": "capture_summary_parse",
+        "value": null
+      },
+      "dispute_state": "none",
+      "evidence_ids": [
+        "E-WQ6VI6JXSNR7SFNFGUV7PFDNYN"
+      ],
+      "finding_id": "F-GW2P6ZM5ARILWQROPCP46U2YBY",
+      "freshness": "fresh",
+      "payload": {
+        "check_id": "RT-10",
+        "evidence_kind": "system_config",
+        "fresh_until": "2026-12-04T12:01:00Z",
+        "observed": {
+          "edge_rule": "fresh",
+          "rule_present": true
+        },
+        "profile_hash": "sha256:1fa451e57f66e03961a17401816a37fe105a491e8e71a5b6c62a169c9b751714",
+        "profile_id": "private",
+        "result": "pass",
+        "skipped_reason": null
+      },
+      "reviewer_role": "integration_owner",
+      "severity": "info",
+      "statement": "Posture check RT-10 passed for profile private.",
+      "subject_key": "SK-QCJ244X4RAWFXPCB3QOQGPK2CF",
+      "target_finding_ids": [],
+      "type": "runtime_posture_check",
+      "values": [
+        {
+          "as_of": null,
+          "evidence_ids": [
+            "E-WQ6VI6JXSNR7SFNFGUV7PFDNYN"
+          ],
+          "field": "profile_id",
+          "status": "ok",
+          "unit": null,
+          "value": "private"
+        },
+        {
+          "as_of": null,
+          "evidence_ids": [
+            "E-WQ6VI6JXSNR7SFNFGUV7PFDNYN"
+          ],
+          "field": "profile_hash",
+          "status": "ok",
+          "unit": null,
+          "value": "sha256:1fa451e57f66e03961a17401816a37fe105a491e8e71a5b6c62a169c9b751714"
+        }
+      ]
+    },
+    {
+      "check_status": null,
+      "confidence": {
+        "band": "high",
+        "calibration": "uncalibrated",
+        "interval": null,
+        "kind": "extraction",
+        "method": "config_parse",
+        "value": null
+      },
+      "dispute_state": "none",
+      "evidence_ids": [
+        "E-BNBDAWQNKAPLS6J2WDEH6AFWU7"
+      ],
+      "finding_id": "F-QLZBYO6QHUVBWX2UMTXFDPRQPO",
+      "freshness": "fresh",
+      "payload": {
+        "check_id": "RT-11",
+        "evidence_kind": "system_config",
+        "fresh_until": null,
+        "observed": {
+          "entries_checked": 5,
+          "entries_rejected": 0,
+          "licences_undeclared": 5
+        },
+        "profile_hash": "sha256:1fa451e57f66e03961a17401816a37fe105a491e8e71a5b6c62a169c9b751714",
+        "profile_id": "private",
+        "result": "fail",
+        "skipped_reason": null
+      },
+      "reviewer_role": "integration_owner",
+      "severity": "blocking",
+      "statement": "Posture check RT-11 failed for profile private (licence_undeclared).",
+      "subject_key": "SK-AW4RQL6KZ6XA32N2U4JBB36KCW",
+      "target_finding_ids": [],
+      "type": "runtime_posture_check",
+      "values": [
+        {
+          "as_of": null,
+          "evidence_ids": [
+            "E-BNBDAWQNKAPLS6J2WDEH6AFWU7"
+          ],
+          "field": "profile_id",
+          "status": "ok",
+          "unit": null,
+          "value": "private"
+        },
+        {
+          "as_of": null,
+          "evidence_ids": [
+            "E-BNBDAWQNKAPLS6J2WDEH6AFWU7"
+          ],
+          "field": "profile_hash",
+          "status": "ok",
+          "unit": null,
+          "value": "sha256:1fa451e57f66e03961a17401816a37fe105a491e8e71a5b6c62a169c9b751714"
+        }
+      ]
+    },
+    {
+      "check_status": null,
+      "confidence": {
+        "band": "high",
+        "calibration": "uncalibrated",
+        "interval": null,
+        "kind": "extraction",
+        "method": "config_parse",
+        "value": null
+      },
+      "dispute_state": "none",
+      "evidence_ids": [
+        "E-34QHANMUWLRXUUVLSPA3ILRGLB"
+      ],
+      "finding_id": "F-4MIYBLBECEFGOJXGDH5D3QTDAK",
+      "freshness": "fresh",
+      "payload": {
+        "check_id": "RT-12",
+        "evidence_kind": "system_config",
+        "fresh_until": null,
+        "observed": {
+          "litellm_present": false
+        },
+        "profile_hash": "sha256:1fa451e57f66e03961a17401816a37fe105a491e8e71a5b6c62a169c9b751714",
+        "profile_id": "private",
+        "result": "pass",
+        "skipped_reason": null
+      },
+      "reviewer_role": "integration_owner",
+      "severity": "info",
+      "statement": "Posture check RT-12 passed for profile private.",
+      "subject_key": "SK-BJXGQWA5POLOCT4W5OEG5OMGV7",
+      "target_finding_ids": [],
+      "type": "runtime_posture_check",
+      "values": [
+        {
+          "as_of": null,
+          "evidence_ids": [
+            "E-34QHANMUWLRXUUVLSPA3ILRGLB"
+          ],
+          "field": "profile_id",
+          "status": "ok",
+          "unit": null,
+          "value": "private"
+        },
+        {
+          "as_of": null,
+          "evidence_ids": [
+            "E-34QHANMUWLRXUUVLSPA3ILRGLB"
+          ],
+          "field": "profile_hash",
+          "status": "ok",
+          "unit": null,
+          "value": "sha256:1fa451e57f66e03961a17401816a37fe105a491e8e71a5b6c62a169c9b751714"
+        }
+      ]
     }
   ],
   "handoff_requests": [],
-  "model_runtime": null,
+  "model_runtime": {
+    "location": "LOCAL",
+    "model": "none",
+    "provider": "none",
+    "version": "n/a"
+  },
   "next_cursor": null,
   "open_items": [],
   "request_id": "REQ-SYN-DP-CHECK_PROFILE-1",
-  "result_id": "R-EV7SQSPGTQ7UMV2GRD53S4FZBA",
+  "result_id": "R-JJPXO2WTSD47L5G4IJMWCPJHEE",
   "review": {
     "decision_ref": null,
     "reason_codes": [],
-    "reviewer_role": null,
-    "status": "NOT_REQUIRED"
+    "reviewer_role": "integration_owner",
+    "status": "REQUIRED"
   },
   "run": {
     "budget_used": {
+      "cost": "0",
       "tokens": 0,
-      "tools": 1
+      "tools": 0,
+      "wall_ms": 0
     },
     "capability_downgrade": false,
     "cost_estimate": null,
-    "duration_ms": 120,
-    "egress_log_ref": "SYS-HJ3TAATDXXWCWYCJN7HXM56NCS",
+    "duration_ms": 0,
+    "egress_log_ref": null,
     "mode": "pipeline",
-    "profile_hash": "sha256:1953f36f0c21419059700a01d2c454b917ccbbf82c79b3d2aca2cf4e33d858e0",
-    "prompt_version": "none",
+    "profile_hash": "sha256:1fa451e57f66e03961a17401816a37fe105a491e8e71a5b6c62a169c9b751714",
+    "prompt_version": "n/a",
     "reviewer_same_family": false,
-    "rule_pack_version": "dp-0.1.0",
+    "rule_pack_version": "PD-1.1+d953b8cb",
     "run_id": "RUN-SYN-DP-CHECK_PROFILE-1",
-    "weights_sha256": "sha256:d3188b48f41d786d8def90c23e1faf17d7ddef2bdc5259b1cee6f6990f21d9f1"
+    "weights_sha256": null
   },
   "schema_version": "1.0.0",
   "specialist": {
     "id": "private_deployment",
-    "version": "0.1.0"
+    "version": "1.0.0"
   },
-  "status": "complete",
-  "summary": "No violations found in the 1 checks run.",
+  "status": "blocked",
+  "summary": "5 blocking findings in 21 checks run.",
   "valid_until": null
 }

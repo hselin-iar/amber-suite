@@ -1,0 +1,33 @@
+{
+  "answerable": true,
+  "case_id": "SMK-02",
+  "doc_id": "DOC-SYN-SMK-02",
+  "doc_type": "spec",
+  "domain": "compliance",
+  "fields": [
+    {
+      "comparator": "max",
+      "description": "Maximum allowed ambient air temperature for full rated output.",
+      "expected": {
+        "found": true,
+        "numeric_value": "40",
+        "page": 2,
+        "quote": "Cooling system shall maintain rated output up to a maximum ambient temperature of 40 degC without derating.",
+        "unit": "degC",
+        "value_text": "40 degC"
+      },
+      "field": "ambient_temp_max_c",
+      "tolerance": "0"
+    }
+  ],
+  "pages": [
+    {
+      "page": 1,
+      "text": "SYN-PROJECT SUBMITTAL CHECK SHEET\nEquipment: SYN-GEN-2000."
+    },
+    {
+      "page": 2,
+      "text": "ENVIRONMENTAL RATINGS\nCooling system shall maintain rated output up to a maximum ambient temperature of 40 degC without derating.\nAcoustic enclosure attenuation is specified in Section 26 32 20."
+    }
+  ]
+}

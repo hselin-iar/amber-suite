@@ -1,0 +1,78 @@
+{
+  "properties": {
+    "computation_id": {
+      "title": "Computation Id",
+      "type": "string"
+    },
+    "criticality_index": {
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "string"
+          }
+        ]
+      },
+      "title": "Criticality Index",
+      "type": "object"
+    },
+    "finish_p50_date": {
+      "format": "date",
+      "title": "Finish P50 Date",
+      "type": "string"
+    },
+    "finish_p80_date": {
+      "format": "date",
+      "title": "Finish P80 Date",
+      "type": "string"
+    },
+    "iterations": {
+      "title": "Iterations",
+      "type": "integer"
+    },
+    "method": {
+      "const": "sra_lognormal_2q",
+      "default": "sra_lognormal_2q",
+      "title": "Method",
+      "type": "string"
+    },
+    "scenario_label": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Scenario Label"
+    },
+    "seed": {
+      "title": "Seed",
+      "type": "integer"
+    },
+    "sensitivity_delta_p80_wd": {
+      "title": "Sensitivity Delta P80 Wd",
+      "type": "integer"
+    },
+    "shape_sensitive": {
+      "title": "Shape Sensitive",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "finish_p50_date",
+    "finish_p80_date",
+    "iterations",
+    "seed",
+    "criticality_index",
+    "sensitivity_delta_p80_wd",
+    "shape_sensitive",
+    "computation_id"
+  ],
+  "title": "RiskAnalysisPayload",
+  "type": "object"
+}
