@@ -1,0 +1,20 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "document_id": {
+      "title": "Document Id",
+      "type": "string"
+    },
+    "page_no": {
+      "default": 1,
+      "minimum": 1,
+      "title": "Page No",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "document_id"
+  ],
+  "title": "_PdFetchPageArgs",
+  "type": "object"
+}

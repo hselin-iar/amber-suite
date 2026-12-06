@@ -1,0 +1,19 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "equipment_class": {
+      "title": "Equipment Class",
+      "type": "string"
+    },
+    "feature_terms": {
+      "title": "Feature Terms",
+      "type": "string"
+    }
+  },
+  "required": [
+    "equipment_class",
+    "feature_terms"
+  ],
+  "title": "_PdSearchSnapshotArgs",
+  "type": "object"
+}

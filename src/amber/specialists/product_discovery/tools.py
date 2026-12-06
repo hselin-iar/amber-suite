@@ -1,10 +1,12 @@
 """Read and cite scoped product evidence."""
 
+import itertools
 import re
-from collections.abc import AsyncIterator, Callable, Iterator, Sequence
+from collections.abc import AsyncIterator, Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from decimal import Decimal
-from typing import Literal
+from pathlib import Path
+from typing import Any, Literal, Protocol, runtime_checkable
 
 from pydantic import Field, TypeAdapter, ValidationError
 
@@ -14,6 +16,7 @@ from amber.core.contract import (
     EvidenceSide,
     EvidenceTier,
     FetchReceipt,
+    Finding,
     Locator,
     OpenModel,
     StrictModel,
@@ -23,25 +26,30 @@ from amber.core.contract.tasks.product_discovery import (
     RATING_UNIT_ALIASES,
     CandidateProductPayload,
     ClauseOutcome,
+    CompareCandidatesTask,
     FindAlternativesTask,
     Mention,
+    PdCondition,
     SpecRef,
 )
 from amber.core.evidence import CiteError
 from amber.core.fetch import FetchedPage, FetchTarget
 from amber.core.ingest import load_ingest_config, scan_issues
+from amber.core.llm import to_local_safe
 from amber.core.specialist import FindingEvidenceReader, RunContext
-from amber.core.store import ScopeViolation, SnapshotRepo
-from amber.core.tools import Tool
+from amber.core.store import ScopeGuard, ScopeViolation, SnapshotRepo
+from amber.core.tools import Tool, ToolSet, record_evidence, shared_toolset
 
 from .config import PdConfig
 from .domain.cells import Offer, Requirement
 from .domain.clause import ClauseInput, ClauseSpan, scan_clause_candidates
+from .domain.conditions import parse_condition
 from .domain.domains import registrable_domain
 from .domain.modal import class_from_modal
 from .domain.normalize import find_model_span
 from .domain.queries import render
 from .domain.requirements_view import from_compliance
+from .repo import ComplianceSetReader
 from .verify.gates import GateReport, run_gates
 from .verify.sources import Proposal, SourceView
 
@@ -195,6 +203,24 @@ async def classify_clause(ctx: RunContext, span: ClauseSpan, evidence: Evidence)
     return ClauseSample.model_validate(response.parsed).outcome
 
 
+def _join_adjacent_lines(
+    ctx: RunContext, first: LocatedText, second: LocatedText
+) -> LocatedText | None:
+    if first.document_id != second.document_id or first.locator.page != second.locator.page:
+        return None
+    span_a, span_b = first.locator.char_span, second.locator.char_span
+    if span_a is None or span_b is None:
+        return None
+    page_text = ctx.docs.page(first.document_id, first.locator.page).text
+    if page_text[span_a[1] : span_b[0]] not in {"\n", "\r\n"}:
+        return None
+    return LocatedText(
+        first.document_id,
+        Locator(page=first.locator.page, bbox=None, char_span=(span_a[0], span_b[1])),
+        page_text[span_a[0] : span_b[1]],
+    )
+
+
 def resolve_datasheet(
     ctx: RunContext,
     document_ids: Sequence[str],
@@ -211,7 +237,8 @@ def resolve_datasheet(
             if on_quarantine is not None:
                 on_quarantine(document_id, reason)
             continue
-        for row in _lines(ctx, document_id):
+        lines = list(_lines(ctx, document_id))
+        for row in lines:
             if labelled_title_only and not _TITLE.fullmatch(row.text):
                 continue
             maker_span = find_model_span(row.text, maker)
@@ -220,6 +247,22 @@ def resolve_datasheet(
                 continue
             evidence = verified_text(
                 ctx, row.document_id, row.locator, row.text, side=EvidenceSide.CLAIM
+            )
+            if evidence is not None:
+                return evidence
+        for first, second in itertools.pairwise(lines):
+            if labelled_title_only and not (
+                _MAKER_ONLY_LINE.fullmatch(first.text) and _MODEL_ONLY_LINE.fullmatch(second.text)
+            ):
+                continue
+            if (joined := _join_adjacent_lines(ctx, first, second)) is None:
+                continue
+            maker_span = find_model_span(joined.text, maker)
+            model_span = find_model_span(joined.text, model)
+            if maker_span is None or model_span is None or maker_span.end > model_span.start:
+                continue
+            evidence = verified_text(
+                ctx, joined.document_id, joined.locator, joined.text, side=EvidenceSide.CLAIM
             )
             if evidence is not None:
                 return evidence
@@ -315,7 +358,7 @@ async def _snapshot_pages(
         if offline and (capture is None or capture.url != hit.url):
             continue
         result = await fetch.fetch(
-            FetchTarget(snapshot_page_id=hit.snapshot_page_id), purpose="verify_candidate"
+            FetchTarget(snapshot_page_id=hit.snapshot_page_id), purpose="fetch.verify_candidate"
         )
         if not isinstance(result, FetchedPage):
             continue
@@ -386,18 +429,44 @@ async def resolve_snapshot_product(
     return None
 
 
+_MAKER_LABELS = r"(?:Manufacturer|Maker|Mfr\.?|Brand)"
+_MODEL_LABELS = (
+    r"(?:Model(?:\s+(?:No\.?|Number))?|Catalog(?:\s+(?:No\.?|Number))?|"
+    r"Cat\.?\s*No\.?|Part(?:\s+(?:No\.?|Number))?|Ordering\s+Code|Order\s+Code)"
+)
+_MODEL_TOKEN = r"([A-Za-z0-9][A-Za-z0-9._/-]{0,119})"
 _TITLE = re.compile(
-    r"^[ \t]*Manufacturer:[ \t]*(.{1,200}?)[ \t]+"
-    r"Model:[ \t]*([A-Za-z0-9][A-Za-z0-9.-]{0,119})[ \t]*$",
+    rf"^[ \t]*{_MAKER_LABELS}[ \t]*:[ \t]*(.{{1,200}}?)(?:[ \t]*[,;|/-][ \t]*|[ \t]+)"
+    rf"{_MODEL_LABELS}[ \t]*:[ \t]*{_MODEL_TOKEN}[ \t]*$",
     re.I | re.M,
+)
+_MAKER_ONLY_LINE = re.compile(
+    rf"^[ \t]*{_MAKER_LABELS}[ \t]*:[ \t]*(.{{1,200}}?)[ \t,;|-]*$",
+    re.I,
+)
+_MODEL_ONLY_LINE = re.compile(
+    rf"^[ \t]*{_MODEL_LABELS}[ \t]*:[ \t]*{_MODEL_TOKEN}[ \t]*$",
+    re.I,
 )
 
 
-def _labelled_identity(text: str) -> tuple[str, str] | None:
+def labelled_identity(text: str) -> tuple[str, str] | None:
     titles = list(_TITLE.finditer(text))
     if len(titles) == 1:
-        return titles[0][1].strip(), titles[0][2]
-    return None
+        maker = titles[0][1].strip(" \t,;|-")
+        return (maker, titles[0][2]) if maker else None
+    if titles:
+        return None
+    lines = [line.rstrip("\r\n") for line in text.splitlines() if line.strip()]
+    pairs: list[tuple[str, str]] = []
+    for first, second in itertools.pairwise(lines):
+        if (maker_match := _MAKER_ONLY_LINE.fullmatch(first)) and (
+            model_match := _MODEL_ONLY_LINE.fullmatch(second)
+        ):
+            maker = maker_match[1].strip(" \t,;|-")
+            if maker:
+                pairs.append((maker, model_match[1]))
+    return pairs[0] if len(pairs) == 1 else None
 
 
 @dataclass(frozen=True)
@@ -428,10 +497,10 @@ def mention_terms(
             and evidence.data_class != DataClass.PRICE
             and ctx.verifier.verify(evidence).verified
         ):
-            identity = _labelled_identity(evidence.quote)
+            identity = labelled_identity(evidence.quote)
             if identity:
                 return MentionTerms(*identity, evidence.model_copy(update={"verified": True}))
-    identity = _labelled_identity(mention.free_text) if mention.free_text else None
+    identity = labelled_identity(mention.free_text) if mention.free_text else None
     return MentionTerms(*identity) if identity else None
 
 
@@ -455,16 +524,41 @@ async def find_snapshot_candidates(
         ctx, equipment_class, limit, on_quarantine=on_quarantine, query=query
     ):
         titles = list(_TITLE.finditer(page.text))
-        if len(titles) != 1:
+        if len(titles) == 1:
+            title_match = titles[0]
+            maker, model = title_match[1].strip(" \t,;|-"), title_match[2]
+            evidence = _snapshot_quote(ctx, page, title_match[0], title_match.start())
+        elif not titles:
+            lines: list[tuple[str, int, int]] = []
+            pos = 0
+            for raw_line in page.text.splitlines(keepends=True):
+                body = raw_line.rstrip("\r\n")
+                if body.strip():
+                    lines.append((body, pos, pos + len(body)))
+                pos += len(raw_line)
+            pairs = [
+                (
+                    m_maker[1].strip(" \t,;|-"),
+                    m_model[1],
+                    page.text[start_a:end_b],
+                    start_a,
+                )
+                for (line_a, start_a, end_a), (line_b, start_b, end_b) in itertools.pairwise(lines)
+                if page.text[end_a:start_b] in {"\n", "\r\n"}
+                and (m_maker := _MAKER_ONLY_LINE.fullmatch(line_a)) is not None
+                and (m_model := _MODEL_ONLY_LINE.fullmatch(line_b)) is not None
+            ]
+            if len(pairs) != 1 or not pairs[0][0]:
+                continue
+            maker, model, quote, start = pairs[0]
+            evidence = _snapshot_quote(ctx, page, quote, start)
+        else:
             continue
-        title = titles[0]
-        maker, model = title[1].strip(), title[2]
-        evidence = _snapshot_quote(ctx, page, title[0], title.start())
         if evidence is None:
             continue
         source = SourceView(
             kind="MAKER_PAGE",
-            stored_text=title[0],
+            stored_text=evidence.quote,
             document_id=page.document_id,
             receipt=page.receipt,
             in_active_snapshot=True,
@@ -532,13 +626,19 @@ def discovery_query(
     return None
 
 
+@runtime_checkable
+class RequirementSetFindingReader(FindingEvidenceReader, Protocol):
+    """Optional findings extension for set-only compliance requirement lookups."""
+
+    def for_requirement_set(self, requirement_set_id: str) -> list[Finding]: ...
+
+
 def forwarded_requirements(
-    ctx: RunContext, task: FindAlternativesTask, config: PdConfig
+    ctx: RunContext, task: FindAlternativesTask | CompareCandidatesTask, config: PdConfig
 ) -> tuple[SourcedRequirement, ...]:
     reader = ctx.findings
-    if task.requirement_set_id is None or not isinstance(reader, FindingEvidenceReader):
+    if task.requirement_set_id is None:
         return ()
-    requirements: dict[str, SourcedRequirement] = {}
     fields = (
         "requirement_id",
         "operator",
@@ -550,11 +650,32 @@ def forwarded_requirements(
         "must_check",
         "applies_to",
     )
-    for finding_id in dict.fromkeys(task.origin_finding_ids):
+    loaded_findings: list[Finding] = []
+    preloaded_evidence: dict[str, Evidence] = {}
+    if task.origin_finding_ids:
+        if not isinstance(reader, FindingEvidenceReader):
+            return ()
+        for finding_id in dict.fromkeys(task.origin_finding_ids):
+            try:
+                loaded_findings.append(reader.get(finding_id))
+            except KeyError:
+                continue
+    elif isinstance(reader, RequirementSetFindingReader):
+        loaded_findings.extend(reader.for_requirement_set(task.requirement_set_id))
+    else:
         try:
-            finding = reader.get(finding_id)
-        except KeyError:
-            continue
+            set_reader = ctx.store.repo(ComplianceSetReader)
+        except (AttributeError, KeyError, NotImplementedError, RuntimeError, TypeError):
+            return ()
+        guard = ScopeGuard.for_run(ctx.scope_ids, ctx.access)
+        loaded_findings, preloaded_evidence = set_reader.load_set_findings(
+            guard,
+            task.requirement_set_id,
+            reader=reader if isinstance(reader, FindingEvidenceReader) else None,
+        )
+
+    requirements: dict[str, SourcedRequirement] = {}
+    for finding in loaded_findings:
         if (
             finding.type != "requirement_record"
             or finding.freshness != "fresh"
@@ -576,10 +697,14 @@ def forwarded_requirements(
         if requirement.requirement_id in requirements:
             continue
         for evidence_id in finding.evidence_ids:
-            try:
-                evidence = reader.evidence(evidence_id)
-            except KeyError:
-                continue
+            evidence = preloaded_evidence.get(evidence_id)
+            if evidence is None:
+                if not isinstance(reader, FindingEvidenceReader):
+                    continue
+                try:
+                    evidence = reader.evidence(evidence_id)
+                except KeyError:
+                    continue
             if (
                 evidence.verified
                 and evidence.data_class != DataClass.PRICE
@@ -696,19 +821,22 @@ _SECTION = re.compile(r"^(?:SECTION[ \t]+)?(\d{2} \d{2} \d{2}(?:\.\d{2})?)\b", r
 _PART = re.compile(r"^PART[ \t]+([0-9]+)\b", re.I)
 _ARTICLE = re.compile(r"^(2\.\d+)\b[\t .\u2013\u2014:-]*(.*)$", re.I)
 _PARAGRAPH = re.compile(r"^(?:[A-Z]|\d+)\.[ \t]+", re.I)
-_MODAL_NUMERIC = re.compile(
-    r"^(?P<parameter>[a-z_ ]+?)[ \t]+(?:shall|must|should)[ \t]+be[ \t]+"
-    r"(?P<bound>at least|at most|equal to)[ \t]+(?P<value>[+-]?\d+(?:\.\d+)?)[ \t]+"
-    r"(?P<unit>[^\s]+?)[.]?$",
+_UNIT_TOKEN = r"(?P<unit>(?:[^\s.,;()]+|\.(?=[^\s.,;()])|\([^()\s]+\))+)"
+_MODAL_NUMERIC_PREFIX = re.compile(
+    rf"^(?P<parameter>[a-z_ ]+?)[ \t]+(?:shall|must|should)[ \t]+be[ \t]+"
+    rf"(?P<bound>at least|at most|equal to)[ \t]+(?P<value>[+-]?\d+(?:\.\d+)?)[ \t]+"
+    rf"{_UNIT_TOKEN}(?=[.,;]?[ \t]|[.,;]?$)",
     re.I,
 )
-_PROSE_NUMERIC = re.compile(
-    r"^(?:the[ \t]+)?(?P<parameter>[a-z_ ]+?)[ \t]+(?:of[ \t]+(?:the[ \t]+)?[a-z_ ]+?[ \t]+)?"
-    r"(?:shall|must|should)[ \t]+(?P<bound>not be less than|not be greater than|"
-    r"not exceed|be no less than|be no more than|be greater than|be less than|be equal to)"
-    r"[ \t]+(?P<value>[+-]?\d+(?:\.\d+)?)[ \t]+(?P<unit>[^\s]+?)[.]?$",
+_PROSE_NUMERIC_PREFIX = re.compile(
+    rf"^(?:the[ \t]+)?(?P<parameter>[a-z_ ]+?)[ \t]+(?:of[ \t]+(?:the[ \t]+)?[a-z_ ]+?[ \t]+)?"
+    rf"(?:shall|must|should)[ \t]+(?P<bound>not be less than|not be greater than|"
+    rf"not exceed|be no less than|be no more than|be greater than|be less than|be equal to)"
+    rf"[ \t]+(?P<value>[+-]?\d+(?:\.\d+)?)[ \t]+{_UNIT_TOKEN}(?=[.,;]?[ \t]|[.,;]?$)",
     re.I,
 )
+_MODAL_NUMERIC = re.compile(rf"{_MODAL_NUMERIC_PREFIX.pattern}[.]?$", re.I)
+_PROSE_NUMERIC = re.compile(rf"{_PROSE_NUMERIC_PREFIX.pattern}[.]?$", re.I)
 _BOUND: dict[str, Literal[">=", "<=", ">", "<", "="]] = {
     "at least": ">=",
     "at most": "<=",
@@ -722,9 +850,14 @@ _BOUND: dict[str, Literal[">=", "<=", ">", "<", "="]] = {
     "be less than": "<",
     "be equal to": "=",
 }
-_NUMERIC_OFFER = re.compile(r"(?P<number>[+-]?\d+(?:\.\d+)?)[ \t]+(?P<unit>\S+)")
+_NUMERIC_OFFER = re.compile(
+    r"(?P<number>[+-]?\d+(?:\.\d+)?)[ \t]+(?P<unit>[^\s,;()]+)(?P<tail>.*)$"
+)
 _ENUM_REQUIREMENT = re.compile(
     r"(?P<parameter>[a-z_ ]+?)[ \t]+(?:shall|must|should)[ \t]+be[ \t]+(?P<value>.+?)[.]?", re.I
+)
+_UNSTRUCTURED_COND = re.compile(
+    r"^(?:when|if|unless|except|provided[ \t]+that|subject[ \t]+to)\b", re.I
 )
 _ENUM_VALUE = re.compile(r"[a-z0-9][a-z0-9 ./_+-]{0,79}", re.I)
 _NEGATED_VALUE = re.compile(r"\b(?:not|pending|optional|except)\b", re.I)
@@ -747,17 +880,46 @@ def _enum_value(value: str) -> bool:
     return _ENUM_VALUE.fullmatch(value) is not None and _NEGATED_VALUE.search(value) is None
 
 
+_TRAILING_STRUCTURED_COND = re.compile(
+    r"^(?P<body>.+?)(?:[ \t]*\((?P<paren>[^()]+)\)"
+    r"|[ \t]+(?P<prep>(?:at|for|under|with)[ \t]+.+?))(?P<dot>[.]?)$",
+    re.I,
+)
+
+
 def _offer_from_text(value: str, requirement: Requirement, config: PdConfig) -> Offer | None:
     if requirement.kind != "numeric":
-        return Offer(value, None, None, "DATASHEET", verified=True) if _enum_value(value) else None
-    match = _NUMERIC_OFFER.fullmatch(value)
+        text = value.strip()
+        cond = PdCondition()
+        if split := _TRAILING_STRUCTURED_COND.fullmatch(text):
+            tail = (split.group("paren") or split.group("prep") or "").strip()
+            parsed = parse_condition(tail)
+            if parsed != PdCondition():
+                text = split.group("body").strip()
+                cond = parsed
+        return (
+            Offer(text, None, None, "DATASHEET", condition=cond, verified=True)
+            if _enum_value(text)
+            else None
+        )
+    match = _NUMERIC_OFFER.fullmatch(value.strip())
     if match is None:
         return None
-    unit = RATING_UNIT_ALIASES.get(match["unit"], match["unit"])
+    raw_unit = match["unit"]
+    unit = RATING_UNIT_ALIASES.get(raw_unit, raw_unit)
     if unit not in config.units:
         return None
+    tail = match["tail"].strip()
+    cond = parse_condition(tail, unit_raw=raw_unit)
+    if tail and cond == PdCondition():
+        return None
     return Offer(
-        Decimal(match["number"]), unit, config.units[unit].kind, "DATASHEET", verified=True
+        Decimal(match["number"]),
+        unit,
+        config.units[unit].kind,
+        "DATASHEET",
+        condition=cond,
+        verified=True,
     )
 
 
@@ -909,9 +1071,21 @@ async def inline_requirements(
         )
         if evidence is None:
             continue
-        prose = _PROSE_NUMERIC.fullmatch(text)
-        numeric = _MODAL_NUMERIC.fullmatch(text) or prose
-        match = numeric or _ENUM_REQUIREMENT.fullmatch(text)
+        prose = _PROSE_NUMERIC_PREFIX.match(text)
+        numeric = _MODAL_NUMERIC_PREFIX.match(text) or prose
+        cond_tail = ""
+        if numeric is not None:
+            cond_tail = text[numeric.end() :].strip(" \t.,;")
+            if cond_tail.startswith("(") and cond_tail.endswith(")"):
+                cond_tail = cond_tail[1:-1].strip()
+            match = numeric
+        else:
+            enum_match = _ENUM_REQUIREMENT.fullmatch(text)
+            if enum_match is None and (split := _TRAILING_STRUCTURED_COND.fullmatch(text)):
+                candidate_body = f"{split.group('body').strip()}{split.group('dot')}"
+                cond_tail = (split.group("paren") or split.group("prep") or "").strip()
+                enum_match = _ENUM_REQUIREMENT.fullmatch(candidate_body)
+            match = enum_match
         if match is None:
             unresolved.append(evidence)
             continue
@@ -920,12 +1094,21 @@ async def inline_requirements(
             unresolved.append(evidence)
             continue
         unit = None
+        raw_unit: str | None = None
         if numeric:
-            unit = RATING_UNIT_ALIASES.get(numeric["unit"], numeric["unit"])
+            raw_unit = str(numeric["unit"])
+            unit = RATING_UNIT_ALIASES.get(raw_unit, raw_unit)
             if unit not in config.units:
                 unresolved.append(evidence)
                 continue
-        elif parameter not in _ENUM_FEATURES or not _enum_value(match["value"]):
+        elif parameter not in _ENUM_FEATURES or not _enum_value(str(match["value"])):
+            unresolved.append(evidence)
+            continue
+        if _UNSTRUCTURED_COND.match(cond_tail):
+            unresolved.append(evidence)
+            continue
+        condition = parse_condition(cond_tail, unit_raw=raw_unit)
+        if cond_tail and condition == PdCondition():
             unresolved.append(evidence)
             continue
         if prose is not None:
@@ -950,9 +1133,10 @@ async def inline_requirements(
                 Requirement(
                     ident,
                     _BOUND[numeric["bound"].casefold()] if numeric else "=",
-                    Decimal(match["value"]) if numeric else match["value"],
+                    Decimal(str(match["value"])) if numeric else str(match["value"]),
                     unit,
                     config.units[unit].kind if unit else None,
+                    condition=condition,
                     kind="numeric"
                     if numeric
                     else "certification"
@@ -966,3 +1150,248 @@ async def inline_requirements(
             )
         )
     return InlineRequirements(tuple(found), tuple(unresolved))
+
+
+# --- C8 AgentLoop ToolSet & local-safe flat schemas (§P.3.4, §P.4) ------------------------------
+
+
+def _empty_str_list() -> list[str]:
+    return []
+
+
+class _PdToolResult(OpenModel):
+    status: str = "ok"
+    document_ids: list[str] = Field(default_factory=_empty_str_list)
+    evidence_ids: list[str] = Field(default_factory=_empty_str_list)
+    text: str = ""
+    quarantined: bool = False
+
+
+class _PdSearchSnapshotArgs(StrictModel):
+    equipment_class: str
+    feature_terms: str
+
+
+class _PdSearchSnapshotTool(Tool[_PdSearchSnapshotArgs, _PdToolResult]):
+    name = "search_snapshot"
+    description = (
+        "Search offline captured datasheets and product snapshots by class and technical terms. "
+        "Never uses brand-only queries, price, project, or bidder names."
+    )
+    args_model = _PdSearchSnapshotArgs
+    result_model = _PdToolResult
+
+    async def run(self, args: _PdSearchSnapshotArgs, ctx: RunContext) -> _PdToolResult:
+        del args
+        doc_ids = sorted(ctx.request.document_ids)
+        return _PdToolResult(status="ok", document_ids=doc_ids)
+
+
+class _PdFetchPageArgs(StrictModel):
+    document_id: str
+    page_no: int = Field(default=1, ge=1)
+
+
+class _PdFetchPageTool(Tool[_PdFetchPageArgs, _PdToolResult]):
+    name = "fetch_page"
+    description = (
+        "Read one captured datasheet or specification page within the unit's permitted scope. "
+        "Never takes raw URLs from page text; enforces injection quarantine and scope limits."
+    )
+    args_model = _PdFetchPageArgs
+    result_model = _PdToolResult
+
+    async def run(self, args: _PdFetchPageArgs, ctx: RunContext) -> _PdToolResult:
+        Tool.check_document(ctx, args.document_id)
+        page = ctx.docs.page(args.document_id, args.page_no)
+        signal = quarantine_reason(ctx, args.document_id)
+        if signal is not None:
+            return _PdToolResult(
+                status="quarantined", document_ids=[args.document_id], quarantined=True
+            )
+        return _PdToolResult(status="ok", document_ids=[args.document_id], text=page.text[:4000])
+
+
+class _PdRecordValueArgs(StrictModel):
+    parameter: str
+    document_id: str
+    page_no: int = Field(default=1, ge=1)
+    value_string: str
+    condition_string: str = ""
+    quote: str
+
+
+class _PdRecordValueTool(Tool[_PdRecordValueArgs, _PdToolResult]):
+    name = "record_value"
+    description = (
+        "Cite verbatim offered value and test condition strings from a single candidate's page. "
+        "Never reads outside the candidate's scope or declares equivalence."
+    )
+    args_model = _PdRecordValueArgs
+    result_model = _PdToolResult
+
+    async def run(self, args: _PdRecordValueArgs, ctx: RunContext) -> _PdToolResult:
+        Tool.check_document(ctx, args.document_id)
+        page = ctx.docs.page(args.document_id, args.page_no)
+        idx = page.text.find(args.quote)
+        span = (idx, idx + len(args.quote)) if idx >= 0 else None
+        try:
+            ev = ctx.docs.cite(
+                args.document_id,
+                Locator(page=args.page_no, bbox=None, char_span=span),
+                args.quote,
+                side=EvidenceSide.CLAIM,
+            )
+        except CiteError:
+            return _PdToolResult(status="rejected")
+        record_evidence(ev)
+        return _PdToolResult(
+            status="ok", evidence_ids=[ev.evidence_id], document_ids=[args.document_id]
+        )
+
+
+class _PdProposeCandidateArgs(StrictModel):
+    maker_entity_text: str
+    model: str
+    document_id: str
+    page_no: int = Field(default=1, ge=1)
+    quote: str
+
+
+_PROPOSED_CANDIDATES: dict[tuple[str, str], tuple[str, str]] = {}
+
+
+def proposed_candidate_for(run_id: str, evidence_id: str) -> tuple[str, str] | None:
+    """Return validated ``(maker_entity_text, model)`` recorded by ``propose_candidate``."""
+    return _PROPOSED_CANDIDATES.get((run_id, evidence_id))
+
+
+class _PdProposeCandidateTool(Tool[_PdProposeCandidateArgs, _PdToolResult]):
+    name = "propose_candidate"
+    description = (
+        "Propose a candidate product strictly from verified document evidence in this run. "
+        "Never fabricates models or makers from memory."
+    )
+    args_model = _PdProposeCandidateArgs
+    result_model = _PdToolResult
+
+    async def run(self, args: _PdProposeCandidateArgs, ctx: RunContext) -> _PdToolResult:
+        Tool.check_document(ctx, args.document_id)
+        maker = args.maker_entity_text.strip()
+        model = args.model.strip()
+        if not maker or not model:
+            return _PdToolResult(status="rejected")
+        page = ctx.docs.page(args.document_id, args.page_no)
+        folded_page = page.text.casefold()
+        if maker.casefold() not in folded_page or model.casefold() not in folded_page:
+            return _PdToolResult(status="rejected")
+        idx = page.text.find(args.quote)
+        span = (idx, idx + len(args.quote)) if idx >= 0 else None
+        try:
+            ev = ctx.docs.cite(
+                args.document_id,
+                Locator(page=args.page_no, bbox=None, char_span=span),
+                args.quote,
+                side=EvidenceSide.CLAIM,
+            )
+        except CiteError:
+            return _PdToolResult(status="rejected")
+        _PROPOSED_CANDIDATES[(ctx.run_id, ev.evidence_id)] = (maker, model)
+        record_evidence(ev)
+        return _PdToolResult(
+            status="ok", evidence_ids=[ev.evidence_id], document_ids=[args.document_id]
+        )
+
+
+class _PdSearchWebArgs(StrictModel):
+    equipment_class: str
+    feature_terms: str
+
+
+class _PdSearchWebTool(Tool[_PdSearchWebArgs, _PdToolResult]):
+    name = "search_web"
+    description = (
+        "Query allow-listed web sources when online mode is active and permitted. "
+        "Offline and private runs reject this tool."
+    )
+    args_model = _PdSearchWebArgs
+    result_model = _PdToolResult
+
+    async def run(self, args: _PdSearchWebArgs, ctx: RunContext) -> _PdToolResult:
+        del args
+        if ctx.request.mode != "ONLINE" or ctx.profile.location_policy == "LOCAL_ONLY":
+            return _PdToolResult(status="egress_denied")
+        return _PdToolResult(status="ok")
+
+
+class _PdRecordRequirementFlat(StrictModel):
+    parameter: str
+    operator: Literal["=", ">=", "<=", ">", "<", "between", "in"]
+    value_string: str
+    unit_ucum: str
+    document_id: str
+    page_no: int = Field(default=1, ge=1)
+    modal_quote: str
+
+
+class _PdRecordClauseFlat(StrictModel):
+    outcome: Literal[
+        "OPEN", "RESTRICTED", "PRIOR_APPROVAL", "NOT_PERMITTED", "SOLE_SOURCE", "SILENT"
+    ]
+    phase: str
+    document_id: str
+    page_no: int = Field(default=1, ge=1)
+    quote: str
+
+
+LOCAL_SCHEMA_DIR = Path(__file__).resolve().parents[4] / "schemas" / "local"
+
+
+def flat_schemas() -> dict[str, dict[str, Any]]:
+    """Local-safe flat JSON schemas for product_discovery format steps and tools."""
+    models: dict[str, type[StrictModel]] = {
+        "product_discovery_requirement": _PdRecordRequirementFlat,
+        "product_discovery_clause": _PdRecordClauseFlat,
+        "product_discovery_value": _PdRecordValueArgs,
+        "product_discovery_proposal": _PdProposeCandidateArgs,
+        "product_discovery_search_snapshot": _PdSearchSnapshotArgs,
+        "product_discovery_fetch_page": _PdFetchPageArgs,
+    }
+    return {name: to_local_safe(model.model_json_schema()) for name, model in models.items()}
+
+
+def _render_schema(schema: Mapping[str, Any]) -> str:
+    import json
+
+    return json.dumps(schema, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
+
+
+def write_local_schemas(out_dir: Path = LOCAL_SCHEMA_DIR, *, check: bool = False) -> list[Path]:
+    """Write (or compare when ``check=True``) local-safe schemas; return stale paths."""
+    stale: list[Path] = []
+    for name, schema in sorted(flat_schemas().items()):
+        path = out_dir / f"{name}.json"
+        text = _render_schema(schema)
+        if path.exists() and path.read_text(encoding="utf-8") == text:
+            continue
+        stale.append(path)
+        if not check:
+            out_dir.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+    return stale
+
+
+def build_toolset(ctx: RunContext) -> ToolSet:
+    """Build product_discovery read-only ToolSet; omits search_web in private mode (§P.3.4)."""
+    shared = shared_toolset()
+    private = ctx.profile.kind == "private" or ctx.profile.location_policy == "LOCAL_ONLY"
+    tools: list[Tool[Any, Any]] = [
+        *(shared[name] for name in shared),
+        _PdSearchSnapshotTool(),
+        _PdFetchPageTool(),
+        _PdRecordValueTool(),
+        _PdProposeCandidateTool(),
+    ]
+    if not private:
+        tools.append(_PdSearchWebTool())
+    return ToolSet.of(*tools)

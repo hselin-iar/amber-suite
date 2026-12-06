@@ -8,6 +8,7 @@ with no scorer of their own fall back to `generic_scorer`.
 
 from __future__ import annotations
 
+import importlib
 from collections.abc import Callable, Sequence
 from typing import Any, Protocol
 
@@ -127,3 +128,7 @@ def generic_scorer(case: Case, envelope: Envelope) -> list[EvalItemResult]:
             )
         )
     return items
+
+
+for _mod_name in ("lead_time", "prequal", "product_discovery", "vendor_discovery"):
+    importlib.import_module(f"{__name__}.{_mod_name}")

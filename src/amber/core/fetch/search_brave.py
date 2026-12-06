@@ -25,7 +25,7 @@ async def search_brave(
             await sleep(2 ** (attempt - 1))
         response = await http.get(
             f"https://{BRAVE_HOST}/res/v1/web/search",
-            "search",
+            "search.query",
             params={"q": query, "count": min(max_results, 20)},
             headers={"X-Subscription-Token": api_key},
         )

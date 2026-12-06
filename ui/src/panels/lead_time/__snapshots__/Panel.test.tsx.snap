@@ -1,0 +1,264 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`LeadTimePanel > renders all lead-time panel sections over the fixture envelope without computing domain values 1`] = `
+<section
+  class="panel"
+  data-testid="lt-panel"
+>
+  <header
+    class="panel-head"
+  >
+    <h3>
+      ITM-GEN-1
+       — 
+      generator_diesel|1.5-3MW|standard|domestic|witness_fat
+    </h3>
+    <div
+      class="row"
+      data-testid="lt-badge-pair"
+    >
+      <span
+        class="chip"
+        data-status="review"
+        data-tone="warn"
+      >
+        <svg
+          aria-hidden="true"
+          class="lucide lucide-circle-exclamation-point lucide-alert-circle lucide-circle-alert"
+          fill="none"
+          height="13"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="2.25"
+          viewBox="0 0 24 24"
+          width="13"
+          xmlns="http://www.w3.org/2000/svg"
+        >
+          <circle
+            cx="12"
+            cy="12"
+            r="10"
+          />
+          <line
+            x1="12"
+            x2="12"
+            y1="8"
+            y2="12"
+          />
+          <line
+            x1="12"
+            x2="12.01"
+            y1="16"
+            y2="16"
+          />
+        </svg>
+        evidence: low
+      </span>
+      <span
+        class="chip"
+        data-status="review"
+        data-tone="warn"
+      >
+        <svg
+          aria-hidden="true"
+          class="lucide lucide-circle-exclamation-point lucide-alert-circle lucide-circle-alert"
+          fill="none"
+          height="13"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="2.25"
+          viewBox="0 0 24 24"
+          width="13"
+          xmlns="http://www.w3.org/2000/svg"
+        >
+          <circle
+            cx="12"
+            cy="12"
+            r="10"
+          />
+          <line
+            x1="12"
+            x2="12"
+            y1="8"
+            y2="12"
+          />
+          <line
+            x1="12"
+            x2="12.01"
+            y1="16"
+            y2="16"
+          />
+        </svg>
+        interval uncalibrated (n=0 of 30)
+      </span>
+    </div>
+  </header>
+  <figure
+    class="card"
+    data-testid="lt-pool-strip"
+  >
+    <figcaption>
+      Pool Method Strip (P10 to P80 days; solid = released)
+    </figcaption>
+    <svg
+      aria-label="Pool method comparison"
+      height="58"
+      role="img"
+      width="540"
+    >
+      <g
+        class="visx-group"
+        transform="translate(150, 12)"
+      >
+        <g
+          data-testid="pool-linear_pool"
+        >
+          <text
+            fill="#334155"
+            font-size="11"
+            x="-144"
+            y="13"
+          >
+            linear_pool
+             
+            (released)
+          </text>
+          <rect
+            class="visx-bar"
+            fill="#1c5870"
+            height="14"
+            rx="2"
+            stroke="#1c5870"
+            width="59.71349585322949"
+            x="253.32998240764013"
+            y="3"
+          />
+          <line
+            class="visx-line"
+            fill="transparent"
+            shape-rendering="crispEdges"
+            stroke="#f8fafc"
+            stroke-width="2"
+            x1="275.0439808997236"
+            x2="275.0439808997236"
+            y1="2"
+            y2="18"
+          />
+        </g>
+        <g
+          aria-label="B0 baseline 420 days"
+        >
+          <line
+            class="visx-line"
+            fill="transparent"
+            shape-rendering="crispEdges"
+            stroke="#b45309"
+            stroke-dasharray="4 2"
+            stroke-width="2"
+            x1="253.32998240764013"
+            x2="253.32998240764013"
+            y1="0"
+            y2="30"
+          />
+        </g>
+      </g>
+    </svg>
+  </figure>
+  <div
+    class="card"
+    data-testid="lt-needby-ribbon"
+  >
+    <figure
+      class="bands"
+    >
+      <svg
+        aria-label="Delivery bands against need-by dates"
+        height="70"
+        role="img"
+        width="640"
+      >
+        <g
+          class="visx-group"
+          transform="translate(200, 28)"
+        >
+          <g
+            class="visx-group visx-axis visx-axis-top"
+            transform="translate(0, 0)"
+          >
+            <line
+              class="visx-line visx-axis-line"
+              fill="transparent"
+              shape-rendering="crispEdges"
+              stroke="#8f9799"
+              stroke-width="1"
+              x1="0.5"
+              x2="416.5"
+              y1="0"
+              y2="0"
+            />
+          </g>
+          <g
+            data-testid="band-ITM-GEN-1"
+          >
+            <text
+              fill="#66726e"
+              font-size="12"
+              x="0"
+              y="18"
+            >
+              Dates withheld pending start milestone.
+            </text>
+          </g>
+        </g>
+      </svg>
+      <ul
+        class="bands-labels"
+        style="width: 200px; top: 28px;"
+      >
+        <li
+          style="height: 30px;"
+        >
+          ITM-GEN-1 (generator_diesel)
+        </li>
+      </ul>
+      <figcaption
+        class="note"
+      >
+        Band: P50 to P80 as recorded · dashed tick: need-by
+      </figcaption>
+    </figure>
+  </div>
+  <div
+    class="empty"
+  >
+    No evidence rows recorded for scatter plot.
+  </div>
+  <div
+    class="empty"
+  >
+    No stage breakdown recorded.
+  </div>
+  <div
+    class="empty"
+  >
+    No clock conversions recorded.
+  </div>
+  <section
+    class="card"
+    data-testid="lt-dedupe-graph"
+  >
+    <h4>
+      Repost Deduplication (
+      0
+       independent used)
+    </h4>
+    <div
+      class="empty"
+    >
+      No repost clusters recorded.
+    </div>
+  </section>
+</section>
+`;

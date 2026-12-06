@@ -2,15 +2,22 @@
 
 from collections.abc import Mapping
 from decimal import Decimal
-from typing import ClassVar
+from typing import Any, ClassVar
 
-from amber.core.agent import CoreOutcome, GateEffect, PipelineSpec
-from amber.core.contract import ErrorItem, SpecialistId, StrictModel
-from amber.core.contract.registries import ErrorCode
+from amber.core.agent import (
+    AgentSpec,
+    CoreOutcome,
+    GateEffect,
+    PipelineSpec,
+    register_agent_spec,
+)
+from amber.core.contract import Envelope, ErrorItem, SpecialistId, StrictModel
+from amber.core.contract.registries import ErrorCode, RoleAlias
 from amber.core.contract.tasks.vendor_discovery import (
     FindVendorsTask,
     RecheckEntitiesTask,
     ResolveEntityTask,
+    VendorCandidatePayload,
 )
 from amber.core.specialist import (
     BaseSpecialist,
@@ -20,7 +27,14 @@ from amber.core.specialist import (
     ToolEntry,
     register_specialist,
 )
+from amber.core.store import Staleness
+from amber.core.tools import ToolSet
 from amber.specialists.vendor_discovery.config import load_config
+from amber.specialists.vendor_discovery.handoffs import (
+    build_prequal_handoff,
+    build_review_handoff,
+    record_vd_edges,
+)
 from amber.specialists.vendor_discovery.pipeline import (
     CONFIG_ROOT,
     FIND_PIPELINE,
@@ -29,6 +43,8 @@ from amber.specialists.vendor_discovery.pipeline import (
     FindState,
     ResolveState,
 )
+from amber.specialists.vendor_discovery.prompts import VD_PROMPTS
+from amber.specialists.vendor_discovery.tools import build_toolset
 
 _VENDOR_FINDING_TYPES = frozenset(
     {
@@ -76,6 +92,20 @@ class VendorDiscoverySpecialist(BaseSpecialist):
         ),
     }
 
+    def pre_validate(self, raw_task: dict[str, Any], ctx: RunContext) -> Envelope | None:
+        if ctx.request.mode == "ONLINE" and (
+            ctx.profile.location_policy == "LOCAL_ONLY" or ctx.profile.kind == "private"
+        ):
+            return self.policy_blocked(
+                ctx, "Private LOCAL_ONLY profile prohibits ONLINE vendor discovery."
+            )
+        return None
+
+    def toolset(self, ctx: RunContext) -> ToolSet:
+        if ctx.tool in {"vendor_discovery.recheck_entities", "vendor_discovery.resolve_entity"}:
+            return ToolSet.empty()
+        return build_toolset(ctx)
+
     def pipeline(self, tool: str) -> PipelineSpec:
         if tool == "vendor_discovery.find_vendors":
             return FIND_PIPELINE
@@ -86,9 +116,23 @@ class VendorDiscoverySpecialist(BaseSpecialist):
     def plan_core(self, ctx: RunContext) -> CorePlan:
         if ctx.tool != "vendor_discovery.find_vendors":
             return super().plan_core(ctx)
+        prompt_ids = (
+            [
+                "vd_lead_local"
+                if ctx.profile.kind == "private" or ctx.profile.location_policy == "LOCAL_ONLY"
+                else "vd_lead"
+            ]
+            if ctx.mode == "agentic"
+            else []
+        )
         return CorePlan(
             phases=[
-                Phase(name="find", toolset_phase="find", prompt_ids=[], budget_share=Decimal(1))
+                Phase(
+                    name="find",
+                    toolset_phase="find",
+                    prompt_ids=prompt_ids,
+                    budget_share=Decimal(1),
+                )
             ]
         )
 
@@ -101,10 +145,23 @@ class VendorDiscoverySpecialist(BaseSpecialist):
             raise TypeError("Vendor identity resolution requires ResolveEntityTask")
         return ResolveState(task=task, config=load_config(CONFIG_ROOT))
 
+    async def _record_staleness(self, outcome: CoreOutcome, ctx: RunContext) -> None:
+        if not outcome.findings:
+            return
+        try:
+            staleness = ctx.store.repo(Staleness)
+        except RuntimeError:
+            staleness = None
+        if isinstance(staleness, Staleness):
+            await record_vd_edges(staleness, ctx, outcome.findings, outcome.evidence)
+
     async def post_core(self, tool: str, outcome: CoreOutcome, ctx: RunContext) -> CoreOutcome:
+        if outcome.budget_exhausted:
+            return outcome
         if tool == "vendor_discovery.find_vendors":
             if any(item.type in _VENDOR_FINDING_TYPES for item in outcome.findings):
                 outcome.gates.append(GateEffect("A3-H10", "partial"))
+                await self._record_staleness(outcome, ctx)
                 return outcome
             if not any(item.blocking for item in outcome.open_items):
                 missing = not ctx.request.snapshot_id
@@ -123,10 +180,12 @@ class VendorDiscoverySpecialist(BaseSpecialist):
                         ),
                     )
                 )
+            await self._record_staleness(outcome, ctx)
             return outcome
         if tool == "vendor_discovery.recheck_entities" and outcome.checks_run:
             if any(check.result != "pass" for check in outcome.checks_run):
                 outcome.gates.append(GateEffect("A3-H10", "partial"))
+            await self._record_staleness(outcome, ctx)
             return outcome
         if (
             isinstance(outcome.data, ResolveState)
@@ -152,4 +211,43 @@ class VendorDiscoverySpecialist(BaseSpecialist):
                     ),
                 )
             )
+        await self._record_staleness(outcome, ctx)
         return outcome
+
+    def assemble(self, tool: str, outcome: CoreOutcome, ctx: RunContext) -> Envelope:
+        if (
+            tool == "vendor_discovery.find_vendors"
+            and outcome.status != "blocked"
+            and outcome.findings
+        ):
+            candidates: list[tuple[str, VendorCandidatePayload]] = []
+            resolved_ids: dict[str, str] = {}
+            for finding in outcome.findings:
+                if finding.type == "vendor_discovery.entity_resolved":
+                    cid = finding.payload.get("company_id")
+                    if isinstance(cid, str):
+                        resolved_ids.setdefault(cid, finding.finding_id)
+                elif finding.type == "vendor_discovery.vendor_candidate":
+                    candidates.append(
+                        (
+                            finding.finding_id,
+                            VendorCandidatePayload.model_validate(finding.payload),
+                        )
+                    )
+            if candidates:
+                outcome.handoff_requests.extend(
+                    build_prequal_handoff(candidates, resolved_finding_ids=resolved_ids or None)
+                )
+            outcome.handoff_requests.extend(build_review_handoff(outcome.findings))
+        return super().assemble(tool, outcome, ctx)
+
+
+register_agent_spec(
+    "vendor_discovery",
+    AgentSpec(
+        role=RoleAlias.MID,
+        claim_role=RoleAlias.MID,
+        prompts=VD_PROMPTS,
+    ),
+    phase="find",
+)

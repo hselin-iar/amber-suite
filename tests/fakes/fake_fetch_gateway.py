@@ -1,3 +1,4 @@
+import json
 from collections.abc import Generator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -14,7 +15,7 @@ class FakeResponse:
         return self.content.decode()
 
     def json(self) -> object:
-        raise NotImplementedError
+        return json.loads(self.content.decode())
 
 
 # TODO(SP1): Replace the fake transport boundary when the shared spine is available.
@@ -22,6 +23,7 @@ class FakeFetchTransport:
     def __init__(self, responses: Mapping[str, FakeResponse]) -> None:
         self.responses = responses
         self.requests: list[str] = []
+        self.calls: list[tuple[str, str, str]] = []
         self.active: tuple[str, str] | None = None
 
     @contextmanager
@@ -34,6 +36,7 @@ class FakeFetchTransport:
         call_kind: str,
         field_paths: tuple[str, ...],
     ) -> Generator[None, None, None]:
+        self.calls.append((caller, purpose, call_kind))
         self.active = (caller, purpose)
         try:
             yield

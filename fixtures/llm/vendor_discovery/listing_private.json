@@ -1,0 +1,125 @@
+{
+  "format": "amber.llm.replay/1",
+  "interactions": [
+    {
+      "request": {
+        "body": {
+          "messages": [
+            {
+              "content": "Copy the exact company names from the labelled listing fields.",
+              "role": "system"
+            },
+            {
+              "content": "Synthetic Supply",
+              "role": "user"
+            }
+          ],
+          "model": "local-small-q4",
+          "temperature": 0
+        },
+        "method": "POST",
+        "path": "/v1/chat/completions"
+      },
+      "response": {
+        "body": {
+          "choices": [
+            {
+              "finish_reason": "stop",
+              "index": 0,
+              "message": {
+                "content": "Listed company name: Synthetic Supply.",
+                "role": "assistant"
+              }
+            }
+          ],
+          "created": 0,
+          "id": "chatcmpl-1",
+          "model": "local-small-q4",
+          "object": "chat.completion",
+          "usage": {
+            "completion_tokens": 7,
+            "prompt_tokens": 11,
+            "total_tokens": 18
+          }
+        },
+        "content_type": "application/json",
+        "status": 200
+      }
+    },
+    {
+      "request": {
+        "body": {
+          "chat_template_kwargs": {
+            "enable_thinking": false
+          },
+          "messages": [
+            {
+              "content": "You convert notes into JSON. Use only facts stated in the notes. Do not add values that the notes do not state; use null where the schema allows it. Reply with the JSON object only.",
+              "role": "system"
+            },
+            {
+              "content": "JSON Schema:\n{\"additionalProperties\": false, \"properties\": {\"surface_names\": {\"items\": {\"type\": \"string\"}, \"maxItems\": 25, \"title\": \"Surface Names\", \"type\": \"array\"}}, \"required\": [\"surface_names\"], \"title\": \"ListingExtraction\", \"type\": \"object\"}\n\nNotes:\nListed company name: Synthetic Supply.",
+              "role": "user"
+            }
+          ],
+          "model": "local-small-q4",
+          "response_format": {
+            "json_schema": {
+              "name": "ListingExtraction",
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "surface_names": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "maxItems": 25,
+                    "title": "Surface Names",
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "surface_names"
+                ],
+                "title": "ListingExtraction",
+                "type": "object"
+              },
+              "strict": false
+            },
+            "type": "json_schema"
+          },
+          "temperature": 0
+        },
+        "method": "POST",
+        "path": "/v1/chat/completions"
+      },
+      "response": {
+        "body": {
+          "choices": [
+            {
+              "finish_reason": "stop",
+              "index": 0,
+              "message": {
+                "content": "{\"surface_names\": [\"Synthetic Supply\"]}",
+                "role": "assistant"
+              }
+            }
+          ],
+          "created": 0,
+          "id": "chatcmpl-2",
+          "model": "local-small-q4",
+          "object": "chat.completion",
+          "usage": {
+            "completion_tokens": 7,
+            "prompt_tokens": 11,
+            "total_tokens": 18
+          }
+        },
+        "content_type": "application/json",
+        "status": 200
+      }
+    }
+  ],
+  "name": "listing_private",
+  "specialist": "vendor_discovery"
+}

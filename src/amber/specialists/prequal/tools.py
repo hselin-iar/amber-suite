@@ -5,16 +5,26 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
-from typing import Literal
+from pathlib import Path
+from typing import Any, Literal
 
 from pydantic import Field, ValidationError
 
-from amber.core.contract import DataClass, Evidence, EvidenceSide, EvidenceTier, StrictModel, ids
+from amber.core.contract import (
+    DataClass,
+    Evidence,
+    EvidenceSide,
+    EvidenceTier,
+    OpenModel,
+    StrictModel,
+    ids,
+)
 from amber.core.contract.tasks.prequal import RegistryChecks, VendorRef
 from amber.core.domain import name_match
-from amber.core.llm import LlmError
+from amber.core.llm import LlmError, ModelUnavailable, to_local_safe
 from amber.core.specialist import RunContext
 from amber.core.store import ScopeViolation
+from amber.core.tools import Tool, ToolSet, shared_toolset
 from amber.specialists.prequal.adapters.sam_exclusions import (
     SAM_EXCLUSIONS,
     ExclusionCoverage,
@@ -33,12 +43,13 @@ def read_vendor_prepasses(
     documents = set(ctx.request.document_ids)
     if not set(document_ids) <= documents:
         raise ScopeViolation("Vendor documents must be listed on the assessment request")
+    allowed_scopes = ctx.scope_ids or frozenset({ctx.store.write_scope})
     results: list[PrepassResult] = []
     for document_id in dict.fromkeys(document_ids):
         document = ctx.docs.document(document_id)
-        if document.scope_id != ctx.store.write_scope:
+        if document.scope_id not in allowed_scopes:
             raise ScopeViolation(
-                "Assessment documents must belong to the writable assessment scope"
+                "Assessment documents must belong to an authorized assessment scope"
             )
         if document.doc_type != DataClass.PRICE:
             results.append(run_prepass(ctx, document_id, layouts))
@@ -80,6 +91,7 @@ async def review_coverage(
         }
         for item in candidates
     ]
+    prompt_ver = "pq_coverage_local_v1" if _is_private(ctx) else "pq_coverage_v1"
     try:
         result = await ctx.llm.chat(
             "mid",
@@ -96,9 +108,11 @@ async def review_coverage(
             response_schema=CoverageResponse,
             ctx=ctx,
             purpose="prequal.record_coverage_term",
-            prompt_version="pq_coverage_v1",
+            prompt_version=prompt_ver,
             temperature=0,
         )
+    except ModelUnavailable:
+        raise
     except LlmError:
         return CoverageReview(claims, unverified=True)
     ctx.budget.charge(tokens=result.tokens_in + result.tokens_out)
@@ -277,3 +291,268 @@ async def possible_exclusions(
         if evidence:
             matches.setdefault(row.record_ref, VerifiedExclusion(row, evidence, name_score=score))
     return tuple(matches.values()), not rows
+
+
+def _is_private(ctx: RunContext) -> bool:
+    return ctx.profile.location_policy == "LOCAL_ONLY" or ctx.profile.kind == "private"
+
+
+class _PqToolResult(OpenModel):
+    status: str = "ok"
+
+
+class _CriteriaSetArgs(StrictModel):
+    criteria_set_id: str
+
+
+class _GetCriteriaSetTool(Tool[_CriteriaSetArgs, _PqToolResult]):
+    name = "get_criteria_set"
+    description = "Read frozen package qualification criteria (thresholds are read-only)."
+    args_model = _CriteriaSetArgs
+    result_model = _PqToolResult
+
+    async def run(self, args: _CriteriaSetArgs, ctx: RunContext) -> _PqToolResult:
+        del args, ctx
+        return _PqToolResult()
+
+
+class _RegistryLookupArgs(StrictModel):
+    source_id: str
+    identifier: str = ""
+    name: str = ""
+
+
+class _RegistryLookupTool(Tool[_RegistryLookupArgs, _PqToolResult]):
+    name = "registry_lookup"
+    description = "Query active exclusion or licensing registry snapshot rows."
+    args_model = _RegistryLookupArgs
+    result_model = _PqToolResult
+
+    async def run(self, args: _RegistryLookupArgs, ctx: RunContext) -> _PqToolResult:
+        del args, ctx
+        return _PqToolResult()
+
+
+def _empty_claims() -> list[dict[str, object]]:
+    return []
+
+
+class _UnionClaimArgs(StrictModel):
+    claims: list[dict[str, object]] = Field(default_factory=_empty_claims)
+
+
+class _RecordClaimTool(Tool[_UnionClaimArgs, _PqToolResult]):
+    name = "record_claim"
+    description = "Record one discriminated claim with verified evidence."
+    args_model = _UnionClaimArgs
+    result_model = _PqToolResult
+
+    async def run(self, args: _UnionClaimArgs, ctx: RunContext) -> _PqToolResult:
+        del args, ctx
+        return _PqToolResult()
+
+
+class _DocClassArgs(StrictModel):
+    document_id: str
+    doc_class: str
+    evidence_ids: list[str] = Field(default_factory=list)
+
+
+class _FieldValueArgs(StrictModel):
+    document_id: str
+    field: str
+    value_text: str
+    unit: str = ""
+    evidence_ids: list[str] = Field(default_factory=list)
+
+
+class _SupersessionArgs(StrictModel):
+    newer_document_id: str
+    older_document_id: str
+    evidence_ids: list[str] = Field(default_factory=list)
+
+
+class _CoverageTermArgs(StrictModel):
+    issue: str
+    policy_line: str
+    evidence_ids: list[str] = Field(default_factory=list)
+
+
+class _AdverseItemArgs(StrictModel):
+    item_kind: str
+    item_date_text: str = ""
+    evidence_ids: list[str] = Field(default_factory=list)
+
+
+class _ExperienceArgs(StrictModel):
+    project_label: str
+    value_text: str = ""
+    similar_mission_critical: bool = False
+    year_text: str = ""
+    evidence_ids: list[str] = Field(default_factory=list)
+
+
+class _FinancialNoteArgs(StrictModel):
+    statement_type: str
+    evidence_ids: list[str] = Field(default_factory=list)
+
+
+class _PolicyLineMappingArgs(StrictModel):
+    template: str = ""
+    parameter: str = ""
+    operator: str = ""
+    threshold_text: str = ""
+    hard_hint: bool = False
+    evidence_ids: list[str] = Field(default_factory=list)
+
+
+class _InsufficientArgs(StrictModel):
+    field: str
+    reason: str
+    document_id: str = ""
+
+
+class _CoiFlatSchema(StrictModel):
+    insured_name: str
+    policy_expiration: str
+    policy_line: str
+    limit_text: str = ""
+    additional_insured: str = ""
+    evidence_id: str
+
+
+class _SuretyFlatSchema(StrictModel):
+    contractor_name: str
+    issuer_role: str
+    issue_date: str
+    single_limit_text: str = ""
+    aggregate_limit_text: str = ""
+    evidence_id: str
+
+
+class _EmrFlatSchema(StrictModel):
+    contractor_name: str
+    factor_text: str
+    effective_date: str
+    issuer_name: str = ""
+    evidence_id: str
+
+
+class _OshaFlatSchema(StrictModel):
+    employer_name: str
+    year_text: str
+    hours_worked_text: str = ""
+    case_count_text: str = ""
+    evidence_id: str
+
+
+class _LicenceFlatSchema(StrictModel):
+    licensee_name: str
+    licence_class: str
+    jurisdiction: str
+    expiration_date: str
+    evidence_id: str
+
+
+class _QuestionnaireFlatSchema(StrictModel):
+    entity_name: str
+    project_label: str = ""
+    disclosure_text: str = ""
+    evidence_id: str
+
+
+LOCAL_SCHEMA_DIR = Path(__file__).resolve().parents[4] / "schemas" / "local"
+
+
+def flat_schemas() -> dict[str, dict[str, Any]]:
+    """Local-safe per-form and per-kind JSON schemas for prequal (DOC3 §P.4)."""
+    models: dict[str, type[StrictModel]] = {
+        "prequal_coi_liability_cert": _CoiFlatSchema,
+        "prequal_osha_300a": _OshaFlatSchema,
+        "prequal_emr_worksheet": _EmrFlatSchema,
+        "prequal_emr_letter": _EmrFlatSchema,
+        "prequal_surety_letter": _SuretyFlatSchema,
+        "prequal_licence_record": _LicenceFlatSchema,
+        "prequal_questionnaire": _QuestionnaireFlatSchema,
+        "prequal_coverage_term": _CoverageTermArgs,
+        "prequal_policy_line_mapping": _PolicyLineMappingArgs,
+    }
+    return {name: to_local_safe(model.model_json_schema()) for name, model in models.items()}
+
+
+def _render_schema(schema: Mapping[str, Any]) -> str:
+    return json.dumps(schema, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
+
+
+def write_local_schemas(out_dir: Path = LOCAL_SCHEMA_DIR, *, check: bool = False) -> list[Path]:
+    """Write (or compare when ``check=True``) local-safe schemas; return stale paths."""
+    stale: list[Path] = []
+    for name, schema in sorted(flat_schemas().items()):
+        path = out_dir / f"{name}.json"
+        text = _render_schema(schema)
+        if path.exists() and path.read_text(encoding="utf-8") == text:
+            continue
+        stale.append(path)
+        if not check:
+            out_dir.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+    return stale
+
+
+def _flat_claim_tool(tool_name: str, desc: str, schema: type[StrictModel]) -> Tool[Any, Any]:
+    class _FlatTool(Tool[schema, _PqToolResult]):  # type: ignore[valid-type]
+        name = tool_name
+        description = desc
+        args_model = schema
+        result_model = _PqToolResult
+
+        async def run(self, args: Any, ctx: RunContext) -> _PqToolResult:
+            del args, ctx
+            return _PqToolResult()
+
+    return _FlatTool()
+
+
+def build_toolset(ctx: RunContext) -> ToolSet:
+    """Replace discriminated record_claim with flat per-kind tools in private mode (§P.3.7)."""
+    shared = shared_toolset()
+    tools: list[Tool[Any, Any]] = [
+        *(shared[name] for name in shared),
+        _GetCriteriaSetTool(),
+        _RegistryLookupTool(),
+    ]
+    if _is_private(ctx):
+        tools.extend(
+            [
+                _flat_claim_tool("record_doc_class", "Record document class claim.", _DocClassArgs),
+                _flat_claim_tool(
+                    "record_field_value", "Record field value claim.", _FieldValueArgs
+                ),
+                _flat_claim_tool(
+                    "record_supersession", "Record supersession claim.", _SupersessionArgs
+                ),
+                _flat_claim_tool(
+                    "record_coverage_term", "Record coverage term claim.", _CoverageTermArgs
+                ),
+                _flat_claim_tool(
+                    "record_adverse_item", "Record adverse item claim.", _AdverseItemArgs
+                ),
+                _flat_claim_tool(
+                    "record_experience", "Record project experience claim.", _ExperienceArgs
+                ),
+                _flat_claim_tool(
+                    "record_financial_note", "Record financial note claim.", _FinancialNoteArgs
+                ),
+                _flat_claim_tool(
+                    "record_policy_line_mapping",
+                    "Record policy line mapping claim.",
+                    _PolicyLineMappingArgs,
+                ),
+                _flat_claim_tool(
+                    "record_insufficient", "Record insufficient evidence.", _InsufficientArgs
+                ),
+            ]
+        )
+    else:
+        tools.append(_RecordClaimTool())
+    return ToolSet.of(*tools)

@@ -29,7 +29,9 @@ def find_model_span(text: str, model: str) -> TokenSpan | None:
         previous_end = first.start()
         for index in range(start, len(tokens)):
             token = tokens[index]
-            if any(character not in " -" for character in normalized[previous_end : token.start()]):
+            if any(
+                character not in " -_./" for character in normalized[previous_end : token.start()]
+            ):
                 break
             combined += token.group()
             if combined == target:

@@ -1,0 +1,33 @@
+{
+  "target_specialist": "vendor_prequalification",
+  "tool": "prequal.assess_vendors",
+  "task": {
+    "vendors": [
+      {
+        "company_id": "CMP-VD-SEAM",
+        "legal_name": "Synthetic Seam Electric LLC",
+        "legal_form": "LLC",
+        "identifiers": {
+          "registry_refs": [
+            {
+              "scheme": "SOS",
+              "jurisdiction": "us_va",
+              "number": "VA-9001"
+            }
+          ]
+        },
+        "identity_status": "REGISTRY_MATCHED",
+        "entity_status": "ACTIVE_PER_REGISTRY",
+        "source_finding_ids": [
+          "F-VD-SEAM"
+        ]
+      }
+    ],
+    "criteria_set_id": "CS-SEAM"
+  },
+  "reason_code": "VD-HO-1",
+  "finding_ids": [
+    "F-VD-SEAM"
+  ],
+  "mode": "same_run"
+}

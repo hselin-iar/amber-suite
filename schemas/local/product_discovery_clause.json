@@ -1,0 +1,43 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "document_id": {
+      "title": "Document Id",
+      "type": "string"
+    },
+    "outcome": {
+      "enum": [
+        "OPEN",
+        "RESTRICTED",
+        "PRIOR_APPROVAL",
+        "NOT_PERMITTED",
+        "SOLE_SOURCE",
+        "SILENT"
+      ],
+      "title": "Outcome",
+      "type": "string"
+    },
+    "page_no": {
+      "default": 1,
+      "minimum": 1,
+      "title": "Page No",
+      "type": "integer"
+    },
+    "phase": {
+      "title": "Phase",
+      "type": "string"
+    },
+    "quote": {
+      "title": "Quote",
+      "type": "string"
+    }
+  },
+  "required": [
+    "outcome",
+    "phase",
+    "document_id",
+    "quote"
+  ],
+  "title": "_PdRecordClauseFlat",
+  "type": "object"
+}

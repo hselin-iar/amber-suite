@@ -1,0 +1,34 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "case_count_text": {
+      "default": "",
+      "title": "Case Count Text",
+      "type": "string"
+    },
+    "employer_name": {
+      "title": "Employer Name",
+      "type": "string"
+    },
+    "evidence_id": {
+      "title": "Evidence Id",
+      "type": "string"
+    },
+    "hours_worked_text": {
+      "default": "",
+      "title": "Hours Worked Text",
+      "type": "string"
+    },
+    "year_text": {
+      "title": "Year Text",
+      "type": "string"
+    }
+  },
+  "required": [
+    "employer_name",
+    "year_text",
+    "evidence_id"
+  ],
+  "title": "_OshaFlatSchema",
+  "type": "object"
+}

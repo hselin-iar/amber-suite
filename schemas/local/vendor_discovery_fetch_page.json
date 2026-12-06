@@ -1,0 +1,16 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "snapshot_page_id": {
+      "maxLength": 120,
+      "minLength": 1,
+      "title": "Snapshot Page Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "snapshot_page_id"
+  ],
+  "title": "_FetchPageLocalArgs",
+  "type": "object"
+}

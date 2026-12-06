@@ -1,0 +1,28 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "page_kind": {
+      "enum": [
+        "listing",
+        "seo_spam",
+        "aggregator",
+        "marketplace",
+        "company_site",
+        "other"
+      ],
+      "title": "Page Kind",
+      "type": "string"
+    },
+    "reason": {
+      "maxLength": 120,
+      "title": "Reason",
+      "type": "string"
+    }
+  },
+  "required": [
+    "page_kind",
+    "reason"
+  ],
+  "title": "_TriageResponseSchema",
+  "type": "object"
+}

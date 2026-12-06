@@ -1,0 +1,45 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "document_id": {
+      "title": "Document Id",
+      "type": "string"
+    },
+    "field": {
+      "enum": [
+        "figure",
+        "unit",
+        "day_type",
+        "clock_phrase",
+        "end_phrase",
+        "incoterm",
+        "quote_date",
+        "valid_until",
+        "quantity",
+        "terms",
+        "deposit",
+        "expedite",
+        "supersedes"
+      ],
+      "type": "string"
+    },
+    "page": {
+      "minimum": 1,
+      "title": "Page",
+      "type": "integer"
+    },
+    "quote": {
+      "minLength": 1,
+      "title": "Quote",
+      "type": "string"
+    }
+  },
+  "required": [
+    "document_id",
+    "field",
+    "quote",
+    "page"
+  ],
+  "title": "_LtExtractQuoteLocalArgs",
+  "type": "object"
+}
