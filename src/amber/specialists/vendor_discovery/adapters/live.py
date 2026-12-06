@@ -19,7 +19,10 @@ from amber.core.contract.tasks.vendor_discovery import (
 from amber.core.fetch import LiveRegistryOutcome, LiveRegistryRecord
 from amber.core.specialist import RunContext
 from amber.specialists.vendor_discovery.config import DiscoveryConfig, SourceRow
-from amber.specialists.vendor_discovery.tools import RegistryIdentityRow
+from amber.specialists.vendor_discovery.tools import (
+    RegistryIdentityRow,
+    query_snapshot_source,
+)
 
 LIVE_SOURCE_IDS: tuple[str, ...] = (
     "gleif_api",
@@ -274,7 +277,7 @@ async def _snapshot_fallback(
             query["jurisdiction"] = identifier.jurisdiction
     elif name:
         query["name"] = name
-    raw_rows = await ctx.registries.query(source_id, query)
+    raw_rows = await query_snapshot_source(ctx, source_id, snapshot, query)
     hits: list[LiveRegistryHit] = []
     for raw in raw_rows[:10]:
         try:

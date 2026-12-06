@@ -453,6 +453,26 @@ class RegistryIdentityRow(SnapshotRecordFields):
     domain: Hostname | None = None
 
 
+async def query_snapshot_source(
+    ctx: RunContext, source_id: str, snapshot_id: str, query: Mapping[str, str]
+) -> Sequence[Mapping[str, Any]]:
+    """Query one registry source, skipping sources that do not own `snapshot_id`."""
+    try:
+        snap = ctx.store.repo(SnapshotRepo).get(snapshot_id)
+    except RuntimeError:
+        snap = None
+    if snap is not None:
+        manifest_source = snap.manifest.get("source_id")
+        if isinstance(manifest_source, str) and manifest_source != source_id:
+            return ()
+    try:
+        return await ctx.registries.query(source_id, query)
+    except LookupError as exc:
+        if "belongs to source" in str(exc):
+            return ()
+        raise
+
+
 @dataclass(frozen=True)
 class VerifiedIdentity:
     source_id: str
@@ -607,8 +627,10 @@ async def offline_dataset_leads(
             continue
         for code in codes:
             ctx.budget.charge(tools=1)
-            raw_rows = await ctx.registries.query(
+            raw_rows = await query_snapshot_source(
+                ctx,
                 source_id,
+                snapshot,
                 {
                     "snapshot_id": snapshot,
                     "jurisdiction": jurisdiction,
@@ -692,7 +714,7 @@ async def lookup_identifier(
         query = {"snapshot_id": snapshot, "scheme": identifier.scheme, "number": identifier.value}
         if identifier.jurisdiction:
             query["jurisdiction"] = identifier.jurisdiction
-        for value in await ctx.registries.query(source_id, query):
+        for value in await query_snapshot_source(ctx, source_id, snapshot, query):
             try:
                 row = RegistryIdentityRow.model_validate(value)
             except ValidationError:
@@ -754,7 +776,7 @@ async def lookup_registry_name(
             continue
         if maker_only:
             ctx.budget.charge(tools=1)
-        for value in await ctx.registries.query(source_id, query):
+        for value in await query_snapshot_source(ctx, source_id, snapshot, query):
             try:
                 row = RegistryIdentityRow.model_validate(value)
                 ResolveIdentifier.model_validate(
@@ -832,7 +854,7 @@ async def _trade_rows(
                 "jurisdiction": jurisdiction,
                 "licence_class": class_code,
             }
-            for raw in await ctx.registries.query(source_id, query):
+            for raw in await query_snapshot_source(ctx, source_id, snapshot, query):
                 try:
                     row = RegistryTradeRow.model_validate(raw)
                 except ValidationError:

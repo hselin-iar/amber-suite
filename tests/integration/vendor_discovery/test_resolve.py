@@ -9,10 +9,18 @@ import pytest
 from amber.core.contract.registries import ErrorCode, OpenItemReason
 from amber.core.contract.tasks.vendor_discovery import SourceClass
 from amber.core.domain import split_name
-from amber.core.store import CompanyRepo, ScopeGuard, open_store, sqlite_url
+from amber.core.store import (
+    CompanyRepo,
+    ScopeGuard,
+    SnapshotRecord,
+    SnapshotRepo,
+    StoreSnapshotRegistrySource,
+    open_store,
+    sqlite_url,
+)
 from amber.core.store.repos.company_write import CompanyWriter
 from amber.core.verifier import Verifier
-from amber.core.wiring import StoreHandle
+from amber.core.wiring import Registries, StoreHandle
 from amber.specialists.vendor_discovery.config import DiscoveryConfig, load_config
 from amber.specialists.vendor_discovery.specialist import VendorDiscoverySpecialist
 from tests.integration.toy.toy import DOC_A, SCOPE_A, make_context
@@ -382,6 +390,76 @@ async def test_find_vendors_resolves_maker_from_verified_registry(
                 source_id, {"snapshot_id": "SYN-SNAPSHOT", "name": name}
             )
         llm.chat.assert_not_called()
+    finally:
+        await store.stop()
+        store.close()
+
+
+@pytest.mark.asyncio
+async def test_resolve_and_find_ignore_snapshots_owned_by_other_sources(tmp_path: Path) -> None:
+    task = {
+        "records": [
+            {
+                "record_ref": "SYN-BID-MULTI",
+                "surface_name": "Synthetic Supply",
+                "identifiers": [{"scheme": "UEI", "value": "SYN123456789"}],
+                "source_ref": {"document_id": DOC_A, "locator": {"page": 1, "bbox": None}},
+            }
+        ],
+    }
+    harness = make_context(task)
+    fields = {
+        "legal_name": "Synthetic Supply",
+        "scheme": "UEI",
+        "number": "SYN123456789",
+        "status": "active",
+    }
+    row = {
+        **fields,
+        "snapshot_id": "SYN-SNAPSHOT",
+        "record_ref": "SYN-ROW",
+        "content_hash": "sha256:synthetic-row",
+    }
+    store = await open_store(sqlite_url(tmp_path / "multi_source.db"))
+    try:
+        await SnapshotRepo(store).add(
+            SnapshotRecord(
+                snapshot_id="SYN-SNAPSHOT",
+                created_at=harness.clock.now(),
+                manifest={"source_id": "synthetic_vendor_discovery", "records": [row]},
+            )
+        )
+        registries = Registries(
+            {
+                "sam_entity": StoreSnapshotRegistrySource(store, source_id="sam_entity"),
+                "synthetic_vendor_discovery": StoreSnapshotRegistrySource(
+                    store, source_id="synthetic_vendor_discovery"
+                ),
+                "usaspending_recipients": StoreSnapshotRegistrySource(
+                    store, source_id="usaspending_recipients"
+                ),
+            }
+        )
+        guard = ScopeGuard.for_run({SCOPE_A}, harness.ctx.access)
+        ctx = replace(
+            harness.ctx,
+            specialist_id="vendor_discovery",
+            tool="vendor_discovery.resolve_entity",
+            scope_ids=frozenset({SCOPE_A}),
+            store=StoreHandle(store, guard, SCOPE_A),
+            registries=registries,
+            verifier=Verifier(None, manifest={"sha256:synthetic-row": fields}),
+            llm=Mock(),
+            request=harness.ctx.request.model_copy(
+                update={"snapshot_id": "SYN-SNAPSHOT", "document_ids": [DOC_A]}
+            ),
+        )
+        outcome = await VendorDiscoverySpecialist().run(ctx.tool, ctx.request, ctx)
+        assert outcome.status == "complete", outcome.errors
+        (finding,) = outcome.findings
+        assert finding.type == "vendor_discovery.entity_resolved"
+        assert finding.payload["legal_name"] == "Synthetic Supply"
+        assert all(ev.verified for ev in outcome.evidence)
     finally:
         await store.stop()
         store.close()
