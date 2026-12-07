@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
+import { PageImage } from "@/components/ask/PageImage";
 import { ErrorNotice, Loading } from "@/components/Notices";
 import { ConfidenceGauge } from "@/components/Intel";
 import { StatusChip } from "@/components/StatusChip";
@@ -65,7 +66,10 @@ function EvidenceView() {
         )}
       </header>
       {!resultId ? (
-        <div className="notice">Open a citation from a finding: this view needs <code>?result=</code> and <code>?evidence=</code>.</div>
+        <>
+          <p className="note">The page as held. Quotes and verifier checks show when a citation is opened from a finding.</p>
+          <PageImage documentId={documentId} page={pageNo} />
+        </>
       ) : result.error ? (
         <ErrorNotice error={result.error} />
       ) : !env ? (

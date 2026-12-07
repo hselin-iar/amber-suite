@@ -146,3 +146,35 @@ def test_repo_get_missing_raises_key_error() -> None:
     with pytest.raises(KeyError):
         repo.get("DOC-NONE")
     assert repo.by_hash("0" * 64) is None
+
+
+def test_image_ingest_render_and_crop(tmp_path: Path) -> None:
+    import io
+
+    from PIL import Image
+
+    from amber.core.ingest import crop_region, is_image, render_page
+
+    buf = io.BytesIO()
+    Image.new("RGB", (200, 100), (10, 80, 160)).save(buf, format="PNG")
+    raw = buf.getvalue()
+    assert is_image(raw)
+
+    repo, originals = InMemoryDocumentRepo(), OriginalStore(tmp_path)
+    rec = register_document(
+        repo,
+        originals,
+        scope_id="SCOPE-IMG",
+        data=raw,
+        doc_type="submittal",
+        provenance=PROV,
+        document_id="DOC-IMG-1",
+    )
+    assert rec.page_count == 1
+    path = originals.path(rec.document_version_hash)
+    page = parse_page(rec, path, 1, load_ingest_config())
+    assert page.route == "vlm"
+    rendered = render_page(path, 1, 150)
+    assert is_image(rendered)
+    cropped = crop_region(path, 1, (10.0, 10.0, 40.0, 30.0), dpi=150)
+    assert is_image(cropped)

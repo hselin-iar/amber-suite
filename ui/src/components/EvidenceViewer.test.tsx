@@ -5,7 +5,12 @@ import { BboxOverlay } from "./BboxOverlay";
 
 vi.mock("react-pdf", () => ({
   pdfjs: { GlobalWorkerOptions: {} },
-  Document: ({ children }: { children: ReactNode }) => <div data-testid="doc">{children}</div>,
+  Document: ({ file, children, onLoadError }: { file: string; children: ReactNode; onLoadError?: (e: Error) => void }) => (
+    <div data-testid="doc">
+      {file.endsWith(".png") && <button type="button" onClick={() => onLoadError?.(new Error("Invalid PDF structure"))}>fail load</button>}
+      {children}
+    </div>
+  ),
   Page: ({ onLoadSuccess }: { onLoadSuccess?: (p: { originalWidth: number }) => void }) => {
     onLoadSuccess?.({ originalWidth: 612 });
     return <canvas data-testid="canvas" />;
@@ -33,6 +38,17 @@ describe("BboxOverlay", () => {
 });
 
 describe("EvidenceViewer", () => {
+  it("drops the image fallback when another document is shown", async () => {
+    const { EvidenceViewer } = await import("./EvidenceViewer");
+    const props = { page: 1, evidence: [], activeId: null, onSelect: vi.fn() };
+    const { rerender } = render(<EvidenceViewer file="/plate.png" {...props} />);
+    fireEvent.click(screen.getByRole("button", { name: "fail load" }));
+    expect(screen.getByRole("img", { name: "Evidence page 1" })).toBeInTheDocument();
+    rerender(<EvidenceViewer file="/spec.pdf" {...props} />);
+    expect(screen.queryByRole("img", { name: "Evidence page 1" })).toBeNull();
+    expect(screen.getByTestId("doc")).toBeInTheDocument();
+  });
+
   it("draws the citations of the page, shows the quote and V1–V5, and steps between citations", async () => {
     const { EvidenceViewer } = await import("./EvidenceViewer");
     const env = reviewEnvelope();

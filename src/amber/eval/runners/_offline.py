@@ -149,6 +149,7 @@ class OfflineEvalGateway(LLMGateway):
         temperature: float | None = None,
         data_class: DataClass = DataClass.INTERNAL,
         field_paths: Sequence[str] = (),
+        on_delta: Any = None,
     ) -> ChatResult:
         del (
             messages,
@@ -158,6 +159,7 @@ class OfflineEvalGateway(LLMGateway):
             prompt_version,
             two_step,
             max_output_tokens,
+            on_delta,
             temperature,
             data_class,
             field_paths,

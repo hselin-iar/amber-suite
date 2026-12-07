@@ -10,12 +10,26 @@ from pathlib import Path
 from typing import Any
 
 import pypdfium2 as pdfium  # pyright: ignore[reportMissingTypeStubs]
+from PIL import Image, ImageDraw, ImageOps
 
-__all__ = ["render_page"]
+from amber.core.ingest.register import is_image
+
+__all__ = ["crop_region", "render_page"]
 
 
 def render_page(path: Path, page_no: int, dpi: int) -> bytes:
-    """PNG bytes of page `page_no` (1-based) at `dpi`."""
+    """PNG bytes of page `page_no` (1-based) at `dpi` (supports PDF and image files)."""
+    with path.open("rb") as fh:
+        head = fh.read(32)
+    if is_image(head):
+        if page_no != 1:
+            raise IndexError(f"image document {path.name} has only page 1")
+        with Image.open(path) as im:
+            upright: Image.Image = ImageOps.exif_transpose(im)
+            rgb = upright.convert("RGBA" if upright.mode in ("P", "LA") else "RGB")
+            buf = io.BytesIO()
+            rgb.save(buf, format="PNG")
+            return buf.getvalue()
     document = pdfium.PdfDocument(path)
     try:
         page: Any = document[page_no - 1]
@@ -25,3 +39,54 @@ def render_page(path: Path, page_no: int, dpi: int) -> bytes:
         return buffer.getvalue()
     finally:
         document.close()
+
+
+def crop_region(
+    path: Path,
+    page_no: int,
+    bbox: tuple[float, float, float, float] | None = None,
+    *,
+    dpi: int = 150,
+    pad_px: int = 24,
+    pad_x_px: int = 320,
+    highlight: bool = True,
+    box_1000: tuple[float, float, float, float] | None = None,
+) -> bytes:
+    """Render `page_no` at `dpi` and optionally crop `(x0, top, x1, bottom)` or `box_1000`."""
+    png = render_page(path, page_no, dpi)
+    if bbox is None and box_1000 is None:
+        return png
+    with path.open("rb") as fh:
+        head = fh.read(32)
+    with Image.open(io.BytesIO(png)) as im:
+        img = im.convert("RGB")
+        if box_1000 is not None:
+            ymin, xmin, ymax, xmax = box_1000
+            raw_x0 = max(0, min(img.width - 1, int(xmin / 1000.0 * img.width)))
+            raw_y0 = max(0, min(img.height - 1, int(ymin / 1000.0 * img.height)))
+            raw_x1 = max(raw_x0 + 1, min(img.width, int(xmax / 1000.0 * img.width)))
+            raw_y1 = max(raw_y0 + 1, min(img.height, int(ymax / 1000.0 * img.height)))
+        else:
+            assert bbox is not None
+            scale = 1.0 if is_image(head) else dpi / 72.0
+            raw_x0 = max(0, min(img.width - 1, int(bbox[0] * scale)))
+            raw_y0 = max(0, min(img.height - 1, int(bbox[1] * scale)))
+            raw_x1 = max(raw_x0 + 1, min(img.width, int(bbox[2] * scale)))
+            raw_y1 = max(raw_y0 + 1, min(img.height, int(bbox[3] * scale)))
+        # Wider than tall: the crop keeps the line around the cited value, so it reads in context.
+        x0 = max(0, raw_x0 - pad_x_px)
+        y0 = max(0, raw_y0 - pad_px)
+        x1 = min(img.width, raw_x1 + pad_x_px)
+        y1 = min(img.height, raw_y1 + pad_px)
+        if highlight:
+            draw = ImageDraw.Draw(img)
+            bx0 = max(0, raw_x0 - 2)
+            by0 = max(0, raw_y0 - 2)
+            bx1 = min(img.width - 1, raw_x1 + 2)
+            by1 = min(img.height - 1, raw_y1 + 2)
+            if bx1 > bx0 and by1 > by0:
+                draw.rectangle((bx0, by0, bx1, by1), outline=(245, 158, 11), width=3)
+        cropped = img.crop((x0, y0, x1, y1))
+        buf = io.BytesIO()
+        cropped.save(buf, format="PNG")
+        return buf.getvalue()

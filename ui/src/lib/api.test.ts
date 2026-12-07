@@ -1,4 +1,4 @@
-import { ApiError, getJson, postControl, postTool, RouteNotServed } from "./api";
+import { ApiError, getJson, postControl, postTool, RouteNotServed, uploadDocument } from "./api";
 
 describe("api", () => {
   afterEach(() => vi.unstubAllGlobals());
@@ -13,6 +13,13 @@ describe("api", () => {
     expect(err).toBeInstanceOf(ApiError);
     expect(err).not.toBeInstanceOf(RouteNotServed);
     expect((err as ApiError).code).toBe("NOT_FOUND");
+  });
+
+  it("reports a plain-text upload failure with its status, not a JSON syntax error", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("Internal Server Error", { status: 500 })));
+    const err = await uploadDocument(new File(["x"], "a.pdf")).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err).toMatchObject({ code: "HTTP_500", message: "Internal Server Error" });
   });
 
   it("posts a control with a fresh command id to this origin only", async () => {

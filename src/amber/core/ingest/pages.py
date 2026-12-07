@@ -20,7 +20,7 @@ from amber.core.ingest.docling_route import docling_tables
 from amber.core.ingest.models import Cell, DocumentRecord, IngestIssue, PageData, TableData, Token
 from amber.core.ingest.ocr import ocr_page
 from amber.core.ingest.pdf_text import TextLayer, extract_text_layer
-from amber.core.ingest.register import is_pdf, pdf_page_count
+from amber.core.ingest.register import image_size, is_image, is_pdf, pdf_page_count
 from amber.core.ingest.router import choose
 from amber.core.ingest.stitch import stitch_tables
 from amber.core.ingest.tabular import tabular_pages, tabular_reader_for
@@ -138,11 +138,18 @@ def _docling(sha256: str, path: str, base: PageData) -> PageData:
     return replace(base, route="docling", tables=ruled + found)
 
 
+def _is_image_path(path: Path) -> bool:
+    with path.open("rb") as fh:
+        return is_image(fh.read(32))
+
+
 def _page_count(record: DocumentRecord, path: Path) -> int:
     if record.page_count is not None:
         return record.page_count
     with path.open("rb") as fh:
         head = fh.read(1024)
+    if is_image(head):
+        return 1
     if not is_pdf(head):
         raise ValueError(
             f"{record.document_id} ({record.doc_type}) is not a PDF or tabular page document"
@@ -178,6 +185,31 @@ def parse_page(
         )
     if not 1 <= page_no <= _page_count(record, path):
         raise IndexError(f"{record.document_id} has no page {page_no}")
+    if _is_image_path(path):
+        w_px, h_px = image_size(path)
+        width_pt = float(w_px * 72.0 / config.ui_dpi)
+        height_pt = float(h_px * 72.0 / config.ui_dpi)
+        if vlm_caller is not None:
+            return vlm_page(
+                path,
+                record.document_id,
+                page_no,
+                vlm_caller,
+                width=width_pt,
+                height=height_pt,
+                rotation=0,
+                dpi=config.ocr_dpi,
+            )
+        return PageData(
+            document_id=record.document_id,
+            page_no=page_no,
+            width=width_pt,
+            height=height_pt,
+            rotation=0,
+            route="vlm",
+            tokens=(),
+            text="",
+        )
     sha, where = record.document_version_hash, str(path)
     base = _text_layer(sha, where, record.document_id, page_no, config).page
     route = choose(base, config)
@@ -230,6 +262,8 @@ def scan_issues(
 ) -> tuple[IngestIssue, ...]:
     """`hidden_text_present` per hidden run; `page_unreadable` for OCR pages below threshold."""
     if tabular_reader_for(record.doc_type) is not None or record.doc_type == WEB_DOC_TYPE:
+        return ()
+    if _is_image_path(path):
         return ()
     issues: list[IngestIssue] = []
     sha, where = record.document_version_hash, str(path)

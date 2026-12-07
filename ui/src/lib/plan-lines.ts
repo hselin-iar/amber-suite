@@ -6,6 +6,7 @@
  * (timestamps, `duration_ms`, `latency_ms`, token counts, verifier checks). Nothing is inferred:
  * a node with no recorded start has no segment, and a duration nobody recorded is zero.
  */
+import { checkStatuses } from "./checks";
 import type { RunEvent } from "@/contract";
 import { NODE_STEP_PREFIX, type RunState } from "./reducer";
 
@@ -199,8 +200,7 @@ export function locatePlan(events: readonly RunEvent[], state: RunState): Locate
         break;
       }
       case "verifier.result": {
-        const checks = Object.entries((p.checks ?? {}) as Record<string, unknown>)
-          .map(([k, v]) => [k, String(v)] as [string, string])
+        const checks = Object.entries(checkStatuses(p.checks))
           .sort(([a], [b]) => a.localeCompare(b));
         lane.checks.push({ seq: e.seq, t, claim: text(p.claim_id), checks });
         break;

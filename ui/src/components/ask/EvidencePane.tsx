@@ -2,7 +2,8 @@
 /**
  * The cited page beside the conversation (AI Elements Artifact): the source a finding points at,
  * with its region highlighted, the recorded quote and the verifier's checks. Opens from a Sources
- * chip in a finding; the full evidence page stays one link away. Reads the stored result only.
+ * chip in a finding; the full evidence page stays one link away. A citation in a chat answer has no
+ * stored result: it opens the page image of the cited document.
  */
 import { ExternalLink } from "lucide-react";
 import dynamic from "next/dynamic";
@@ -14,19 +15,42 @@ import { documentFileUrl, useResult } from "@/lib/api";
 import { evidenceHref } from "@/lib/links";
 import { ErrorNotice, Loading } from "../Notices";
 import { StatusChip } from "../StatusChip";
+import { PageImage } from "./PageImage";
 
 const EvidenceViewer = dynamic(() => import("@/components/EvidenceViewer"), {
   ssr: false,
   loading: () => <Loading label="Loading the page" rows={6} />,
 });
 
-export interface EvidenceTarget {
+export type EvidenceTarget = ResultTarget | { documentId: string; page: number };
+
+interface ResultTarget {
   resultId: string;
   evidenceId: string;
   findingId: string;
 }
 
+const PANE = "fixed inset-0 z-40 rounded-none border-0 bg-background md:static md:z-auto md:m-3 md:ml-0 md:w-[min(46vw,760px)] md:shrink-0 md:rounded-lg md:border";
+
 export function EvidencePane({ target, onClose }: { target: EvidenceTarget; onClose: () => void }) {
+  if ("resultId" in target) return <ResultPane target={target} onClose={onClose} />;
+  const { documentId, page } = target;
+  return (
+    <Artifact role="complementary" aria-label="Cited source" className={PANE}>
+      <ArtifactHeader className="gap-3 bg-card">
+        <ArtifactTitle>Source · <span className="font-mono">{documentId}</span>, page {page}</ArtifactTitle>
+        <ArtifactActions>
+          <ArtifactClose onClick={onClose} aria-label="Close the source" />
+        </ArtifactActions>
+      </ArtifactHeader>
+      <ArtifactContent className="min-h-0 flex-1 overflow-auto p-4">
+        <PageImage documentId={documentId} page={page} />
+      </ArtifactContent>
+    </Artifact>
+  );
+}
+
+function ResultPane({ target, onClose }: { target: ResultTarget; onClose: () => void }) {
   const result = useResult(target.resultId);
   const env = result.data;
   const finding = env?.findings.find((f) => f.finding_id === target.findingId) ?? null;
@@ -49,7 +73,7 @@ export function EvidencePane({ target, onClose }: { target: EvidenceTarget; onCl
     <Artifact
       role="complementary"
       aria-label="Cited source"
-      className="fixed inset-0 z-40 rounded-none border-0 bg-background md:static md:z-auto md:m-3 md:ml-0 md:w-[min(46vw,760px)] md:shrink-0 md:rounded-lg md:border"
+      className={PANE}
     >
       <ArtifactHeader className="gap-3 bg-card">
         <div className="min-w-0">

@@ -313,6 +313,139 @@ export interface PackageDocument {
   pages: number;
   source: string;
   original: boolean;
+  doc_type?: string;
+  media_type?: string;
+}
+
+export interface ChatToolEvent {
+  tool: string;
+  status: string;
+  /** same value on the "running" and the "done"/"error" event of one call */
+  call_id?: string;
+  summary?: string;
+  detail?: string;
+  model_id?: string;
+  latency_ms?: number;
+  artifact_id?: string;
+  args?: Record<string, unknown>;
+}
+
+export interface ChatArtifact {
+  artifact_id: string;
+  url: string;
+  document_id?: string;
+  page?: number;
+  finding_id?: string;
+  caption?: string;
+}
+
+export interface ChatStreamHandlers {
+  onStatus?: (ev: { step?: number; message: string }) => void;
+  onDelta?: (delta: string) => void;
+  onThought?: (delta: string) => void;
+  onTool?: (ev: ChatToolEvent) => void;
+  onRun?: (ev: { run_id: string; result_id?: string; status?: string; specialist?: string }) => void;
+  onArtifact?: (art: ChatArtifact) => void;
+  onDone?: (ev: { status: string; run_ids?: string[]; result_ids?: string[] }) => void;
+  onError?: (message: string) => void;
+}
+
+export function artifactUrl(artifactId: string): string {
+  return `${API_BASE}/artifacts/${enc(artifactId)}`;
+}
+
+export function documentPagePngUrl(documentId: string, page = 1): string {
+  return `${API_BASE}/documents/${enc(documentId)}/pages/${page}.png`;
+}
+
+/** Upload a PDF or image file (`PNG`, `JPEG`, `WEBP`) to `POST /v1/documents`. */
+export async function uploadDocument(
+  file: File,
+  docType = "auto",
+  projectId = "PRJ-DEMO",
+): Promise<PackageDocument> {
+  const form = new FormData();
+  form.append("file", file);
+  form.append("doc_type", docType);
+  form.append("project_id", projectId);
+  const res = await fetch(`${API_BASE}/documents`, { method: "POST", body: form });
+  const text = await res.text();
+  let body: Record<string, unknown> | null = null;
+  try {
+    body = JSON.parse(text) as Record<string, unknown>;
+  } catch {
+    // a plain-text or HTML error page: reported below with its status
+  }
+  if (!res.ok || !body) {
+    const message = body?.message ?? (text.slice(0, 200) || res.statusText);
+    throw new ApiError(res.status, String(body?.code ?? `HTTP_${res.status}`), String(message));
+  }
+  return body as unknown as PackageDocument;
+}
+
+/** Stream conversational Amber response and spawned specialist runs from `POST /v1/chat`. */
+export async function streamChat(
+  req: {
+    prompt: string;
+    document_ids: string[];
+    history?: { role: "user" | "assistant"; content: string }[];
+    mode?: "agentic" | "pipeline";
+    size?: "small" | "medium" | "large";
+  },
+  handlers: ChatStreamHandlers,
+  signal?: AbortSignal,
+): Promise<void> {
+  const res = await fetch(`${API_BASE}/chat`, {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: "text/event-stream" },
+    body: JSON.stringify(req),
+    signal,
+  });
+  if (!res.ok || !res.body) {
+    const text = await res.text().catch(() => "");
+    let msg = res.statusText || `HTTP ${res.status}`;
+    try {
+      const parsed = JSON.parse(text) as { message?: string };
+      if (parsed.message) msg = parsed.message;
+    } catch {
+      if (text) msg = text;
+    }
+    throw new ApiError(res.status, `HTTP_${res.status}`, msg);
+  }
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buf = "";
+  const dispatch = (rawFrame: string) => {
+    let eventName = "message";
+    const dataLines: string[] = [];
+    for (const line of rawFrame.split("\n")) {
+      if (line.startsWith("event:")) eventName = line.slice(6).trim();
+      else if (line.startsWith("data:")) dataLines.push(line.slice(5).trim());
+    }
+    if (dataLines.length === 0) return;
+    const data = JSON.parse(dataLines.join("\n")) as Record<string, unknown>;
+    if (eventName === "chat.status") handlers.onStatus?.({ step: typeof data.step === "number" ? data.step : undefined, message: String(data.message ?? "") });
+    else if (eventName === "chat.delta") handlers.onDelta?.(String(data.delta ?? ""));
+    else if (eventName === "chat.thought") handlers.onThought?.(String(data.delta ?? ""));
+    else if (eventName === "chat.tool") handlers.onTool?.(data as unknown as ChatToolEvent);
+    else if (eventName === "chat.run") handlers.onRun?.(data as unknown as { run_id: string; result_id?: string; status?: string });
+    else if (eventName === "chat.artifact") handlers.onArtifact?.(data as unknown as ChatArtifact);
+    else if (eventName === "chat.done") handlers.onDone?.(data as unknown as { status: string; run_ids?: string[]; result_ids?: string[] });
+    else if (eventName === "chat.error") handlers.onError?.(String(data.message ?? "chat error"));
+  };
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += decoder.decode(value, { stream: true });
+    let idx = buf.indexOf("\n\n");
+    while (idx !== -1) {
+      const frame = buf.slice(0, idx);
+      buf = buf.slice(idx + 2);
+      if (frame.trim()) dispatch(frame);
+      idx = buf.indexOf("\n\n");
+    }
+  }
+  if (buf.trim()) dispatch(buf);
 }
 
 /** `GET /v1/documents`: the documents this API's runs can read (a stand-in route; A8 has none). */
@@ -331,6 +464,15 @@ export async function postRun(path: string, body: Record<string, unknown>) {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
+  });
+}
+
+/** Non-blocking start (`POST /v1/runs/start`) returning `run_id` immediately for SSE streaming. */
+export async function startRunAsync(path: string, body: Record<string, unknown>): Promise<{ run_id: string; request_id: string }> {
+  return getJson<{ run_id: string; request_id: string }>("/runs/start", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ path, body }),
   });
 }
 

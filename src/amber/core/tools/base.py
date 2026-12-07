@@ -32,12 +32,31 @@ __all__ = [
     "Tool",
     "ToolArgsInvalid",
     "ToolSet",
+    "attach_tool_image",
     "evidence_ledger",
     "record_evidence",
     "run_evidence",
+    "tool_image_buffer",
 ]
 
 _LEDGER: ContextVar[dict[str, Evidence] | None] = ContextVar("amber_unit_evidence", default=None)
+_IMAGES: ContextVar[list[tuple[str, str]] | None] = ContextVar("amber_unit_images", default=None)
+
+
+def tool_image_buffer(images: list[tuple[str, str]]) -> object:
+    """Bind the multimodal image attachment list for the active agent unit."""
+    return _IMAGES.set(images)
+
+
+def has_tool_image_buffer() -> bool:
+    return _IMAGES.get() is not None
+
+
+def attach_tool_image(data_url: str, caption: str) -> None:
+    """Queue an inline image attachment (`(data_url, caption)`) for the model's next turn."""
+    buf = _IMAGES.get()
+    if buf is not None:
+        buf.append((data_url, caption))
 
 
 def evidence_ledger(ledger: dict[str, Evidence]) -> object:

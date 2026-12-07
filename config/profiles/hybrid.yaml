@@ -51,7 +51,7 @@ allowlist:
   # restrictive class until a person approves the endpoint (decision_ref pending). Both entries
   # name the same Gemini host: byok-primary serves small/mid/strong/vlm, byok-reviewer the reviewer
   # (the reviewer manifest names byok-reviewer); PD-2 tries every live entry for the host.
-  - {entry_id: byok-primary, kind: model, host: generativelanguage.googleapis.com, port: 443, path_prefix: /v1beta/openai, max_class: public, decision_ref: pending-nilesh-a5}
+  - {entry_id: byok-primary, kind: model, host: generativelanguage.googleapis.com, port: 443, path_prefix: /v1beta, max_class: public, decision_ref: pending-nilesh-a5}
   - {entry_id: byok-reviewer, kind: model, host: generativelanguage.googleapis.com, port: 443, path_prefix: /v1beta/openai, max_class: public, decision_ref: pending-nilesh-a5}
 telemetry: {otel_endpoint: null, sinks: []}
 limits:

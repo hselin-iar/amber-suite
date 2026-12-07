@@ -18,14 +18,18 @@ Specialists reach this only as `ctx.llm` (RunContext L-10) and name role aliases
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import inspect
 import json
 import logging
+import os
 import time
 import uuid
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any, Protocol, cast
+from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ValidationError
 
@@ -42,14 +46,17 @@ from amber.core.llm.egress_stub import (
     stub_http_client_factory,
 )
 from amber.core.llm.errors import LlmError, ModelUnavailable, QuotaExceeded, SchemaInvalid
+from amber.core.llm.gemini_search import GeminiSearchClient, WebSearchOutcome
 from amber.core.llm.local_safe import post_validate, to_local_safe
 from amber.core.llm.models import Location, ModelEntry, ModelsFile
-from amber.core.llm.openai_compat import Completion, OpenAICompatAdapter
+from amber.core.llm.openai_compat import Completion, OpenAICompatAdapter, StreamChunk
 from amber.core.llm.two_step import (
     FORMAT_EXTRA_BODY_LOCAL,
     format_messages,
     json_schema_format,
     repair_messages,
+    schema_instruction,
+    unfenced,
 )
 
 __all__ = [
@@ -204,6 +211,44 @@ def _confidence_paths(schema: Any, path: str = "$") -> list[str]:
     return found
 
 
+def _has_images(messages: Sequence[Mapping[str, Any]]) -> bool:
+    for msg in messages:
+        content = msg.get("content")
+        if isinstance(content, list):
+            for part in cast(list[Any], content):
+                if isinstance(part, Mapping) and cast(Mapping[str, Any], part).get("type") in {
+                    "image_url",
+                    "input_image",
+                }:
+                    return True
+    return False
+
+
+def _sanitize_messages_for_blob(messages: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """Strip inline base64 data URIs before storing trace prompt blobs."""
+    out: list[dict[str, Any]] = []
+    for msg in messages:
+        copy_msg = dict(msg)
+        content = copy_msg.get("content")
+        if isinstance(content, list):
+            parts: list[Any] = []
+            for part in cast(list[Any], content):
+                if isinstance(part, Mapping):
+                    p = dict(cast(Mapping[str, Any], part))
+                    img = p.get("image_url")
+                    if isinstance(img, Mapping):
+                        url = str(cast(Mapping[str, Any], img).get("url") or "")
+                        if url.startswith("data:"):
+                            digest = hashlib.sha256(url.encode("utf-8")).hexdigest()[:12]
+                            p["image_url"] = {"url": f"<data-uri:sha256:{digest}:len={len(url)}>"}
+                    parts.append(p)
+                else:
+                    parts.append(part)
+            copy_msg["content"] = parts
+        out.append(copy_msg)
+    return out
+
+
 class LLMGateway:
     def __init__(
         self,
@@ -232,8 +277,16 @@ class LLMGateway:
         self._models = models
         self.profile_id = profile_id
         self._entries: Mapping[RoleAlias, ModelEntry] = models.profiles[profile_id]
-        self._adapter = OpenAICompatAdapter(factory, environ=environ)
+        primary_hosts = frozenset(
+            host
+            for entry in self._entries.values()
+            if entry.api_key_env == "AMBER_PRIMARY_API_KEY"
+            and (host := urlsplit(entry.base_url).hostname)
+        )
+        self._adapter = OpenAICompatAdapter(factory, environ=environ, primary_hosts=primary_hosts)
+        self._search = GeminiSearchClient(factory, environ=environ, primary_hosts=primary_hosts)
         self._checker = CheckerClient(factory)
+        self._environ = environ if environ is not None else os.environ
         self._call_context = call_context
         self._health = health
         self._on_use = on_use
@@ -325,6 +378,7 @@ class LLMGateway:
         temperature: float | None = None,
         data_class: DataClass = DataClass.INTERNAL,
         field_paths: Sequence[str] = (),
+        on_delta: Callable[[StreamChunk], Awaitable[None] | None] | None = None,
     ) -> ChatResult:
         if RoleAlias(role) is RoleAlias.CHECKER:
             raise ValueError("the checker alias is not a chat model; use check()")
@@ -343,6 +397,10 @@ class LLMGateway:
             raise ModelUnavailable(
                 f"{entry.alias}: {entry.provider} has no native tool calls", role=entry.alias
             )
+        if _has_images(messages) and not caps.vision:
+            raise ModelUnavailable(
+                f"{entry.alias}: {entry.provider} has no vision capability", role=entry.alias
+            )
 
         totals = _Totals()
 
@@ -352,6 +410,7 @@ class LLMGateway:
             with_tools: bool,
             response_format: Mapping[str, Any] | None = None,
             extra_body: Mapping[str, Any] | None = None,
+            stream_cb: Callable[[StreamChunk], Awaitable[None] | None] | None = None,
         ) -> Completion:
             return await self._call(
                 entry,
@@ -368,10 +427,11 @@ class LLMGateway:
                 data_class=data_class,
                 field_paths=field_paths,
                 response_model=schema.name if schema else None,
+                on_delta=stream_cb,
             )
 
         if schema is None:
-            done = await call(messages, with_tools=True)
+            done = await call(messages, with_tools=True, stream_cb=on_delta)
             return self._result(entry, done, totals, parsed=None, two_step=False, repairs=0)
 
         use_two_step = two_step if two_step is not None else entry.location == "LOCAL"
@@ -388,6 +448,9 @@ class LLMGateway:
         else:
             convo = list(messages)
             extra_body = None
+            if not caps.json_schema:
+                # `json_object` carries no shape, so the endpoint has to be told in words.
+                convo.append(schema_instruction(wire_schema))
 
         repairs = 0
         while True:
@@ -397,7 +460,8 @@ class LLMGateway:
                 response_format=response_format,
                 extra_body=extra_body,
             )
-            parsed, errors = self._validate(done.text, schema)
+            reply = done.text if caps.json_schema else unfenced(done.text)
+            parsed, errors = self._validate(reply, schema)
             if not errors:
                 return self._result(
                     entry, done, totals, parsed=parsed, two_step=use_two_step, repairs=repairs
@@ -536,11 +600,15 @@ class LLMGateway:
         data_class: DataClass,
         field_paths: Sequence[str],
         response_model: str | None,
+        on_delta: Callable[[StreamChunk], Awaitable[None] | None] | None = None,
     ) -> Completion:
         call_id = self._new_id()
         totals.call_ids.append(call_id)
         ctx.events.emit("llm.started", LlmStartedPayload(call_id=call_id, role=entry.alias))
-        prompt: dict[str, Any] = {"model": entry.model_id, "messages": list(messages)}
+        prompt: dict[str, Any] = {
+            "model": entry.model_id,
+            "messages": _sanitize_messages_for_blob(messages),
+        }
         if tools:
             prompt["tools"] = list(tools)
         if response_format is not None:
@@ -582,6 +650,7 @@ class LLMGateway:
                     prompt_ref=prompt_ref,
                     completion_ref=completion_ref,
                     finish_reason=done.finish_reason if done else None,
+                    time_to_first_chunk_ms=done.time_to_first_chunk_ms if done else None,
                     prompt_version=prompt_version,
                     response_model=response_model,
                     error_type=error_type,
@@ -596,23 +665,116 @@ class LLMGateway:
                 field_paths=field_paths,
                 max_output_tokens=max_output_tokens,
             ):
-                done = await self._adapter.complete(
-                    entry,
-                    messages=messages,
-                    caller=ctx.specialist_id,
-                    purpose=purpose,
-                    tools=tools,
-                    response_format=response_format,
-                    extra_body=extra_body,
-                    max_tokens=max_output_tokens,
-                    temperature=temperature,
-                )
+                if on_delta is None:
+                    done = await self._adapter.complete(
+                        entry,
+                        messages=messages,
+                        caller=ctx.specialist_id,
+                        purpose=purpose,
+                        tools=tools,
+                        response_format=response_format,
+                        extra_body=extra_body,
+                        max_tokens=max_output_tokens,
+                        temperature=temperature,
+                    )
+                else:
+                    final: Completion | None = None
+                    async for item in self._adapter.stream_complete(
+                        entry,
+                        messages=messages,
+                        caller=ctx.specialist_id,
+                        purpose=purpose,
+                        tools=tools,
+                        response_format=response_format,
+                        extra_body=extra_body,
+                        max_tokens=max_output_tokens,
+                        temperature=temperature,
+                    ):
+                        if isinstance(item, StreamChunk):
+                            res = on_delta(item)
+                            if inspect.isawaitable(res):
+                                await res
+                        else:
+                            final = item
+                    if final is None:
+                        raise ModelUnavailable(
+                            f"{entry.alias}: stream finished without a completion", role=entry.alias
+                        )
+                    done = final
         except Exception as exc:
             record(None, exc.code.value if isinstance(exc, LlmError) else type(exc).__name__)
             raise
         self._used(ctx, entry)
         record(done, None)
         return done
+
+    # --- search & url grounding (Gemini Google Search / url_context) --------------------------
+
+    async def search_web(
+        self,
+        role: RoleAlias | str,
+        query: str,
+        *,
+        ctx: LlmCallContext,
+        max_results: int = 5,
+        purpose: str = "llm.chat",
+    ) -> WebSearchOutcome:
+        """Run Gemini native `google_search` grounding through the allowlisted Gemini endpoint."""
+        entry = self._usable(role)
+        attempt = 0
+        while True:
+            try:
+                with self._ambient(entry, ctx, purpose=purpose, field_paths=()):
+                    outcome = await self._search.search(
+                        entry,
+                        query,
+                        environ=self._environ,
+                        caller=ctx.specialist_id,
+                        purpose=purpose,
+                        max_results=max_results,
+                    )
+                self._used(ctx, entry)
+                return outcome
+            except QuotaExceeded as exc:
+                return WebSearchOutcome(
+                    query=query,
+                    summary="",
+                    queries=(),
+                    sources=(),
+                    provider=entry.provider,
+                    model_id=entry.model_id,
+                    quota_exceeded=True,
+                    error=exc.message,
+                )
+            except ModelUnavailable as exc:
+                delay = self._retry_delay(exc, entry, attempt)
+                if delay is None:
+                    raise
+                attempt += 1
+                await self._sleep(delay)
+
+    async def read_urls(
+        self,
+        role: RoleAlias | str,
+        urls: Sequence[str],
+        prompt: str,
+        *,
+        ctx: LlmCallContext,
+        purpose: str = "llm.chat",
+    ) -> WebSearchOutcome:
+        """Inspect URLs via Gemini native `url_context` tool."""
+        entry = self._usable(role)
+        with self._ambient(entry, ctx, purpose=purpose, field_paths=()):
+            outcome = await self._search.read_urls(
+                entry,
+                urls,
+                prompt,
+                environ=self._environ,
+                caller=ctx.specialist_id,
+                purpose=purpose,
+            )
+        self._used(ctx, entry)
+        return outcome
 
     # --- check (CR-DOC3-reviewer_challenger-01) -------------------------------------------------
 

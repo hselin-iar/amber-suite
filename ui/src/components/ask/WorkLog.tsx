@@ -5,6 +5,7 @@
  * steps, tool calls, model calls, verifier checks, findings and handoffs it recorded, in order.
  * Every row is a recorded event and links to it in the trace. Formatting only.
  */
+import { checkStatuses } from "@/lib/checks";
 import {
   ArrowRightLeft,
   ChevronDown,
@@ -77,7 +78,7 @@ function rowText(e: RunEvent): string {
 }
 
 function Checks({ e }: { e: RunEvent }) {
-  const checks = Object.entries(((e.payload as P).checks ?? {}) as Record<string, string>);
+  const checks = Object.entries(checkStatuses((e.payload as P).checks));
   if (checks.length === 0) return null;
   return (
     <span className="ml-1 inline-flex flex-wrap gap-1 align-middle" aria-label="Verifier checks">

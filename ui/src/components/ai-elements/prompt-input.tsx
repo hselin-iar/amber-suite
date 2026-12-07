@@ -1,5 +1,5 @@
 "use client";
-// AI Elements `prompt-input`; Amber console change: the `noFiles` prop (search for it).
+// AI Elements `prompt-input`; Amber console changes: the `noFiles` and `onFiles` props (search for them).
 
 import {
   Command,
@@ -499,6 +499,8 @@ export type PromptInputProps = Omit<
   // Amber console: when true, no file input is rendered and dropped files are ignored (the API has
   // no upload route; attachments are references to documents it already holds).
   noFiles?: boolean;
+  // When set, dropped and pasted files are handed to the caller instead of held in the input.
+  onFiles?: (files: File[]) => void;
   // Render a hidden input with given name and keep it in sync for native form posts. Default false.
   syncHiddenInput?: boolean;
   // Minimal constraints
@@ -521,6 +523,7 @@ export const PromptInput = ({
   multiple,
   globalDrop,
   noFiles = false,
+  onFiles,
   syncHiddenInput,
   maxFiles,
   maxFileSize,
@@ -707,7 +710,11 @@ export const PromptInput = ({
     []
   );
 
-  const add = usingProvider ? addWithProviderValidation : addLocal;
+  const addHeld = usingProvider ? addWithProviderValidation : addLocal;
+  const add = useCallback(
+    (fileList: File[] | FileList) => (onFiles ? onFiles([...fileList]) : addHeld(fileList)),
+    [onFiles, addHeld]
+  );
   const remove = usingProvider ? controller.attachments.remove : removeLocal;
   const openFileDialog = usingProvider
     ? controller.attachments.openFileDialog

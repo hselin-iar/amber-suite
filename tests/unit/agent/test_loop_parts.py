@@ -381,3 +381,95 @@ def test_unit_pass1_echoes_tool_call_extra_content() -> None:
     tool_calls = unit.cur.messages[-1]["tool_calls"]
     assert tool_calls[0]["extra_content"] == extra
     assert "extra_content" not in tool_calls[1]
+
+
+def test_unit_pass1_flushes_tool_image_after_tool_calls() -> None:
+    from amber.core.tools import attach_tool_image, tool_image_buffer
+    from tests.integration.toy.toy import make_context
+
+    class VisionTool(Tool[_Args, _Out]):
+        name = "see_page"
+        description = "attaches image"
+        args_model = _Args
+        result_model = _Out
+
+        async def run(self, args: _Args, ctx: Any) -> _Out:
+            attach_tool_image("data:image/png;base64,AAAA", "Page 1")
+            return _Out(ok=True)
+
+    bundle = make_context({"label": "x"})
+    unit = object.__new__(loop._Unit)  # pyright: ignore[reportPrivateUsage]
+    unit.toolset = ToolSet.of(VisionTool())
+    unit.spec = AgentSpec(role="mid")
+    unit.steps = ()
+    unit.state = loop.UnitState(unit_id="u", phase="p", data=None, prior=CoreOutcome())
+    unit.cur = loop._Cursor()  # pyright: ignore[reportPrivateUsage]
+    unit.cur.known_ids.add("D-1")
+    unit.cur.pending = [{"id": "tc-v1", "name": "see_page", "arguments": {"document_id": "D-1"}}]
+    unit.ctx = bundle.ctx
+    tool_image_buffer(unit.cur.pending_images)
+
+    asyncio.run(unit._pass1_step())  # pyright: ignore[reportPrivateUsage]
+
+    assert unit.cur.messages[-2]["role"] == "tool"
+    assert unit.cur.messages[-1]["role"] == "user"
+    assert unit.cur.messages[-1]["content"][1]["image_url"]["url"] == "data:image/png;base64,AAAA"
+    assert unit.cur.pending_images == []
+
+
+def test_unit_pass1_refuses_a_repeated_failure_without_dropping_other_calls() -> None:
+    from tests.integration.toy.toy import make_context
+
+    class FailingTool(Tool[_Args, _Out]):
+        name = "bad_cite"
+        description = "always raises CiteError"
+        args_model = _Args
+        result_model = _Out
+
+        async def run(self, args: _Args, ctx: Any) -> _Out:
+            raise CiteError("no tokens under locator")
+
+    class OkTool(Tool[_Args, _Out]):
+        name = "submit"
+        description = "succeeds"
+        args_model = _Args
+        result_model = _Out
+
+        async def run(self, args: _Args, ctx: Any) -> _Out:
+            return _Out(ok=True)
+
+    bundle = make_context({"label": "x"})
+    unit = object.__new__(loop._Unit)  # pyright: ignore[reportPrivateUsage]
+    unit.toolset = ToolSet.of(FailingTool(), OkTool())
+    unit.spec = AgentSpec(role="mid")
+    unit.steps = ()
+    unit.state = loop.UnitState(unit_id="u", phase="p", data=None, prior=CoreOutcome())
+    unit.cur = loop._Cursor()  # pyright: ignore[reportPrivateUsage]
+    unit.cur.known_ids.add("D-1")
+    unit.ctx = bundle.ctx
+
+    def call(name: str, n: int) -> dict[str, Any]:
+        return {"id": f"tc-{n}", "name": name, "arguments": {"document_id": "D-1"}}
+
+    def drain(*calls: dict[str, Any]) -> None:
+        unit.cur.pending = list(calls)
+        unit.cur.turn_progress = False
+        while unit.cur.pending:
+            asyncio.run(unit._pass1_step())  # pyright: ignore[reportPrivateUsage]
+
+    drain(call("bad_cite", 1))
+    assert unit.cur.stage == "pass1"
+    used = unit.ctx.budget.used().tools
+
+    drain(call("bad_cite", 2), call("submit", 3))
+    assert "already failed" in unit.cur.messages[-2]["content"]
+    assert unit.cur.messages[-1]["tool_call_id"] == "tc-3"
+    assert "tool.submit" in unit.state.observations
+    assert unit.cur.stage == "pass1"
+    assert unit.ctx.budget.used().tools == used + 2
+    assert [c.check_id for c in unit.state.checks_run] == ["AGENT_TOOL_REPEAT"]
+
+    # a turn made only of repeats ends pass 1, after every call has been answered
+    drain(call("bad_cite", 4), call("bad_cite", 5))
+    assert unit.cur.messages[-1]["tool_call_id"] == "tc-5"
+    assert unit.cur.stage == "pass2"

@@ -1,6 +1,6 @@
 /**
- * Ask Amber (the chat front door) against the real coordinator on the e2e server: the stand-in
- * router picks a published route, the run streams in as the response, a handoff gate is released
+ * Ask Amber (the chat front door) against the real coordinator on the e2e server: the handler
+ * picks a published route, the run streams in as the response, a handoff gate is released
  * inline, and "Continue the run" re-calls the same request so the released handoffs run.
  */
 import { expect, test } from "@playwright/test";
@@ -9,18 +9,16 @@ import { guardNetwork } from "./helpers";
 test("6. ask amber: route a request, watch it run, release its gates, continue", async ({ page }) => {
   const external = await guardNetwork(page);
   await page.goto("/");
-  await expect(page.locator("main h1")).toHaveText(/Ask Amber/);
+  await expect(page.locator("main h1")).toHaveText(/What should Amber review/);
 
   const input = page.getByRole("textbox", { name: "Ask the specialists" });
-  await input.fill("Draft an email to the vendor");
-  await expect(page.locator(".route-miss")).toContainText("can route these on this API");
-  await expect(page.getByRole("button", { name: /Send/ })).toBeDisabled();
-
   await input.fill("Run a full award-readiness assessment of the package");
-  await expect(page.locator(".route-pill")).toHaveText(/assess package/);
-  await expect(page.locator("#ask-size")).toHaveValue("large");
-  await page.getByRole("button", { name: /Attach from this package/ }).click();
-  await page.getByRole("group", { name: "Documents in this package" }).getByRole("button", { name: /D-A/ }).click();
+  // the default is the chat orchestrator; naming a route runs that plan on the coordinator
+  await page.getByRole("combobox", { name: "Route" }).click();
+  await page.getByRole("option", { name: /assess package/ }).click();
+  await expect(page.locator("#ask-size")).toHaveAttribute("data-value", "large");
+  await page.getByRole("button", { name: /Package files/ }).click();
+  await page.getByRole("menuitemcheckbox", { name: /D-A/ }).click();
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: /Send/ }).click();
 

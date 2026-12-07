@@ -78,6 +78,22 @@ describe("Composer", () => {
     expect(screen.queryByRole("menu")).toBeNull();
   });
 
+  it("uploads dropped and pasted files like picked ones", () => {
+    const onUploadFiles = vi.fn();
+    composer({ onUploadFiles });
+    const file = new File(["x"], "plate.png", { type: "image/png" });
+    fireEvent.drop(screen.getByRole("textbox", { name: "Ask the specialists" }), { dataTransfer: { types: ["Files"], files: [file] } });
+    fireEvent.paste(screen.getByRole("textbox", { name: "Ask the specialists" }), { clipboardData: { items: [{ kind: "file", getAsFile: () => file }] } });
+    expect(onUploadFiles.mock.calls).toEqual([[[file]], [[file]]]);
+  });
+
+  it("cannot send while an upload is in progress", async () => {
+    const p = composer({ onUploadFiles: vi.fn(), uploading: true });
+    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+    await userEvent.type(screen.getByRole("textbox", { name: "Ask the specialists" }), "{Enter}");
+    expect(p.onSend).not.toHaveBeenCalled();
+  });
+
   it("disables attaching when the API serves no document list and says why", () => {
     composer({ documents: null, documentsNote: "This API serves no document list", attached: [] });
     expect(screen.getByRole("button", { name: /Attach from this package/ })).toBeDisabled();

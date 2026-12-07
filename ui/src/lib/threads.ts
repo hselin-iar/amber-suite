@@ -5,6 +5,7 @@
  */
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
+import type { ChatArtifact, ChatToolEvent } from "./api";
 import type { Size } from "./ask-router";
 
 export interface Thread {
@@ -23,10 +24,48 @@ export interface Thread {
   before: string[];
   runIds: string[];
   resultIds: string[];
-  state: "sending" | "answered" | "failed";
+  /** "incomplete": the stream finished but the request was not fully answered */
+  state: "sending" | "answered" | "incomplete" | "failed";
   error: string | null;
   /** handoff gate verdicts the coordinator applied for this thread (by handoff id) */
   verdicts: Record<string, "released" | "denied">;
+  /** Live AI orchestrator state (`POST /v1/chat`) */
+  chatMode?: boolean;
+  statusText?: string;
+  statusHistory?: string[];
+  replyText?: string;
+  thoughtText?: string;
+  toolCalls?: ChatToolEvent[];
+  artifacts?: ChatArtifact[];
+}
+
+/** One card per call: keyed by `call_id` when the server sends it, else the tool's running card. */
+export function applyToolEvent(calls: ChatToolEvent[], ev: ChatToolEvent): ChatToolEvent[] {
+  if (ev.call_id) {
+    const at = calls.findIndex((c) => c.call_id === ev.call_id);
+    return at < 0 ? [...calls, ev] : calls.map((c, i) => (i === at ? ev : c));
+  }
+  return [...calls.filter((c) => !(!c.call_id && c.tool === ev.tool && c.status === "running")), ev];
+}
+
+const stopRunning = (calls: ChatToolEvent[] | undefined) =>
+  calls?.map((c) => (c.status === "running" ? { ...c, status: "error" } : c));
+
+/** The thread after its chat stream is over; `done` is `chat.done.status`, null when none arrived. */
+export function endChat(t: Thread, done: string | null): Partial<Thread> {
+  const toolCalls = stopRunning(t.toolCalls);
+  if (t.state === "failed") return { toolCalls };
+  if (done === "ok") return { state: "answered", toolCalls };
+  if (done === "incomplete") return { state: "incomplete", toolCalls };
+  const error = done === null ? "The answer stream ended before it finished." : "Amber could not answer this request.";
+  return { state: "failed", error, toolCalls };
+}
+
+/** A thread still "sending" when the desk is loaded has lost the call that would have finished it. */
+export function settleReloaded(t: Thread): Thread {
+  if (t.state !== "sending") return t;
+  if (!t.chatMode && t.runIds.length > 0) return { ...t, state: "answered" };
+  return { ...t, state: "failed", error: "The page was reloaded before the answer arrived.", toolCalls: stopRunning(t.toolCalls) };
 }
 
 interface ThreadStore {
@@ -54,7 +93,14 @@ export const useThreads = create<ThreadStore>()(
         })),
       remove: (id) => set((s) => ({ threads: s.threads.filter((t) => t.id !== id) })),
     }),
-    { name: "amber-console.threads", storage: createJSONStorage(() => localStorage) },
+    {
+      name: "amber-console.threads",
+      storage: createJSONStorage(() => localStorage),
+      merge: (persisted, current) => {
+        const saved = (persisted as Partial<ThreadStore> | undefined)?.threads ?? [];
+        return { ...current, threads: saved.map(settleReloaded) };
+      },
+    },
   ),
 );
 

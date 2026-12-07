@@ -7,8 +7,10 @@ from amber.core.coordinator.api import (
     RunWiring,
     ToolRef,
     UnknownTarget,
+    UploadRejected,
 )
 from amber.core.coordinator.assemble import STATUS_PRECEDENCE, package_status
+from amber.core.coordinator.chat import stream_chat
 from amber.core.coordinator.controls import ControlCommand, ControlResult
 from amber.core.coordinator.handoffs import LEAF_SPECIALISTS
 from amber.core.coordinator.plans import PLAN_TEMPLATES, CycleRejected, Plan
@@ -28,6 +30,8 @@ __all__ = [
     "RunWiring",
     "ToolRef",
     "UnknownTarget",
+    "UploadRejected",
     "package_status",
     "size",
+    "stream_chat",
 ]

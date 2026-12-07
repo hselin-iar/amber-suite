@@ -6,6 +6,7 @@
  * away, never on screen together with the answer. Data comes from the run's stream, its folded
  * state and its stored results (route-level hooks).
  */
+import { checkStatuses } from "@/lib/checks";
 import { CircleGauge, ListTree, SquareArrowOutUpRight } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
@@ -83,8 +84,8 @@ export function RunTurn(p: RunTurnProps) {
   const verifier: VerifierMap = {};
   for (const e of visible) {
     if (e.kind !== "verifier.result") continue;
-    const pl = e.payload as { finding_id?: string; checks?: Record<string, string> };
-    if (pl.finding_id) verifier[pl.finding_id] = { ...(verifier[pl.finding_id] ?? {}), ...(pl.checks ?? {}) };
+    const pl = e.payload as { finding_id?: string; checks?: unknown };
+    if (pl.finding_id) verifier[pl.finding_id] = { ...(verifier[pl.finding_id] ?? {}), ...checkStatuses(pl.checks) };
   }
   const llm = visible.filter((e) => e.kind === "llm.call").map((e) => e.payload as { model_id?: string; location?: string; latency_ms?: number });
   const models = [...new Set(llm.map((c) => `${c.model_id ?? "unknown model"} (${String(c.location ?? "?").toLowerCase()})`))];

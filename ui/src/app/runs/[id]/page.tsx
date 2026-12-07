@@ -1,5 +1,6 @@
 "use client";
 /** One run, live: controls, replay, the call plan as a graph, findings, open items, panels. */
+import { checkStatuses } from "@/lib/checks";
 import { ListTree } from "lucide-react";
 import { FindingBoard, type VerifierMap } from "@/components/FindingBoard";
 import { SitRep, SpecialistMark, type SitCell } from "@/components/Intel";
@@ -64,13 +65,14 @@ function RunView() {
   const tally = { pass: 0, fail: 0, skip: 0 };
   for (const e of visible) {
     if (e.kind !== "verifier.result") continue;
-    const p = e.payload as { finding_id?: string; checks?: Record<string, string> };
-    for (const v of Object.values(p.checks ?? {})) {
+    const p = e.payload as { finding_id?: string; checks?: unknown };
+    const checks = checkStatuses(p.checks);
+    for (const v of Object.values(checks)) {
       if (v === "pass") tally.pass += 1;
       else if (v === "fail") tally.fail += 1;
       else tally.skip += 1;
     }
-    if (p.finding_id) verifier[p.finding_id] = { ...(verifier[p.finding_id] ?? {}), ...(p.checks ?? {}) };
+    if (p.finding_id) verifier[p.finding_id] = { ...(verifier[p.finding_id] ?? {}), ...checks };
   }
   const llm = visible.filter((e) => e.kind === "llm.call").map((e) => e.payload as { model_id?: string; provider?: string; location?: string; latency_ms?: number; cost_estimate?: unknown });
   const models = [...new Set(llm.map((c) => c.model_id ?? "?"))];

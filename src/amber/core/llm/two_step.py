@@ -10,6 +10,7 @@ calls; this module only builds the messages.
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 
@@ -18,6 +19,8 @@ __all__ = [
     "format_messages",
     "json_schema_format",
     "repair_messages",
+    "schema_instruction",
+    "unfenced",
 ]
 
 FORMAT_EXTRA_BODY_LOCAL: Mapping[str, Any] = {"chat_template_kwargs": {"enable_thinking": False}}
@@ -35,6 +38,23 @@ def json_schema_format(name: str, schema: Mapping[str, Any]) -> dict[str, Any]:
         "type": "json_schema",
         "json_schema": {"name": name, "schema": dict(schema), "strict": False},
     }
+
+
+def schema_instruction(schema: Mapping[str, Any]) -> dict[str, Any]:
+    """The schema as a turn, for a provider that does not honour `response_format: json_schema`."""
+    return {
+        "role": "user",
+        "content": "Reply with one JSON object only, matching this JSON Schema:\n"
+        + json.dumps(schema, sort_keys=True),
+    }
+
+
+def unfenced(text: str | None) -> str | None:
+    """The reply without the Markdown code fence some endpoints put round JSON."""
+    if text is None:
+        return None
+    match = re.fullmatch(r"\s*```(?:json)?\s*(.*?)\s*```\s*", text, re.DOTALL)
+    return match.group(1) if match else text
 
 
 def format_messages(extracted: str, schema: Mapping[str, Any]) -> list[dict[str, Any]]:

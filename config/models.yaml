@@ -22,6 +22,14 @@ capabilities:
     max_context: 128000
     reasoning: true
     basis: "Gemini API free tier through its OpenAI-compatible endpoint; checked against live calls on 2026-12-06 (json_schema and tool calls answered by gemini-3.1-flash-lite, gemini-3.1-flash-lite-preview, gemini-3.5-flash-lite and gemma-4-26b-a4b-it; vision and logprobs per Google's OpenAI-compatibility docs, see docs/measurements/live-gemini-2026-12-06.md for what the hero runs exercised)"
+  byok:openai:
+    json_schema: true
+    tools: true
+    logprobs: true
+    vision: true
+    max_context: 200000
+    reasoning: true
+    basis: "OpenAI-compatible endpoint capabilities (structured json_schema, tool calls, vision, reasoning); activated when OPENAI_API_KEY is supplied or profiles are pointed at byok:openai"
 
 costs: []  # no prices recorded (free tier, nothing billed; no estimate is made without a row)
 
@@ -29,6 +37,11 @@ profiles:
   # --- cloud (Track A, A5) -------------------------------------------------------------------
   # All ids below were checked against a live models.list of the Gemini OpenAI-compatible endpoint
   # on 2026-12-06 and answered a live chat call that day.
+  # Default entries use Google Gemini API free tier (AMBER_PRIMARY_API_KEY; the reviewer falls back
+  # to it when AMBER_REVIEWER_API_KEY is unset and its base_url host is the primary's). To power ALL
+  # aliases from a single OpenAI-compatible key with zero YAML edits, set AMBER_LLM_PROVIDER=openai
+  # and OPENAI_API_KEY (optionally OPENAI_BASE_URL, AMBER_STRONG_MODEL, AMBER_REVIEWER_MODEL).
+  # Set AMBER_OPENAI_JSON_SCHEMA=false for an endpoint that ignores response_format json_schema.
   cloud:
     small: &tbd_small
       location: CLOUD
@@ -45,9 +58,12 @@ profiles:
       <<: *tbd_small
       model_id: gemini-3.1-flash-lite
       ctx_tokens: 128000
-      basis: "Live demo default, 2026-12-06: Google Gemini API free tier. Id verified against a live models.list on 2026-12-06; fastest measured (0.76 s on a tool-call probe), chosen after gemini-3-flash-preview and gemini-3.5-flash-lite hit their daily free-tier caps and gemini-3.5/3.6/3.7/3.8-flash timed out (>25 s) or took 37-93 s on the same day (docs/measurements/live-gemini-2026-12-06.md). Free-tier prompts may be used by Google: synthetic data only. Endpoint approval and prices still pending"
+      basis: "Live demo default, 2026-12-06: Google Gemini API free tier. Id verified against a live models.list on 2026-12-06; fastest measured (0.76 s on a tool-call probe). Free-tier prompts may be used by Google: synthetic data only. Endpoint approval and prices still pending"
     strong: &tbd_strong
-      <<: *tbd_mid
+      <<: *tbd_small
+      model_id: gemini-3.1-flash-lite
+      ctx_tokens: 128000
+      basis: "Live demo default, 2026-12-06: Google Gemini API free tier for strong planner role; swap model_id/base_url here or set OPENAI_API_KEY to upgrade to a higher-tier model"
     # reviewer must differ from strong in provider or family (§3.7 invariant 4): same provider,
     # different family (gemma vs gemini) on a second key variable.
     reviewer: &tbd_reviewer
@@ -58,7 +74,10 @@ profiles:
       ctx_tokens: 128000
       basis: "Live demo default, 2026-12-06: Gemma on the Google Gemini API free tier, a different family from `strong` (gemini). Id verified against a live models.list on 2026-12-06 (gemma-4-31b-it answered 503 that day). Its text content starts with a <thought> block, which the adapter strips. Free-tier prompts may be used by Google: synthetic data only. Replace with a paid private key later"
     vlm: &tbd_vlm
-      <<: *tbd_mid
+      <<: *tbd_small
+      model_id: gemini-3.1-flash-lite
+      ctx_tokens: 128000
+      basis: "Live demo default, 2026-12-06: Google Gemini API free tier for vision/VLM page inspection; swap model_id/base_url here or set OPENAI_API_KEY to upgrade"
   # checker: no entry here; it changes only through the SP10 smoke decision (config/AGENTS.md).
 
   # --- hybrid (Track A, A5) ------------------------------------------------------------------

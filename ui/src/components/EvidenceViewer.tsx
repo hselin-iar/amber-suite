@@ -73,6 +73,15 @@ export function EvidenceViewer({
 }: EvidenceViewerProps) {
   const [pageWidthPt, setPageWidthPt] = useState<number | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
+  const [imageFallback, setImageFallback] = useState(false);
+  const [shown, setShown] = useState(`${file}#${page}`);
+  if (shown !== `${file}#${page}`) {
+    // another document or page: what failed for the last one says nothing about this one
+    setShown(`${file}#${page}`);
+    setPageWidthPt(null);
+    setFailed(null);
+    setImageFallback(false);
+  }
   const failure = failed;
   const active = evidence.find((e) => e.evidence_id === activeId) ?? evidence[0] ?? null;
   const onPage = evidence.filter((e) => e.locator?.page === page);
@@ -87,7 +96,12 @@ export function EvidenceViewer({
   return (
     <div className="ev">
       <div className="ev-page sheet" style={{ width }}>
-        {failure ? (
+        {imageFallback ? (
+          <div className="ev-canvas relative" data-testid="evidence-page">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={file} alt={`Evidence page ${page}`} className="block h-auto w-full rounded" />
+          </div>
+        ) : failure ? (
           <div className="notice" data-tone="bad" role="alert">
             <CircleX size={18} aria-hidden="true" />
             <div>
@@ -95,11 +109,14 @@ export function EvidenceViewer({
             </div>
           </div>
         ) : (
-          <PdfBoundary key={file} onError={setFailed}>
+          <PdfBoundary key={file} onError={(m) => { if (m.includes("Invalid PDF")) setImageFallback(true); else setFailed(m); }}>
           <Document
             file={file}
             options={PDF_OPTIONS}
-            onLoadError={(e) => setFailed(e.message)}
+            onLoadError={(e) => {
+              if (e.message.includes("Invalid PDF")) setImageFallback(true);
+              else setFailed(e.message);
+            }}
             loading={<div className="skeleton" style={{ height: width * 1.29 }} />}
           >
             <div className="ev-canvas" data-testid="evidence-page">

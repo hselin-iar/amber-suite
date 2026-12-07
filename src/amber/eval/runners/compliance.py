@@ -60,6 +60,7 @@ class _ComplianceOfflineGateway(OfflineEvalGateway):
         temperature: float | None = None,
         data_class: DataClass = DataClass.INTERNAL,
         field_paths: Sequence[str] = (),
+        on_delta: Any = None,
     ) -> ChatResult:
         del (
             purpose,
@@ -69,6 +70,7 @@ class _ComplianceOfflineGateway(OfflineEvalGateway):
             temperature,
             data_class,
             field_paths,
+            on_delta,
         )
         entry = self._entry(role)
         if response_schema is not None:

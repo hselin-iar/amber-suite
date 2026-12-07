@@ -50,7 +50,7 @@ async function forward(req: NextRequest, ctx: { params: Promise<{ path: string[]
     );
   }
   const out = new Headers();
-  for (const name of ["content-type", "cache-control", "content-disposition"]) {
+  for (const name of ["content-type", "cache-control", "content-disposition", "x-content-type-options"]) {
     const v = res.headers.get(name);
     if (v !== null) out.set(name, v);
   }

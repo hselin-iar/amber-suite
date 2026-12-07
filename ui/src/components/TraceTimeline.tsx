@@ -6,6 +6,7 @@
  * TraceBlobs; the row shows their refs). `finding.emitted` rows link to the steps that produced
  * the finding (the "why" panel).
  */
+import { checkStatuses } from "@/lib/checks";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -47,8 +48,8 @@ export function describe(e: RunEvent): string {
     case "tool.call":
       return `${s(p.tool)} · ${s(p.duration_ms)} ms${p.error ? ` · error ${s(p.error)}` : ""}${p.result_summary ? ` · ${s(p.result_summary)}` : ""}`;
     case "verifier.result": {
-      const checks = Object.entries((p.checks ?? {}) as P)
-        .map(([k, v]) => `${k} ${s(v)}`)
+      const checks = Object.entries(checkStatuses(p.checks))
+        .map(([k, v]) => `${k} ${v}`)
         .join(", ");
       return `claim ${s(p.claim_id)} · ${checks}${Number(p.repair_attempt) > 0 ? ` · repair ${s(p.repair_attempt)}` : ""}`;
     }

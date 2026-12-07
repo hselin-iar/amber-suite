@@ -253,7 +253,7 @@
    "parent_span_id": "SP-Y6X64GQNK6SQ5U4TJ7LR6OIP4H",
    "payload": {
     "call_id": "call-1",
-    "completion_ref": "blob:SCOPE-PKG:482bd83493707b6024148fc3d09028a6790fe7ff6809661e2d09104dbf1ffc69",
+    "completion_ref": "blob:SCOPE-PKG:8bdb6c3755e0772950cf6ac3fde4b19224d5acdd74d55f05f2cc37617ee69347",
     "cost_estimate": null,
     "error_type": null,
     "finish_reason": "tool_calls",
@@ -269,7 +269,7 @@
     "tokens_in": 11,
     "tokens_out": 7
    },
-   "payload_hash": "02517fb81740a6139c6b870afa90bb5db135f3adacc19cce2122ae152aa99879",
+   "payload_hash": "8b8b939365faadd4ab1fbedb2f7bc6003d68ab14986144f0fed2cd715e044c99",
    "request_id": "REQ-SYN-RV-PANEL",
    "run_id": "RUN-KMQPPJ7ZIATR575P4MFS7TB3N4",
    "scope_id": "S-A",
@@ -488,7 +488,7 @@
    "parent_span_id": "SP-Y6X64GQNK6SQ5U4TJ7LR6OIP4H",
    "payload": {
     "call_id": "call-2",
-    "completion_ref": "blob:SCOPE-PKG:e6116d74deb2c04b815b0f8f96d5c6efef77bbacd552e73d7521469120553f31",
+    "completion_ref": "blob:SCOPE-PKG:2841c11172f205ad442ff1bba03c3ff2d36d07d45bf3ab2d9678bb46f950a646",
     "cost_estimate": null,
     "error_type": null,
     "finish_reason": "tool_calls",
@@ -504,7 +504,7 @@
     "tokens_in": 11,
     "tokens_out": 7
    },
-   "payload_hash": "1fd0f4e599e7dce52fa36959be2150a679d00024b1e7b90ccffa6167fe4609ec",
+   "payload_hash": "8a31043168926bd236aca6c07a0cbbd7fb8752b98531eb743a020f27dfa31fe1",
    "request_id": "REQ-SYN-RV-PANEL",
    "run_id": "RUN-KMQPPJ7ZIATR575P4MFS7TB3N4",
    "scope_id": "S-A",
@@ -725,7 +725,7 @@
    "parent_span_id": "SP-Y6X64GQNK6SQ5U4TJ7LR6OIP4H",
    "payload": {
     "call_id": "call-3",
-    "completion_ref": "blob:SCOPE-PKG:de0381d7505544708b1c0517de849e3d45f49f3938d1d27c68289b24e089e342",
+    "completion_ref": "blob:SCOPE-PKG:579d684cd421a172c93dbea0499cc1097bd4d4e57f9fc99414190b1ecf5621ce",
     "cost_estimate": null,
     "error_type": null,
     "finish_reason": "tool_calls",
@@ -741,7 +741,7 @@
     "tokens_in": 11,
     "tokens_out": 7
    },
-   "payload_hash": "757d054daf7dc4cb584fa6f2a935d785f45d21cc4b0715bf351bca3db85a736d",
+   "payload_hash": "9a059885499e3780a57fb8e44bf83b7ba5ae0b5353ed8eb733195ae53f3d2f18",
    "request_id": "REQ-SYN-RV-PANEL",
    "run_id": "RUN-KMQPPJ7ZIATR575P4MFS7TB3N4",
    "scope_id": "S-A",

@@ -4,8 +4,11 @@ from datetime import datetime
 from hashlib import sha256
 from html.parser import HTMLParser
 from pathlib import Path
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 from urllib.parse import urlsplit
+
+if TYPE_CHECKING:
+    from amber.core.ports import SearchProvider
 
 from pydantic import Field, model_validator
 
@@ -147,6 +150,7 @@ class FetchGateway:
         register_snapshot: Callable[[FetchReceipt, bytes, bytes, str], tuple[str, int]]
         | None = None,
         http: HttpFetch | None = None,
+        search_provider: "SearchProvider | None" = None,
         evaluation: bool = False,
         brave_api_key: str | None = None,
         registries: Iterable[RegistryRecordView] = (),
@@ -164,6 +168,7 @@ class FetchGateway:
         self._register_snapshot = register_snapshot
         self._clock = clock
         self._http = http
+        self._search_provider = search_provider
         self._evaluation = evaluation
         self._brave_api_key = brave_api_key
         self._registries = tuple(registries)
@@ -293,8 +298,43 @@ class FetchGateway:
             if row.terms_ok and equipment_class in row.equipment_classes
         )
 
+    @classmethod
+    def from_online_search(
+        cls,
+        *,
+        policies: Mapping[str, SourcePolicy],
+        ledger: ReceiptLedger,
+        clock: Callable[[], datetime],
+        search_provider: "SearchProvider",
+        root: Path | None = None,
+        snapshots: SnapshotRepo | None = None,
+    ) -> "FetchGateway":
+        """Construct an ONLINE `FetchGateway` backed by an external `SearchProvider`."""
+        return cls(
+            mode="ONLINE",
+            policies=policies,
+            snapshots=snapshots or SnapshotRepo(),
+            ledger=ledger,
+            register_web=None,
+            clock=clock,
+            search_provider=search_provider,
+        )
+
     async def search(self, q: str, *, class_hint: str | None, max_results: int) -> SearchResponse:
-        if self.mode != "ONLINE" or self._evaluation or self._http is None:
+        if self.mode != "ONLINE" or self._evaluation:
+            raise PermissionError("EGRESS_DENIED")
+        if self._search_provider is not None:
+            hits = (
+                await self._search_provider.search(q, max_results=max_results)
+                if max_results > 0
+                else []
+            )
+            return self._search_response(
+                q,
+                self._search_provider.provider,
+                [(None, h.title, h.url) for h in hits],
+            )
+        if self._http is None:
             raise PermissionError("EGRESS_DENIED")
         if not self.source_policy(BRAVE_HOST).terms_ok or not self._brave_api_key:
             raise PermissionError("TERMS_RESTRICTED")

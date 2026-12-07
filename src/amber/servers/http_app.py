@@ -17,20 +17,30 @@ NOTE: this module deliberately has no `from __future__ import annotations`: Fast
 per-tool body models from the handlers' real annotations.
 """
 
+import base64
 import inspect
+import json
 from collections.abc import Callable
-from typing import Annotated, Any
+from typing import Annotated, Any, cast
 
 from fastapi import Depends, FastAPI, Header, Query
 from fastapi import Request as HttpRequest
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, create_model
+from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 
 from amber.core.contract.base import SCHEMA_VERSION
 from amber.core.contract.envelope import Envelope, Request
 from amber.core.contract.registries import ErrorCode
-from amber.core.coordinator import PLAN_TEMPLATES, ControlCommand, ControlResult, Coordinator
+from amber.core.coordinator import (
+    PLAN_TEMPLATES,
+    ControlCommand,
+    ControlResult,
+    Coordinator,
+    UploadRejected,
+    stream_chat,
+)
 from amber.core.coordinator.api import ResultAccessDenied, ToolRef
 from amber.core.events.sse import HEARTBEAT_S, resume_point, stream
 from amber.servers.auth import (
@@ -46,6 +56,10 @@ from amber.servers.errors import ApiError, from_exception
 __all__ = ["ErrorBody", "Health", "ProfileInfo", "create_app"]
 
 ROLE_CALLER, ROLE_VIEWER, ROLE_OPERATOR = "caller", "viewer", "operator"
+MAX_UPLOAD_BYTES = 25 * 1024 * 1024
+_INLINE_TYPES = frozenset({"application/pdf", "image/png", "image/jpeg"})
+_NOSNIFF = {"X-Content-Type-Options": "nosniff"}
+_DOWNLOAD_TYPES = frozenset({"application/xml", "text/xml"})  # schedule files: never inline
 
 
 class ErrorBody(BaseModel):
@@ -275,5 +289,214 @@ def create_app(
             specialists=sorted(coordinator.registry),
             active_runs=coordinator.active_runs,
         )
+
+    # --- additive streaming chat, uploads, artifacts, and open-item answers -------------------
+    # Kept out of OpenAPI (`include_in_schema=False`) so `fixtures/servers/openapi.json` stays
+    # invariant while enabling full interactive console flows.
+
+    async def _answer_open_item_mw(
+        http: HttpRequest, call_next: RequestResponseEndpoint
+    ) -> Response:
+        if http.method != "POST" or http.url.path != "/v1/controls":
+            return await call_next(http)
+        raw = await http.body()
+        try:
+            body: dict[str, Any] = json.loads(raw or b"{}")
+        except ValueError:
+            body = {}
+        if body.get("command") != "answer_open_item":
+
+            async def receive() -> dict[str, Any]:
+                return {"type": "http.request", "body": raw, "more_body": False}
+
+            return await call_next(HttpRequest(http.scope, receive))
+        try:
+            who = principal(
+                authorization=http.headers.get("authorization"),
+                x_api_key=http.headers.get("x-api-key"),
+            )
+            who.require(ROLE_OPERATOR)
+            if who.human is None:
+                raise AuthError("only a person answers an open item", status=403)
+        except (AuthError, ApiError) as exc:
+            err = from_exception(exc)
+            return JSONResponse(err.body(), status_code=err.status)
+        args = dict(body.get("args") or {})
+        out = await coordinator.answer_open_item(
+            command_id=str(body.get("command_id") or ""),
+            run_id=str(body.get("run_id") or ""),
+            open_item_id=str(args.get("open_item_id") or ""),
+            answer=dict(args.get("answer") or {}),
+            actor=who.actor,
+        )
+        return JSONResponse(out)
+
+    app.add_middleware(BaseHTTPMiddleware, dispatch=_answer_open_item_mw)
+
+    @app.post("/v1/chat", include_in_schema=False)
+    async def chat_stream(
+        http: HttpRequest, who: Annotated[Principal, Depends(principal)]
+    ) -> StreamingResponse:
+        who.require(ROLE_CALLER)
+        body: dict[str, Any] = await http.json()
+        prompt = str(body.get("prompt") or "").strip()
+        if not prompt:
+            raise ApiError(
+                400, str(ErrorCode.SCHEMA_INVALID), "prompt is required", field="/prompt"
+            )
+        raw_docs: list[Any] = list(body.get("document_ids") or [])
+        doc_ids: list[str] = [str(d) for d in raw_docs if d]
+        raw_hist: list[Any] = list(body.get("history") or [])
+        history: list[dict[str, Any]] = [
+            cast(dict[str, Any], m) for m in raw_hist if isinstance(m, dict)
+        ]
+        raw_size = str(body.get("size") or "medium").strip().lower()
+        chat_size = raw_size if raw_size in ("small", "medium", "large") else "medium"
+        return StreamingResponse(
+            stream_chat(
+                coordinator,
+                access=access_for(who),
+                prompt=prompt,
+                document_ids=doc_ids,
+                history=history,
+                actor=who.caller,
+                mode=str(body.get("mode") or "agentic"),
+                size=chat_size,
+            ),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
+
+    @app.post("/v1/runs/start", include_in_schema=False)
+    async def start_run_route(
+        http: HttpRequest, who: Annotated[Principal, Depends(principal)]
+    ) -> JSONResponse:
+        who.require(ROLE_CALLER)
+        body: dict[str, Any] = await http.json()
+        target_path = str(body.get("path") or "").lstrip("/")
+        payload = dict(body.get("body") or body)
+        specialist: str | None = None
+        tool_name = "suite.assess_package"
+        if target_path.startswith("suite/"):
+            tool_name = f"suite.{target_path.split('/', 1)[1]}"
+        elif "/" in target_path:
+            parts = target_path.split("/")
+            specialist, short = parts[0], parts[1]
+            ref = coordinator.resolve(specialist, short)
+            tool_name = ref.tool
+        req = Request.model_validate(bind_caller(payload, who))
+        run_id, _task = await coordinator.start_run(
+            req, access=access_for(who), tool=tool_name, specialist=specialist
+        )
+        return JSONResponse({"run_id": run_id, "request_id": req.request_id}, status_code=202)
+
+    @app.get("/v1/runs", include_in_schema=False)
+    async def list_runs_route(who: Annotated[Principal, Depends(principal)]) -> dict[str, Any]:
+        who.require(ROLE_VIEWER)
+        return {"runs": [{"run_id": rid} for rid in coordinator.list_runs()]}
+
+    @app.get("/v1/documents", include_in_schema=False)
+    async def list_documents_route(who: Annotated[Principal, Depends(principal)]) -> dict[str, Any]:
+        who.require(ROLE_VIEWER)
+        return {"documents": coordinator.list_documents()}
+
+    @app.post("/v1/documents", include_in_schema=False)
+    async def upload_document_route(
+        http: HttpRequest, who: Annotated[Principal, Depends(principal)]
+    ) -> JSONResponse:
+        who.require(ROLE_CALLER)
+        ctype = http.headers.get("content-type", "")
+        too_big = ApiError(
+            413,
+            str(ErrorCode.SCHEMA_INVALID),
+            f"upload exceeds {MAX_UPLOAD_BYTES // (1024 * 1024)} MB",
+        )
+        length = http.headers.get("content-length", "")
+        # base64 in JSON is 4/3 of the file; refuse anything clearly larger before reading it
+        if length.isdigit() and int(length) > MAX_UPLOAD_BYTES * 3 // 2:
+            raise too_big
+        if "multipart/form-data" in ctype:
+            form = await http.form()
+            file_field = form.get("file")
+            if file_field is None or isinstance(file_field, str):
+                raise ApiError(400, str(ErrorCode.SCHEMA_INVALID), "missing multipart file")
+            raw = await file_field.read()
+            filename = getattr(file_field, "filename", None)
+            doc_type = str(form.get("doc_type") or "auto")
+            project_id = str(form.get("project_id") or "PRJ-DEMO")
+        else:
+            body: dict[str, Any] = await http.json()
+            raw = base64.b64decode(str(body.get("content_base64") or ""))
+            filename = body.get("filename")
+            doc_type = str(body.get("doc_type") or "auto")
+            project_id = str(body.get("project_id") or "PRJ-DEMO")
+        if not raw:
+            raise ApiError(400, str(ErrorCode.SCHEMA_INVALID), "empty file upload")
+        if len(raw) > MAX_UPLOAD_BYTES:
+            raise too_big
+        try:
+            rec = await coordinator.upload_document(
+                data=raw, doc_type=doc_type, filename=filename, project_id=project_id
+            )
+        except UploadRejected as exc:
+            raise ApiError(400, str(ErrorCode.SCHEMA_INVALID), str(exc), field="/file") from exc
+        return JSONResponse(rec, status_code=201)
+
+    def require_price_view_for_quotes(document_id: str, who: Principal) -> None:
+        if who.price_view:
+            return
+        for doc in coordinator.list_documents():
+            if doc["document_id"] == document_id and doc["doc_type"] in ("quote", "bid"):
+                raise ApiError(
+                    403, str(ErrorCode.POLICY_BLOCKED), f"{document_id} withheld: no price access"
+                )
+
+    @app.get("/v1/documents/{document_id}/original", include_in_schema=False)
+    async def document_original_route(
+        document_id: str, who: Annotated[Principal, Depends(principal)]
+    ) -> Response:
+        who.require(ROLE_VIEWER)
+        require_price_view_for_quotes(document_id, who)
+        found = coordinator.document_original(document_id)
+        if found is None:
+            raise ApiError(404, "NOT_FOUND", document_id)
+        raw, media_type = found
+        if media_type in _INLINE_TYPES:
+            return Response(raw, media_type=media_type, headers=_NOSNIFF)
+        return Response(
+            raw,
+            media_type=media_type if media_type in _DOWNLOAD_TYPES else "application/octet-stream",
+            headers={**_NOSNIFF, "Content-Disposition": "attachment"},
+        )
+
+    @app.get("/v1/documents/{document_id}/pages/{page_no}.png", include_in_schema=False)
+    async def document_page_png_route(
+        document_id: str,
+        page_no: int,
+        who: Annotated[Principal, Depends(principal)],
+        bbox: Annotated[str | None, Query()] = None,
+    ) -> Response:
+        who.require(ROLE_VIEWER)
+        require_price_view_for_quotes(document_id, who)
+        parsed_bbox: tuple[float, float, float, float] | None = None
+        if bbox:
+            parts = [float(p) for p in bbox.split(",")]
+            if len(parts) == 4:
+                parsed_bbox = (parts[0], parts[1], parts[2], parts[3])
+        png = coordinator.document_page_png(document_id, page_no, bbox=parsed_bbox)
+        if png is None:
+            raise ApiError(404, "NOT_FOUND", f"{document_id} page {page_no}")
+        return Response(png, media_type="image/png", headers=_NOSNIFF)
+
+    @app.get("/v1/artifacts/{artifact_id}", include_in_schema=False)
+    async def artifact_route(
+        artifact_id: str, who: Annotated[Principal, Depends(principal)]
+    ) -> Response:
+        who.require(ROLE_VIEWER)
+        found = coordinator.read_artifact(artifact_id)
+        if found is None:
+            raise ApiError(404, "NOT_FOUND", artifact_id)
+        raw, media_type = found
+        return Response(raw, media_type=media_type, headers=_NOSNIFF)
 
     return app

@@ -71,7 +71,7 @@
             },
             {
               "function": {
-                "description": "Find a phrase in a document (case-insensitive); returns pages and snippets.",
+                "description": "Find an exact phrase in a PDF document (case-insensitive); returns page, char_span, bbox, matched_text, and snippet. Search for the full phrase you want to cite.",
                 "name": "search_doc",
                 "parameters": {
                   "additionalProperties": false,
@@ -133,7 +133,7 @@
             },
             {
               "function": {
-                "description": "Read one page with the vision model (scanned or drawing pages; when enabled).",
+                "description": "Inspect one page or image document visually (returns extracted text and attaches the page PNG into the vision model's context).",
                 "name": "vlm_page",
                 "parameters": {
                   "additionalProperties": false,
@@ -253,7 +253,7 @@
             },
             {
               "function": {
-                "description": "Record evidence at a locator (pass 1); returns the evidence id for claims.",
+                "description": "Record evidence at a locator (pass 1); returns the evidence id for claims. Pass the exact page, char_span, and bbox=null (or exact bbox) from search_doc without changing char_span numbers, or pass table_id+row with bbox=null from get_table.",
                 "name": "cite",
                 "parameters": {
                   "$defs": {
@@ -405,7 +405,7 @@
             },
             {
               "function": {
-                "description": "List the documents of this request (id, type, version, page count).",
+                "description": "List the documents of this request (id, type, version, page count). Skip read_page and search_doc on documents whose page_count is null.",
                 "name": "list_documents",
                 "parameters": {
                   "additionalProperties": false,
@@ -620,7 +620,7 @@
             },
             {
               "function": {
-                "description": "Find a phrase in a document (case-insensitive); returns pages and snippets.",
+                "description": "Find an exact phrase in a PDF document (case-insensitive); returns page, char_span, bbox, matched_text, and snippet. Search for the full phrase you want to cite.",
                 "name": "search_doc",
                 "parameters": {
                   "additionalProperties": false,
@@ -682,7 +682,7 @@
             },
             {
               "function": {
-                "description": "Read one page with the vision model (scanned or drawing pages; when enabled).",
+                "description": "Inspect one page or image document visually (returns extracted text and attaches the page PNG into the vision model's context).",
                 "name": "vlm_page",
                 "parameters": {
                   "additionalProperties": false,
@@ -802,7 +802,7 @@
             },
             {
               "function": {
-                "description": "Record evidence at a locator (pass 1); returns the evidence id for claims.",
+                "description": "Record evidence at a locator (pass 1); returns the evidence id for claims. Pass the exact page, char_span, and bbox=null (or exact bbox) from search_doc without changing char_span numbers, or pass table_id+row with bbox=null from get_table.",
                 "name": "cite",
                 "parameters": {
                   "$defs": {
@@ -954,7 +954,7 @@
             },
             {
               "function": {
-                "description": "List the documents of this request (id, type, version, page count).",
+                "description": "List the documents of this request (id, type, version, page count). Skip read_page and search_doc on documents whose page_count is null.",
                 "name": "list_documents",
                 "parameters": {
                   "additionalProperties": false,
@@ -1140,7 +1140,7 @@
             },
             {
               "function": {
-                "description": "Find a phrase in a document (case-insensitive); returns pages and snippets.",
+                "description": "Find an exact phrase in a PDF document (case-insensitive); returns page, char_span, bbox, matched_text, and snippet. Search for the full phrase you want to cite.",
                 "name": "search_doc",
                 "parameters": {
                   "additionalProperties": false,
@@ -1202,7 +1202,7 @@
             },
             {
               "function": {
-                "description": "Read one page with the vision model (scanned or drawing pages; when enabled).",
+                "description": "Inspect one page or image document visually (returns extracted text and attaches the page PNG into the vision model's context).",
                 "name": "vlm_page",
                 "parameters": {
                   "additionalProperties": false,
@@ -1322,7 +1322,7 @@
             },
             {
               "function": {
-                "description": "Record evidence at a locator (pass 1); returns the evidence id for claims.",
+                "description": "Record evidence at a locator (pass 1); returns the evidence id for claims. Pass the exact page, char_span, and bbox=null (or exact bbox) from search_doc without changing char_span numbers, or pass table_id+row with bbox=null from get_table.",
                 "name": "cite",
                 "parameters": {
                   "$defs": {
@@ -1474,7 +1474,7 @@
             },
             {
               "function": {
-                "description": "List the documents of this request (id, type, version, page count).",
+                "description": "List the documents of this request (id, type, version, page count). Skip read_page and search_doc on documents whose page_count is null.",
                 "name": "list_documents",
                 "parameters": {
                   "additionalProperties": false,
@@ -1689,7 +1689,7 @@
             },
             {
               "function": {
-                "description": "Find a phrase in a document (case-insensitive); returns pages and snippets.",
+                "description": "Find an exact phrase in a PDF document (case-insensitive); returns page, char_span, bbox, matched_text, and snippet. Search for the full phrase you want to cite.",
                 "name": "search_doc",
                 "parameters": {
                   "additionalProperties": false,
@@ -1751,7 +1751,7 @@
             },
             {
               "function": {
-                "description": "Read one page with the vision model (scanned or drawing pages; when enabled).",
+                "description": "Inspect one page or image document visually (returns extracted text and attaches the page PNG into the vision model's context).",
                 "name": "vlm_page",
                 "parameters": {
                   "additionalProperties": false,
@@ -1871,7 +1871,7 @@
             },
             {
               "function": {
-                "description": "Record evidence at a locator (pass 1); returns the evidence id for claims.",
+                "description": "Record evidence at a locator (pass 1); returns the evidence id for claims. Pass the exact page, char_span, and bbox=null (or exact bbox) from search_doc without changing char_span numbers, or pass table_id+row with bbox=null from get_table.",
                 "name": "cite",
                 "parameters": {
                   "$defs": {
@@ -2023,7 +2023,7 @@
             },
             {
               "function": {
-                "description": "List the documents of this request (id, type, version, page count).",
+                "description": "List the documents of this request (id, type, version, page count). Skip read_page and search_doc on documents whose page_count is null.",
                 "name": "list_documents",
                 "parameters": {
                   "additionalProperties": false,

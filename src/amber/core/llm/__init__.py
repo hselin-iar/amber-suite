@@ -22,8 +22,10 @@ from amber.core.llm.gateway import (
     ResolvedModel,
     ToolCallResult,
 )
+from amber.core.llm.gemini_search import GeminiSearchClient, WebSearchOutcome, WebSource
 from amber.core.llm.local_safe import to_local_safe
 from amber.core.llm.models import CostRow, ModelEntry, ModelsFile, load_models
+from amber.core.llm.openai_compat import StreamChunk
 from amber.core.llm.replay import RecordingTransport, ReplayMismatch, ReplayTransport
 
 CheckResult = CheckOutcome
@@ -39,6 +41,7 @@ __all__ = [
     "CostRow",
     "CostTable",
     "EgressDenied",
+    "GeminiSearchClient",
     "LLMGateway",
     "LlmCallContext",
     "LlmError",
@@ -51,8 +54,11 @@ __all__ = [
     "ReplayTransport",
     "ResolvedModel",
     "SchemaInvalid",
+    "StreamChunk",
     "StubEgressGuard",
     "ToolCallResult",
+    "WebSearchOutcome",
+    "WebSource",
     "load_models",
     "to_local_safe",
 ]

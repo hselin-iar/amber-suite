@@ -256,6 +256,22 @@ async def test_pydantic_response_model_is_validated_and_named() -> None:
     assert ctx.events.payloads("llm.call")[0].response_model == "Door"
 
 
+@pytest.mark.asyncio
+async def test_provider_without_json_schema_gets_the_schema_in_the_messages() -> None:
+    models = standard_models()
+    models.capabilities["byok:alpha"] = models.capabilities["byok:alpha"].model_copy(
+        update={"json_schema": False}
+    )
+    fenced = '```json\n{"door": "D1", "minutes": 90}\n```'
+    server = FakeOpenAIServer().script(Reply(content=fenced))
+    gateway, _ = make_gateway(models, "cloud", server)
+    result = await gateway.chat("strong", MESSAGES, response_schema=Door, ctx=FakeCtx())
+    assert (result.parsed, result.repairs) == ({"door": "D1", "minutes": 90}, 0)
+    (sent,) = server.requests
+    assert sent["response_format"] == {"type": "json_object"}
+    assert '"minutes"' in sent["messages"][-1]["content"]
+
+
 # --- confidence is never read from model text (§3.7 invariant 5) --------------------------------
 
 
@@ -438,3 +454,237 @@ async def test_local_and_non_retryable_errors_are_not_retried() -> None:
         await gw_local.chat("strong", MESSAGES, ctx=FakeCtx())
     assert delays == []
     assert len(srv_local.requests) == 1
+
+
+@pytest.mark.asyncio
+async def test_stream_chat_emits_deltas_strips_thought_and_records_ttfc() -> None:
+    import json
+
+    import httpx
+
+    from amber.core.llm.gateway import LLMGateway
+    from amber.core.llm.openai_compat import StreamChunk
+
+    sse_lines = [
+        {
+            "id": "c1",
+            "model": "gemini-3.1-flash-lite",
+            "object": "chat.completion.chunk",
+            "choices": [{"index": 0, "delta": {"role": "assistant", "content": "<thought>plan"}}],
+        },
+        {
+            "id": "c1",
+            "model": "gemini-3.1-flash-lite",
+            "object": "chat.completion.chunk",
+            "choices": [{"index": 0, "delta": {"content": " step</thought>Hello "}}],
+        },
+        {
+            "id": "c1",
+            "model": "gemini-3.1-flash-lite",
+            "object": "chat.completion.chunk",
+            "choices": [{"index": 0, "delta": {"content": "world"}, "finish_reason": "stop"}],
+            "usage": {"prompt_tokens": 12, "completion_tokens": 5, "total_tokens": 17},
+        },
+    ]
+    payload = "".join(f"data: {json.dumps(x)}\n\n" for x in sse_lines) + "data: [DONE]\n\n"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content.decode())
+        assert body["stream"] is True
+        return httpx.Response(
+            200,
+            headers={"content-type": "text/event-stream"},
+            content=payload.encode("utf-8"),
+        )
+
+    transport = httpx.MockTransport(handler)
+    from tests.unit.llm.helpers import CAPS, ENV, models_file
+
+    gateway = LLMGateway(
+        standard_models(),
+        "cloud",
+        get_http_client=lambda caller, purpose: httpx.AsyncClient(transport=transport),
+        environ=ENV,
+    )
+    chunks: list[StreamChunk] = []
+    ctx = FakeCtx()
+    result = await gateway.chat("strong", MESSAGES, ctx=ctx, on_delta=chunks.append)
+    assert result.text == "Hello world"
+    assert [(c.kind, c.text) for c in chunks] == [
+        ("thought", "plan step"),
+        ("text", "Hello "),
+        ("text", "world"),
+    ]
+    llm_call = ctx.events.payloads("llm.call")[0]
+    assert llm_call.time_to_first_chunk_ms is not None
+    assert llm_call.tokens_in == 12
+    assert llm_call.tokens_out == 5
+
+    _ = (CAPS, models_file)
+
+
+@pytest.mark.asyncio
+async def test_vision_capability_check_and_blob_data_uri_redaction() -> None:
+    import json
+
+    server = FakeOpenAIServer().script(Reply(content="Blue"))
+    gateway, _ = make_gateway(standard_models(), "cloud", server)
+    ctx = FakeCtx()
+    img_msgs = [
+        {
+            "role": "user",
+            "content": [
+                {"type": "text", "text": "Inspect"},
+                {"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA1234"}},
+            ],
+        }
+    ]
+    res = await gateway.chat("strong", img_msgs, ctx=ctx)
+    assert res.text == "Blue"
+    saved_blob = json.loads(next(iter(ctx.blobs.stored.values()))[0].decode())
+    url_val = saved_blob["messages"][0]["content"][1]["image_url"]["url"]
+    assert url_val.startswith("<data-uri:sha256:")
+
+    models = standard_models()
+    models.capabilities["byok:alpha"] = models.capabilities["byok:alpha"].model_copy(
+        update={"vision": False}
+    )
+    gw_no_vision, _ = make_gateway(models, "cloud", FakeOpenAIServer())
+    with pytest.raises(ModelUnavailable, match="no vision capability"):
+        await gw_no_vision.chat("strong", img_msgs, ctx=FakeCtx())
+
+
+@pytest.mark.asyncio
+async def test_gemini_search_web_and_429_handling() -> None:
+    import json
+
+    import httpx
+
+    from amber.core.llm.gateway import LLMGateway
+    from tests.unit.llm.helpers import ENV
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path.endswith("/v1/models/alpha-mid-1:generateContent")
+        body = json.loads(request.content.decode())
+        assert body["tools"] == [{"google_search": {}}]
+        return httpx.Response(
+            200,
+            json={
+                "candidates": [
+                    {
+                        "content": {
+                            "parts": [{"text": "UL 2200 is the stationary genset standard."}]
+                        },
+                        "groundingMetadata": {
+                            "webSearchQueries": ["UL 2200 standard"],
+                            "groundingChunks": [
+                                {"web": {"uri": "https://example.org/ul2200", "title": "UL 2200"}}
+                            ],
+                        },
+                    }
+                ],
+                "usageMetadata": {"promptTokenCount": 10, "candidatesTokenCount": 8},
+            },
+        )
+
+    gw = LLMGateway(
+        standard_models(),
+        "cloud",
+        get_http_client=lambda caller, purpose: httpx.AsyncClient(
+            transport=httpx.MockTransport(handler)
+        ),
+        environ=ENV,
+    )
+    out = await gw.search_web("mid", "UL 2200 standard", ctx=FakeCtx())
+    assert "UL 2200" in out.summary
+    assert [(s.title, s.url) for s in out.sources] == [("UL 2200", "https://example.org/ul2200")]
+
+    def quota_handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(429, json={"error": {"code": 429, "message": "quota"}})
+
+    gw_quota = LLMGateway(
+        standard_models(),
+        "cloud",
+        get_http_client=lambda caller, purpose: httpx.AsyncClient(
+            transport=httpx.MockTransport(quota_handler)
+        ),
+        environ=ENV,
+    )
+    q_out = await gw_quota.search_web("mid", "UL 2200", ctx=FakeCtx())
+    assert q_out.quota_exceeded is True
+    assert "429" in (q_out.error or "")
+
+
+@pytest.mark.asyncio
+async def test_stream_chat_separates_gemini_null_index_tool_calls() -> None:
+    import json
+
+    import httpx
+
+    from amber.core.llm.gateway import LLMGateway
+    from tests.unit.llm.helpers import ENV
+
+    chunks = [
+        {
+            "id": "g1",
+            "model": "gemini-3.1-flash-lite",
+            "object": "chat.completion.chunk",
+            "choices": [
+                {
+                    "index": 0,
+                    "delta": {
+                        "role": "assistant",
+                        "tool_calls": [
+                            {
+                                "index": None,
+                                "id": "call_1",
+                                "type": "function",
+                                "function": {"name": "first_tool", "arguments": '{"a": 1}'},
+                            }
+                        ],
+                    },
+                    "finish_reason": None,
+                }
+            ],
+        },
+        {
+            "id": "g1",
+            "model": "gemini-3.1-flash-lite",
+            "object": "chat.completion.chunk",
+            "choices": [
+                {
+                    "index": 0,
+                    "delta": {
+                        "role": "assistant",
+                        "tool_calls": [
+                            {
+                                "index": None,
+                                "id": "call_2",
+                                "type": "function",
+                                "function": {"name": "second_tool", "arguments": '{"b": 2}'},
+                            }
+                        ],
+                    },
+                    "finish_reason": "stop",
+                }
+            ],
+        },
+    ]
+    sse = "".join(f"data: {json.dumps(c)}\n\n" for c in chunks) + "data: [DONE]\n\n"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, headers={"content-type": "text/event-stream"}, content=sse)
+
+    gw = LLMGateway(
+        standard_models(),
+        "cloud",
+        get_http_client=lambda caller, purpose: httpx.AsyncClient(
+            transport=httpx.MockTransport(handler)
+        ),
+        environ=ENV,
+    )
+    res = await gw.chat("strong", MESSAGES, ctx=FakeCtx(), on_delta=lambda _c: None)
+    assert [(c.id, c.name, c.arguments) for c in res.tool_calls] == [
+        ("call_1", "first_tool", {"a": 1}),
+        ("call_2", "second_tool", {"b": 2}),
+    ]

@@ -1,0 +1,1922 @@
+"""Streaming conversational Amber orchestrator (`POST /v1/chat`, DOC2 §2.4)."""
+
+from __future__ import annotations
+
+import asyncio
+import base64
+import json
+import re
+from collections.abc import AsyncIterator, Mapping, Sequence
+from dataclasses import dataclass, field
+from typing import Any, cast
+
+from amber.core.contract.envelope import Access, Envelope, Request
+from amber.core.contract.ids import canonical_json, digest26
+from amber.core.contract.registries import DataClass, RoleAlias
+from amber.core.events.emit import Emitter
+from amber.core.llm.gateway import LLMGateway, StreamChunk
+from amber.core.llm.gemini_search import WebSearchOutcome
+from amber.core.wiring import RunBlobs
+
+__all__ = ["MissingInputs", "_default_task_for", "stream_chat"]
+
+
+@dataclass
+class _ChatCtx:
+    run_id: str
+    specialist_id: str
+    request: Any
+    scope_ids: frozenset[str]
+    events: Any
+    blobs: Any
+
+
+@dataclass(frozen=True)
+class _ReqIds:
+    request_id: str
+    correlation_id: str
+    project_id: str
+
+
+@dataclass(frozen=True)
+class _SizeProfile:
+    name: str
+    max_steps: int
+    max_docs: int
+    max_pages: int
+    max_crops: int
+    force_reviewer: bool
+    default_size_hint: str
+
+
+_SIZE_PROFILES: dict[str, _SizeProfile] = {
+    "small": _SizeProfile(
+        name="Quick (small)",
+        max_steps=4,
+        max_docs=2,
+        max_pages=2,
+        max_crops=2,
+        force_reviewer=False,
+        default_size_hint="small",
+    ),
+    "medium": _SizeProfile(
+        name="Standard (medium)",
+        max_steps=8,
+        max_docs=3,
+        max_pages=4,
+        max_crops=4,
+        force_reviewer=False,
+        default_size_hint="medium",
+    ),
+    "large": _SizeProfile(
+        name="Thorough (large)",
+        max_steps=12,
+        max_docs=5,
+        max_pages=10,
+        max_crops=8,
+        force_reviewer=True,
+        default_size_hint="large",
+    ),
+}
+
+
+@dataclass
+class _MemBlobStore:
+    items: dict[str, bytes] = field(default_factory=lambda: {})
+
+    def put(self, data: bytes, *, scope_id: str, data_class: DataClass) -> Any:
+        import hashlib
+
+        from amber.core.contract.events import TraceBlobRef
+
+        _ = scope_id
+        h = hashlib.sha256(data).hexdigest()
+        ref = f"chatblob:{h[:16]}"
+        self.items[ref] = data
+        return TraceBlobRef(ref=ref, sha256=h, bytes=len(data), data_class=data_class)
+
+    def get(self, ref: str) -> bytes:
+        return self.items[ref]
+
+
+def _sse(event: str, payload: Mapping[str, Any]) -> str:
+    return f"event: {event}\ndata: {json.dumps(payload, separators=(',', ':'))}\n\n"
+
+
+_URL_RE = re.compile(r"https?://[^\s<>\"'\)\]]+")
+
+_SYSTEM_PROMPT = """You are Amber, Kaya's procurement orchestrator for equipment and subcontracts.
+Be concise, factual, and evidence-first.
+
+CRITICAL POLICY & TRUTHFULNESS RULES:
+1. Never use the words "approved", "rejected", "acceptable", "equivalent", "qualified",
+   "guaranteed", "awarded", or "accepted" anywhere in your output (even phrases like "approved
+   submittal"—write "submitted specification" instead; write "non-compliant — recommended for
+   resubmittal", "compliant", "conditional hold pending officer sign-off", or "firm").
+2. STRICT TOOL GROUNDING: Never claim you spawned an agent, created a crop ("Crop 1"), ran a
+   specialist, or read a web URL unless you actually called that tool in this conversation and saw
+   its tool result. If `read_web_urls` returns an error (blocked/unreadable) or `run_specialist`
+   returns `abstained`/`partial`/`error`, state that explicitly under "What failed / could not be
+   checked".
+3. DOCUMENT ROLES (`doc_type`): Respect each document's labeled `doc_type`:
+   - `spec` / `rfq` / `requirement`: project engineering specification (requirements side).
+   - `vendor_sheet` / `datasheet` / `submittal`: vendor product datasheet / technical submittal.
+   - `nameplate`: photographed or scanned unit nameplate / rating plate. Compare what is shown
+     against the spec and vendor datasheet; NEVER invent "existing site equipment" unless a
+     document explicitly labels it as existing site equipment.
+   - `quote`: commercial quotation / bid pricing & commercial terms.
+   - `schedule`: project schedule (XER/XML/CSV).
+
+MANDATORY CALL RULES:
+- If explicit URLs appear in the user prompt and were not already read in pre-flight, you MUST call
+  `read_web_urls` on them.
+- If both a spec (`spec`/`rfq`/`requirement`) and a submittal/datasheet (`submittal`/`vendor_sheet`/
+  `datasheet`/`nameplate`) are present and `spec_submittal_compliance` has not yet run, you MUST
+  call `run_specialist(target="spec_submittal_compliance", ...)`.
+- If commercial quotes/bids are present alongside specs/submittals, run `bid_leveling` (and/or
+  `lead_time_prediction` when delivery/lead-time claims appear).
+
+TOOLS:
+- `spawn_agent`: spawn one or more independent scoped sub-agents IN PARALLEL in the same turn to
+  analyze specific documents/pages (`submittal_reader`, `nameplate_inspector`, `quote_reader`,
+  `ratings_checker`) or run an adversarial challenge using `model_role="reviewer"` (separate
+  model family).
+- `list_documents`: inspect what PDFs, photos, specs, quotes, or schedules exist right now.
+- `inspect_document_page`: visually inspect any uploaded photo, drawing, or PDF page (returns
+  `total_pages`). For multi-page PDFs, inspect all relevant pages (`1..total_pages`).
+- `crop_evidence_image`: render and share an inline highlighted PNG crop preview into the chat.
+  ALWAYS pass `query` (the exact value, rating, clause, or short phrase to locate using token
+  bounding boxes from the parsed document). Only use `box_1000: [ymin, xmin, ymax, xmax]` for
+  visual-only image photos that lack searchable OCR text.
+- `search_web`: run live Gemini Google Search grounding. If unavailable or `quota_exceeded: true`,
+  state so clearly and use `read_web_urls` for explicit URLs.
+- `read_web_urls`: read manufacturer/spec URLs the user gave or `search_web` returned. Other URLs
+  are refused.
+- `run_specialist`: run any of Amber's 9 registered specialists or `suite.assess_package`:
+  `spec_submittal_compliance`, `bid_leveling`, `suite.assess_package`, `schedule_delivery_risk`,
+  `lead_time_prediction`, `product_discovery`, `vendor_discovery`, `vendor_prequalification`,
+  `reviewer_challenger`, `private_deployment`. Pass only values that the user or an attached
+  document states (equipment class, spec section, rating, quantity, region, company, maker, model,
+  currency, bid date). NEVER guess one. If the result lists `missing_inputs`, ask the user for them.
+
+WORKFLOW GUIDANCE:
+1. Step A (parallel discovery): run any remaining needed `run_specialist` calls (`bid_leveling`,
+   `lead_time_prediction`, `product_discovery`, etc.) and `spawn_agent` workers
+   (`nameplate_inspector`, `quote_reader`, `submittal_reader`) in parallel.
+2. Step B (adversarial challenge + crops): AFTER Step A completes, invoke
+   `spawn_agent(role="reviewer_challenger", model_role="reviewer", ...)` to challenge every
+   extracted finding against the page images and specs/URLs, and call `crop_evidence_image`
+   with exact `query` strings for each key discrepancy or verified match.
+3. Cite claims inline directly in your prose and Markdown tables using `[[ART-...]]` (exact
+   `artifact_id` returned by `crop_evidence_image`, `inspect_document_page`, or `run_specialist`).
+"""
+
+_TOOLS: list[dict[str, Any]] = [
+    {
+        "type": "function",
+        "function": {
+            "name": "list_documents",
+            "description": "List all registered package documents and uploaded files/images.",
+            "parameters": {"type": "object", "properties": {}, "additionalProperties": False},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "inspect_document_page",
+            "description": (
+                "Visually inspect an image document or PDF page (1-based) and attach a preview."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "document_id": {"type": "string"},
+                    "page": {"type": "integer", "minimum": 1, "default": 1},
+                    "reason": {"type": "string"},
+                },
+                "required": ["document_id"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "crop_evidence_image",
+            "description": (
+                "Render and share an inline highlighted PNG crop preview of a document page. "
+                "ALWAYS supply `query` (exact phrase, rating, or line to locate via token bounding "
+                "boxes). Use `box_1000` only as a fallback for non-text photos."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "document_id": {"type": "string"},
+                    "page": {"type": "integer", "minimum": 1, "default": 1},
+                    "query": {
+                        "type": "string",
+                        "description": (
+                            "Exact text, number, or short phrase on the page to locate via "
+                            "token bounding boxes and crop tightly with highlight."
+                        ),
+                    },
+                    "box_1000": {
+                        "type": "array",
+                        "items": {"type": "number"},
+                        "minItems": 4,
+                        "maxItems": 4,
+                        "description": (
+                            "Fallback normalized [ymin, xmin, ymax, xmax] coordinates (0-1000) "
+                            "only when `query` cannot match a photo region."
+                        ),
+                    },
+                    "caption": {"type": "string"},
+                },
+                "required": ["document_id"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "search_web",
+            "description": (
+                "Search the live web using Gemini Google Search grounding for datasheets or specs."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string"},
+                    "max_results": {"type": "integer", "minimum": 1, "maximum": 8, "default": 5},
+                },
+                "required": ["query"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "read_web_urls",
+            "description": "Inspect specific public web URLs for OEM specs, ratings, and claims.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "urls": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+                    "question": {"type": "string"},
+                },
+                "required": ["urls", "question"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_specialist",
+            "description": (
+                "Run any of Amber's 9 registered procurement specialists or suite.assess_package "
+                "on documents or prior findings."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "target": {
+                        "type": "string",
+                        "enum": [
+                            "suite.assess_package",
+                            "bid_leveling",
+                            "spec_submittal_compliance",
+                            "schedule_delivery_risk",
+                            "lead_time_prediction",
+                            "product_discovery",
+                            "vendor_discovery",
+                            "vendor_prequalification",
+                            "reviewer_challenger",
+                            "private_deployment",
+                        ],
+                    },
+                    "document_ids": {"type": "array", "items": {"type": "string"}},
+                    "size": {"type": "string", "enum": ["small", "medium", "large"]},
+                    "mode": {"type": "string", "enum": ["agentic", "pipeline"]},
+                    "equipment_class": {"type": "string"},
+                    "spec_section": {"type": "string"},
+                    "maker_text": {"type": "string"},
+                    "model_text": {"type": "string"},
+                    "company_name": {"type": "string"},
+                    "rating_value": {"type": "number", "exclusiveMinimum": 0},
+                    "rating_unit": {
+                        "type": "string",
+                        "enum": ["kVA", "MVA", "kW", "MW", "ton_refrigeration", "A"],
+                    },
+                    "quantity": {"type": "integer", "minimum": 1},
+                    "region": {
+                        "type": "object",
+                        "description": "Ship-to / search region, only as the user states it.",
+                        "properties": {
+                            "country": {"type": "string"},
+                            "iso_3166_2": {"type": "string", "description": "e.g. US-TX"},
+                            "postal_code": {"type": "string"},
+                        },
+                        "additionalProperties": False,
+                    },
+                    "currency": {"type": "string", "description": "ISO 4217, as quoted."},
+                    "bid_date": {"type": "string", "description": "YYYY-MM-DD, as quoted."},
+                    "bids": {
+                        "type": "array",
+                        "description": "Per-quote values when quotes differ.",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "document_id": {"type": "string"},
+                                "currency": {"type": "string"},
+                                "bid_date": {"type": "string"},
+                            },
+                            "required": ["document_id"],
+                            "additionalProperties": False,
+                        },
+                    },
+                    "reason": {
+                        "type": "string",
+                        "enum": [
+                            "LATE",
+                            "UNAVAILABLE",
+                            "DISCONTINUED",
+                            "SCHEDULE_MITIGATION",
+                            "COST_REVIEW",
+                        ],
+                        "description": "Why alternatives are wanted (product_discovery).",
+                    },
+                    "accept_default_milestones": {
+                        "type": "boolean",
+                        "description": "Only when the user agrees to PO placed -> on site.",
+                    },
+                    "finding_ids": {"type": "array", "items": {"type": "string"}},
+                    "note": {"type": "string"},
+                },
+                "required": ["target", "document_ids"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "spawn_agent",
+            "description": (
+                "Spawn a real scoped sub-agent (optionally multiple in parallel in one turn) to "
+                "inspect specific documents/pages or perform an adversarial challenger critique "
+                "(`model_role='reviewer'`)."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "role": {
+                        "type": "string",
+                        "description": (
+                            "Short snake_case agent role, e.g. submittal_reader, "
+                            "nameplate_inspector, quote_reader, reviewer_challenger."
+                        ),
+                    },
+                    "model_role": {
+                        "type": "string",
+                        "enum": ["mid", "strong", "reviewer"],
+                        "default": "mid",
+                    },
+                    "task": {"type": "string"},
+                    "document_ids": {"type": "array", "items": {"type": "string"}},
+                    "pages": {
+                        "type": "array",
+                        "items": {"type": "integer", "minimum": 1},
+                    },
+                    "prior_findings": {"type": "string"},
+                },
+                "required": ["role", "task", "document_ids"],
+                "additionalProperties": False,
+            },
+        },
+    },
+]
+
+
+_ROUTE_MAP: dict[str, tuple[str | None, str, str]] = {
+    "suite.assess_package": (None, "suite.assess_package", "/v1/suite/assess_package"),
+    "bid_leveling": (
+        "bid_leveling",
+        "bid_leveling.level_bids",
+        "/v1/bid_leveling/level_bids",
+    ),
+    "spec_submittal_compliance": (
+        "spec_submittal_compliance",
+        "compliance.check_submittal",
+        "/v1/spec_submittal_compliance/check_submittal",
+    ),
+    "schedule_delivery_risk": (
+        "schedule_delivery_risk",
+        "schedule_risk.assess_delivery_risk",
+        "/v1/schedule_delivery_risk/assess_delivery_risk",
+    ),
+    "lead_time_prediction": (
+        "lead_time_prediction",
+        "lead_time.estimate_lead_time",
+        "/v1/lead_time_prediction/estimate_lead_time",
+    ),
+    "product_discovery": (
+        "product_discovery",
+        "product_discovery.find_alternatives",
+        "/v1/product_discovery/find_alternatives",
+    ),
+    "vendor_discovery": (
+        "vendor_discovery",
+        "vendor_discovery.find_vendors",
+        "/v1/vendor_discovery/find_vendors",
+    ),
+    "vendor_prequalification": (
+        "vendor_prequalification",
+        "prequal.assess_vendors",
+        "/v1/vendor_prequalification/assess_vendors",
+    ),
+    "reviewer_challenger": (
+        "reviewer_challenger",
+        "reviewer.review_findings",
+        "/v1/reviewer_challenger/review_findings",
+    ),
+    "private_deployment": (
+        "private_deployment",
+        "deployment.check_profile",
+        "/v1/private_deployment/check_profile",
+    ),
+}
+
+_VALID_EQ_CLASSES = frozenset(
+    {
+        "generator_diesel",
+        "ups_static",
+        "switchgear_lv",
+        "switchboard",
+        "switchgear_mv",
+        "ats",
+        "chiller",
+        "crah",
+        "transformer_dry",
+        "other",
+    }
+)
+_EQ_ALIASES = {
+    "diesel_generator": "generator_diesel",
+    "generator": "generator_diesel",
+    "genset": "generator_diesel",
+    "ups": "ups_static",
+    "static_ups": "ups_static",
+    "switchgear": "switchgear_lv",
+    "lv_switchgear": "switchgear_lv",
+    "mv_switchgear": "switchgear_mv",
+    "transformer": "transformer_dry",
+    "dry_type_transformer": "transformer_dry",
+}
+_CSI_SECTION_RE = re.compile(r"^\d{2} \d{2} \d{2}(\.\d{2})?$")
+_SPEC_DOC_TYPES = frozenset({"spec", "rfq", "requirement"})
+_SUBMITTAL_DOC_TYPES = frozenset({"submittal", "vendor_sheet", "datasheet", "nameplate", "claim"})
+_QUOTE_DOC_TYPES = frozenset({"quote", "bid"})
+
+
+class MissingInputs(ValueError):
+    """A specialist cannot run: these inputs were neither passed nor found in the documents."""
+
+    def __init__(self, missing: Sequence[str]) -> None:
+        super().__init__("Not run. Missing inputs: " + "; ".join(missing))
+        self.missing = list(missing)
+
+
+_SECTION_HEADING_RE = re.compile(
+    r"^\s*SECTION\s+(\d{2}) ?(\d{2}) ?(\d{2}(?:\.\d{2})?)\b", re.IGNORECASE | re.MULTILINE
+)
+_CLASS_KEYWORDS: dict[str, str] = {
+    "generator_diesel": r"\bdiesel\b[^.\n]{0,60}\b(?:generator|genset)|"
+    r"\b(?:generator|genset)s?\b[^.\n]{0,60}\bdiesel\b",
+    "ups_static": r"\buninterruptible power\b|\bstatic ups\b",
+    "switchgear_lv": r"\blow[- ]voltage switchgear\b",
+    "switchboard": r"\bswitchboards?\b",
+    "switchgear_mv": r"\bmedium[- ]voltage (?:metal[- ]clad )?switchgear\b",
+    "ats": r"\bautomatic transfer switch",
+    "chiller": r"\bchillers?\b",
+    "crah": r"\bcrah\b|\bcomputer[- ]room air handl",
+    "transformer_dry": r"\bdry[- ]type\b[^.\n]{0,40}\btransformer",
+}
+
+
+def _equipment_class(
+    raw: Any, specs: Sequence[str], others: Sequence[str], texts: Mapping[str, str]
+) -> str | None:
+    """The caller's class, else the one class the documents' text names (spec first)."""
+    val = str(raw or "").strip().lower().replace("-", "_").replace(" ", "_")
+    val = _EQ_ALIASES.get(val, val)
+    if val in _VALID_EQ_CLASSES:
+        return val
+    for group in (specs, others):
+        text = "\n".join(texts.get(d, "") for d in group)
+        # The title block decides when the body also names neighbouring equipment.
+        for part in (text[:300], text):
+            found = [c for c, pat in _CLASS_KEYWORDS.items() if re.search(pat, part, re.I)]
+            if len(found) == 1:
+                return found[0]
+        if found:
+            return None
+    return None
+
+
+def _sections(raw: Any, specs: Sequence[str], texts: Mapping[str, str]) -> list[str]:
+    """The caller's CSI section, else each spec document's own `SECTION nn nn nn` heading."""
+    if raw:
+        s = re.sub(r"\s+", " ", str(raw).strip())
+        if _CSI_SECTION_RE.fullmatch(s):
+            return [s]
+        digits = re.sub(r"\D", "", s)
+        return [f"{digits[:2]} {digits[2:4]} {digits[4:6]}"] if len(digits) == 6 else []
+    found: list[str] = []
+    for d in specs:
+        m = _SECTION_HEADING_RE.search(texts.get(d, ""))
+        if m:
+            found.append(" ".join(m.groups()))
+    return list(dict.fromkeys(found))
+
+
+def _region(raw: Any) -> dict[str, str] | None:
+    if not isinstance(raw, Mapping):
+        return None
+    given = cast(Mapping[str, Any], raw)
+    out = {k: str(given[k]).strip() for k in ("iso_3166_2", "postal_code") if given.get(k)}
+    country = str(given.get("country") or out.get("iso_3166_2", "")[:2]).strip().upper()
+    if not out or len(country) != 2:
+        return None
+    return {**out, "country": country}
+
+
+def _project_of(doc_ids: Sequence[str], docs_by_id: Mapping[str, Any]) -> str:
+    for did in doc_ids:
+        rec = docs_by_id.get(did)
+        if rec and (rec.get("project_id") or rec.get("scope_id")):
+            return str(rec.get("project_id") or rec["scope_id"])
+    return "PRJ-DEMO"
+
+
+def _partition_docs(
+    doc_ids: Sequence[str], docs_by_id: Mapping[str, Any]
+) -> tuple[list[str], list[str], list[str], list[str]]:
+    specs: list[str] = []
+    quotes: list[str] = []
+    schedules: list[str] = []
+    submittals: list[str] = []
+    for d in doc_ids:
+        dtype = str(cast(Mapping[str, Any], docs_by_id.get(d) or {}).get("doc_type") or "").lower()
+        if dtype in _SPEC_DOC_TYPES:
+            specs.append(d)
+        elif dtype in _QUOTE_DOC_TYPES:
+            quotes.append(d)
+        elif dtype == "schedule":
+            schedules.append(d)
+        elif dtype in _SUBMITTAL_DOC_TYPES:
+            submittals.append(d)
+    return specs, submittals, quotes, schedules
+
+
+def _unordered(value: Any) -> Any:
+    """The same value with every list sorted, to compare two requests."""
+    if isinstance(value, Mapping):
+        return {k: _unordered(v) for k, v in cast(Mapping[str, Any], value).items()}
+    if isinstance(value, list):
+        return sorted((_unordered(v) for v in cast(list[Any], value)), key=canonical_json)
+    return value
+
+
+def _requirement_checklist(texts: Mapping[str, str], *, limit: int = 40) -> str:
+    """Every "shall" sentence of the attached specs, verbatim, so the answer covers all of them
+    even when the compliance specialist stops early. Empty when there is none."""
+    rows: list[str] = []
+    for did, text in texts.items():
+        for sentence in re.split(r"(?<=[.;])\s+", re.sub(r"\s+", " ", text)):
+            found = re.search(r"(?:\b\d+\.\d+(?:\.\d+)* )?[^.;]*?\bshall\b.*", sentence)
+            if found:
+                rows.append(f"- [{did}] {found.group(0)[:300]}")
+    if not rows:
+        return ""
+    cut = f"\n({len(rows) - limit} more not listed; say so.)" if len(rows) > limit else ""
+    return (
+        "Requirement checklist, verbatim from the attached specification. For a compliance "
+        "question, the final answer has one table row per item: met, not met, or not shown in the "
+        "documents, each with its evidence. A specialist run that covered only some items does "
+        "not cover the others.\n" + "\n".join(rows[:limit]) + cut
+    )
+
+
+def _extract_urls(text: str) -> list[str]:
+    seen: list[str] = []
+    for m in _URL_RE.findall(text):
+        cleaned = m.rstrip(".,;:!?\"'<>)]")
+        if cleaned and cleaned not in seen:
+            seen.append(cleaned)
+    return seen
+
+
+def _default_task_for(
+    target: str,
+    doc_ids: Sequence[str],
+    args: Mapping[str, Any],
+    docs_by_id: Mapping[str, Any],
+    *,
+    criteria_set: tuple[str, str] | None = None,
+    finding_ids: Sequence[str] = (),
+    doc_texts: Mapping[str, str] | None = None,
+) -> tuple[dict[str, Any], str]:
+    """Build a specialist `task` and `project_id` from the call arguments and the documents.
+
+    Nothing about the equipment, vendor, price basis, place or date is defaulted: a required value
+    that neither source gives raises `MissingInputs`. Only chat-local ids are synthetic."""
+    project_id = _project_of(doc_ids, docs_by_id)
+    texts = doc_texts or {}
+    specs, submittals, quotes, schedules = _partition_docs(doc_ids, docs_by_id)
+    missing: list[str] = []
+
+    def need(value: Any, label: str) -> Any:
+        if value is None or value == "" or value == []:
+            missing.append(label)
+        return value
+
+    def done(task: dict[str, Any]) -> tuple[dict[str, Any], str]:
+        if missing:
+            raise MissingInputs(missing)
+        return task, project_id
+
+    eq_class = _equipment_class(args.get("equipment_class"), specs, [*submittals, *quotes], texts)
+    sections = _sections(args.get("spec_section"), specs, texts)
+    section = sections[0] if len(sections) == 1 else None
+    quantity = int(args["quantity"]) if args.get("quantity") else None
+    region = _region(args.get("region"))
+    optional = {
+        k: v for k, v in (("equipment_class", eq_class), ("spec_section", section)) if v is not None
+    }
+
+    if target == "spec_submittal_compliance":
+        need(specs, "a specification document")
+        need(submittals, "a vendor datasheet or submittal document (separate from the spec)")
+        need(eq_class, "equipment class")
+        item: dict[str, Any] = {"item_id": "ITM-CHAT-01"}
+        if quantity:
+            item["quantity"] = quantity
+        return done(
+            {
+                "equipment_class": eq_class,
+                "offered_items": [item],
+                "spec_document_ids": specs,
+                "spec_sections": sections,
+                "submittal_document_ids": submittals,
+                "submittal_id": "SUB-CHAT",
+                "submittal_revision": "0",
+            }
+        )
+
+    if target == "product_discovery":
+        need(specs, "a specification document")
+        need(eq_class, "equipment class")
+        need(section, "specification section number")
+        reason = need(args.get("reason"), "reason for seeking alternatives")
+        task: dict[str, Any] = {
+            "item_id": "ITM-CHAT-01",
+            "equipment_class": eq_class,
+            "spec_ref": {"document_id": specs[0] if specs else None, "section": section},
+            "reason": reason,
+        }
+        if args.get("maker_text") and args.get("model_text"):
+            task["specified_product"] = {
+                "maker_text": str(args["maker_text"]),
+                "model_text": str(args["model_text"]),
+            }
+        return done(task)
+
+    if target in ("bid_leveling", "suite.assess_package"):
+        need(quotes, "at least one quote or bid document")
+        by_scope: dict[str, list[str]] = {}
+        for d in quotes:
+            by_scope.setdefault(str(docs_by_id[d].get("scope_id") or project_id), []).append(d)
+        if len(by_scope.get(project_id, ())) > 1:
+            missing.append(
+                "bidder separation: several quotes sit in the shared project scope, so their "
+                "bidders cannot be told apart (upload each as a quote)"
+            )
+        per_doc = {
+            str(b.get("document_id")): b
+            for b in cast(Sequence[Mapping[str, Any]], args.get("bids") or ())
+        }
+        bids: list[dict[str, Any]] = []
+        for idx, (scope_id, dids) in enumerate(by_scope.items()):
+            none: Mapping[str, Any] = {}
+            own = next((per_doc[d] for d in dids if d in per_doc), none)
+            bids.append(
+                {
+                    "bidder_id": f"BID-CHAT-{idx + 1}",
+                    "scope_id": scope_id,
+                    "document_ids": dids,
+                    "bid_date": own.get("bid_date") or args.get("bid_date"),
+                    "currency": own.get("currency") or args.get("currency"),
+                }
+            )
+            need(bids[-1]["bid_date"], f"bid date of {', '.join(dids)}")
+            need(bids[-1]["currency"], f"currency of {', '.join(dids)}")
+        if len(bids) > 8:
+            missing.append("at most 8 bidders can be levelled at once")
+        currencies = {b["currency"] for b in bids}
+        basis = args.get("currency") or (currencies.pop() if len(currencies) == 1 else None)
+        need(basis, "currency to level in")
+        rating = need(args.get("rating_value"), "equipment rating value")
+        unit = need(args.get("rating_unit"), "equipment rating unit")
+        need(eq_class, "equipment class")
+        need(section, "specification section number")
+        need(quantity, "quantity")
+        need(region, "ship-to region")
+        return done(
+            {
+                "package_id": f"PKG-{project_id}",
+                "bids": bids,
+                "item": {
+                    "item_id": "ITM-CHAT-01",
+                    "equipment_class": eq_class,
+                    "rating": {"value": rating, "unit": unit},
+                    "quantity": quantity,
+                    "spec_section": section,
+                },
+                "ship_to_region": region,
+                "currency_basis": basis,
+            }
+        )
+
+    if target == "schedule_delivery_risk":
+        need(schedules, "a schedule file (XER or MS Project XML)")
+        delivery: dict[str, Any] = {
+            "item_id": "ITM-CHAT-01",
+            "candidate_document_ids": [d for d in doc_ids if d not in schedules][:5],
+            **optional,
+        }
+        note = re.sub(r"\s+", " ", str(args.get("note") or "")).strip()
+        if note:
+            delivery["description"] = note[:300]
+        if quantity:
+            delivery["quantity"] = quantity
+        if region:
+            delivery["ship_to_region"] = region
+        return done(
+            {"schedule_document_id": schedules[0] if schedules else None, "items": [delivery]}
+        )
+
+    if target == "lead_time_prediction":
+        need(eq_class, "equipment class")
+        need(quantity, "quantity")
+        need(region, "ship-to region")
+        return done(
+            {
+                "items": [{"item_id": "ITM-CHAT-01", "quantity": quantity, **optional}],
+                "accept_default_milestones": args.get("accept_default_milestones") is True,
+                "ship_to_region": region,
+            }
+        )
+
+    if target == "vendor_discovery":
+        if not (eq_class or section):
+            missing.append("equipment class or specification section")
+        need(region, "search region")
+        what = eq_class or f"section {section}"
+        wanted: dict[str, Any] = {
+            "kind": "PRODUCT_CLASS",
+            "scope_summary": str(args.get("note") or f"{what} supply")[:300],
+            **optional,
+        }
+        if args.get("maker_text"):
+            wanted["maker_entity_text"] = str(args["maker_text"])[:200]
+        return done(
+            {
+                "need": wanted,
+                "region": {"anchor": region},
+                "roles": ["MANUFACTURER", "AUTHORIZED_DISTRIBUTOR"],
+            }
+        )
+
+    if target == "vendor_prequalification":
+        need(
+            criteria_set,
+            "a frozen prequalification criteria set for this project (a person builds and "
+            "freezes it; chat does not)",
+        )
+        legal = str(need(args.get("company_name"), "company name") or "")[:160]
+        cs_id, cs_hash = criteria_set or ("", "")
+        return done(
+            {
+                "criteria_set_id": cs_id,
+                "criteria_set_hash": cs_hash,
+                "vendors": [
+                    {
+                        "company_id": "CMP-CHAT-" + digest26([legal.casefold()]),
+                        "legal_name": legal,
+                        "document_ids": [d for d in doc_ids if d not in specs],
+                    }
+                ],
+            }
+        )
+
+    if target == "reviewer_challenger":
+        raw_fids = args.get("finding_ids")
+        explicit = (
+            [str(f) for f in cast(Sequence[Any], raw_fids) if f]
+            if isinstance(raw_fids, Sequence)
+            else []
+        )
+        targets = (explicit or list(finding_ids))[:40]
+        need(targets, "findings to review")
+        return done({"target_finding_ids": targets})
+
+    if target == "private_deployment":
+        return done({"profile_id": None, "include_runtime_checks": True})
+
+    return done({"label": str(args.get("note") or target)})
+
+
+def _failed(out: Mapping[str, Any]) -> bool:
+    return bool(out.get("error")) or out.get("status") in ("error", "blocked")
+
+
+async def stream_chat(
+    coordinator: Any,
+    *,
+    access: Access,
+    prompt: str,
+    document_ids: Sequence[str],
+    history: Sequence[Mapping[str, Any]] = (),
+    actor: str = "amber",
+    mode: str = "agentic",
+    size: str = "medium",
+) -> AsyncIterator[str]:
+    """Run one conversational Amber turn, yielding SSE strings."""
+    _ = mode
+    size_key = size.strip().lower() if size else "medium"
+    profile = _SIZE_PROFILES.get(size_key, _SIZE_PROFILES["medium"])
+    queue: asyncio.Queue[str | None] = asyncio.Queue()
+
+    async def turn() -> None:
+        llm: LLMGateway | None = coordinator.llm_gateway()
+        if llm is None:
+            await queue.put(_sse("chat.error", {"message": "No LLMGateway wired on coordinator."}))
+            await queue.put(_sse("chat.done", {"status": "error"}))
+            return
+
+        chat_id = "CHAT-" + digest26([actor, prompt, list(document_ids), len(history), size_key])
+        emitter = Emitter.for_run(
+            coordinator.log,
+            run_id=chat_id,
+            request_id=chat_id,
+            correlation_id=chat_id,
+            scope_id="PRJ-DEMO",
+            clock=coordinator.wiring.clock,
+            actor=actor,
+        )
+        blob_store = _MemBlobStore()
+        blobs = RunBlobs(blob_store, scope_id="PRJ-DEMO")
+        ctx = _ChatCtx(
+            run_id=chat_id,
+            specialist_id="coordinator",
+            request=_ReqIds(chat_id, chat_id, "PRJ-DEMO"),
+            scope_ids=frozenset({"PRJ-DEMO"}),
+            events=emitter,
+            blobs=blobs,
+        )
+
+        # What this turn may see: the attached documents (all, when none are attached), minus
+        # quotes and bids when the caller has no price access.
+        in_view = {
+            d["document_id"]: d
+            for d in coordinator.list_documents()
+            if not document_ids or d["document_id"] in document_ids
+        }
+        withheld = [
+            did
+            for did, d in in_view.items()
+            if not access.price_view and str(d.get("doc_type")).lower() in _QUOTE_DOC_TYPES
+        ]
+        docs_by_id = {did: d for did, d in in_view.items() if did not in withheld}
+        attached = [d for d in document_ids if d in docs_by_id]
+        attached_meta = [docs_by_id[did] for did in attached]
+        withheld_note = (
+            "Quote/bid documents withheld (no price access), not read: " + ", ".join(withheld)
+            if withheld
+            else ""
+        )
+        if withheld_note:
+            await queue.put(_sse("chat.status", {"step": 0, "message": withheld_note}))
+        allowed_urls = {
+            u.rstrip("/")
+            for text in (
+                prompt,
+                *(str(t.get("content") or "") for t in history if t.get("role") == "user"),
+            )
+            for u in _extract_urls(text)
+        }
+
+        def _unavailable(did: str) -> str | None:
+            if did in withheld:
+                return f"Document {did!r} is withheld: no price access."
+            if did not in docs_by_id:
+                return f"Document {did!r} is not one of this chat's documents."
+            return None
+
+        run_ids: list[str] = []
+        result_ids: list[str] = []
+        collected_findings: list[str] = []
+        collected_gaps: list[str] = []
+        collected_finding_ids: list[str] = []
+        reviewer_called = False
+        crop_count = 0
+        # Only the latest run is reusable: any other run in between can change what a repeat reads.
+        last_run: tuple[str, dict[str, Any]] | None = None
+
+        def _record_finding_ids(env: Envelope) -> None:
+            if env.specialist.id == "reviewer_challenger":
+                return
+            for f in env.findings:
+                if f.finding_id not in collected_finding_ids:
+                    collected_finding_ids.append(f.finding_id)
+
+        def _record_specialist_summary(label: str, out_dict: Mapping[str, Any]) -> None:
+            lines = [f"[{label} status={out_dict.get('status')}]"]
+            if out_dict.get("summary"):
+                lines.append(f"Summary: {out_dict['summary']}")
+            for f in cast(Sequence[Mapping[str, Any]], out_dict.get("findings") or ()):
+                lines.append(f"- ({f.get('severity')}) {f.get('finding_id')}: {f.get('statement')}")
+            for oi in cast(Sequence[Mapping[str, Any]], out_dict.get("open_items") or ()):
+                lines.append(
+                    f"- OpenItem {oi.get('open_item_id')} ({oi.get('reason_code')}): "
+                    f"{oi.get('question')}"
+                )
+            for err in cast(Sequence[Mapping[str, Any]], out_dict.get("errors") or ()):
+                lines.append(f"- Error {err.get('code')}: {err.get('message')}")
+            collected_findings.append("\n".join(lines)[:12000])
+
+        async def _execute_specialist(
+            target: str, spec_docs: Sequence[str], call_args: Mapping[str, Any], key_seed: str
+        ) -> dict[str, Any]:
+            nonlocal crop_count, last_run
+            mapped = _ROUTE_MAP.get(target)
+            if mapped is None:
+                return {"error": f"Unknown target {target!r}"}
+            spec_id, tool_name, path = mapped
+            spec_docs = [d for d in spec_docs if d in docs_by_id]
+            proj_id = _project_of(spec_docs, docs_by_id)
+
+            preset = coordinator.preset_for_docs(list(dict.fromkeys([*attached, *spec_docs])), path)
+            if preset is not None and not set(preset.get("document_ids") or ()) & set(withheld):
+                body = json.loads(json.dumps(preset))
+                req_id = "REQ-" + digest26([chat_id, key_seed, target, sorted(spec_docs)])
+                body["request_id"] = req_id
+                body["correlation_id"] = "COR-" + req_id[4:]
+                req = Request.model_validate({**body, "access": access.model_dump(mode="json")})
+            else:
+                known_fids = list(collected_finding_ids)
+                if target == "reviewer_challenger" and not known_fids and not document_ids:
+                    known_fids = coordinator.list_project_finding_ids(proj_id)
+                try:
+                    task_dict, proj_id = _default_task_for(
+                        target,
+                        spec_docs,
+                        call_args,
+                        docs_by_id,
+                        criteria_set=coordinator.find_frozen_criteria_set(proj_id)
+                        if target == "vendor_prequalification"
+                        else None,
+                        finding_ids=known_fids,
+                        doc_texts={d: coordinator.document_text(d) for d in spec_docs},
+                    )
+                except MissingInputs as exc:
+                    note = f"{exc} {withheld_note}".strip()
+                    collected_gaps.append(f"[{target}] {note}")
+                    return {"status": "not_run", "missing_inputs": exc.missing, "error": note}
+                req_id = "REQ-" + digest26([chat_id, key_seed, target, sorted(spec_docs)])
+                req = Request.model_validate(
+                    {
+                        "schema_version": "1.0.0",
+                        "request_id": req_id,
+                        "correlation_id": "COR-" + req_id[4:],
+                        "caller": actor,
+                        "access": access.model_dump(mode="json"),
+                        "project_id": proj_id,
+                        "package_id": f"PKG-{proj_id}",
+                        "document_ids": list(spec_docs),
+                        "jurisdiction_profile_id": "us_federal_default",
+                        "deployment_profile_id": coordinator.active_profile,
+                        "mode": "ONLINE"
+                        if target in ("product_discovery", "vendor_discovery")
+                        else "OFFLINE_SNAPSHOT",
+                        "task": task_dict,
+                        "options": {
+                            "response_format": "concise",
+                            "size_hint": str(call_args.get("size") or profile.default_size_hint),
+                        },
+                    }
+                )
+            request_key = canonical_json(
+                _unordered(
+                    {
+                        "path": path,
+                        "project": req.project_id,
+                        "documents": list(req.document_ids),
+                        "task": req.model_dump(mode="json")["task"],
+                        "size": str(req.options.size_hint),
+                    }
+                )
+            )
+            if last_run is not None and last_run[0] == request_key:
+                earlier = last_run[1]
+                note = (
+                    f"Same request as run {earlier['run_id']} earlier in this turn, so it was "
+                    "not run again. This is that run's result."
+                )
+                return {**earlier, "note": note}
+            rid, task_handle = await coordinator.start_run(
+                req, access=access, tool=tool_name, specialist=spec_id
+            )
+            run_ids.append(rid)
+            await queue.put(
+                _sse(
+                    "chat.run",
+                    {"run_id": rid, "specialist": spec_id or "suite", "tool": tool_name},
+                )
+            )
+            while not task_handle.done():
+                await asyncio.wait({task_handle}, timeout=5.0)
+                if not task_handle.done():
+                    await queue.put(": keepalive\n\n")
+            env: Envelope = await task_handle
+            result_ids.append(env.result_id)
+            _record_finding_ids(env)
+            await queue.put(
+                _sse(
+                    "chat.run",
+                    {"run_id": rid, "result_id": env.result_id, "status": env.status},
+                )
+            )
+            ev_by_id = {e.evidence_id: e for e in env.evidence}
+            cropped_artifacts: list[dict[str, Any]] = []
+            for f in env.findings:
+                if crop_count >= profile.max_crops or len(cropped_artifacts) >= profile.max_crops:
+                    break
+                for eid in f.evidence_ids:
+                    ev = ev_by_id.get(eid)
+                    if not (ev and ev.document_id in docs_by_id and ev.locator):
+                        continue
+                    resolved = coordinator.resolve_locator_bbox(
+                        ev.document_id, ev.locator, quote=ev.quote
+                    )
+                    if resolved is None:
+                        continue
+                    crop_pg, crop_bbox = resolved
+                    png = coordinator.document_page_png(ev.document_id, crop_pg, bbox=crop_bbox)
+                    if png:
+                        aid = coordinator.save_artifact(png, media_type="image/png")
+                        if aid:
+                            crop_count += 1
+                            item = {
+                                "artifact_id": aid,
+                                "url": f"/api/v1/artifacts/{aid}",
+                                "document_id": ev.document_id,
+                                "page": crop_pg,
+                                "finding_id": f.finding_id,
+                                "caption": f"{ev.document_id} p.{crop_pg}: {f.statement[:80]}",
+                            }
+                            cropped_artifacts.append(item)
+                            await queue.put(_sse("chat.artifact", item))
+                            break
+            out_dict = {
+                "run_id": rid,
+                "result_id": env.result_id,
+                "status": env.status,
+                "summary": env.summary,
+                "findings": [
+                    {
+                        "finding_id": f.finding_id,
+                        "severity": f.severity,
+                        "statement": f.statement,
+                    }
+                    for f in env.findings[:20]
+                ],
+                "open_items": [
+                    {
+                        "open_item_id": o.open_item_id,
+                        "reason_code": o.reason_code,
+                        "question": o.question,
+                        "blocking": o.blocking,
+                    }
+                    for o in env.open_items[:12]
+                ],
+                "errors": [{"code": str(e.code), "message": e.message} for e in env.errors[:5]],
+                "artifacts": cropped_artifacts,
+            }
+            if env.status in ("error", "blocked"):
+                out_dict["error"] = "; ".join(f"{e.code}: {e.message}" for e in env.errors[:3]) or (
+                    f"specialist ended {env.status}"
+                )
+            _record_specialist_summary(f"specialist:{target}", out_dict)
+            retryable = any(e.retryable for e in env.errors)
+            failed = env.status in ("error", "blocked")
+            last_run = None if failed or retryable else (request_key, out_dict)
+            return out_dict
+
+        async def _run_reviewer_subagent(
+            *,
+            role: str,
+            sub_task: str,
+            sub_docs: Sequence[str],
+            raw_pages: Sequence[int],
+            explicit_prior: str,
+        ) -> tuple[dict[str, Any], bool]:
+            """Invoke adversarial reviewer with full worker context and page images. The bool says
+            whether there were findings to challenge (an earlier call is not the review)."""
+            had_findings = bool(collected_findings)
+            parts: list[str] = []
+            if explicit_prior:
+                parts.append(explicit_prior)
+            for cf in [*collected_findings[-12:], *collected_gaps[-6:]]:
+                if cf not in explicit_prior:
+                    parts.append(cf)
+            combined_prior = "\n\n".join(parts).strip()
+
+            sub_parts: list[dict[str, Any]] = [
+                {
+                    "type": "text",
+                    "text": (
+                        f"Agent role: {role}\n"
+                        f"Task: {sub_task}\n\n"
+                        "Compare ALL worker/specialist findings below directly against the "
+                        "attached document page images, spec clauses, nameplate values, quote "
+                        "terms, and OEM URL outputs. Your job is to FIND DISAGREEMENTS, "
+                        "contradictions, unstated rating/test conditions, commercial exclusions, "
+                        "or unsupported assumptions—never agree by default.\n"
+                        "For each item, report `[CHALLENGE_RAISED]` or `[NO_CHALLENGE]`, the "
+                        "exact document/page/value conflict or verification, and concrete "
+                        "resolution criteria."
+                        + (
+                            f"\n\nFindings & evidence to challenge:\n{combined_prior}"
+                            if combined_prior
+                            else ""
+                        )
+                    ),
+                }
+            ]
+            page_parts, skipped = _page_parts(sub_docs, raw_pages)
+            attached_img = bool(page_parts)
+            sub_parts.extend(page_parts)
+            sub_sys = (
+                "You are Amber's independent adversarial challenger (separate model family). "
+                "Assume every draft finding may have a subtle contradiction, unstated condition "
+                "(e.g. standby vs prime kW, ambient/altitude derating, voltage/phase, enclosure "
+                "rating, emissions tier, fuel runtime, freight/startup/testing exclusion), or "
+                "unsupported leap. Actively hunt for disagreements across documents, nameplate "
+                "photos, quotes, and OEM URLs. Cite exact observed values and page numbers."
+            )
+            sub_msgs: list[dict[str, Any]] = [
+                {"role": "system", "content": sub_sys},
+                {
+                    "role": "user",
+                    "content": sub_parts if len(sub_parts) > 1 else sub_parts[0]["text"],
+                },
+            ]
+            notes = [f"Not shown to the reviewer: {', '.join(skipped)}."] if skipped else []
+            try:
+                sub_res = await llm.chat(
+                    RoleAlias.REVIEWER,
+                    sub_msgs,
+                    ctx=ctx,
+                    purpose=f"chat.subagent.{role}",
+                )
+            except Exception:
+                if not attached_img:
+                    raise
+                notes.append(
+                    "The reviewer rejected the page images; this challenge ran on text only."
+                )
+                # Fallback to text-only if a specific reviewer endpoint rejects image parts
+                text_only = "\n".join(str(p["text"]) for p in sub_parts if p.get("type") == "text")
+                sub_res = await llm.chat(
+                    RoleAlias.REVIEWER,
+                    [
+                        {"role": "system", "content": sub_sys},
+                        {"role": "user", "content": text_only},
+                    ],
+                    ctx=ctx,
+                    purpose=f"chat.subagent.{role}",
+                )
+            return (
+                {
+                    "agent": role,
+                    "notes": notes,
+                    "model_id": sub_res.model_id,
+                    "latency_ms": sub_res.latency_ms,
+                    "findings": "\n".join([*notes, sub_res.text or ""]),
+                },
+                had_findings,
+            )
+
+        def _page_parts(
+            sub_docs: Sequence[str], raw_pages: Sequence[int]
+        ) -> tuple[list[dict[str, Any]], list[str]]:
+            """Page images for a sub-agent, plus what could not be shown."""
+            parts: list[dict[str, Any]] = []
+            skipped: list[str] = []
+            for did in sub_docs[: profile.max_docs]:
+                if did not in docs_by_id:
+                    skipped.append(f"{did} (not available)")
+                    continue
+                meta = cast(Mapping[str, Any], docs_by_id[did])
+                total_pg = int(meta.get("pages") or 1)
+                pg_list = list(raw_pages) or list(range(1, min(total_pg, profile.max_pages) + 1))
+                for pg in pg_list[: profile.max_pages]:
+                    png = coordinator.document_page_png(did, pg)
+                    if not png:
+                        skipped.append(f"{did} page {pg} (cannot be rendered)")
+                        continue
+                    b64 = base64.b64encode(png).decode("ascii")
+                    label = f"[{did} ({meta.get('doc_type', 'doc')}) page {pg}]"
+                    parts.append({"type": "text", "text": label})
+                    url = f"data:image/png;base64,{b64}"
+                    parts.append({"type": "image_url", "image_url": {"url": url}})
+            skipped.extend(f"{d} (over the document limit)" for d in sub_docs[profile.max_docs :])
+            return parts, skipped
+
+        # --- Deterministic Pre-Flight Mandatory Checks (URLs + Spec/Submittal Compliance) ------
+        prompt_urls = _extract_urls(prompt)
+        specs, submittals, _quotes, _schedules = _partition_docs(attached, docs_by_id)
+        has_submittal_like = any(
+            str(cast(Mapping[str, Any], docs_by_id.get(d) or {}).get("doc_type") or "").lower()
+            in ("submittal", "vendor_sheet", "datasheet", "claim")
+            for d in submittals
+        )
+        run_compliance_preflight = bool(specs) and has_submittal_like
+
+        preflight_notes: list[str] = []
+        if prompt_urls or run_compliance_preflight:
+            await queue.put(
+                _sse(
+                    "chat.status",
+                    {
+                        "step": 0,
+                        "message": f"[{profile.name}] Running mandatory pre-flight checks...",
+                    },
+                )
+            )
+            preflight_tasks: list[tuple[str, Any]] = []
+
+            async def _preflight_urls() -> tuple[str, dict[str, Any]]:
+                await queue.put(
+                    _sse(
+                        "chat.tool",
+                        {
+                            "tool": "read_web_urls",
+                            "call_id": "preflight-urls",
+                            "status": "running",
+                            "args": {"urls": prompt_urls, "question": prompt[:200]},
+                        },
+                    )
+                )
+                try:
+                    out = await llm.read_urls(
+                        RoleAlias.MID,
+                        prompt_urls,
+                        "Extract technical specifications, ratings, certifications, and "
+                        f"discrepancies relevant to: {prompt}",
+                        ctx=ctx,
+                    )
+                    res_dict: dict[str, Any] = {
+                        "summary": out.summary,
+                        "sources": [
+                            {"title": s.title, "url": s.url, "status": s.snippet}
+                            for s in out.sources
+                        ],
+                        "quota_exceeded": out.quota_exceeded,
+                        "error": out.error,
+                    }
+                    if out.summary:
+                        collected_findings.append(f"[read_web_urls]\n{out.summary[:12000]}")
+                except Exception as exc:
+                    res_dict = {"error": f"{type(exc).__name__}: {exc}"}
+                await queue.put(
+                    _sse(
+                        "chat.tool",
+                        {
+                            "tool": "read_web_urls",
+                            "call_id": "preflight-urls",
+                            "status": "error" if res_dict.get("error") else "done",
+                            "summary": canonical_json(res_dict)[:300],
+                            "detail": str(res_dict.get("error") or res_dict.get("summary") or "")[
+                                :600
+                            ],
+                        },
+                    )
+                )
+                return "read_web_urls", res_dict
+
+            async def _preflight_compliance() -> tuple[str, dict[str, Any]]:
+                comp_docs = list(dict.fromkeys([*specs, *submittals]))
+                await queue.put(
+                    _sse(
+                        "chat.tool",
+                        {
+                            "tool": "spec_submittal_compliance",
+                            "call_id": "preflight-compliance",
+                            "status": "running",
+                            "args": {
+                                "target": "spec_submittal_compliance",
+                                "document_ids": comp_docs,
+                            },
+                        },
+                    )
+                )
+                try:
+                    res_dict = await _execute_specialist(
+                        "spec_submittal_compliance",
+                        comp_docs,
+                        {"size": profile.default_size_hint},
+                        "preflight_compliance",
+                    )
+                except Exception as exc:
+                    res_dict = {"error": f"{type(exc).__name__}: {exc}"}
+                await queue.put(
+                    _sse(
+                        "chat.tool",
+                        {
+                            "tool": "spec_submittal_compliance",
+                            "call_id": "preflight-compliance",
+                            "status": "error" if _failed(res_dict) else "done",
+                            "summary": canonical_json(res_dict)[:300],
+                            "detail": str(
+                                res_dict.get("error")
+                                or res_dict.get("findings")
+                                or res_dict.get("summary")
+                                or ""
+                            )[:800],
+                        },
+                    )
+                )
+                return "spec_submittal_compliance", res_dict
+
+            if prompt_urls:
+                preflight_tasks.append(("read_web_urls", _preflight_urls()))
+            if run_compliance_preflight:
+                preflight_tasks.append(("spec_submittal_compliance", _preflight_compliance()))
+            if preflight_tasks:
+                pf_results = await asyncio.gather(*(coro for _name, coro in preflight_tasks))
+                for name, res_dict in pf_results:
+                    preflight_notes.append(f"[{name}]\n{json.dumps(res_dict, default=str)}")
+
+        messages: list[dict[str, Any]] = [{"role": "system", "content": _SYSTEM_PROMPT}]
+        for turn in history[-8:]:
+            role = str(turn.get("role") or "")
+            content = str(turn.get("content") or "")
+            if role in ("user", "assistant") and content:
+                messages.append({"role": role, "content": content})
+
+        user_parts: list[dict[str, Any]] = []
+        user_header = (
+            f"Requested depth: {profile.name} "
+            f"(max_pages_per_doc={profile.max_pages}, "
+            f"specialist_size={profile.default_size_hint}).\n\n" + prompt.strip()
+        )
+        if attached_meta:
+            user_header += "\n\nAttached documents:\n" + json.dumps(attached_meta, indent=2)
+        if withheld_note:
+            user_header += "\n\n" + withheld_note
+        checklist = _requirement_checklist(
+            {
+                did: coordinator.document_text(did)
+                for did in attached
+                if str(docs_by_id[did].get("doc_type") or "").lower() in _SPEC_DOC_TYPES
+            }
+        )
+        if checklist:
+            user_header += "\n\n" + checklist
+        if preflight_notes:
+            user_header += (
+                "\n\nMandatory pre-flight checks already executed (use these results; "
+                "do not duplicate these exact calls unless re-querying new inputs):\n"
+                + "\n\n".join(preflight_notes)
+            )
+        user_parts.append({"type": "text", "text": user_header})
+
+        # Eagerly attach uploaded/selected image files so Amber sees them on turn 1
+        for did in attached:
+            meta = docs_by_id[did]
+            if str(meta.get("media_type", "")).startswith("image/"):
+                png = coordinator.document_page_png(did, 1)
+                if png:
+                    b64 = base64.b64encode(png).decode("ascii")
+                    user_parts.append(
+                        {
+                            "type": "image_url",
+                            "image_url": {"url": f"data:image/png;base64,{b64}"},
+                        }
+                    )
+                    aid = coordinator.save_artifact(png, media_type="image/png")
+                    if aid:
+                        await queue.put(
+                            _sse(
+                                "chat.artifact",
+                                {
+                                    "artifact_id": aid,
+                                    "url": f"/api/v1/artifacts/{aid}",
+                                    "document_id": did,
+                                    "page": 1,
+                                    "caption": meta.get("title") or did,
+                                },
+                            )
+                        )
+
+        messages.append(
+            {
+                "role": "user",
+                "content": user_parts if len(user_parts) > 1 else user_header,
+            }
+        )
+
+        async def on_delta(chunk: StreamChunk) -> None:
+            ev = "chat.thought" if chunk.kind == "thought" else "chat.delta"
+            await queue.put(_sse(ev, {"delta": chunk.text}))
+
+        status = "incomplete"
+        for _step in range(profile.max_steps):
+            step_label = (
+                f"Step 1 ({profile.name}): Planning checks & inspecting package..."
+                if _step == 0
+                else (
+                    f"Step {_step + 1} ({profile.name}): "
+                    "Reconciling tool outputs & continuing review..."
+                )
+            )
+            await queue.put(_sse("chat.status", {"step": _step + 1, "message": step_label}))
+            res = await llm.chat(
+                RoleAlias.STRONG,
+                messages,
+                tools=_TOOLS,
+                ctx=ctx,
+                purpose="coordinator.chat",
+                on_delta=on_delta,
+            )
+
+            assistant_msg: dict[str, Any] = {"role": "assistant", "content": res.text}
+            if res.tool_calls:
+                assistant_msg["tool_calls"] = [
+                    {
+                        "id": c.id,
+                        "type": "function",
+                        "function": {"name": c.name, "arguments": c.arguments_json},
+                        **({"extra_content": c.extra_content} if c.extra_content else {}),
+                    }
+                    for c in res.tool_calls
+                ]
+            messages.append(assistant_msg)
+            if not res.tool_calls:
+                # In Thorough (large) mode, guarantee an adversarial reviewer pass ran
+                if (
+                    profile.force_reviewer
+                    and not reviewer_called
+                    and (collected_findings or document_ids)
+                ):
+                    await queue.put(
+                        _sse(
+                            "chat.status",
+                            {
+                                "step": _step + 1,
+                                "message": (
+                                    f"[{profile.name}] "
+                                    "Running mandatory adversarial reviewer challenge..."
+                                ),
+                            },
+                        )
+                    )
+                    await queue.put(
+                        _sse(
+                            "chat.tool",
+                            {
+                                "tool": "agent:reviewer_challenger",
+                                "call_id": f"forced-review-{_step}",
+                                "status": "running",
+                                "args": {"role": "reviewer_challenger", "model_role": "reviewer"},
+                            },
+                        )
+                    )
+                    try:
+                        rev_out, _had = await _run_reviewer_subagent(
+                            role="reviewer_challenger",
+                            sub_task=(
+                                f"Adversarially verify and challenge all findings for: {prompt}"
+                            ),
+                            sub_docs=attached,
+                            raw_pages=[],
+                            explicit_prior="",
+                        )
+                    except Exception as exc:
+                        rev_out = {"error": f"{type(exc).__name__}: {exc}"}
+                    reviewer_called = True  # forced once; its failure is reported, not retried
+                    await queue.put(
+                        _sse(
+                            "chat.tool",
+                            {
+                                "tool": "agent:reviewer_challenger",
+                                "call_id": f"forced-review-{_step}",
+                                "status": "error" if rev_out.get("error") else "done",
+                                "summary": canonical_json(rev_out)[:300],
+                                "detail": str(
+                                    rev_out.get("findings") or rev_out.get("error") or ""
+                                )[:800],
+                                **(
+                                    {"model_id": str(rev_out["model_id"])}
+                                    if rev_out.get("model_id")
+                                    else {}
+                                ),
+                                **(
+                                    {"latency_ms": int(rev_out["latency_ms"])}
+                                    if rev_out.get("latency_ms") is not None
+                                    else {}
+                                ),
+                            },
+                        )
+                    )
+                    messages.append(
+                        {
+                            "role": "user",
+                            "content": (
+                                "Mandatory Thorough-mode adversarial reviewer challenge result:\n"
+                                + json.dumps(rev_out, default=str)
+                                + "\n\nReconcile any reviewer challenges or disagreements into "
+                                "your final answer."
+                            ),
+                        }
+                    )
+                    continue
+                status = "ok"
+                break
+
+            names = [
+                f"agent:{(c.arguments or {}).get('role') or 'worker'!s}"
+                if c.name == "spawn_agent"
+                else str(c.name)
+                for c in res.tool_calls
+            ]
+            await queue.put(
+                _sse(
+                    "chat.status",
+                    {
+                        "step": _step + 1,
+                        "message": (
+                            f"Step {_step + 1}: Running {len(names)} "
+                            f"{'checks in parallel' if len(names) > 1 else 'check'} "
+                            f"({', '.join(names[:4])}{'...' if len(names) > 4 else ''})"
+                        ),
+                    },
+                )
+            )
+
+            async def _run_one(
+                call: Any, call_id: str
+            ) -> tuple[Any, dict[str, Any], list[tuple[str, str]], str]:
+                nonlocal reviewer_called
+                args: dict[str, Any] = cast(dict[str, Any], call.arguments or {})
+                call_name = str(call.name)
+                role_name = str(args.get("role") or "worker")
+                tool_label = f"agent:{role_name}" if call_name == "spawn_agent" else call_name
+                await queue.put(
+                    _sse(
+                        "chat.tool",
+                        {
+                            "tool": tool_label,
+                            "call_id": call_id,
+                            "status": "running",
+                            "args": args,
+                        },
+                    )
+                )
+                local_images: list[tuple[str, str]] = []
+                tool_out: dict[str, Any]
+                try:
+                    if call_name == "spawn_agent":
+                        role = str(args.get("role") or "worker")
+                        mrole_str = str(args.get("model_role") or "mid")
+                        if "challenger" in role.lower() or mrole_str == "reviewer":
+                            sub_alias = RoleAlias.REVIEWER
+                        elif mrole_str == "strong":
+                            sub_alias = RoleAlias.STRONG
+                        else:
+                            sub_alias = RoleAlias.MID
+                        raw_sub_docs = cast(list[Any], args.get("document_ids") or [])
+                        sub_docs = [str(d) for d in (raw_sub_docs or attached) if d]
+                        raw_p_list = cast(list[Any], args.get("pages") or [])
+                        raw_pages = [int(p) for p in raw_p_list]
+                        prior = str(args.get("prior_findings") or "").strip()
+                        sub_task = str(args.get("task") or "")
+
+                        if sub_alias == RoleAlias.REVIEWER:
+                            tool_out, had_findings = await _run_reviewer_subagent(
+                                role=role,
+                                sub_task=sub_task,
+                                sub_docs=sub_docs,
+                                raw_pages=raw_pages,
+                                explicit_prior=prior,
+                            )
+                            reviewer_called = reviewer_called or had_findings
+                        else:
+                            sub_parts: list[dict[str, Any]] = [
+                                {
+                                    "type": "text",
+                                    "text": (
+                                        f"Agent role: {role}\nTask: {sub_task}"
+                                        + (
+                                            f"\n\nPrior findings to verify/challenge:\n{prior}"
+                                            if prior
+                                            else ""
+                                        )
+                                    ),
+                                }
+                            ]
+                            page_parts, skipped = _page_parts(sub_docs, raw_pages)
+                            sub_parts.extend(page_parts)
+                            sub_sys = (
+                                "You are a focused procurement verification sub-agent for Kaya. "
+                                "Report only directly observed facts, verbatim stamps/numbers, and "
+                                "gaps. Never approve or reject; state technical findings concisely."
+                            )
+                            sub_msgs: list[dict[str, Any]] = [
+                                {"role": "system", "content": sub_sys},
+                                {
+                                    "role": "user",
+                                    "content": sub_parts
+                                    if len(sub_parts) > 1
+                                    else sub_parts[0]["text"],
+                                },
+                            ]
+                            sub_res = await llm.chat(
+                                sub_alias,
+                                sub_msgs,
+                                ctx=ctx,
+                                purpose=f"chat.subagent.{role}",
+                            )
+                            if sub_res.text:
+                                collected_findings.append(f"[{role}]\n{sub_res.text[:12000]}")
+                            tool_out = {
+                                "agent": role,
+                                "model_id": sub_res.model_id,
+                                "latency_ms": sub_res.latency_ms,
+                                "findings": sub_res.text or "",
+                                **({"not_shown": skipped} if skipped else {}),
+                            }
+                    elif call.name == "list_documents":
+                        tool_out = {
+                            "documents": list(docs_by_id.values()),
+                            **({"withheld": withheld_note} if withheld_note else {}),
+                        }
+                    elif call.name == "inspect_document_page":
+                        did = str(args.get("document_id") or "")
+                        pg = int(args.get("page") or 1)
+                        blocked = _unavailable(did)
+                        png = None if blocked else coordinator.document_page_png(did, pg)
+                        if png is None:
+                            tool_out = {
+                                "error": blocked or f"Document {did!r} page {pg} cannot be rendered"
+                            }
+                        else:
+                            b64 = base64.b64encode(png).decode("ascii")
+                            reason = args.get("reason") or "inspect"
+                            local_images.append(
+                                (f"data:image/png;base64,{b64}", f"Visual p.{pg} {did} ({reason})")
+                            )
+                            aid = coordinator.save_artifact(png, media_type="image/png")
+                            if aid:
+                                await queue.put(
+                                    _sse(
+                                        "chat.artifact",
+                                        {
+                                            "artifact_id": aid,
+                                            "url": f"/api/v1/artifacts/{aid}",
+                                            "document_id": did,
+                                            "page": pg,
+                                            "caption": f"{did} p.{pg}",
+                                        },
+                                    )
+                                )
+                            doc_meta = cast(Mapping[str, Any], docs_by_id.get(did) or {})
+                            total_pages = int(doc_meta.get("pages") or 1)
+                            tool_out = {
+                                "ok": True,
+                                "document_id": did,
+                                "page": pg,
+                                "total_pages": total_pages,
+                                "artifact_id": aid,
+                            }
+                    elif call.name == "crop_evidence_image":
+                        did = str(args.get("document_id") or "")
+                        pg = int(args.get("page") or 1)
+                        query = str(args.get("query") or "").strip()
+                        raw_box1000 = args.get("box_1000")
+                        box_1000: tuple[float, float, float, float] | None = None
+                        if isinstance(raw_box1000, list):
+                            c1000 = cast(list[Any], raw_box1000)
+                            if len(c1000) == 4:
+                                box_1000 = (
+                                    float(c1000[0]),
+                                    float(c1000[1]),
+                                    float(c1000[2]),
+                                    float(c1000[3]),
+                                )
+                        raw_bbox = args.get("bbox")
+                        bbox: tuple[float, float, float, float] | None = None
+                        if isinstance(raw_bbox, list):
+                            coords = cast(list[Any], raw_bbox)
+                            if len(coords) == 4:
+                                bbox = (
+                                    float(coords[0]),
+                                    float(coords[1]),
+                                    float(coords[2]),
+                                    float(coords[3]),
+                                )
+
+                        bbox_source = "full_page"
+                        label = "Whole page, no passage located"
+                        matched_text: str | None = None
+                        error = _unavailable(did)
+                        if not error and query:
+                            hit = coordinator.search_page_bbox(did, query, page_no=pg)
+                            if hit is None:
+                                error = (
+                                    f"{query!r} was not found in the text of {did!r}; no crop was "
+                                    "made. Do not cite it from this document."
+                                )
+                            else:
+                                pg, bbox, matched_text, bbox_source = hit
+                                box_1000 = None
+                                label = ""
+                        elif box_1000 is not None or bbox is not None:
+                            bbox_source = "box_1000" if box_1000 is not None else "bbox"
+                            label = "Unverified region chosen by the model"
+
+                        png = (
+                            None
+                            if error
+                            else coordinator.document_page_png(
+                                did, pg, bbox=bbox, box_1000=box_1000
+                            )
+                        )
+                        if png is None:
+                            tool_out = {"error": error or f"Could not render {did!r} page {pg}"}
+                        else:
+                            aid = coordinator.save_artifact(png, media_type="image/png")
+                            caption = str(args.get("caption") or f"{did} p.{pg}")
+                            if label:
+                                caption = f"{label}: {caption}"
+                            if aid:
+                                await queue.put(
+                                    _sse(
+                                        "chat.artifact",
+                                        {
+                                            "artifact_id": aid,
+                                            "url": f"/api/v1/artifacts/{aid}",
+                                            "document_id": did,
+                                            "page": pg,
+                                            "caption": caption,
+                                        },
+                                    )
+                                )
+                            tool_out = {
+                                "ok": True,
+                                "artifact_id": aid,
+                                "document_id": did,
+                                "page": pg,
+                                "caption": caption,
+                                "bbox_source": bbox_source,
+                                **({"matched_text": matched_text} if matched_text else {}),
+                            }
+                    elif call.name == "search_web":
+                        q = str(args.get("query") or "")
+                        limit = int(args.get("max_results") or 5)
+                        out: WebSearchOutcome = await llm.search_web(
+                            RoleAlias.MID, q, ctx=ctx, max_results=limit
+                        )
+                        allowed_urls.update(s.url.rstrip("/") for s in out.sources)
+                        if out.summary:
+                            collected_findings.append(f"[search_web:{q}]\n{out.summary[:12000]}")
+                        tool_out = {
+                            "query": out.query,
+                            "summary": out.summary,
+                            "queries": list(out.queries),
+                            "sources": [{"title": s.title, "url": s.url} for s in out.sources],
+                            "quota_exceeded": out.quota_exceeded,
+                            "error": out.error,
+                        }
+                    elif call.name == "read_web_urls":
+                        raw_urls = cast(list[Any], args.get("urls") or [])
+                        urls = [str(u) for u in raw_urls if u]
+                        refused = [u for u in urls if u.rstrip("/") not in allowed_urls]
+                        urls = [u for u in urls if u not in refused]
+                        question = str(args.get("question") or "Summarize specifications.")
+                        refusal = (
+                            "Refused (not in the prompt, the user's history or this turn's search "
+                            "results): " + ", ".join(refused)
+                            if refused
+                            else ""
+                        )
+                        if not urls:
+                            tool_out = {"error": refusal or "No URL given"}
+                        else:
+                            out = await llm.read_urls(RoleAlias.MID, urls, question, ctx=ctx)
+                            if out.summary:
+                                collected_findings.append(f"[read_web_urls]\n{out.summary[:12000]}")
+                            tool_out = {
+                                "summary": out.summary,
+                                "sources": [
+                                    {"title": s.title, "url": s.url, "status": s.snippet}
+                                    for s in out.sources
+                                ],
+                                "quota_exceeded": out.quota_exceeded,
+                                "error": out.error,
+                                **({"refused": refusal} if refusal else {}),
+                            }
+                    elif call.name == "run_specialist":
+                        target = str(args.get("target") or "")
+                        raw_sd = cast(list[Any], args.get("document_ids") or attached)
+                        spec_docs = [str(d) for d in raw_sd]
+                        tool_out = await _execute_specialist(target, spec_docs, args, str(call.id))
+                        if target == "reviewer_challenger" and not _failed(tool_out):
+                            reviewer_called = True
+                    else:
+                        tool_out = {"error": f"Unknown tool {call.name!r}"}
+                except Exception as exc:
+                    tool_out = {"error": f"{type(exc).__name__}: {exc}"}
+
+                tool_payload: dict[str, Any] = {
+                    "tool": tool_label,
+                    "call_id": call_id,
+                    "status": "error" if _failed(tool_out) else "done",
+                    "summary": canonical_json(tool_out)[:300],
+                }
+                detail = (
+                    tool_out.get("error")
+                    or tool_out.get("note")
+                    or tool_out.get("findings")
+                    or tool_out.get("summary")
+                )
+                if detail:
+                    tool_payload["detail"] = str(detail)[:800]
+                if tool_out.get("model_id"):
+                    tool_payload["model_id"] = str(tool_out["model_id"])
+                if tool_out.get("latency_ms") is not None:
+                    tool_payload["latency_ms"] = int(tool_out["latency_ms"])
+                if tool_out.get("artifact_id"):
+                    tool_payload["artifact_id"] = str(tool_out["artifact_id"])
+                await queue.put(_sse("chat.tool", tool_payload))
+                return call, tool_out, local_images, tool_label
+
+            results = await asyncio.gather(
+                *[_run_one(c, f"s{_step}-{i}-{c.id}") for i, c in enumerate(res.tool_calls)]
+            )
+            queued_images: list[tuple[str, str]] = []
+            for call, tool_out, local_imgs, _lbl in results:
+                queued_images.extend(local_imgs)
+                messages.append(
+                    {
+                        "role": "tool",
+                        "tool_call_id": call.id,
+                        "content": json.dumps(tool_out, default=str),
+                    }
+                )
+            if queued_images:
+                img_parts: list[dict[str, Any]] = []
+                for data_url, caption in queued_images:
+                    img_parts.append({"type": "text", "text": caption})
+                    img_parts.append({"type": "image_url", "image_url": {"url": data_url}})
+                messages.append({"role": "user", "content": img_parts})
+
+        await queue.put(
+            _sse("chat.done", {"status": status, "run_ids": run_ids, "result_ids": result_ids})
+        )
+
+    async def driver() -> None:
+        try:
+            await turn()
+        except Exception as exc:
+            await queue.put(_sse("chat.error", {"message": f"{type(exc).__name__}: {exc}"}))
+            await queue.put(_sse("chat.done", {"status": "error"}))
+        finally:
+            await queue.put(None)
+
+    task = asyncio.create_task(driver())
+    try:
+        while True:
+            item = await queue.get()
+            if item is None:
+                break
+            yield item
+    finally:
+        if not task.done():
+            task.cancel()
+        _ = cast(Any, task)

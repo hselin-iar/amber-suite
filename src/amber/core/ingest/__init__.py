@@ -19,8 +19,17 @@ from amber.core.ingest.models import (
     Token,
 )
 from amber.core.ingest.pages import document_tables, is_money, parse_page, scan_issues
-from amber.core.ingest.register import DocumentEncrypted, Provenance, register_document
-from amber.core.ingest.render import render_page
+from amber.core.ingest.register import (
+    DocumentEncrypted,
+    DocumentUnreadable,
+    Provenance,
+    classify_uploaded_document,
+    image_media_type,
+    is_image,
+    is_pdf,
+    register_document,
+)
+from amber.core.ingest.render import crop_region, render_page
 from amber.core.ingest.repo import DocumentRepoPort, InMemoryDocumentRepo, OriginalStore
 from amber.core.ingest.router import choose, garbled_ratio
 from amber.core.ingest.stitch import stitch_tables
@@ -41,6 +50,7 @@ __all__ = [
     "DocumentEncrypted",
     "DocumentRecord",
     "DocumentRepoPort",
+    "DocumentUnreadable",
     "InMemoryDocumentRepo",
     "IngestConfig",
     "IngestConfigError",
@@ -57,9 +67,14 @@ __all__ = [
     "VlmWord",
     "WebRecordError",
     "choose",
+    "classify_uploaded_document",
+    "crop_region",
     "document_tables",
     "garbled_ratio",
+    "image_media_type",
+    "is_image",
     "is_money",
+    "is_pdf",
     "load_ingest_config",
     "load_ingest_values",
     "parse_page",

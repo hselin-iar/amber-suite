@@ -1,11 +1,12 @@
 "use client";
 /**
  * The request box (AI Elements PromptInput). Attachments are references to documents the API
- * already holds, picked from a menu; nothing is uploaded and dropped files are ignored. Under the
+ * holds, picked from a menu; picked, dropped and pasted files are uploaded first. Under the
  * box, the route the console's stand-in router picked is shown and can be changed before sending.
  * Display and local UI state only; the page owns routing, the request and the call.
  */
-import { FileText, Paperclip } from "lucide-react";
+import { FileText, ImageIcon, Paperclip, Upload } from "lucide-react";
+import { useRef } from "react";
 import { Attachment, AttachmentInfo, AttachmentPreview, AttachmentRemove, Attachments } from "@/components/ai-elements/attachments";
 import {
   PromptInput,
@@ -58,6 +59,10 @@ export interface ComposerProps {
   /** what blocks sending, said in words; null when it can be sent */
   blocked: string | null;
   compact?: boolean;
+  /** When present, allows uploading PDF or image files (`PNG`, `JPEG`, `WEBP`). */
+  onUploadFiles?: (files: FileList | File[]) => void;
+  uploading?: boolean;
+  liveChat?: boolean;
 }
 
 export function routeTitle(r: ServedRoute): string {
@@ -67,32 +72,50 @@ export function routeTitle(r: ServedRoute): string {
 const AUTO = "__auto";
 
 export function Composer(p: ComposerProps) {
-  const docTitle = (id: string) => p.documents?.find((d) => d.document_id === id)?.title ?? id;
+  const fileRef = useRef<HTMLInputElement>(null);
+  const docTitle = (id: string) => {
+    const doc = p.documents?.find((d) => d.document_id === id);
+    if (!doc) return id;
+    return doc.doc_type ? `${doc.title} [${doc.doc_type}]` : doc.title;
+  };
+  const docMedia = (id: string) => p.documents?.find((d) => d.document_id === id)?.media_type ?? "application/pdf";
   return (
     <div className="flex flex-col gap-2">
       <PromptInput
-        noFiles
+        noFiles={!p.onUploadFiles}
+        accept={p.onUploadFiles ? "application/pdf,image/png,image/jpeg,image/webp,image/gif" : undefined}
         aria-label="Ask Amber"
-        className="rounded-lg bg-card [&_[data-slot=input-group]]:bg-card"
+        className="rounded-2xl border-border/80 bg-card/95 p-1.5 shadow-xl shadow-black/20 [&_[data-slot=input-group]]:border-0 [&_[data-slot=input-group]]:bg-transparent [&_[data-slot=input-group]]:shadow-none"
+        onFiles={p.onUploadFiles}
         onSubmit={() => {
-          if (!p.blocked && !p.sending) p.onSend();
+          if (!p.blocked && !p.sending && !p.uploading) p.onSend();
         }}
       >
         {p.attached.length > 0 && (
           <PromptInputHeader className="px-2 pt-2">
             <Attachments variant="inline" aria-label="Attached documents" role="list">
-              {p.attached.map((id) => (
-                <Attachment
-                  key={id}
-                  role="listitem"
-                  data={{ id, type: "source-document", sourceId: id, mediaType: "application/pdf", title: docTitle(id) }}
-                  onRemove={() => p.onToggleDocument(id)}
-                >
-                  <AttachmentPreview fallbackIcon={<FileText className="size-3 text-muted-foreground" aria-hidden="true" />} />
-                  <AttachmentInfo className="max-w-56" />
-                  <AttachmentRemove label={`Detach ${id}`} className="opacity-100" />
-                </Attachment>
-              ))}
+              {p.attached.map((id) => {
+                const mt = docMedia(id);
+                const isImg = mt.startsWith("image/");
+                return (
+                  <Attachment
+                    key={id}
+                    role="listitem"
+                    data={{ id, type: "source-document", sourceId: id, mediaType: mt, title: docTitle(id) }}
+                    onRemove={() => p.onToggleDocument(id)}
+                  >
+                    <AttachmentPreview
+                      fallbackIcon={
+                        isImg
+                          ? <ImageIcon className="size-3 text-muted-foreground" aria-hidden="true" />
+                          : <FileText className="size-3 text-muted-foreground" aria-hidden="true" />
+                      }
+                    />
+                    <AttachmentInfo className="max-w-56" />
+                    <AttachmentRemove label={`Detach ${id}`} className="opacity-100" />
+                  </Attachment>
+                );
+              })}
             </Attachments>
           </PromptInputHeader>
         )}
@@ -100,23 +123,27 @@ export function Composer(p: ComposerProps) {
           <PromptInputTextarea
             id="ask-input"
             aria-label="Ask the specialists"
-            className={p.compact ? "min-h-12" : "min-h-20"}
+            className={p.compact ? "min-h-14 px-3 py-2.5 text-[15px] leading-relaxed" : "min-h-28 px-3.5 py-3 text-[15px] leading-relaxed"}
             value={p.value}
             onChange={(e) => p.onChange(e.target.value)}
-            placeholder="Ask about this package, for example: level the bids and flag anything that needs me"
+            placeholder={
+              p.liveChat
+                ? "Describe the engineering or procurement check, attach specs or nameplate photos…"
+                : "Ask about this package, for example: level the bids and flag anything that needs me"
+            }
           />
         </PromptInputBody>
-        <PromptInputFooter>
-          <PromptInputTools className="min-w-0 flex-wrap">
+        <PromptInputFooter className="px-2 pb-1.5 pt-1">
+          <PromptInputTools className="min-w-0 flex-wrap gap-1.5">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <PromptInputButton disabled={!p.documents} title={p.documentsNote ?? undefined}>
-                  <Paperclip className="size-4" aria-hidden="true" /> <span className="max-sm:sr-only">Attach from this package</span>
+                <PromptInputButton disabled={!p.documents} title={p.documentsNote ?? undefined} className="rounded-xl">
+                  <Paperclip className="size-4" aria-hidden="true" /> <span className="max-sm:sr-only">{p.liveChat ? "Package files" : "Attach from this package"}</span>
                 </PromptInputButton>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="w-80" aria-label="Documents in this package">
+              <DropdownMenuContent align="start" className="w-80 rounded-xl" aria-label="Documents in this package">
                 <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
-                  Documents this package already holds. There is no upload; a request can only point at these.
+                  {p.liveChat ? "Select pre-loaded package files to include." : "Documents this package already holds. There is no upload; a request can only point at these."}
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 {(p.documents ?? []).map((d) => (
@@ -129,21 +156,53 @@ export function Composer(p: ComposerProps) {
                     <span className="flex min-w-0 flex-col">
                       <span className="truncate">{d.title}</span>
                       <span className="text-xs text-muted-foreground">
-                        <span className="font-mono">{d.document_id}</span> · {d.source}{d.original ? " · page images available" : ""}
+                        <span className="font-mono">{d.document_id}</span>
+                        {d.doc_type ? ` · ${d.doc_type}` : ""} · {d.source}{d.original ? " · page images available" : ""}
                       </span>
                     </span>
                   </DropdownMenuCheckboxItem>
                 ))}
               </DropdownMenuContent>
             </DropdownMenu>
+            {p.onUploadFiles && (
+              <>
+                <input
+                  ref={fileRef}
+                  type="file"
+                  multiple
+                  accept="application/pdf,image/png,image/jpeg,image/webp,image/gif"
+                  className="hidden"
+                  aria-label="Upload file input"
+                  onChange={(e) => {
+                    if (e.target.files?.length) p.onUploadFiles?.(e.target.files);
+                    e.target.value = "";
+                  }}
+                />
+                <PromptInputButton
+                  disabled={p.uploading}
+                  onClick={() => fileRef.current?.click()}
+                  title="Upload a PDF, drawing, or nameplate image"
+                  className="rounded-xl"
+                >
+                  <Upload className="size-4" aria-hidden="true" />
+                  <span className="max-sm:sr-only">{p.uploading ? "Uploading…" : "Upload PDF / photo"}</span>
+                </PromptInputButton>
+              </>
+            )}
             {p.routes && p.routes.length > 0 && (
               <>
                 <PromptInputSelect value={p.overridden && p.route ? p.route.path : AUTO} onValueChange={(v) => p.onRoute(v === AUTO ? null : v)}>
-                  <PromptInputSelectTrigger id="ask-route" aria-label="Route" size="sm" className="max-w-72">
+                  <PromptInputSelectTrigger id="ask-route" aria-label="Route" size="sm" className="max-w-72 rounded-xl">
                     <PromptInputSelectValue />
                   </PromptInputSelectTrigger>
                   <PromptInputSelectContent>
-                    <PromptInputSelectItem value={AUTO}>{p.outcome?.ok ? `Auto: ${routeTitle(p.outcome.choice.route)}` : "Auto"}</PromptInputSelectItem>
+                    <PromptInputSelectItem value={AUTO}>
+                      {p.liveChat
+                        ? "Full orchestrator (default)"
+                        : p.outcome?.ok
+                          ? `Auto: ${routeTitle(p.outcome.choice.route)}`
+                          : "Auto"}
+                    </PromptInputSelectItem>
                     {p.routes.map((r) => (
                       <PromptInputSelectItem key={r.path} value={r.path}>{routeTitle(r)}</PromptInputSelectItem>
                     ))}
@@ -164,28 +223,36 @@ export function Composer(p: ComposerProps) {
           </PromptInputTools>
           <PromptInputSubmit
             aria-label="Send"
-            disabled={Boolean(p.blocked) || p.sending}
+            disabled={Boolean(p.blocked) || p.sending || p.uploading}
             status={p.sending ? "submitted" : undefined}
           />
         </PromptInputFooter>
       </PromptInput>
 
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-1 text-xs text-muted-foreground" aria-live="polite">
-        {p.route ? (
-          <span className="route-pill inline-flex items-center gap-1.5 text-foreground" data-kind={p.route.kind}>
-            <span
-              aria-hidden="true"
-              className="size-2 rounded-full"
-              style={{ background: p.route.specialist ? `var(--paint-${specialistPaint(p.route.specialist)})` : "var(--primary)" }}
-            />
-            {routeTitle(p.route)}
+      {p.liveChat ? (
+        p.blocked && p.value.trim() ? (
+          <div className="px-2 text-xs text-warn" aria-live="polite">{p.blocked}</div>
+        ) : null
+      ) : (
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-1 text-xs text-muted-foreground" aria-live="polite">
+          {p.route ? (
+            <span className="route-pill inline-flex items-center gap-1.5 text-foreground" data-kind={p.route.kind}>
+              <span
+                aria-hidden="true"
+                className="size-2 rounded-full"
+                style={{ background: p.route.specialist ? `var(--paint-${specialistPaint(p.route.specialist)})` : "var(--primary)" }}
+              />
+              {routeTitle(p.route)}
+            </span>
+          ) : (
+            <span>{p.routesNote ?? (p.value.trim() ? "No route picked" : "Amber picks the specialists when you type")}</span>
+          )}
+          {p.blocked && p.value.trim() ? <strong className="font-medium text-warn">{p.blocked}</strong> : null}
+          <span className="basis-full text-muted-foreground/80">
+            Routing is a keyword match, not a model. Your words travel only as the request&apos;s label.
           </span>
-        ) : (
-          <span>{p.routesNote ?? (p.value.trim() ? "No route picked" : "Amber picks the specialists when you type")}</span>
-        )}
-        {p.blocked && p.value.trim() ? <strong className="font-medium text-warn">{p.blocked}</strong> : null}
-        <span className="basis-full text-muted-foreground/80">Routing is a keyword match, not a model. Your words travel only as the request&apos;s label.</span>
-      </div>
+        </div>
+      )}
     </div>
   );
 }

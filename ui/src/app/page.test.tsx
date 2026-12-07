@@ -1,0 +1,55 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { streamChat, type ChatStreamHandlers } from "@/lib/api";
+import { useThreads } from "@/lib/threads";
+import AskPage from "./page";
+
+const nav = vi.hoisted(() => ({ t: null as string | null }));
+vi.mock("next/navigation", () => ({
+  useSearchParams: () => ({ get: (k: string) => (k === "t" ? nav.t : null) }),
+  useRouter: () => ({ push: (url: string) => { nav.t = url.split("t=")[1] ?? null; } }),
+}));
+vi.mock("@tanstack/react-query", async (original) => ({
+  ...(await original<typeof import("@tanstack/react-query")>()),
+  useQueryClient: () => ({ invalidateQueries: vi.fn() }),
+}));
+vi.mock("@/lib/api", async (original) => ({
+  ...(await original<typeof import("@/lib/api")>()),
+  getJson: vi.fn().mockResolvedValue({ runs: [] }),
+  streamChat: vi.fn(),
+  uploadDocument: vi.fn(async (f: File) => {
+    if (f.name === "bad.pdf") throw new Error("Internal Server Error");
+    return { document_id: "DOC-GOOD", title: f.name, pages: 1, source: "upload", original: true };
+  }),
+  useServedRoutes: () => ({ data: { routes: [{ kind: "suite", path: "/suite/assess_package", specialist: null, name: "suite.assess_package", summary: null }] } }),
+  useDocuments: () => ({ data: { documents: [] } }),
+  useProfile: () => ({ data: { id: "cloud" } }),
+  useRunIndex: () => ({}),
+  useRunIndexWatch: () => ({}),
+  useServerRunStates: () => [],
+}));
+
+describe("Ask page", () => {
+  beforeEach(() => {
+    nav.t = null;
+    useThreads.setState({ threads: [] });
+  });
+
+  it("marks a stream that ends without chat.done as failed and keeps the partial text", async () => {
+    vi.mocked(streamChat).mockImplementation(async (_req, h: ChatStreamHandlers) => h.onDelta?.("half an ans"));
+    render(<AskPage />);
+    await userEvent.type(screen.getByRole("textbox", { name: "Ask the specialists" }), "check this{Enter}");
+    await waitFor(() => expect(useThreads.getState().threads[0]?.state).toBe("failed"));
+    expect(useThreads.getState().threads[0]?.replyText).toBe("half an ans");
+  });
+
+  it("reports a failed file by name and still uploads the others", async () => {
+    render(<AskPage />);
+    await userEvent.upload(screen.getByLabelText("Upload file input"), [
+      new File(["x"], "bad.pdf", { type: "application/pdf" }),
+      new File(["x"], "good.pdf", { type: "application/pdf" }),
+    ]);
+    expect(await screen.findByText(/bad\.pdf: Internal Server Error/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Detach DOC-GOOD" })).toBeInTheDocument();
+  });
+});

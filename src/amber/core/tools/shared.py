@@ -8,6 +8,7 @@ writes. Targets are IDs; `cite` is the pass-1 evidence call.
 
 from __future__ import annotations
 
+import base64
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
@@ -20,9 +21,17 @@ from amber.core.contract.registries import DataClass, EvidenceSide
 from amber.core.domain.units import convert
 from amber.core.ingest.config import load_ingest_config
 from amber.core.ingest.ocr import ocr_page as _ocr_page
+from amber.core.ingest.render import render_page
 from amber.core.ingest.vlm import VlmCaller
 from amber.core.ingest.vlm import vlm_page as _vlm_page
-from amber.core.tools.base import Tool, ToolSet, record_evidence, run_evidence
+from amber.core.tools.base import (
+    Tool,
+    ToolSet,
+    attach_tool_image,
+    has_tool_image_buffer,
+    record_evidence,
+    run_evidence,
+)
 from amber.core.verifier.registry import CALCS, CalcRegistry
 
 if TYPE_CHECKING:
@@ -179,9 +188,24 @@ class VlmPageResult(PageText):
     reason: str | None = None
 
 
+def _has_live_vision(ctx: RunContext) -> bool:
+    llm: Any = getattr(ctx, "llm", None)
+    if llm is None or not hasattr(llm, "runtime") or not hasattr(llm, "_models"):
+        return False
+    try:
+        rt = llm.runtime("vlm")
+        caps = llm._models.capabilities.get(rt.provider)  # pyright: ignore[reportPrivateUsage]
+        return bool(caps and caps.vision)
+    except Exception:
+        return False
+
+
 class VlmPageTool(Tool[DocumentPageArgs, VlmPageResult]):
     name = "vlm_page"
-    description = "Read one page with the vision model (scanned or drawing pages; when enabled)."
+    description = (
+        "Inspect one page or image document visually (returns extracted text and attaches "
+        "the page PNG into the vision model's context)."
+    )
     args_model = DocumentPageArgs
     result_model = VlmPageResult
 
@@ -193,8 +217,31 @@ class VlmPageTool(Tool[DocumentPageArgs, VlmPageResult]):
         self.check_document(ctx, args.document_id)
         page = ctx.docs.page(args.document_id, args.page)
         if page.route == "vlm":
+            try:
+                path = ctx.docs.open_original(args.document_id)
+                png = render_page(path, args.page, load_ingest_config().ui_dpi)
+                b64 = base64.b64encode(png).decode("ascii")
+                attach_tool_image(
+                    f"data:image/png;base64,{b64}",
+                    f"Visual page image for {args.document_id} page {args.page}.",
+                )
+            except Exception:
+                pass
             return VlmPageResult(**_page_text(page).model_dump(), available=True)
         if self._caller is None:
+            if has_tool_image_buffer() and _has_live_vision(ctx):
+                try:
+                    path = ctx.docs.open_original(args.document_id)
+                except (FileNotFoundError, KeyError, NotImplementedError):
+                    path = None
+                if path is not None:
+                    png = render_page(path, args.page, load_ingest_config().ui_dpi)
+                    b64 = base64.b64encode(png).decode("ascii")
+                    attach_tool_image(
+                        f"data:image/png;base64,{b64}",
+                        f"Visual page image for {args.document_id} page {args.page}.",
+                    )
+                    return VlmPageResult(**_page_text(page).model_dump(), available=True)
             return VlmPageResult(
                 **_page_text(page).model_dump(),
                 available=False,
@@ -210,6 +257,12 @@ class VlmPageTool(Tool[DocumentPageArgs, VlmPageResult]):
             height=page.height,
             rotation=page.rotation,
             dpi=self._dpi if self._dpi is not None else load_ingest_config().ocr_dpi,
+        )
+        png = render_page(path, args.page, load_ingest_config().ui_dpi)
+        b64 = base64.b64encode(png).decode("ascii")
+        attach_tool_image(
+            f"data:image/png;base64,{b64}",
+            f"Visual page image for {args.document_id} page {args.page}.",
         )
         return VlmPageResult(**_page_text(forced).model_dump(), available=True)
 
@@ -438,12 +491,26 @@ class CiteTool(Tool[CiteArgs, Evidence]):
     async def run(self, args: CiteArgs, ctx: RunContext) -> Evidence:
         self.check_document(ctx, args.document_id)
         doc_type = ctx.docs.document(args.document_id).doc_type
-        side = EvidenceSide.REQUIREMENT.value if doc_type in ("spec", "rfq") else None
+        if doc_type in ("spec", "rfq", "requirement"):
+            side: str | None = EvidenceSide.REQUIREMENT.value
+        elif doc_type in (
+            "submittal",
+            "vendor_sheet",
+            "datasheet",
+            "nameplate",
+            "certificate",
+            "claim",
+        ):
+            side = EvidenceSide.CLAIM.value
+        else:
+            side = None
+        # `side` is optional on the document reader: pass it only when the document type decides it.
+        side_arg: dict[str, Any] = {} if side is None else {"side": side}
         evidence = ctx.docs.cite(
             args.document_id,
             args.locator,
             args.quote,
-            side=side,
+            **side_arg,
             claim_supported=args.claim_supported,
         )
         record_evidence(evidence)

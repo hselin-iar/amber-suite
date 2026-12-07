@@ -36,7 +36,7 @@ import json
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
-from typing import TYPE_CHECKING, Any, Literal, Protocol
+from typing import TYPE_CHECKING, Any, Literal, Protocol, cast
 
 from pydantic import BaseModel
 
@@ -65,7 +65,13 @@ from amber.core.contract.ids import canonical_json, digest26
 from amber.core.contract.registries import OpenItemReason, RoleAlias
 from amber.core.evidence.errors import EvidenceError, OriginalCorrupted, ScopeViolation
 from amber.core.llm.local_safe import to_local_safe
-from amber.core.tools.base import BudgetExhausted, ToolArgsInvalid, ToolSet, evidence_ledger
+from amber.core.tools.base import (
+    BudgetExhausted,
+    ToolArgsInvalid,
+    ToolSet,
+    evidence_ledger,
+    tool_image_buffer,
+)
 from amber.core.verifier.v5 import check_judgment
 
 if TYPE_CHECKING:
@@ -93,6 +99,7 @@ CLAIMS = "claims"
 """`UnitState.observations` key of the verified pass-2 claims (list[AgentClaim])."""
 
 TOOL_TARGET_CHECK = "AGENT_TOOL_TARGET"
+TOOL_REPEAT_CHECK = "AGENT_TOOL_REPEAT"
 CLAIM_CHECK = "AGENT_CLAIM"
 V5_CHECK = "V5"
 
@@ -262,7 +269,13 @@ class _Cursor:
     messages: list[dict[str, Any]] = field(default_factory=lambda: [])
     pending: list[dict[str, Any]] = field(default_factory=lambda: [])
     """Tool calls of the last assistant turn not yet run: {id, name, arguments_json, arguments}."""
+    pending_images: list[tuple[str, str]] = field(default_factory=lambda: [])
+    """Ephemeral `(data_url, caption)` images queued by visual tools during the current turn."""
     known_ids: set[str] = field(default_factory=lambda: set[str]())
+    failed_calls: set[str] = field(default_factory=lambda: set[str]())
+    """Signatures of failed tool calls; the same call again is refused."""
+    turn_progress: bool = True
+    """False while every tool call of the current turn has been a refused repeat."""
     claim_messages: list[dict[str, Any]] = field(default_factory=lambda: [])
     to_verify: list[AgentClaim] = field(default_factory=lambda: [])
     verified: list[AgentClaim] = field(default_factory=lambda: [])
@@ -321,6 +334,7 @@ class AgentLoop:
         key = _step_key(ctx, state, "agent.checkpoint")
         control = run_control(ctx.run_id)
         cur = self._restore(key, ctx, state) or self._start(ctx, state, spec, toolset, steps)
+        tool_image_buffer(cur.pending_images)
         unit = _Unit(self, ctx, state, spec, toolset, steps, package, cur, key, control)
         try:
             await unit.drive()
@@ -508,6 +522,15 @@ class _Unit:
             content = await self._step(name, lambda: self._tool(call))
             cur.pending.pop(0)
             cur.messages.append({"role": "tool", "tool_call_id": call["id"], "content": content})
+            if not cur.pending and cur.pending_images:
+                parts: list[dict[str, Any]] = []
+                for data_url, caption in cur.pending_images:
+                    parts.append({"type": "text", "text": caption})
+                    parts.append({"type": "image_url", "image_url": {"url": data_url}})
+                cur.messages.append({"role": "user", "content": parts})
+                cur.pending_images.clear()
+            if not cur.pending and not cur.turn_progress:
+                cur.stage = "pass2"  # a turn of nothing but repeats: the model is stuck
             return
         self._guard("pass1")
         cur.turn += 1
@@ -533,6 +556,7 @@ class _Unit:
                 for c in result.tool_calls
             ]
             cur.pending = [c.model_dump() for c in result.tool_calls]
+            cur.turn_progress = False
         cur.messages.append(message)
         if not result.tool_calls:
             cur.stage = "pass2"
@@ -562,7 +586,19 @@ class _Unit:
             return _tool_error(f"no tool named {name!r} in this run")
         if not isinstance(args, dict):
             return _tool_error("arguments are not a JSON object")
-        rejected = self._reject_targets(name, args)  # pyright: ignore[reportUnknownArgumentType]
+        typed_args = cast(Mapping[str, Any], args)
+        failed = self.cur.failed_calls
+        sig = f"{name}:{canonical_json(typed_args)}"
+        doc_key = str(typed_args.get("document_id") or "")
+        if sig in failed or (name == "cite" and f"vlm_empty:{doc_key}" in failed):
+            self.ctx.budget.charge(tools=1)
+            refused = f"{name} already failed with these parameters or on a tokenless VLM image"
+            self.state.checks_run.append(
+                CheckRun(check_id=TOOL_REPEAT_CHECK, result="fail", location=name, message=refused)
+            )
+            return _tool_error(f"{refused}; not run again.")
+        self.cur.turn_progress = True
+        rejected = self._reject_targets(name, typed_args)
         if rejected is not None:
             self.ctx.budget.charge(tools=1)  # a refused call still costs a turn's tool call
             self.state.checks_run.append(
@@ -570,12 +606,31 @@ class _Unit:
             )
             return _tool_error(rejected)
         try:
-            result = await self.toolset.call(name, args, self.ctx)  # pyright: ignore[reportUnknownArgumentType]
+            result = await self.toolset.call(name, typed_args, self.ctx)
         except BudgetExhausted:
             raise _Exhausted("pass1") from None
         except (ScopeViolation, OriginalCorrupted):
             raise
         except (ToolArgsInvalid, LookupError, ValueError, EvidenceError) as exc:
+            failed.add(sig)
+            if name == "cite" and doc_key:
+                try:
+                    loc = typed_args.get("locator")
+                    pg = (
+                        int(cast(Mapping[str, Any], loc).get("page") or 1)
+                        if isinstance(loc, Mapping)
+                        else 1
+                    )
+                    page_data = self.ctx.docs.page(doc_key, pg)
+                    if page_data.route == "vlm" and not page_data.tokens:
+                        failed.add(f"vlm_empty:{doc_key}")
+                        return _tool_error(
+                            f"{type(exc).__name__}: image/VLM document {doc_key!r} has no text "
+                            "tokens, so cite() cannot resolve locators on it. Do not call cite() "
+                            "on it again; reply without tool_calls to proceed."
+                        )
+                except Exception:
+                    pass
             return _tool_error(f"{type(exc).__name__}: {exc}"[:500])
         dumped = result.model_dump(mode="json")
         self.cur.known_ids.update(_harvest_ids(dumped))

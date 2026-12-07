@@ -19,7 +19,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any, Literal, Protocol
+from typing import Any, Literal, Protocol, cast
 
 from amber.core.agent.budget import BudgetHandle, budget_for
 from amber.core.agent.loop import pause_run as pause_agent_units
@@ -76,7 +76,7 @@ from amber.core.specialist import (
     RunContext,
     ToolEntry,
 )
-from amber.core.wiring import RunEvents
+from amber.core.wiring import RunEvents, UploadRejected
 
 __all__ = [
     "Coordinator",
@@ -88,6 +88,7 @@ __all__ = [
     "SwitchOutcome",
     "ToolRef",
     "UnknownTarget",
+    "UploadRejected",
 ]
 
 
@@ -191,6 +192,8 @@ class Coordinator:
         self._control_lock = asyncio.Lock()
         self._control_in_flight: str | None = None
         self._control_wait_s = control_wait_s
+        self._presets: dict[str, dict[str, Any]] = {}
+        self._bg_tasks: set[asyncio.Task[Any]] = set()
 
     # --- registry views (servers generate routes and MCP tools from these) --------------------
 
@@ -223,8 +226,8 @@ class Coordinator:
         raise UnknownTarget(f"{specialist} has no tool {tool!r}")
 
     def result(self, result_id: str, access: Access | None = None) -> Envelope | None:
-        """A stored package. With `access`, a result produced under `price_view` is refused to a
-        reader without it (`ResultAccessDenied`)."""
+        """A stored package (or live node envelope). With `access`, a result produced under
+        `price_view` is refused to a reader without it (`ResultAccessDenied`)."""
         env = self._results.get(result_id)
         produced = self._result_access.get(result_id)
         if (
@@ -235,7 +238,243 @@ class Coordinator:
             and not access.price_view
         ):
             raise ResultAccessDenied(f"result {result_id} was produced with price_view")
-        return env
+        if env is not None:
+            return env
+        for live in self._runs.values():
+            for node_env in live.envelopes.values():
+                if node_env.result_id == result_id:
+                    if access is not None and live.access.price_view and not access.price_view:
+                        raise ResultAccessDenied(f"result {result_id} was produced with price_view")
+                    return node_env
+        loader = getattr(self.wiring, "load_result", None)
+        if callable(loader):
+            loaded = loader(result_id, access)
+            if isinstance(loaded, Envelope):
+                return loaded
+        return None
+
+    def register_preset(self, case_id: str, *, path: str, body: Mapping[str, Any]) -> None:
+        """Register a named preset request template for chat/tool dispatch."""
+        self._presets[case_id] = {"path": path, "body": dict(body)}
+
+    def preset_for_docs(self, document_ids: Sequence[str], path: str) -> dict[str, Any] | None:
+        """The preset for `path` whose documents include every one of `document_ids`."""
+        doc_set = set(document_ids)
+        for entry in self._presets.values():
+            body = cast(dict[str, Any], entry["body"])
+            preset_docs = set(body.get("document_ids") or ())
+            if entry["path"] == path and doc_set and doc_set <= preset_docs:
+                return body
+        return None
+
+    def list_runs(self) -> list[str]:
+        seen: list[str] = list(self._runs.keys())
+        mem = getattr(self.log, "events", None)
+        if isinstance(mem, Mapping):
+            for rid in cast(Mapping[str, Any], mem):
+                if str(rid) not in seen:
+                    seen.append(str(rid))
+        store_lister = getattr(self.wiring, "list_run_ids", None)
+        if callable(store_lister):
+            for rid in cast(Sequence[str], store_lister()):
+                if rid not in seen and not rid.startswith("CHAT-"):
+                    seen.append(rid)
+        return seen
+
+    def llm_gateway(self) -> Any:
+        return getattr(self.wiring, "llm", None)
+
+    def list_documents(self) -> list[dict[str, Any]]:
+        fn = getattr(self.wiring, "list_documents", None)
+        return list(cast(Sequence[dict[str, Any]], fn())) if callable(fn) else []
+
+    async def upload_document(
+        self,
+        *,
+        data: bytes,
+        doc_type: str = "auto",
+        filename: str | None = None,
+        project_id: str = "PRJ-DEMO",
+        document_id: str | None = None,
+    ) -> dict[str, Any]:
+        fn = getattr(self.wiring, "register_upload", None)
+        if not callable(fn):
+            raise RuntimeError("upload_document requires ProductionRunWiring")
+        rec = await cast(Any, fn)(
+            data=data,
+            doc_type=doc_type,
+            filename=filename,
+            project_id=project_id,
+            document_id=document_id,
+        )
+        return {
+            "document_id": rec.document_id,
+            "title": rec.version or rec.document_id,
+            "doc_type": rec.doc_type,
+            "scope_id": rec.scope_id,
+            "pages": int(rec.page_count or 1),
+            "original": True,
+        }
+
+    def document_text(self, document_id: str) -> str:
+        fn = getattr(self.wiring, "document_text", None)
+        return str(fn(document_id)) if callable(fn) else ""
+
+    def document_original(self, document_id: str) -> tuple[bytes, str] | None:
+        fn = getattr(self.wiring, "read_original", None)
+        return cast(tuple[bytes, str] | None, fn(document_id)) if callable(fn) else None
+
+    def document_page_png(
+        self,
+        document_id: str,
+        page_no: int = 1,
+        *,
+        bbox: tuple[float, float, float, float] | None = None,
+        dpi: int | None = None,
+        box_1000: tuple[float, float, float, float] | None = None,
+    ) -> bytes | None:
+        fn = getattr(self.wiring, "render_page_png", None)
+        if not callable(fn):
+            return None
+        extra: dict[str, Any] = {"box_1000": box_1000} if box_1000 is not None else {}
+        return cast(bytes | None, fn(document_id, page_no, bbox=bbox, dpi=dpi, **extra))
+
+    def search_page_bbox(
+        self, document_id: str, query: str, page_no: int | None = None
+    ) -> tuple[int, tuple[float, float, float, float], str, str] | None:
+        fn = getattr(self.wiring, "search_page_bbox", None)
+        return (
+            cast(
+                tuple[int, tuple[float, float, float, float], str, str] | None,
+                fn(document_id, query, page_no=page_no),
+            )
+            if callable(fn)
+            else None
+        )
+
+    def resolve_locator_bbox(
+        self, document_id: str, locator: Any, quote: str | None = None
+    ) -> tuple[int, tuple[float, float, float, float]] | None:
+        fn = getattr(self.wiring, "resolve_locator_bbox", None)
+        return (
+            cast(
+                tuple[int, tuple[float, float, float, float]] | None,
+                fn(document_id, locator, quote=quote),
+            )
+            if callable(fn)
+            else None
+        )
+
+    def find_frozen_criteria_set(self, project_id: str) -> tuple[str, str] | None:
+        fn = getattr(self.wiring, "find_frozen_criteria_set", None)
+        return cast(tuple[str, str] | None, fn(project_id)) if callable(fn) else None
+
+    def list_project_finding_ids(self, project_id: str, limit: int = 40) -> list[str]:
+        fn = getattr(self.wiring, "list_project_finding_ids", None)
+        return list(cast(Sequence[str], fn(project_id, limit=limit))) if callable(fn) else []
+
+    def save_artifact(self, data: bytes, *, media_type: str = "image/png") -> str | None:
+        fn = getattr(self.wiring, "save_artifact", None)
+        return str(fn(data, media_type=media_type)) if callable(fn) else None
+
+    def read_artifact(self, artifact_id: str) -> tuple[bytes, str] | None:
+        fn = getattr(self.wiring, "read_artifact", None)
+        return cast(tuple[bytes, str] | None, fn(artifact_id)) if callable(fn) else None
+
+    async def answer_open_item(
+        self,
+        *,
+        command_id: str,
+        run_id: str,
+        open_item_id: str,
+        answer: Mapping[str, Any],
+        actor: str,
+    ) -> dict[str, Any]:
+        """Record a human answer for an `OpenItem` onto the run's event stream. A stand-in: it
+        records the answer and recomputes nothing."""
+        live = self._runs.get(run_id)
+        events = self.log.list(run_id)
+        if live is None and not events:
+            return {
+                "command_id": command_id,
+                "command": "answer_open_item",
+                "state": "rejected",
+                "reason": f"unknown run {run_id!r}",
+                "detail": {},
+            }
+        known = set(self.state(run_id)["open_items"])
+        for env in self._results.values():
+            if env.run.run_id == run_id:
+                known.update(o.open_item_id for o in env.open_items)
+        if open_item_id not in known:
+            return {
+                "command_id": command_id,
+                "command": "answer_open_item",
+                "state": "rejected",
+                "reason": f"run {run_id!r} has no open item {open_item_id!r}",
+                "detail": {},
+            }
+        decision_id = "DEC-" + digest26([command_id, run_id, open_item_id])
+        req_id = (
+            live.request.request_id
+            if live is not None
+            else (events[0].request_id if events else command_id)
+        )
+        corr_id = (
+            live.request.correlation_id
+            if live is not None
+            else (events[0].correlation_id if events else command_id)
+        )
+        scope_id = (
+            live.request.project_id
+            if live is not None
+            else (events[0].scope_id if events else "system")
+        )
+        emitter = Emitter.for_run(
+            self.log,
+            run_id=run_id,
+            request_id=req_id,
+            correlation_id=corr_id,
+            scope_id=scope_id,
+            clock=self.wiring.clock,
+            actor=actor,
+        )
+        emitter.emit(
+            "open_item.answered",
+            {"open_item_id": open_item_id, "decision_id": decision_id, "answer": dict(answer)},
+        )
+        return {
+            "command_id": command_id,
+            "command": "answer_open_item",
+            "state": "applied",
+            "reason": None,
+            "detail": {
+                "decision_id": decision_id,
+                "open_item_id": open_item_id,
+                "recomputed": False,
+            },
+        }
+
+    async def start_run(
+        self, request: Request, *, access: Access, tool: str, specialist: str | None = None
+    ) -> tuple[str, asyncio.Task[Envelope]]:
+        """Launch `run(...)` asynchronously and return `(run_id, task)` as soon as it starts."""
+        template = PLAN_TEMPLATES.get(tool) if specialist is None else None
+        if template is None:
+            self.resolve(specialist or "", tool)
+        memory = self._memory.get(request.request_id)
+        next_calls = (memory.calls + 1) if memory is not None else 1
+        expected_run_id = "RUN-" + digest26([request.request_id, "coordinator", next_calls])
+        task = asyncio.create_task(
+            self.run(request, access=access, tool=tool, specialist=specialist)
+        )
+        self._bg_tasks.add(task)
+        task.add_done_callback(self._bg_tasks.discard)
+        for _ in range(200):
+            if expected_run_id in self._runs or task.done():
+                break
+            await asyncio.sleep(0.01)
+        return expected_run_id, task
 
     def state(self, run_id: str, at_seq: int | None = None) -> dict[str, Any]:
         return fold(self.log.list(run_id), run_id=run_id, at_seq=at_seq)
