@@ -9,12 +9,15 @@
  */
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useMemo, useState } from "react";
+import { SitRep, type SitCell } from "@/components/Intel";
+import { EgressPanel } from "@/components/EgressPanel";
 import { ErrorNotice, Loading } from "@/components/Notices";
 import type { Envelope } from "@/contract";
-import { postTool, useHealth, useProfile, useResults } from "@/lib/api";
+import { postControl, postTool, useHealth, useProfile, useResults } from "@/lib/api";
 import { fold } from "@/lib/reducer";
 import { useEventStore, useRunStreams } from "@/lib/sse";
 import { DeploymentView } from "@/panels/deployment/DeploymentPanel";
+import { chainView, decisionRows, postureRows, profileActive, securityRows } from "@/panels/deployment/selectors";
 
 const SPECIALIST = "private_deployment";
 
@@ -65,6 +68,44 @@ function Deployment() {
     next.set(key, resultId);
     router.replace(`/deployment?${next.toString()}`);
   };
+  const active = profileActive(envelopes);
+  const posture = postureRows(envelopes, events);
+  const postureFailed = posture.filter((r) => r.result === "fail").length;
+  const postureSkipped = posture.filter((r) => r.result === "skipped").length;
+  const audit = envelopes.find((e) => e.checks_run.some((c) => c.check_id === "PD-5")) ?? null;
+  const chain = chainView(audit, events);
+  const chainPass = chain.chainCheck?.result === "pass";
+  const security = securityRows(envelopes);
+  const decisions = decisionRows(events);
+  const kind = active?.payload.profile_kind ?? profile.data?.kind ?? "…";
+  const cells: SitCell[] = [
+    {
+      id: "profile", label: "Profile", value: kind, unit: active?.payload.profile_id ? `· ${active.payload.profile_id}` : undefined,
+      sub: profile.data ? `models ${profile.data.location_policy} · web ${active?.payload.web_mode ?? profile.data.web_mode} · handoff gate ${profile.data.handoff_gate}` : "profile not loaded",
+    },
+    {
+      id: "posture", label: "Posture checks", value: posture.length > 0 ? posture.length - postureFailed - postureSkipped : "—", unit: posture.length > 0 ? `of ${posture.length} pass` : undefined,
+      ...(posture.length === 0
+        ? { status: "pending", statusLabel: "no check_profile result read" }
+        : postureFailed > 0 ? { status: "fail", statusLabel: `${postureFailed} failed, fails closed` } : { status: "pass", statusLabel: "none failed" }),
+      sub: posture.length > 0 ? `${postureSkipped} skipped` : "Run Check profile to read them",
+    },
+    {
+      id: "egress", label: "Gated calls", value: audit ? String(chain.logRows ?? "—") : decisions.length, unit: audit ? "in the audited log" : "on runs in view",
+      ...(audit ? { status: "pass", statusLabel: "audited" } : { status: "pending", statusLabel: "no audit read" }),
+      sub: audit ? audit.summary : "Verify a run's hash chain below to read its egress log",
+    },
+    {
+      id: "chain", label: "Hash chain", value: audit ? (chainPass ? "intact" : chain.chainCheck ? "broken" : "—") : "—",
+      ...(audit && chain.chainCheck ? { status: chainPass ? "pass" : "fail", statusLabel: chainPass ? "PD-5 pass" : "PD-5 fail" } : { status: "pending", statusLabel: "not verified" }),
+      sub: chain.chainCheck?.message ?? "deployment.audit_run verifies it",
+    },
+    {
+      id: "security", label: "Security events", value: security.length, unit: "recorded",
+      ...(audit || posture.length > 0 ? { status: security.length > 0 ? "review" : "ok", statusLabel: security.length > 0 ? "see below" : "none recorded" } : { status: "pending", statusLabel: "no result read" }),
+      sub: "Canaries, secret patterns, anomalies",
+    },
+  ];
   const error = results.find((r) => r.error)?.error ?? profile.error ?? checkError;
 
   return (
@@ -98,6 +139,7 @@ function Deployment() {
           <button type="submit" className="btn" disabled={!ready}>Check profile</button>
         </form>
       </header>
+      <SitRep label="Boundary" cells={cells} />
       {error ? <ErrorNotice error={error} /> : null}
       {results.some((r) => r.isLoading) ? (
         <Loading label="Loading the deployment results" />
@@ -110,6 +152,18 @@ function Deployment() {
           onAudit={ready ? (corr) => call("audit_run", { run_ref: { correlation_id: corr } }).then((env) => show("audit", env.result_id)) : undefined}
         />
       )}
+      <section aria-label="Profile for new runs" className="stack" style={{ maxWidth: 420 }}>
+        <EgressPanel
+          profile={profile.data ?? null}
+          decisions={events.filter((e) => e.kind === "egress.decision")}
+          onSwitchProfile={(id, confirm) =>
+            postControl({ command: "switch_profile", args: confirm ? { profile_id: id, confirm } : { profile_id: id } }).then((r) => {
+              void profile.refetch();
+              return r;
+            })
+          }
+        />
+      </section>
     </main>
   );
 }

@@ -10,6 +10,8 @@ const config: NextConfig = {
   productionBrowserSourceMaps: false,
   images: { unoptimized: true },
   typedRoutes: false,
+  // keep `next dev` from rewriting ui/AGENTS.md (a shared rule file)
+  agentRules: false,
 };
 
 export default config;

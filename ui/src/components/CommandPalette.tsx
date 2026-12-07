@@ -1,7 +1,15 @@
 "use client";
-/** Keyboard command palette (cmdk): jump to any view, recent run or control. */
-import { Command } from "cmdk";
+/** Keyboard command palette (shadcn Command over cmdk): jump to any view, recent run or control. */
 import { useState } from "react";
+import {
+  CommandDialog,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+  CommandShortcut,
+} from "@/components/ui/command";
 
 export interface PaletteItem {
   id: string;
@@ -23,16 +31,9 @@ export interface CommandPaletteProps {
 export function CommandPalette({ open, onOpenChange, items, onFreeText }: CommandPaletteProps) {
   const groups = [...new Set(items.map((i) => i.group))];
   return (
-    <Command.Dialog
-      open={open}
-      onOpenChange={onOpenChange}
-      label="Command palette"
-      className="palette"
-      overlayClassName="palette-overlay"
-      contentClassName="palette-content"
-    >
+    <CommandDialog open={open} onOpenChange={onOpenChange} title="Command palette" description="Go to a view, a run, or type a run id">
       <PaletteBody items={items} groups={groups} onFreeText={onFreeText} close={() => onOpenChange(false)} />
-    </Command.Dialog>
+    </CommandDialog>
   );
 }
 
@@ -51,50 +52,47 @@ function PaletteBody({
   const free = search.trim() && onFreeText ? onFreeText(search.trim()) : null;
   return (
     <>
-      <Command.Input
-        className="palette-input"
+      <CommandInput
         placeholder="Go to a view, a run, or type a run id…"
         value={search}
         onValueChange={setSearch}
       />
-      <Command.List className="palette-list">
-        <Command.Empty>No match.</Command.Empty>
+      <CommandList>
+        <CommandEmpty>No match.</CommandEmpty>
         {free && (
-          <Command.Group heading="Open" className="palette-group">
-            <Command.Item
+          <CommandGroup heading="Open">
+            <CommandItem
               value={`${free.label} ${search}`}
-              className="palette-item"
               onSelect={() => {
                 free.onRun();
                 close();
               }}
             >
               {free.label}
-            </Command.Item>
-          </Command.Group>
+            </CommandItem>
+          </CommandGroup>
         )}
         {groups.map((g) => (
-          <Command.Group key={g} heading={g} className="palette-group">
+          <CommandGroup key={g} heading={g}>
             {items
               .filter((i) => i.group === g)
               .map((i) => (
-                <Command.Item
+                <CommandItem
                   key={i.id}
                   value={`${i.label} ${i.id}`}
                   keywords={i.keywords}
-                  className="palette-item"
                   onSelect={() => {
                     i.onRun();
                     close();
                   }}
                 >
                   <span>{i.label}</span>
-                  {i.hint && <span className="palette-hint mono">{i.hint}</span>}
-                </Command.Item>
+                  {i.hint && <CommandShortcut className="font-mono tracking-normal">{i.hint}</CommandShortcut>}
+                </CommandItem>
               ))}
-          </Command.Group>
+          </CommandGroup>
         ))}
-      </Command.List>
+      </CommandList>
     </>
   );
 }

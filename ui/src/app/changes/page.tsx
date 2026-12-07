@@ -4,6 +4,7 @@ import { Upload } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
+import { SitRep, type SitCell } from "@/components/Intel";
 import { Empty, Loading, NotServed } from "@/components/Notices";
 import { StatusChip } from "@/components/StatusChip";
 import { RouteNotServed, useChanges } from "@/lib/api";
@@ -33,6 +34,15 @@ function Changes() {
       .filter((e) => e.kind === "finding.stale" || e.kind === "finding.recomputed" || e.kind === "revision.diffed")
       .map((e) => ({ run, e })),
   );
+  const stale = rows.filter(({ e }) => e.kind === "finding.stale").length;
+  const recomputed = rows.filter(({ e }) => e.kind === "finding.recomputed");
+  const unchanged = recomputed.filter(({ e }) => (e.payload as P).early_cutoff).length;
+  const cells: SitCell[] = [
+    { id: "stale", label: "Went stale", value: stale, unit: "findings", status: stale > 0 ? "stale" : undefined, sub: "a source or an answer moved under them" },
+    { id: "changed", label: "Recomputed, changed", value: recomputed.length - unchanged, unit: "findings", sub: "a new value is on the record" },
+    { id: "cutoff", label: "Recomputed, unchanged", value: unchanged, unit: "findings", status: unchanged > 0 ? "pass" : undefined, statusLabel: unchanged > 0 ? "early cutoff" : undefined, sub: "dependants were not re-run" },
+    { id: "runs", label: "Runs in view", value: runs.length },
+  ];
   return (
     <main className="page">
       <header className="page-head">
@@ -49,6 +59,7 @@ function Changes() {
       {packageId && pkg.error instanceof RouteNotServed && (
         <NotServed what="The package diff" route={`GET /v1/packages/${packageId}/changes`} />
       )}
+      <SitRep label="Change situation" cells={cells} />
       {rows.length === 0 ? (
         <div className="sheet">
           <Empty title="No finding has changed on the runs in view.">

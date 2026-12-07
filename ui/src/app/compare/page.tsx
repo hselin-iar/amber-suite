@@ -1,10 +1,14 @@
 "use client";
 /** Compare two stored results side by side (cloud vs private, agentic vs pipeline). */
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
 import { CompareView } from "@/components/CompareView";
 import { ErrorNotice, Loading } from "@/components/Notices";
-import { useResult } from "@/lib/api";
+import { SpecialistMark } from "@/components/Intel";
+import { StatusChip } from "@/components/StatusChip";
+import { useResult, useResults } from "@/lib/api";
+import { resultIdsOf } from "@/lib/run-data";
+import { useEventStore, useRunStreams } from "@/lib/sse";
 import { evidenceHref } from "@/lib/links";
 import { AgreementMatrix } from "@/panels/deployment/AgreementMatrix";
 import { LatencyBoxes } from "@/panels/deployment/LatencyBoxes";
@@ -30,6 +34,11 @@ function Compare() {
   const [p, setP] = useState(params.get("parity") ?? "");
   const parity = useResult(params.get("parity"));
   const lines = parityLines(parity.data ?? null);
+  // results the desk can already name: the finding refs of the runs in view (recorded events)
+  const recent = useEventStore((st) => st.recent);
+  const streams = useRunStreams(recent);
+  const resultIds = useMemo(() => [...new Set(recent.flatMap((id) => resultIdsOf(streams[id]?.events ?? [])))], [recent, streams]);
+  const known = useResults(resultIds);
   const go = (next: Record<string, string>) => {
     const q = new URLSearchParams(params.toString());
     for (const [k, v] of Object.entries(next)) {
@@ -53,6 +62,30 @@ function Compare() {
           <button type="submit" className="btn" data-variant="primary" disabled={!a || !b}>Compare</button>
         </form>
       </header>
+      <section aria-label="Results in view" className="stack" data-testid="compare-picker">
+        <h2 className="sec-h">Results on the runs in view</h2>
+        {resultIds.length === 0 ? (
+          <p className="note">No stored results are known to this console yet. Open a run, or paste two result ids above.</p>
+        ) : (
+          <ul className="pick-list">
+            {resultIds.map((id, i) => {
+              const env = known[i]?.data;
+              return (
+                <li key={id} className="pick">
+                  {env ? <SpecialistMark id={env.specialist.id} /> : <span className="note">not readable</span>}
+                  <span className="mono" title={id}>{id.slice(0, 14)}…</span>
+                  {env && <StatusChip status={env.status} />}
+                  {env && <span className="note">{env.run.mode} · {env.model_runtime ? `${env.model_runtime.location} ${env.model_runtime.model}` : "code only"}</span>}
+                  <span className="pick-act">
+                    <button type="button" className="btn" aria-pressed={a === id} onClick={() => setA(id)}>Use as A</button>
+                    <button type="button" className="btn" aria-pressed={b === id} onClick={() => setB(id)}>Use as B</button>
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
       <section aria-label="Parity" className="stack">
         <form className="tools" onSubmit={(e) => { e.preventDefault(); go({ parity: p }); }}>
           <label className="sr-only" htmlFor="parity">compare_runs result</label>
@@ -72,7 +105,7 @@ function Compare() {
         ) : null}
       </section>
       {!params.get("a") || !params.get("b") ? (
-        <div className="notice">Pick two result ids. A result id is on every envelope (<code>result_id</code>) and in each finding&apos;s <code>finding_ref</code>.</div>
+        <div className="notice">Choose a result as A and one as B, then press Compare: findings are aligned by subject key and each side keeps its own sources. Parity (cloud against private) needs a stored <code>deployment.compare_runs</code> result id; none is known to this console yet.</div>
       ) : left.error || right.error ? (
         <ErrorNotice error={left.error ?? right.error} />
       ) : !left.data || !right.data ? (

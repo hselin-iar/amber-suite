@@ -1,21 +1,24 @@
 "use client";
 /** One run, live: controls, replay, the call plan as a graph, findings, open items, panels. */
 import { ListTree } from "lucide-react";
+import { FindingBoard, type VerifierMap } from "@/components/FindingBoard";
+import { SitRep, SpecialistMark, type SitCell } from "@/components/Intel";
 import Link from "next/link";
-import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import { Suspense, useMemo, useState } from "react";
 import { BudgetBar } from "@/components/BudgetBar";
 import { ControlBar, type PendingGate } from "@/components/ControlBar";
-import { LinePlan } from "@/components/LinePlan";
+import { ItemContext } from "@/components/ItemContext";
+import { WorkLog } from "@/components/ask/WorkLog";
 import { LocateTimeline } from "@/components/LocateTimeline";
 import { NeedsYouInbox } from "@/components/NeedsYouInbox";
 import { Empty, Loading } from "@/components/Notices";
 import { ReplayScrubber } from "@/components/ReplayScrubber";
 import { StatusChip } from "@/components/StatusChip";
 import { postControl } from "@/lib/api";
-import { evidenceHref, runHref, traceHref } from "@/lib/links";
+import { evidenceHref, traceHref } from "@/lib/links";
 import { locatePlan } from "@/lib/plan-lines";
-import { evidenceLink, useRunData, type FindingRow, type UnreadFinding } from "@/lib/run-data";
+import { useRunData } from "@/lib/run-data";
 import { resumeRun } from "@/lib/sse";
 import { panelFor } from "@/panels";
 
@@ -31,7 +34,6 @@ function RunView() {
   const { id } = useParams<{ id: string }>();
   const runId = decodeURIComponent(id);
   const params = useSearchParams();
-  const router = useRouter();
   const [atSeq, setAtSeq] = useState<number | null>(null);
   const data = useRunData(runId, atSeq);
   const { stream, state, live } = data;
@@ -57,13 +59,68 @@ function RunView() {
   const plan = useMemo(() => locatePlan(visible, state), [visible, state]);
   const finished = visible.some((e) => e.kind === "run.finished");
   const isLive = atSeq === null && stream.connection === "open" && !finished;
-  const selectNode = (n: string) => router.replace(runHref(runId, n === selectedNode ? {} : { node: n }));
+
+  const verifier: VerifierMap = {};
+  const tally = { pass: 0, fail: 0, skip: 0 };
+  for (const e of visible) {
+    if (e.kind !== "verifier.result") continue;
+    const p = e.payload as { finding_id?: string; checks?: Record<string, string> };
+    for (const v of Object.values(p.checks ?? {})) {
+      if (v === "pass") tally.pass += 1;
+      else if (v === "fail") tally.fail += 1;
+      else tally.skip += 1;
+    }
+    if (p.finding_id) verifier[p.finding_id] = { ...(verifier[p.finding_id] ?? {}), ...(p.checks ?? {}) };
+  }
+  const llm = visible.filter((e) => e.kind === "llm.call").map((e) => e.payload as { model_id?: string; provider?: string; location?: string; latency_ms?: number; cost_estimate?: unknown });
+  const models = [...new Set(llm.map((c) => c.model_id ?? "?"))];
+  const locations = [...new Set(llm.map((c) => c.location ?? "?"))];
+  const latency = llm.reduce((n, c) => n + (c.latency_ms ?? 0), 0);
+  const costed = llm.length > 0 && llm.every((c) => c.cost_estimate !== null && c.cost_estimate !== undefined);
+  const bands = { high: 0, medium: 0, low: 0 };
+  const sev = { blocking: 0, review: 0, info: 0 };
+  for (const r of data.findings) {
+    bands[r.finding.confidence.band] += 1;
+    sev[r.finding.severity] += 1;
+  }
+  const openNow = Object.values(state.open_items).filter((o) => o.state === "open");
+  const blockingNow = openNow.filter((o) => o.blocking).length;
+  const cells: SitCell[] = [
+    {
+      id: "needs-you", label: "Needs you", value: openNow.length, unit: openNow.length === 1 ? "open item" : "open items",
+      status: blockingNow > 0 ? "blocking" : openNow.length > 0 ? "open" : "ok",
+      statusLabel: blockingNow > 0 ? `${blockingNow} blocking` : openNow.length > 0 ? "none blocking" : "nothing waiting",
+      sub: Object.values(state.handoffs).some((h) => h.state === "requested") ? "A handoff gate is waiting for your release" : "Answers are recorded as decisions",
+    },
+    {
+      id: "findings", label: "Findings", value: data.findings.length || state.findings.length, unit: "recorded",
+      status: sev.blocking > 0 ? "blocking" : sev.review > 0 ? "review" : "info",
+      statusLabel: sev.blocking > 0 ? `${sev.blocking} blocking` : sev.review > 0 ? `${sev.review} to review` : "none to review",
+      sub: `${sev.blocking} blocking · ${sev.review} review · ${sev.info} info`,
+    },
+    {
+      id: "confidence", label: "Confidence", value: bands.high, unit: "high",
+      sub: `${bands.medium} medium · ${bands.low} low, as each finding recorded it`,
+    },
+    {
+      id: "verifier", label: "Verifier V1–V5", value: tally.pass, unit: "checks passed",
+      status: tally.fail > 0 ? "fail" : tally.pass + tally.skip > 0 ? "pass" : "skipped",
+      statusLabel: tally.fail > 0 ? `${tally.fail} failed` : tally.pass + tally.skip > 0 ? "none failed" : "none recorded",
+      sub: `${tally.fail} failed · ${tally.skip} skipped, per claim as recorded`,
+    },
+    {
+      id: "model", label: "Model calls", value: live.counts.llm_calls, unit: llm.length > 0 ? locations.join(" + ").toLowerCase() : undefined,
+      sub: llm.length > 0
+        ? <>{models.slice(0, 2).join(", ")}{models.length > 2 ? ` +${models.length - 2}` : ""} · {latency} ms · {costed ? "cost recorded" : "cost not estimated"}</>
+        : "No model call recorded (code only)",
+    },
+  ];
 
   return (
     <main className="page">
       <header className="page-head">
         <div>
-          <h1 className="mono" style={{ fontSize: "var(--t-xl)" }}>{runId}</h1>
+          <h1 className="font-mono">{runId}</h1>
           <p className="sub">
             {state.size ?? "size not planned yet"} · {state.mode ?? "mode not recorded"} · profile{" "}
             {state.profile?.id ?? "not recorded"} · stream {stream.connection}
@@ -85,6 +142,7 @@ function RunView() {
         )
       ) : (
         <>
+          <SitRep label="Run situation" cells={cells} />
           <ControlBar
             runId={runId}
             state={live}
@@ -97,11 +155,8 @@ function RunView() {
           />
           <ReplayScrubber events={stream.events} value={atSeq} onChange={setAtSeq} />
           <section aria-labelledby="graph-h" className="run-plan">
-            <div className="section-head">
-              <h2 id="graph-h">Call plan</h2>
-              <span className="note">one line per node · stations are steps · select a line to follow it</span>
-            </div>
-            <LinePlan plan={plan} selected={selectedNode} onSelect={selectNode} />
+            <h2 id="graph-h" className="sr-only">Plan</h2>
+            <WorkLog runId={runId} events={visible} state={state} live={isLive} />
           </section>
           <div className="split">
             <div className="stack">
@@ -112,12 +167,13 @@ function RunView() {
                 </div>
                 <LocateTimeline runId={runId} plan={plan} live={isLive} selected={selectedNode} />
               </section>
-              <FindingsSection rows={data.findings} unread={data.unread} stale={state.stale} loading={data.loadingResults} count={state.findings.length} />
+              <FindingsSection data={data} stale={state.stale} verifier={verifier} count={state.findings.length} />
               <section aria-labelledby="items-h" id="open-items">
                 <div className="section-head"><h2 id="items-h">Open items</h2></div>
                 <NeedsYouInbox
                   items={data.inbox}
                   initialOpen={params.get("item")}
+                  itemLink={(item) => <ItemContext runId={item.run_id} findingIds={item.finding_ids} envelopes={data.envelopes} showRun={false} />}
                   onAnswer={async (item, answer) => {
                     const res = await postControl({
                       command: "answer_open_item",
@@ -135,7 +191,13 @@ function RunView() {
                 const Panel = panel.component;
                 return (
                   <section key={env.result_id} aria-label={panel.title}>
-                    <div className="section-head"><h2>{panel.title}</h2><span className="note mono">{env.result_id}</span></div>
+                    <div className="section-head panel-head">
+                      <SpecialistMark id={env.specialist.id} />
+                      <h2>{panel.title}</h2>
+                      <StatusChip status={env.status} />
+                      <span className="note mono">{env.result_id}</span>
+                    </div>
+                    <p className="note panel-summary">{env.summary}{env.model_runtime ? ` · ${env.model_runtime.location} ${env.model_runtime.model}` : " · code only"} · {env.run.duration_ms} ms · cost {env.run.cost_estimate ?? "not estimated"}{env.review.status !== "NOT_REQUIRED" ? ` · review ${env.review.status.toLowerCase()}` : ""}</p>
                     <Panel envelope={env} events={stream.events} state={state} runEnvelopes={data.envelopes}
                       evidenceHref={(evId, fid) => {
                         const ev = env.evidence.find((e) => e.evidence_id === evId);
@@ -193,71 +255,21 @@ function RunView() {
   );
 }
 
-function FindingsSection({ rows, unread, stale, loading, count }: {
-  rows: FindingRow[]; unread: UnreadFinding[]; stale: string[]; loading: boolean; count: number;
+function FindingsSection({ data, stale, verifier, count }: {
+  data: ReturnType<typeof useRunData>; stale: string[]; verifier: VerifierMap; count: number;
 }) {
   return (
     <section aria-labelledby="findings-h">
       <div className="section-head">
         <h2 id="findings-h">Findings</h2>
-        <span className="note">{count} emitted · every value opens its cited region</span>
+        <span className="note">{count} emitted · every answer beside the page it cites</span>
       </div>
       {count === 0 ? (
-        <div className="sheet"><Empty title="No findings emitted yet." /></div>
-      ) : loading && rows.length === 0 && unread.length === 0 ? (
+        <div className="sheet"><Empty title="No findings emitted yet.">The specialists have not emitted a finding on this run. Each one will appear here with its confidence, verifier outcome and cited source.</Empty></div>
+      ) : data.loadingResults && data.findings.length === 0 && data.unread.length === 0 ? (
         <Loading label="Loading results" />
       ) : (
-        <div className="ledger-scroll">
-          <table className="ledger findings">
-            <thead>
-              <tr><th className="station">Finding</th><th>Statement</th><th>Severity</th><th>Freshness</th><th>Evidence</th></tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => {
-                const isStale = stale.includes(r.finding.finding_id);
-                return (
-                  <tr key={r.finding.finding_id} data-testid={`finding-${r.finding.finding_id}`}>
-                    <td className="station">{r.finding.finding_id}</td>
-                    <td>
-                      {r.finding.statement}
-                      {(r.finding.values ?? []).map((v) => (
-                        <div key={v.field} className="note">
-                          <span className="mono">{v.field}</span>{" "}
-                          {v.evidence_ids?.[0] && r.evidence.find((e) => e.evidence_id === v.evidence_ids?.[0]) ? (
-                            <Link href={evidenceLink(r, r.evidence.find((e) => e.evidence_id === v.evidence_ids?.[0])!)}>{String(v.value)}</Link>
-                          ) : (
-                            String(v.value)
-                          )}
-                        </div>
-                      ))}
-                    </td>
-                    <td><StatusChip status={r.finding.severity} /></td>
-                    <td><StatusChip status={isStale ? "stale" : (r.finding.freshness ?? "fresh")} /></td>
-                    <td className="closure">
-                      {r.evidence.length === 0 ? (
-                        <span className="note">no evidence</span>
-                      ) : (
-                        r.evidence.map((ev) => (
-                          <Link key={ev.evidence_id} href={evidenceLink(r, ev)} className="mono" aria-label={`Open evidence ${ev.evidence_id}`}>
-                            p{ev.locator?.page ?? "?"} · {ev.evidence_id.slice(0, 7)}…
-                          </Link>
-                        ))
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-              {unread.map((u) => (
-                <tr key={u.findingId} data-testid={`finding-${u.findingId}`}>
-                  <td className="station">{u.findingId}</td>
-                  <td colSpan={4} className="note">
-                    Emitted, but its stored result <code>{u.resultId}</code> is not readable from the API ({u.reason}).
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <FindingBoard rows={data.findings} unread={data.unread} stale={stale} verifier={verifier} />
       )}
     </section>
   );

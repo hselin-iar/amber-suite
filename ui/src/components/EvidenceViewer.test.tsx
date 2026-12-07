@@ -54,4 +54,21 @@ describe("EvidenceViewer", () => {
     expect(onSelect).toHaveBeenCalledWith(env.evidence[0]!.evidence_id);
     expect(screen.getByText(/Dispute:/)).toHaveTextContent("not served");
   });
+
+  it("splits each verifier line into a verdict chip and its note, and shows what the citation is cited for", async () => {
+    const { EvidenceViewer } = await import("./EvidenceViewer");
+    const env = reviewEnvelope();
+    const active = env.evidence[0]!;
+    render(
+      <EvidenceViewer file="/x.pdf" page={1} evidence={env.evidence} activeId={active.evidence_id}
+        onSelect={() => undefined} position="1 of 2" header={<p data-testid="for">Cited for this claim</p>} width={612} />,
+    );
+    expect(screen.getByTestId("for")).toBeInTheDocument();
+    expect(screen.getByText("Citation 1 of 2")).toBeInTheDocument();
+    const checks = screen.getByTestId("ev-checks");
+    expect(checks.querySelectorAll("li").length).toBe(Object.keys(active.verifier_log ?? {}).length);
+    expect(checks).toHaveTextContent("V1");
+    expect(checks).toHaveTextContent("pass");
+    expect(checks).toHaveTextContent("quote found at locator");
+  });
 });

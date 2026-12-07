@@ -218,6 +218,12 @@ export interface ToolRequest {
   jurisdiction_profile_id: string;
   deployment_profile_id: string;
   task: Record<string, unknown>;
+  /** optional Request fields a caller may set (item and document ids, mode, options such as size_hint) */
+  item_ids?: string[];
+  document_ids?: string[];
+  mode?: string;
+  snapshot_id?: string | null;
+  options?: Record<string, unknown>;
 }
 
 /**
@@ -230,6 +236,28 @@ export async function postTool(specialist: string, tool: string, req: ToolReques
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ ...req, request_id: `REQ-${id}`, correlation_id: `COR-${id}`, caller: "console" }),
+  });
+}
+
+/**
+ * An index of the runs the API holds (`GET /v1/runs`). The A8 coordinator does not serve it, so a
+ * 404 surfaces as `RouteNotServed` and mission control falls back to the runs this desk opened.
+ */
+export function useRunIndex(): UseQueryResult<{ runs: { run_id: string }[] }> {
+  return useQuery({
+    queryKey: ["run-index"],
+    queryFn: () => getJson<{ runs: { run_id: string }[] }>("/runs"),
+    retry: false,
+    refetchInterval: 10_000,
+  });
+}
+
+/** `GET /v1/scorecard`: the eval scorecard rows, when the API serves them (A8 does not). */
+export function useScorecard(): UseQueryResult<{ rows: import("@/components/Scorecard").ScorecardRow[] }> {
+  return useQuery({
+    queryKey: ["scorecard"],
+    queryFn: () => getJson<{ rows: import("@/components/Scorecard").ScorecardRow[] }>("/scorecard"),
+    retry: false,
   });
 }
 
@@ -259,5 +287,60 @@ export function useChanges(
     queryFn: () => getJson<Record<string, unknown>>(`/packages/${enc(packageId ?? "")}/changes${q}`),
     enabled: Boolean(packageId),
     retry,
+  });
+}
+
+// --- Ask Amber (chat front door) ----------------------------------------------------------------
+
+/** The plan and tool routes this API publishes (console server route over its OpenAPI). */
+export function useServedRoutes(): UseQueryResult<{ routes: import("./served-routes").ServedRoute[] }> {
+  return useQuery({
+    queryKey: ["served-routes"],
+    queryFn: async () => {
+      const res = await fetch("/api/routes", { headers: { accept: "application/json" } });
+      const body = (await res.json()) as { routes?: import("./served-routes").ServedRoute[]; code?: string; message?: string };
+      if (!res.ok || !body.routes) throw new ApiError(res.status, body.code ?? `HTTP_${res.status}`, body.message ?? res.statusText);
+      return { routes: body.routes };
+    },
+    retry: false,
+    staleTime: 60_000,
+  });
+}
+
+export interface PackageDocument {
+  document_id: string;
+  title: string;
+  pages: number;
+  source: string;
+  original: boolean;
+}
+
+/** `GET /v1/documents`: the documents this API's runs can read (a stand-in route; A8 has none). */
+export function useDocuments(): UseQueryResult<{ documents: PackageDocument[]; stand_in?: boolean }> {
+  return useQuery({
+    queryKey: ["documents"],
+    queryFn: () => getJson<{ documents: PackageDocument[]; stand_in?: boolean }>("/documents"),
+    retry: false,
+    staleTime: 60_000,
+  });
+}
+
+/** One call of a published run route with a caller-built body (ids included, so it can be re-called). */
+export async function postRun(path: string, body: Record<string, unknown>) {
+  return getJson<Envelope>(path, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+/** The run index, polled fast while a request is in flight (its run id is not known until it answers). */
+export function useRunIndexWatch(enabled: boolean): UseQueryResult<{ runs: { run_id: string }[] }> {
+  return useQuery({
+    queryKey: ["run-index"],
+    queryFn: () => getJson<{ runs: { run_id: string }[] }>("/runs"),
+    retry: false,
+    enabled,
+    refetchInterval: enabled ? 400 : false,
   });
 }

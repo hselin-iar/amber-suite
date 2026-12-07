@@ -8,7 +8,8 @@ test("screenshot every route", async ({ page }) => {
   test.skip(!dir, "set SCREENS_DIR to capture screenshots");
   const fx = reviewFixture();
   const routes: [string, string][] = [
-    ["mission-control", "/"],
+    ["ask-amber", "/"],
+    ["mission-control", "/mission"],
     ["run", `/runs/${fx.runId}`],
     ["trace", `/runs/${fx.runId}/trace?step=12`],
     ["evidence", `/evidence/D-SYN-TABLE60/1?result=${fx.resultId}&evidence=${fx.evidenceIds[1]}&finding=${fx.findingIds[1]}`],
@@ -29,7 +30,7 @@ test("screenshot every route", async ({ page }) => {
     await page.screenshot({ path: `${dir}/${name}.png`, fullPage: true });
   }
   await page.setViewportSize({ width: 390, height: 844 });
-  for (const [name, r] of [["mobile-mission-control", "/"], ["mobile-run", `/runs/${fx.runId}`]] as const) {
+  for (const [name, r] of [["mobile-ask-amber", "/"], ["mobile-mission-control", "/mission"], ["mobile-run", `/runs/${fx.runId}`]] as const) {
     await page.goto(r);
     await page.waitForTimeout(800);
     await page.screenshot({ path: `${dir}/${name}.png`, fullPage: false });
