@@ -281,6 +281,11 @@ class Coordinator:
                     seen.append(rid)
         return seen
 
+    def result_ids(self, run_id: str) -> list[str]:
+        """The results a run has stored, so a question with no finding can still be read."""
+        live = self._runs.get(run_id)
+        return [env.result_id for env in live.envelopes.values()] if live else []
+
     def llm_gateway(self) -> Any:
         return getattr(self.wiring, "llm", None)
 
@@ -319,6 +324,10 @@ class Coordinator:
     def document_text(self, document_id: str) -> str:
         fn = getattr(self.wiring, "document_text", None)
         return str(fn(document_id)) if callable(fn) else ""
+
+    def document_pages(self, document_id: str) -> list[str]:
+        fn = getattr(self.wiring, "document_pages", None)
+        return list(cast(Sequence[str], fn(document_id))) if callable(fn) else []
 
     def document_original(self, document_id: str) -> tuple[bytes, str] | None:
         fn = getattr(self.wiring, "read_original", None)

@@ -44,7 +44,10 @@ def check_bl3(bundle: BidderBundle) -> RuleEffect:
                 blocking=True,
                 owner_role="estimator",
                 bidder_id=bundle.bidder_id,
-                question=f"Resolve {variant} arithmetic discrepancy for bidder {bundle.bidder_id}.",
+                question=(
+                    f"The amounts in {bundle.bidder_id} do not agree "
+                    f"({str(variant).replace('_', ' ')}). Which amount is right?"
+                ),
             ),
         ),
         status_floor="needs_human",

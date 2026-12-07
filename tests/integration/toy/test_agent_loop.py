@@ -17,7 +17,7 @@ import pytest
 from amber.core.agent.loop import CHECKPOINTS, forget_run, pause_run, resume_run, run_control
 from amber.core.contract.envelope import Envelope
 from amber.core.contract.events import RunEvent
-from amber.core.contract.registries import ErrorCode, OpenItemReason
+from amber.core.contract.registries import ErrorCode
 from amber.core.llm.local_safe import lint
 from amber.core.verifier.v5 import clear_v5_hook
 from tests.fakes import FakeEventSink
@@ -113,21 +113,20 @@ def test_recorded_replay_loop_runs_both_passes_and_drops_claims_without_evidence
 # --- budget exhaustion ----------------------------------------------------------------------------
 
 
-def test_budget_exhaustion_is_partial_with_the_unfinished_work_in_open_items() -> None:
+def test_budget_exhaustion_is_partial_with_the_unfinished_work_in_errors() -> None:
     h, replay = agentic("loop_budget", max_parallel_units=1)
     env = run(UnitToySpecialist({SCOPE_A: 4, SCOPE_B: 1}), h)
 
     assert env.status == "partial"
     # the sibling unit finished and its finding is released
     assert [f.values[0].value for f in env.findings] == [QUOTE]
-    # the exhausted unit's unfinished work is an open item, never an error status
-    (item,) = env.open_items
-    assert item.reason_code == OpenItemReason.EVIDENCE_INSUFFICIENT
-    assert SCOPE_B in item.needed
-    assert "pass1" in item.needed
-    assert "pass2" in item.needed
-    assert item.blocking is False
-    assert [e.code for e in env.errors] == [ErrorCode.BUDGET_EXHAUSTED]
+    # running out of budget asks a person nothing: the unfinished work is in errors[]
+    assert env.open_items == []
+    (error,) = env.errors
+    assert error.code == ErrorCode.BUDGET_EXHAUSTED
+    assert SCOPE_B in error.message
+    assert "pass1" in error.message
+    assert "pass2" in error.message
     assert replay.remaining == 0
     unit_b_calls = [e for e in events(h, "tool.call") if e.payload["tool"] == "list_documents"]
     assert len(unit_b_calls) == 2  # one per unit; S-B could afford nothing more
@@ -142,7 +141,7 @@ def test_budget_exhaustion_with_nothing_verified_is_abstained_not_error() -> Non
 
     assert env.status == "abstained"
     assert env.findings == []
-    assert [i.reason_code for i in env.open_items] == [OpenItemReason.EVIDENCE_INSUFFICIENT]
+    assert env.open_items == []
     assert [e.code for e in env.errors] == [ErrorCode.BUDGET_EXHAUSTED]
     assert len(server.requests) == 1
 

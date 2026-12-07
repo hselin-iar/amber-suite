@@ -855,6 +855,10 @@ class ProductionRunWiring:
 
     def document_text(self, document_id: str, max_pages: int = 5) -> str:
         """Text of the first pages (OCR for images); empty when it cannot be read."""
+        return "\n".join(self.document_pages(document_id, max_pages))
+
+    def document_pages(self, document_id: str, max_pages: int = 12) -> list[str]:
+        """Text of each of the first pages (OCR for images); empty when it cannot be read."""
         from amber.core.ingest import is_image, parse_page
         from amber.core.ingest.ocr import ocr_words
         from amber.core.ingest.render import render_page
@@ -866,11 +870,11 @@ class ProductionRunWiring:
                 head = fh.read(32)
             if is_image(head):
                 words = ocr_words(render_page(path, 1, self._ingest_config.ui_dpi))
-                return " ".join(w[0] for w in words)
+                return [" ".join(w[0] for w in words)]
             pages = range(1, min(int(rec.page_count or 1), max_pages) + 1)
-            return "\n".join(parse_page(rec, path, p, self._ingest_config).text for p in pages)
+            return [parse_page(rec, path, p, self._ingest_config).text for p in pages]
         except Exception:
-            return ""
+            return []
 
     def search_page_bbox(
         self,

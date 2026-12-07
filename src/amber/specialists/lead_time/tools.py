@@ -386,7 +386,7 @@ class FetchPageTool(Tool[FetchPageArgs, FetchPageResult]):
             line
             for number in range(1, page.page_count + 1)
             for line in ctx.docs.page(page.document_id, number).text.splitlines()
-            if not _PRICE_TEXT.search(line)
+            if not PRICE_TEXT.search(line)
         ).encode()
         # A UTF-8 byte cap upper-bounds tokens and keeps the reference provider-independent.
         limited = text[:budget].decode(errors="ignore").encode()
@@ -438,7 +438,7 @@ class LtProposeRowArgs(StrictModel):
     )
     @classmethod
     def delivery_text_only(cls, value: str | None) -> str | None:
-        if value is not None and _PRICE_TEXT.search(value):
+        if value is not None and PRICE_TEXT.search(value):
             raise ValueError("Price text is outside the delivery-field allowlist.")
         return value
 
@@ -625,7 +625,7 @@ type QuoteField = Literal[
     "supersedes",
 ]
 
-_PRICE_TEXT = re.compile(r"[$€£¥₹]|\b(?:price|pricing|cost|subtotal|USD|EUR|GBP|INR)\b", re.I)
+PRICE_TEXT = re.compile(r"[$€£¥₹]|\b(?:price|pricing|cost|subtotal|USD|EUR|GBP|INR)\b", re.I)
 
 
 class QuoteFieldClaim(StrictModel):
@@ -638,7 +638,7 @@ class QuoteFieldClaim(StrictModel):
     @field_validator("quote")
     @classmethod
     def delivery_text_only(cls, value: str) -> str:
-        if _PRICE_TEXT.search(value):
+        if PRICE_TEXT.search(value):
             raise ValueError("Price text is outside the delivery-field allowlist.")
         return value
 
@@ -690,7 +690,7 @@ class LtExtractQuoteTool(Tool[LtExtractQuoteArgs, LtExtractQuoteResult]):
         ctx: RunContext,
         result: LtExtractQuoteResult,
     ) -> str | None:
-        if _PRICE_TEXT.search(claim.quote):
+        if PRICE_TEXT.search(claim.quote):
             return "Price text is outside the delivery-field allowlist."
         if claim.page > page_count:
             return "Claim page is outside the document."

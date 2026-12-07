@@ -1,3 +1,4 @@
+"use client";
 /**
  * The findings of a run as a board: statement, recorded confidence, severity, freshness, the
  * verifier's V1-V5 outcome and, under each, the sources it cites, one click from the page region.
@@ -6,7 +7,10 @@
 import { FileSearch } from "lucide-react";
 import Link from "next/link";
 import type { Evidence } from "@/contract";
+import { documentPagePngUrl } from "@/lib/api";
+import { distinctSources, explain, payloadSource, readableStatements } from "@/lib/findings";
 import { evidenceLink, type FindingRow, type UnreadFinding } from "@/lib/run-data";
+import { FindingGroups } from "./FindingGroups";
 import { ConfidenceGauge, SpecialistMark } from "./Intel";
 import { StatusChip } from "./StatusChip";
 
@@ -47,17 +51,21 @@ function Source({ row, ev }: { row: FindingRow; ev: Evidence }) {
 export function FindingBoard({ rows, unread, stale, verifier }: {
   rows: FindingRow[]; unread: UnreadFinding[]; stale: string[]; verifier: VerifierMap;
 }) {
-  return (
+  const say = readableStatements(rows);
+  const board = (list: FindingRow[]) => (
     <ul className="fboard">
-      {rows.map((r) => {
+      {list.map((r) => {
         const f = r.finding;
         const isStale = stale.includes(f.finding_id);
         const checks = Object.entries(verifier[f.finding_id] ?? {});
-        const shown = r.evidence.slice(0, 3);
+        const shown = distinctSources(r.evidence);
+        const own = payloadSource(r);
+        const why = explain(r);
         return (
           <li key={`${r.resultId}#${f.finding_id}`} className="fboard-row" data-testid={`finding-${f.finding_id}`} data-severity={f.severity}>
             <div className="fboard-main">
-              <p className="fboard-statement">{f.statement}</p>
+              <p className="fboard-statement">{say(f.statement)}</p>
+              {why && <p>{why}</p>}
               <span className="fboard-from"><SpecialistMark id={r.envelope.specialist.id} /> <span className="mono">{r.resultId}</span></span>
               {(f.values ?? []).length > 0 && (
                 <dl className="fboard-values">
@@ -73,12 +81,18 @@ export function FindingBoard({ rows, unread, stale, verifier }: {
                   })}
                 </dl>
               )}
-              {shown.length === 0 ? (
+              {own ? (
+                <p>
+                  <a href={documentPagePngUrl(own.documentId, own.page)} className="src-link" target="_blank" rel="noreferrer">
+                    <FileSearch size={14} aria-hidden="true" />
+                    <span>{own.documentId} · page {own.page}</span>
+                  </a>
+                </p>
+              ) : shown.length === 0 ? (
                 <p className="note">No evidence is cited for this finding.</p>
               ) : (
                 <ul className="src-list" aria-label={`Sources of ${f.finding_id}`}>
                   {shown.map((ev) => <Source key={ev.evidence_id} row={r} ev={ev} />)}
-                  {r.evidence.length > shown.length && <li className="note">+{r.evidence.length - shown.length} more sources</li>}
                 </ul>
               )}
             </div>
@@ -98,6 +112,12 @@ export function FindingBoard({ rows, unread, stale, verifier }: {
           </li>
         );
       })}
+    </ul>
+  );
+  return (
+    <>
+      <FindingGroups rows={rows}>{board}</FindingGroups>
+      <ul className="plain">
       {unread.map((u) => (
         <li key={`${u.resultId}#${u.findingId}`} className="fboard-row" data-testid={`finding-${u.findingId}`}>
           <div className="fboard-main">
@@ -107,6 +127,7 @@ export function FindingBoard({ rows, unread, stale, verifier }: {
           </div>
         </li>
       ))}
-    </ul>
+      </ul>
+    </>
   );
 }

@@ -60,6 +60,7 @@ from amber.specialists.lead_time.models import (
     QuoteRecord,
 )
 from amber.specialists.lead_time.tools import (
+    PRICE_TEXT,
     FetchedSource,
     FetchPageArgs,
     FetchPageResult,
@@ -85,6 +86,12 @@ _MODEL_DELIVERY = re.compile(
     r"^\s*estimated delivery:\s+"
     r"(?P<figure>(?P<value>[0-9]+(?:\.[0-9]+)?)\s+(?P<unit>days|weeks|months))"
     r"(?:\s+from (?:order|po) to site)?\.?\s*$",
+    re.IGNORECASE,
+)
+_STATED = re.compile(
+    r"(?=.*\b(?:lead\s*time|deliver\w*|ship\w*)\b)"
+    r".*\d+(?:\s*(?:-|\u2013|to)\s*\d+)?\s*(?:business\s+|working\s+|calendar\s+)?"
+    r"(?:days?|weeks?|months?)\b",
     re.IGNORECASE,
 )
 _QUOTE_UNIT = TypeAdapter(QuoteUnit)
@@ -151,6 +158,23 @@ def _pair(task: CheckQuoteTask | EstimateLeadTimeTask) -> MilestonePair | None:
             start_event="PO_PLACED", end_event="DELIVERED_TO_SITE", calendar="CALENDAR_DAYS"
         )
     return None
+
+
+def _stated_delivery(ctx: RunContext, document_ids: list[str]) -> str:
+    """The delivery wording the readable documents print, with its place, for an open item that
+    cannot turn it into a number. Price lines are left out."""
+    found: list[str] = []
+    for document_id in document_ids:
+        record = ctx.docs.document(document_id)
+        if record.scope_id not in ctx.scope_ids:
+            continue
+        for page in range(1, ctx.docs.page_count(document_id) + 1):
+            for line in ctx.docs.page(document_id, page).text.splitlines():
+                if _STATED.match(line) and not PRICE_TEXT.search(line):
+                    found.append(f'"{line.strip()}" ({record.version or document_id} p.{page})')
+    if not found:
+        return ""
+    return " The documents state, not converted into an estimate: " + "; ".join(found[:3]) + "."
 
 
 def _clock_words(text: str, rules: tuple[ClockPhrase, ...]) -> str | None:
@@ -227,7 +251,10 @@ async def _read_document_quote(
             candidates.append(proposal)
     if len(candidates) != 1 or Decimal(candidates[0][2]["value"]) <= 0:
         _question(
-            state, item_id, OpenItemReason.DOCUMENT_MISSING, "Provide one stated delivery duration."
+            state,
+            item_id,
+            OpenItemReason.DOCUMENT_MISSING,
+            "Provide one stated delivery duration." + _stated_delivery(ctx, [document_id]),
         )
         return None
     page, line, match = candidates[0]
@@ -511,7 +538,8 @@ async def _estimate_item(
             state,
             item.item_id,
             OpenItemReason.EVIDENCE_INSUFFICIENT,
-            "Provide a consistent equipment class and subclass.",
+            "Provide a consistent equipment class and subclass."
+            + _stated_delivery(ctx, list(ctx.request.document_ids)),
         )
         return
     band = size_band(subclass, item.rating, item.voltage_kv, data.config.size_bands)
@@ -863,7 +891,9 @@ async def _estimate_documents(ctx: RunContext, state: UnitState) -> None:
                 state,
                 item.item_id,
                 OpenItemReason.EVIDENCE_INSUFFICIENT,
-                "A quote-only spread or a verified class reference range is required.",
+                "No document gives enough to estimate a lead time. Can you get a written, dated "
+                "delivery commitment from a supplier for this item?"
+                + _stated_delivery(ctx, list(ctx.request.document_ids)),
             )
         else:
             await _estimate_item(ctx, state, data, item, slip, ranks)

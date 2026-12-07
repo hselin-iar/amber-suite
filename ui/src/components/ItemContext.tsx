@@ -12,7 +12,7 @@ import { StatusChip } from "./StatusChip";
 export function ItemContext({ runId, findingIds, envelopes, showRun = true }: {
   runId: string; findingIds: string[]; envelopes: Envelope[]; showRun?: boolean;
 }) {
-  const rows = findingIds.map((id) => {
+  const rows = [...new Set(findingIds)].map((id) => {
     for (const env of envelopes) {
       const f = env.findings.find((x) => x.finding_id === id);
       if (f) return { id, env, f };
@@ -26,7 +26,6 @@ export function ItemContext({ runId, findingIds, envelopes, showRun = true }: {
           From run <Link href={runHref(runId)} className="mono">{runId}</Link>
         </p>
       )}
-      {rows.length === 0 && <p className="note">No finding is attached to this item.</p>}
       {rows.map(({ id, env, f }) =>
         f && env ? (
           <div key={id} className="ictx-row">

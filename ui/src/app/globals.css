@@ -221,9 +221,11 @@
   }
   .card,
   .sheet,
-  .side-card,
   .panel {
-    @apply rounded-lg border bg-card p-4;
+    @apply py-2;
+  }
+  .side-card {
+    @apply border-t pt-3;
   }
   .side-card h3 {
     @apply mb-2 text-sm font-medium text-muted-foreground;
@@ -692,7 +694,7 @@
     @apply inline-flex items-center gap-1.5 rounded-md text-left hover:text-foreground;
   }
   .inbox-q {
-    @apply min-w-0 flex-1;
+    @apply order-first min-w-0 basis-full break-words leading-relaxed;
   }
   .inbox-meta {
     @apply flex flex-wrap items-center gap-2 text-xs text-muted-foreground;
@@ -772,7 +774,7 @@
 
   /* run controls */
   .controlbar {
-    @apply flex flex-col gap-3 rounded-lg border bg-card p-3;
+    @apply flex flex-col gap-3;
   }
   .controlbar-row {
     @apply flex flex-wrap items-end gap-2;
@@ -806,7 +808,7 @@
 
   /* run board (all runs, scorecard) */
   .board {
-    @apply m-0 flex list-none flex-col divide-y overflow-hidden rounded-lg border bg-card p-0;
+    @apply m-0 flex list-none flex-col divide-y p-0;
   }
   .board-row {
     @apply grid items-center gap-3 p-3 md:grid-cols-[minmax(0,1fr)_auto_auto];
@@ -848,7 +850,7 @@
     @apply inline-flex items-center gap-2;
   }
   .start {
-    @apply flex flex-col gap-3 rounded-lg border bg-card p-4;
+    @apply flex flex-col gap-3;
   }
   .start-actions {
     @apply flex flex-wrap gap-2;
@@ -890,7 +892,7 @@
     @apply text-sm;
   }
   .pick-list {
-    @apply m-0 flex list-none flex-col divide-y overflow-hidden rounded-lg border bg-card p-0;
+    @apply m-0 flex list-none flex-col divide-y p-0;
   }
   .pick {
     @apply flex flex-wrap items-center gap-3 p-3 text-sm;

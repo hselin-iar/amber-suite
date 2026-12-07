@@ -11,9 +11,14 @@ from dataclasses import dataclass, field
 from typing import Any, cast
 
 from amber.core.contract.envelope import Access, Envelope, Request
+from amber.core.contract.finding import Finding
 from amber.core.contract.ids import canonical_json, digest26
 from amber.core.contract.registries import DataClass, RoleAlias
+from amber.core.coordinator.checks import drop_unsupported_durations, find_flags, report
+from amber.core.coordinator.facts import Document, DocumentFacts, Fact, read_facts
+from amber.core.coordinator.leads import Leads, find_leads, vendor_queries
 from amber.core.events.emit import Emitter
+from amber.core.llm.errors import ModelUnavailable
 from amber.core.llm.gateway import LLMGateway, StreamChunk
 from amber.core.llm.gemini_search import WebSearchOutcome
 from amber.core.wiring import RunBlobs
@@ -99,6 +104,23 @@ class _MemBlobStore:
         return self.items[ref]
 
 
+def _readable_statements(findings: Sequence[Finding]) -> dict[str, str]:
+    """Each statement as shown to a person: a baseline line id becomes that line's own words.
+    The stored finding is not changed; its statement was verified as it is."""
+    lines: dict[str, str] = {}
+    for f in findings:
+        if f.type == "baseline_line":
+            words = " ".join(str(f.payload.get("text") or "").split())
+            if words:
+                lines[str(f.payload.get("baseline_line_id"))] = f"“{words[:90]}”"
+    return {
+        f.finding_id: re.sub(
+            r"bln-[0-9A-Za-z]+", lambda m: lines.get(m.group(), "an item"), f.statement
+        )
+        for f in findings
+    }
+
+
 def _sse(event: str, payload: Mapping[str, Any]) -> str:
     return f"event: {event}\ndata: {json.dumps(payload, separators=(',', ':'))}\n\n"
 
@@ -127,14 +149,19 @@ CRITICAL POLICY & TRUTHFULNESS RULES:
    - `quote`: commercial quotation / bid pricing & commercial terms.
    - `schedule`: project schedule (XER/XML/CSV).
 
-MANDATORY CALL RULES:
-- If explicit URLs appear in the user prompt and were not already read in pre-flight, you MUST call
-  `read_web_urls` on them.
-- If both a spec (`spec`/`rfq`/`requirement`) and a submittal/datasheet (`submittal`/`vendor_sheet`/
-  `datasheet`/`nameplate`) are present and `spec_submittal_compliance` has not yet run, you MUST
-  call `run_specialist(target="spec_submittal_compliance", ...)`.
-- If commercial quotes/bids are present alongside specs/submittals, run `bid_leveling` (and/or
-  `lead_time_prediction` when delivery/lead-time claims appear).
+SOURCES OF TRUTH:
+- A specification value comes only from a specification document. Never take a requirement, a
+  rating or any other value from the user's prompt and present it as the specification's.
+- Never estimate. A price, lead time, delivery period or availability that no document or
+  retrieved page states is "cannot be determined from the documents", with the reason.
+
+WHAT HAS ALREADY BEEN DONE FOR YOU:
+- Before your first step, code read every attached document and ran every specialist whose inputs
+  the documents state. Their results are in the user message. Do not call a specialist that is
+  listed there again, and do not ask the user for a value a document states.
+- When the message says "Code appends these sections", write only the verdict, the few reasons
+  that decide it and the next actions. Do not write your own comparison table, lead-time section,
+  vendor list or source list: the appended sections hold them.
 
 TOOLS:
 - `spawn_agent`: spawn one or more independent scoped sub-agents IN PARALLEL in the same turn to
@@ -148,21 +175,20 @@ TOOLS:
   ALWAYS pass `query` (the exact value, rating, clause, or short phrase to locate using token
   bounding boxes from the parsed document). Only use `box_1000: [ymin, xmin, ymax, xmax]` for
   visual-only image photos that lack searchable OCR text.
-- `search_web`: run live Gemini Google Search grounding. If unavailable or `quota_exceeded: true`,
-  state so clearly and use `read_web_urls` for explicit URLs.
+- `search_web`: live web search, only when it is in your tools. A vendor search is run for you
+  when one is set up; its companies are unchecked leads, never a recommendation.
 - `read_web_urls`: read manufacturer/spec URLs the user gave or `search_web` returned. Other URLs
   are refused.
 - `run_specialist`: run any of Amber's 9 registered specialists or `suite.assess_package`:
   `spec_submittal_compliance`, `bid_leveling`, `suite.assess_package`, `schedule_delivery_risk`,
   `lead_time_prediction`, `product_discovery`, `vendor_discovery`, `vendor_prequalification`,
-  `reviewer_challenger`, `private_deployment`. Pass only values that the user or an attached
-  document states (equipment class, spec section, rating, quantity, region, company, maker, model,
-  currency, bid date). NEVER guess one. If the result lists `missing_inputs`, ask the user for them.
+  `reviewer_challenger`, `private_deployment`. Values read from the documents are filled in by
+  code. Pass others only when the user stated them. NEVER guess one. A result with
+  `status: not_run` means no document states a needed value: report that once.
 
 WORKFLOW GUIDANCE:
-1. Step A (parallel discovery): run any remaining needed `run_specialist` calls (`bid_leveling`,
-   `lead_time_prediction`, `product_discovery`, etc.) and `spawn_agent` workers
-   (`nameplate_inspector`, `quote_reader`, `submittal_reader`) in parallel.
+1. Step A (parallel discovery): run `spawn_agent` workers (`nameplate_inspector`,
+   `quote_reader`, `submittal_reader`) in parallel where a page needs a visual check.
 2. Step B (adversarial challenge + crops): AFTER Step A completes, invoke
    `spawn_agent(role="reviewer_challenger", model_role="reviewer", ...)` to challenge every
    extracted finding against the page images and specs/URLs, and call `crop_evidence_image`
@@ -472,7 +498,6 @@ _EQ_ALIASES = {
     "switchgear": "switchgear_lv",
     "lv_switchgear": "switchgear_lv",
     "mv_switchgear": "switchgear_mv",
-    "transformer": "transformer_dry",
     "dry_type_transformer": "transformer_dry",
 }
 _CSI_SECTION_RE = re.compile(r"^\d{2} \d{2} \d{2}(\.\d{2})?$")
@@ -503,6 +528,9 @@ _CLASS_KEYWORDS: dict[str, str] = {
     "chiller": r"\bchillers?\b",
     "crah": r"\bcrah\b|\bcomputer[- ]room air handl",
     "transformer_dry": r"\bdry[- ]type\b[^.\n]{0,40}\btransformer",
+    # No class of its own for liquid-filled transformers, so they are "other".
+    "other": r"\b(?:liquid|oil|fluid)[- ](?:filled|immersed)\b|\bpad[- ]?mount(?:ed)?\b"
+    r"[^.\n]{0,60}\btransformer",
 }
 
 
@@ -712,9 +740,13 @@ def _default_task_for(
         for idx, (scope_id, dids) in enumerate(by_scope.items()):
             none: Mapping[str, Any] = {}
             own = next((per_doc[d] for d in dids if d in per_doc), none)
+            # Findings and questions name the bidder by this id, so use the company when read.
+            company = str(own.get("company") or "").strip()
+            if not company or any(b["bidder_id"] == company for b in bids):
+                company = f"BID-CHAT-{idx + 1}"
             bids.append(
                 {
-                    "bidder_id": f"BID-CHAT-{idx + 1}",
+                    "bidder_id": company,
                     "scope_id": scope_id,
                     "document_ids": dids,
                     "bid_date": own.get("bid_date") or args.get("bid_date"),
@@ -933,6 +965,9 @@ async def stream_chat(
         collected_finding_ids: list[str] = []
         reviewer_called = False
         crop_count = 0
+        facts = DocumentFacts()
+        preflight_done: dict[str, dict[str, Any]] = {}
+        web_pages: list[Document] = []
         # Only the latest run is reusable: any other run in between can change what a repeat reads.
         last_run: tuple[str, dict[str, Any]] | None = None
 
@@ -966,6 +1001,12 @@ async def stream_chat(
             if mapped is None:
                 return {"error": f"Unknown target {target!r}"}
             spec_id, tool_name, path = mapped
+            if (earlier := preflight_done.get(target)) is not None:
+                note = (
+                    f"Already run before this step as run {earlier['run_id']}, with the values "
+                    "read from the documents, so it was not run again. This is that run's result."
+                )
+                return {**earlier, "note": note}
             spec_docs = [d for d in spec_docs if d in docs_by_id]
             proj_id = _project_of(spec_docs, docs_by_id)
 
@@ -984,7 +1025,7 @@ async def stream_chat(
                     task_dict, proj_id = _default_task_for(
                         target,
                         spec_docs,
-                        call_args,
+                        {**call_args, **facts.task_args([*attached, *spec_docs])},
                         docs_by_id,
                         criteria_set=coordinator.find_frozen_criteria_set(proj_id)
                         if target == "vendor_prequalification"
@@ -995,7 +1036,7 @@ async def stream_chat(
                 except MissingInputs as exc:
                     note = f"{exc} {withheld_note}".strip()
                     collected_gaps.append(f"[{target}] {note}")
-                    return {"status": "not_run", "missing_inputs": exc.missing, "error": note}
+                    return {"status": "not_run", "missing_inputs": exc.missing, "note": note}
                 req_id = "REQ-" + digest26([chat_id, key_seed, target, sorted(spec_docs)])
                 req = Request.model_validate(
                     {
@@ -1007,7 +1048,8 @@ async def stream_chat(
                         "project_id": proj_id,
                         "package_id": f"PKG-{proj_id}",
                         "document_ids": list(spec_docs),
-                        "jurisdiction_profile_id": "us_federal_default",
+                        # Uploads are not known to be federal procurement, so no federal bid rules.
+                        "jurisdiction_profile_id": "private_us_conservative",
                         "deployment_profile_id": coordinator.active_profile,
                         "mode": "ONLINE"
                         if target in ("product_discovery", "vendor_discovery")
@@ -1061,6 +1103,7 @@ async def stream_chat(
                 )
             )
             ev_by_id = {e.evidence_id: e for e in env.evidence}
+            said = _readable_statements(env.findings)
             cropped_artifacts: list[dict[str, Any]] = []
             for f in env.findings:
                 if crop_count >= profile.max_crops or len(cropped_artifacts) >= profile.max_crops:
@@ -1086,7 +1129,9 @@ async def stream_chat(
                                 "document_id": ev.document_id,
                                 "page": crop_pg,
                                 "finding_id": f.finding_id,
-                                "caption": f"{ev.document_id} p.{crop_pg}: {f.statement[:80]}",
+                                "caption": (
+                                    f"{ev.document_id} p.{crop_pg}: {said[f.finding_id][:80]}"
+                                ),
                             }
                             cropped_artifacts.append(item)
                             await queue.put(_sse("chat.artifact", item))
@@ -1100,7 +1145,7 @@ async def stream_chat(
                     {
                         "finding_id": f.finding_id,
                         "severity": f.severity,
-                        "statement": f.statement,
+                        "statement": said[f.finding_id],
                     }
                     for f in env.findings[:20]
                 ],
@@ -1237,7 +1282,9 @@ async def stream_chat(
                 for pg in pg_list[: profile.max_pages]:
                     png = coordinator.document_page_png(did, pg)
                     if not png:
-                        skipped.append(f"{did} page {pg} (cannot be rendered)")
+                        name = meta.get("title") or did
+                        why = "cannot be shown" if 1 <= pg <= total_pg else f"it has {total_pg}"
+                        skipped.append(f"{name} page {pg} ({why})")
                         continue
                     b64 = base64.b64encode(png).decode("ascii")
                     label = f"[{did} ({meta.get('doc_type', 'doc')}) page {pg}]"
@@ -1247,130 +1294,286 @@ async def stream_chat(
             skipped.extend(f"{d} (over the document limit)" for d in sub_docs[profile.max_docs :])
             return parts, skipped
 
-        # --- Deterministic Pre-Flight Mandatory Checks (URLs + Spec/Submittal Compliance) ------
-        prompt_urls = _extract_urls(prompt)
-        specs, submittals, _quotes, _schedules = _partition_docs(attached, docs_by_id)
-        has_submittal_like = any(
-            str(cast(Mapping[str, Any], docs_by_id.get(d) or {}).get("doc_type") or "").lower()
-            in ("submittal", "vendor_sheet", "datasheet", "claim")
-            for d in submittals
-        )
-        run_compliance_preflight = bool(specs) and has_submittal_like
+        def _titles() -> dict[str, str]:
+            titles = {did: str(d.get("title") or did) for did, d in docs_by_id.items()}
+            return titles | {page.document_id: page.title for page in web_pages}
 
-        preflight_notes: list[str] = []
-        if prompt_urls or run_compliance_preflight:
+        async def _read_prompt_urls(urls: list[str]) -> str:
+            running = {
+                "tool": "read_web_urls",
+                "call_id": "preflight-urls",
+                "status": "running",
+                "args": {"urls": urls, "question": prompt[:200]},
+            }
+            await queue.put(_sse("chat.tool", running))
+            try:
+                out = await llm.read_urls(
+                    RoleAlias.MID,
+                    urls,
+                    "Extract technical specifications, ratings, certifications, and "
+                    f"discrepancies relevant to: {prompt}",
+                    ctx=ctx,
+                )
+                res_dict: dict[str, Any] = {
+                    "summary": out.summary,
+                    "sources": [
+                        {"title": src.title, "url": src.url, "status": src.snippet}
+                        for src in out.sources
+                    ],
+                    "quota_exceeded": out.quota_exceeded,
+                    "error": out.error,
+                }
+                web_pages.extend(
+                    Document(src.url, "web", src.url, (src.text,))
+                    for src in out.sources
+                    if src.text
+                )
+                if out.summary:
+                    collected_findings.append(f"[read_web_urls]\n{out.summary[:12000]}")
+            except Exception as exc:
+                res_dict = {"error": f"{type(exc).__name__}: {exc}"}
             await queue.put(
                 _sse(
-                    "chat.status",
+                    "chat.tool",
                     {
-                        "step": 0,
-                        "message": f"[{profile.name}] Running mandatory pre-flight checks...",
+                        "tool": "read_web_urls",
+                        "call_id": "preflight-urls",
+                        "status": "error" if res_dict.get("error") else "done",
+                        "summary": canonical_json(res_dict)[:300],
+                        "detail": str(res_dict.get("error") or res_dict.get("summary") or ""),
                     },
                 )
             )
-            preflight_tasks: list[tuple[str, Any]] = []
+            return f"[read_web_urls]\n{json.dumps(res_dict, default=str)}"
 
-            async def _preflight_urls() -> tuple[str, dict[str, Any]]:
-                await queue.put(
-                    _sse(
-                        "chat.tool",
-                        {
-                            "tool": "read_web_urls",
-                            "call_id": "preflight-urls",
-                            "status": "running",
-                            "args": {"urls": prompt_urls, "question": prompt[:200]},
-                        },
-                    )
-                )
-                try:
-                    out = await llm.read_urls(
-                        RoleAlias.MID,
-                        prompt_urls,
-                        "Extract technical specifications, ratings, certifications, and "
-                        f"discrepancies relevant to: {prompt}",
-                        ctx=ctx,
-                    )
-                    res_dict: dict[str, Any] = {
-                        "summary": out.summary,
-                        "sources": [
-                            {"title": s.title, "url": s.url, "status": s.snippet}
-                            for s in out.sources
-                        ],
-                        "quota_exceeded": out.quota_exceeded,
-                        "error": out.error,
-                    }
-                    if out.summary:
-                        collected_findings.append(f"[read_web_urls]\n{out.summary[:12000]}")
-                except Exception as exc:
-                    res_dict = {"error": f"{type(exc).__name__}: {exc}"}
-                await queue.put(
-                    _sse(
-                        "chat.tool",
-                        {
-                            "tool": "read_web_urls",
-                            "call_id": "preflight-urls",
-                            "status": "error" if res_dict.get("error") else "done",
-                            "summary": canonical_json(res_dict)[:300],
-                            "detail": str(res_dict.get("error") or res_dict.get("summary") or "")[
-                                :600
-                            ],
-                        },
-                    )
-                )
-                return "read_web_urls", res_dict
+        async def _chat_json(messages: list[dict[str, Any]], model: type[Any]) -> Any:
+            res = await llm.chat(
+                RoleAlias.MID, messages, response_schema=model, ctx=ctx, purpose="chat.facts"
+            )
+            return model.model_validate(res.parsed)
 
-            async def _preflight_compliance() -> tuple[str, dict[str, Any]]:
-                comp_docs = list(dict.fromkeys([*specs, *submittals]))
-                await queue.put(
-                    _sse(
-                        "chat.tool",
-                        {
-                            "tool": "spec_submittal_compliance",
-                            "call_id": "preflight-compliance",
-                            "status": "running",
-                            "args": {
-                                "target": "spec_submittal_compliance",
-                                "document_ids": comp_docs,
-                            },
-                        },
-                    )
+        async def _search_vendors() -> Leads:
+            queries = vendor_queries(facts, facts.task_args(attached))
+            if not queries:
+                return Leads(())
+            running = {
+                "tool": "search_web",
+                "call_id": "preflight-search",
+                "status": "running",
+                "args": {"queries": list(queries)},
+            }
+            await queue.put(_sse("chat.tool", running))
+            known = [f.value for s in facts.specs for f in s.manufacturers]
+            known += [o.company.value for o in facts.offers if o.company]
+            try:
+                found = await find_leads(
+                    queries,
+                    lambda q, n: llm.search_leads(q, ctx=ctx, max_results=n),
+                    _chat_json,
+                    known,
                 )
-                try:
-                    res_dict = await _execute_specialist(
-                        "spec_submittal_compliance",
-                        comp_docs,
-                        {"size": profile.default_size_hint},
-                        "preflight_compliance",
-                    )
-                except Exception as exc:
-                    res_dict = {"error": f"{type(exc).__name__}: {exc}"}
-                await queue.put(
-                    _sse(
-                        "chat.tool",
-                        {
-                            "tool": "spec_submittal_compliance",
-                            "call_id": "preflight-compliance",
-                            "status": "error" if _failed(res_dict) else "done",
-                            "summary": canonical_json(res_dict)[:300],
-                            "detail": str(
-                                res_dict.get("error")
-                                or res_dict.get("findings")
-                                or res_dict.get("summary")
-                                or ""
-                            )[:800],
-                        },
-                    )
+            except Exception as exc:
+                found = Leads(queries, error=f"{type(exc).__name__}")
+            detail = "\n".join(
+                [f"- {v.name}: {v.url}" for v in found.vendors]
+                or [f"- {title}: {url}" for title, url in found.pages]
+                or [str(found.error)]
+            )
+            allowed_urls.update(url.rstrip("/") for _title, url in found.pages)
+            collected_findings.append(f"[web vendor leads, unchecked]\n{detail[:6000]}")
+            await queue.put(
+                _sse(
+                    "chat.tool",
+                    {
+                        "tool": "search_web",
+                        "call_id": "preflight-search",
+                        "status": "done" if found.pages else "error",
+                        "summary": f"{len(found.vendors)} companies, {len(found.pages)} pages",
+                        "detail": detail,
+                    },
                 )
-                return "spec_submittal_compliance", res_dict
+            )
+            return found
 
-            if prompt_urls:
-                preflight_tasks.append(("read_web_urls", _preflight_urls()))
-            if run_compliance_preflight:
-                preflight_tasks.append(("spec_submittal_compliance", _preflight_compliance()))
-            if preflight_tasks:
-                pf_results = await asyncio.gather(*(coro for _name, coro in preflight_tasks))
-                for name, res_dict in pf_results:
-                    preflight_notes.append(f"[{name}]\n{json.dumps(res_dict, default=str)}")
+        async def _read_documents() -> DocumentFacts:
+            documents = [
+                Document(
+                    did,
+                    str(docs_by_id[did].get("doc_type") or "").lower(),
+                    str(docs_by_id[did].get("title") or did),
+                    tuple(coordinator.document_pages(did)),
+                    image_png=coordinator.document_page_png(did, 1)
+                    if str(docs_by_id[did].get("media_type", "")).startswith("image/")
+                    else None,
+                )
+                for did in attached
+            ]
+            await queue.put(
+                _sse(
+                    "chat.status",
+                    {"step": 0, "message": "Reading the values stated in your documents..."},
+                )
+            )
+            return await read_facts([*documents, *web_pages], _chat_json)
+
+        async def _preflight_specialist(target: str, docs: list[str]) -> tuple[str, dict[str, Any]]:
+            call_id = f"preflight-{target}"
+            await queue.put(
+                _sse(
+                    "chat.tool",
+                    {
+                        "tool": target,
+                        "call_id": call_id,
+                        "status": "running",
+                        "args": {"target": target, "document_ids": docs},
+                    },
+                )
+            )
+            try:
+                res_dict = await _execute_specialist(
+                    target, docs, {"size": profile.default_size_hint}, call_id
+                )
+            except Exception as exc:
+                res_dict = {"error": f"{type(exc).__name__}: {exc}"}
+            statements = "\n".join(
+                f"- {f['statement']}"
+                for f in cast(Sequence[Mapping[str, Any]], res_dict.get("findings") or ())
+            )
+            await queue.put(
+                _sse(
+                    "chat.tool",
+                    {
+                        "tool": target,
+                        "call_id": call_id,
+                        "status": "error" if _failed(res_dict) else "done",
+                        "summary": canonical_json(res_dict)[:300],
+                        "detail": str(
+                            res_dict.get("error")
+                            or res_dict.get("note")
+                            or statements
+                            or res_dict.get("summary")
+                            or ""
+                        ),
+                    },
+                )
+            )
+            if not _failed(res_dict) and res_dict.get("run_id"):
+                preflight_done[target] = res_dict
+            return target, res_dict
+
+        # Before the model's first step: URLs, then the documents' values, then every specialist
+        # whose inputs those values give. A specialist short of an input is named once, not called.
+        preflight_notes: list[str] = []
+        not_run: list[str] = []
+        prompt_urls = _extract_urls(prompt)
+        if prompt_urls:
+            preflight_notes.append(await _read_prompt_urls(prompt_urls))
+        if attached:
+            facts = await _read_documents()
+            specs, submittals, quotes, schedules = _partition_docs(attached, docs_by_id)
+            has_submittal_like = any(
+                str(docs_by_id[d].get("doc_type") or "").lower()
+                in ("submittal", "vendor_sheet", "datasheet", "claim")
+                for d in submittals
+            )
+            candidates = {
+                "spec_submittal_compliance": bool(specs) and has_submittal_like,
+                "bid_leveling": bool(quotes),
+                "lead_time_prediction": bool(specs or quotes),
+                "vendor_discovery": bool(specs),
+                "schedule_delivery_risk": bool(schedules),
+            }
+            doc_texts = {d: coordinator.document_text(d) for d in attached}
+            ready: list[tuple[str, list[str]]] = []
+            for target, relevant in candidates.items():
+                if not relevant:
+                    continue
+                docs = (
+                    [*specs, *submittals]
+                    if target == "spec_submittal_compliance"
+                    else list(attached)
+                )
+                preset = coordinator.preset_for_docs(attached, _ROUTE_MAP[target][2])
+                if preset is None:
+                    try:
+                        _default_task_for(
+                            target,
+                            docs,
+                            facts.task_args(attached),
+                            docs_by_id,
+                            doc_texts=doc_texts,
+                        )
+                    except MissingInputs as exc:
+                        not_run.append(f"{target} ({'; '.join(exc.missing)})")
+                        continue
+                ready.append((target, docs))
+            if ready:
+                await queue.put(
+                    _sse(
+                        "chat.status",
+                        {
+                            "step": 0,
+                            "message": f"[{profile.name}] Running {len(ready)} specialists...",
+                        },
+                    )
+                )
+            for name, res_dict in await asyncio.gather(
+                *(_preflight_specialist(target, docs) for target, docs in ready)
+            ):
+                preflight_notes.append(f"[{name}]\n{json.dumps(res_dict, default=str)}")
+
+        today = coordinator.wiring.clock.today()
+        texts = {d: coordinator.document_text(d) for d in attached}
+        texts |= {page.document_id: page.pages[0] for page in web_pages}
+        flags = find_flags(facts, texts, today)
+        runtime = llm.runtime(RoleAlias.MID)
+        leads: Leads | None = None
+        if attached and llm.can_search_leads:
+            leads = await _search_vendors()
+
+        def _cite(fact: Fact) -> str:
+            if fact.document_id not in docs_by_id or not fact.checked:
+                return ""
+            hit = coordinator.search_page_bbox(fact.document_id, fact.quote, page_no=fact.page)
+            if hit is None:
+                return ""
+            page, bbox, _matched, _source = hit
+            png = coordinator.document_page_png(fact.document_id, page, bbox=bbox)
+            aid = coordinator.save_artifact(png, media_type="image/png") if png else None
+            if not aid:
+                return ""
+            queue.put_nowait(
+                _sse(
+                    "chat.artifact",
+                    {
+                        "artifact_id": aid,
+                        "url": f"/api/v1/artifacts/{aid}",
+                        "document_id": fact.document_id,
+                        "page": page,
+                        "caption": f"{_titles()[fact.document_id]} p.{page}",
+                    },
+                )
+            )
+            return f"[[{aid}]]"
+
+        async def _finish(answer: str) -> None:
+            """Send the final answer: the model's words without unsupported time periods, then
+            the sections code wrote."""
+            appendix = report(facts, flags, _titles(), today, leads=leads, cite=_cite)
+            if not_run:
+                why = (
+                    "Some documents could not be read (see Sources used), so values may be "
+                    "missing for"
+                    if facts.unread
+                    else "No attached document states what these need"
+                )
+                appendix += f"\n\n### Not checked\n{why}: {', '.join(not_run)}."
+            if attached:
+                evidence = [*texts.values(), *(f.text for f in flags), prompt]
+                answer = drop_unsupported_durations(answer, evidence)
+            full = "\n\n".join(part for part in (answer.strip(), appendix.strip()) if part)
+            if full:
+                await queue.put(_sse("chat.delta", {"delta": full}))
 
         messages: list[dict[str, Any]] = [{"role": "system", "content": _SYSTEM_PROMPT}]
         for turn in history[-8:]:
@@ -1400,9 +1603,19 @@ async def stream_chat(
             user_header += "\n\n" + checklist
         if preflight_notes:
             user_header += (
-                "\n\nMandatory pre-flight checks already executed (use these results; "
-                "do not duplicate these exact calls unless re-querying new inputs):\n"
+                "\n\nAlready run for you (use these results; do not call them again):\n"
                 + "\n\n".join(preflight_notes)
+            )
+        if not_run:
+            user_header += "\n\nNot run, no document states a needed value: " + ", ".join(not_run)
+        if facts.specs or facts.offers:
+            user_header += (
+                f"\n\nToday is {today}. Values read from the documents: "
+                + json.dumps(facts.task_args(attached))
+                + "\nProblems code found (your verdict must account for them):\n"
+                + "\n".join(f"- {f.text}" for f in flags)
+                + "\nCode appends these sections after your answer: the specification-against-"
+                "offers table, these checks, lead time, vendors and sources used."
             )
         user_parts.append({"type": "text", "text": user_header})
 
@@ -1442,8 +1655,9 @@ async def stream_chat(
         )
 
         async def on_delta(chunk: StreamChunk) -> None:
-            ev = "chat.thought" if chunk.kind == "thought" else "chat.delta"
-            await queue.put(_sse(ev, {"delta": chunk.text}))
+            # Answer text is held until the step ends, so it can be checked before it is shown.
+            if chunk.kind == "thought":
+                await queue.put(_sse("chat.thought", {"delta": chunk.text}))
 
         status = "incomplete"
         for _step in range(profile.max_steps):
@@ -1456,14 +1670,27 @@ async def stream_chat(
                 )
             )
             await queue.put(_sse("chat.status", {"step": _step + 1, "message": step_label}))
-            res = await llm.chat(
-                RoleAlias.STRONG,
-                messages,
-                tools=_TOOLS,
-                ctx=ctx,
-                purpose="coordinator.chat",
-                on_delta=on_delta,
-            )
+            try:
+                res = await llm.chat(
+                    RoleAlias.STRONG,
+                    messages,
+                    # A model never writes a query for the web where grounding is unavailable.
+                    tools=[
+                        t
+                        for t in _TOOLS
+                        if runtime.provider != "byok:openai"
+                        or t["function"]["name"] != "search_web"
+                    ],
+                    ctx=ctx,
+                    purpose="coordinator.chat",
+                    on_delta=on_delta,
+                )
+            except ModelUnavailable as exc:
+                # Keep what code already established; only the model's verdict is missing.
+                await queue.put(_sse("chat.error", {"message": f"ModelUnavailable: {exc}"}))
+                await _finish("No verdict: the model that writes it is unavailable right now.")
+                await queue.put(_sse("chat.done", {"status": "error", "run_ids": run_ids}))
+                return
 
             assistant_msg: dict[str, Any] = {"role": "assistant", "content": res.text}
             if res.tool_calls:
@@ -1530,7 +1757,7 @@ async def stream_chat(
                                 "summary": canonical_json(rev_out)[:300],
                                 "detail": str(
                                     rev_out.get("findings") or rev_out.get("error") or ""
-                                )[:800],
+                                ),
                                 **(
                                     {"model_id": str(rev_out["model_id"])}
                                     if rev_out.get("model_id")
@@ -1556,6 +1783,7 @@ async def stream_chat(
                         }
                     )
                     continue
+                await _finish(res.text or "")
                 status = "ok"
                 break
 
@@ -1846,7 +2074,8 @@ async def stream_chat(
                         raw_sd = cast(list[Any], args.get("document_ids") or attached)
                         spec_docs = [str(d) for d in raw_sd]
                         tool_out = await _execute_specialist(target, spec_docs, args, str(call.id))
-                        if target == "reviewer_challenger" and not _failed(tool_out):
+                        ran = not _failed(tool_out) and tool_out.get("status") != "not_run"
+                        if target == "reviewer_challenger" and ran:
                             reviewer_called = True
                     else:
                         tool_out = {"error": f"Unknown tool {call.name!r}"}
@@ -1866,7 +2095,7 @@ async def stream_chat(
                     or tool_out.get("summary")
                 )
                 if detail:
-                    tool_payload["detail"] = str(detail)[:800]
+                    tool_payload["detail"] = str(detail)
                 if tool_out.get("model_id"):
                     tool_payload["model_id"] = str(tool_out["model_id"])
                 if tool_out.get("latency_ms") is not None:
@@ -1896,6 +2125,8 @@ async def stream_chat(
                     img_parts.append({"type": "image_url", "image_url": {"url": data_url}})
                 messages.append({"role": "user", "content": img_parts})
 
+        if status != "ok":
+            await _finish("The review stopped at its step limit before a final answer.")
         await queue.put(
             _sse("chat.done", {"status": status, "run_ids": run_ids, "result_ids": result_ids})
         )

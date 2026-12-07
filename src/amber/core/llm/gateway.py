@@ -753,6 +753,24 @@ class LLMGateway:
                 attempt += 1
                 await self._sleep(delay)
 
+    @property
+    def can_search_leads(self) -> bool:
+        return bool(self._environ.get("TINYFISH_API_KEY"))
+
+    async def search_leads(
+        self, query: str, *, ctx: LlmCallContext, max_results: int = 5
+    ) -> WebSearchOutcome:
+        """Search the web for a query that code wrote. Never pass a model's words or document
+        text here: the query leaves for a third-party service."""
+        entry = self._usable(RoleAlias.MID)
+        with self._ambient(entry, ctx, purpose="llm.chat", field_paths=()):
+            return await self._search.search_tinyfish(
+                query,
+                self._environ["TINYFISH_API_KEY"],
+                caller=ctx.specialist_id,
+                max_results=max_results,
+            )
+
     async def read_urls(
         self,
         role: RoleAlias | str,

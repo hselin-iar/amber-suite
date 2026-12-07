@@ -1098,7 +1098,8 @@ async def test_chat_prequal_does_not_build_criteria(tmp_path: Path) -> None:
         frames = await _chat(client, document_ids=[spec])
         assert not [p for ev, p in frames if ev == "chat.run"]
         (done,) = _tools(frames, "run_specialist")
-        assert done["status"] == "error"
+        assert done["status"] == "done"  # a missing input is a note, not a failed call
+        assert "Not run" in done["detail"]
         assert "criteria" in done["detail"]
     finally:
         await _close(client, wiring)

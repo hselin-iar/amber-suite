@@ -6,7 +6,7 @@ import asyncio
 from decimal import Decimal
 
 from amber.core.contract.envelope import Envelope
-from amber.core.contract.registries import DataClass, ErrorCode, OpenItemReason
+from amber.core.contract.registries import DataClass, ErrorCode
 from amber.core.llm import ReplayTransport
 from amber.specialists.bid_leveling import BidLevelingSpecialist
 from tests.integration.bid_leveling.replays import (
@@ -88,10 +88,8 @@ def test_agentic_budget_exhaustion_ends_partial_with_open_item() -> None:
     assert replay.remaining == 0
     assert env.status == "partial", env.errors
     assert any(e.code == ErrorCode.BUDGET_EXHAUSTED for e in env.errors)
-    assert any(
-        oi.reason_code == OpenItemReason.EVIDENCE_INSUFFICIENT and not oi.blocking
-        for oi in env.open_items
-    )
+    # Running out of budget is reported in errors; it is not a question for a person.
+    assert not any("budget" in oi.question.lower() for oi in env.open_items)
     # Sibling BID-B completed and produced a range despite BID-A budget exhaustion
     ranged_bidders = {f.payload["bidder_id"] for f in env.findings if f.type == "leveled_range"}
     assert "BID-B" in ranged_bidders

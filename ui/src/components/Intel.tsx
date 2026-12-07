@@ -11,7 +11,7 @@ import { StatusIcon, statusTone, statusWord } from "./StatusChip";
 import Link from "next/link";
 
 const SIT =
-  "sit flex flex-col gap-1 border-b border-r p-3 text-left [a&]:hover:bg-accent/50";
+  "sit flex flex-col gap-1 p-3 text-left [a&]:hover:bg-accent/50";
 
 /* --- situation strip ------------------------------------------------------------------------- */
 
@@ -31,7 +31,7 @@ export interface SitCell {
 /** One row of readings across the page: the answer to "what needs me, what is running, is anything unsafe". */
 export function SitRep({ cells, label }: { cells: SitCell[]; label: string }) {
   return (
-    <section className="sitrep grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] overflow-hidden rounded-lg border bg-card" aria-label={label}>
+    <section className="sitrep grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] border-y" aria-label={label}>
       {cells.map((c) => {
         const tone = c.status ? statusTone(c.status) : undefined;
         const body = (

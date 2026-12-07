@@ -1,8 +1,11 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import type { Confidence } from "@/contract";
 import { findingRowsOf } from "@/lib/run-data";
 import { reviewEnvelope, stateOf } from "@/test/fixtures";
 import { FindingBoard } from "./FindingBoard";
+
+/** Findings sit behind their category card: open every category. */
+const openGroups = () => document.querySelectorAll<HTMLElement>(".fgroups button[aria-expanded='false']").forEach((b) => fireEvent.click(b));
 import { ConfidenceGauge, PipelineStrip, SitRep, SpecialistMark } from "./Intel";
 
 const conf = (over: Partial<Confidence> = {}): Confidence =>
@@ -65,6 +68,7 @@ describe("FindingBoard", () => {
     const env = reviewEnvelope();
     const rows = findingRowsOf([env], []);
     render(<FindingBoard rows={rows} unread={[]} stale={[]} verifier={{}} />);
+    openGroups();
     const f = rows[0]!.finding;
     const card = screen.getByTestId(`finding-${f.finding_id}`);
     expect(card).toHaveTextContent(f.statement);
@@ -81,6 +85,7 @@ describe("FindingBoard", () => {
     const rows = findingRowsOf([env], []);
     const id = rows[0]!.finding.finding_id;
     render(<FindingBoard rows={rows} unread={[]} stale={[id]} verifier={{ [id]: { V1: "pass", V2: "fail", V3: "skip" } }} />);
+    openGroups();
     expect(screen.getByRole("img", { name: /Verifier: V1 pass, V2 fail, V3 skip/ })).toBeInTheDocument();
     expect(screen.getAllByText("stale").length).toBeGreaterThan(0);
   });

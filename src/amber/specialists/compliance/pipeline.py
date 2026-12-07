@@ -21,6 +21,7 @@ from amber.core.contract.tasks.compliance import (
 )
 from amber.core.specialist import RunContext
 from amber.core.tools import record_evidence
+from amber.specialists.compliance import extract
 from amber.specialists.compliance.domain import addenda, csi, dictionary, ids, units
 from amber.specialists.compliance.models import (
     ClaimDraft,
@@ -33,10 +34,12 @@ from amber.specialists.compliance.models import (
 from amber.specialists.compliance.rules.admissibility import rank_and_tier
 
 __all__ = [
+    "CODE_PIPELINES",
     "PIPELINES",
     "code_build_finalize",
     "code_claims_finalize",
     "code_reread_finalize",
+    "reads_whole_documents",
 ]
 
 CONFIG_ROOT = Path(__file__).resolve().parents[4] / "config" / "compliance"
@@ -366,7 +369,7 @@ def _reconcile_agent_claims(
         ev = unit_state.evidence.get(ev_id)
         if ev is None:
             continue
-        param = ac.field or "rated_output_power"
+        param = ac.field or "unmapped"
         entry = entries_by_param.get(param)
         raw_val = (ac.value or ev.quote or "").strip()
         num_match = _NUM_UNIT_RE.search(raw_val)
@@ -428,8 +431,8 @@ def _reconcile_agent_claims(
                 continue
             id_match = _MAKER_MODEL_RE.search(ev.quote)
             identity = Identity(
-                maker=id_match.group(1) if id_match else "Generic",
-                model=id_match.group(2) if id_match else "GEN-1",
+                maker=id_match.group(1) if id_match else None,
+                model=id_match.group(2) if id_match else None,
             )
             norm_val_c: Decimal | None = None
             unverified = False
@@ -618,6 +621,33 @@ def code_reread_finalize(ctx: RunContext, unit_state: UnitState) -> list[str]:
     return sorted(run_state.claims)
 
 
+def reads_whole_documents(ctx: RunContext, run_state: RunState) -> bool:
+    """A class the dictionary does not cover, or a profile that asks for it (`read_documents`):
+    `extract.py` reads the documents, one question a step, with no open tool loop."""
+    return ctx.mode == "agentic" and (
+        bool(ctx.profile.flags.get("read_documents"))
+        or not extract.dictionary_covers(
+            run_state.equipment_class or "generator_diesel", _load_dict()
+        )
+    )
+
+
+async def _build_step(ctx: RunContext, unit_state: UnitState) -> list[str]:
+    run_state: RunState = unit_state.data
+    if reads_whole_documents(ctx, run_state) and not run_state.requirements:
+        await extract.extract_requirements(ctx, unit_state, _doc_ids_for_build(run_state))
+    return code_build_finalize(ctx, unit_state)
+
+
+async def _claims_step(ctx: RunContext, unit_state: UnitState) -> list[str]:
+    run_state: RunState = unit_state.data
+    if reads_whole_documents(ctx, run_state):
+        await extract.extract_claims(
+            ctx, unit_state, _doc_ids_for_claims(run_state, ctx, unit_id=unit_state.unit_id)
+        )
+    return code_claims_finalize(ctx, unit_state)
+
+
 def _first_spec_doc(unit_state: UnitState) -> dict[str, Any]:
     docs = cast(list[object], unit_state.data.task.get("spec_document_ids") or [])
     return {"document_id": str(docs[0])} if docs else {}
@@ -639,7 +669,7 @@ PIPELINES: dict[str, PipelineSpec] = {
                 Step("list_documents", "list_documents"),
                 Step("outline_spec", "outline_spec", args=_first_spec_doc),
                 Step("get_references", "get_references", args=_first_spec_doc),
-                Step("finalize_build", code_build_finalize),
+                Step("finalize_build", _build_step),
             )
         }
     ),
@@ -648,12 +678,12 @@ PIPELINES: dict[str, PipelineSpec] = {
             "build": (
                 Step("list_documents", "list_documents"),
                 Step("outline_spec", "outline_spec", args=_first_spec_doc),
-                Step("finalize_build", code_build_finalize),
+                Step("finalize_build", _build_step),
             ),
             "claims": (
                 Step("list_documents", "list_documents"),
                 Step("read_page", "read_page", args=_first_claim_doc),
-                Step("finalize_claims", code_claims_finalize),
+                Step("finalize_claims", _claims_step),
             ),
             "reread": (Step("finalize_reread", code_reread_finalize),),
         }
@@ -663,14 +693,25 @@ PIPELINES: dict[str, PipelineSpec] = {
             "build": (
                 Step("list_documents", "list_documents"),
                 Step("outline_spec", "outline_spec", args=_first_spec_doc),
-                Step("finalize_build", code_build_finalize),
+                Step("finalize_build", _build_step),
             ),
             "claims": (
                 Step("list_documents", "list_documents"),
                 Step("read_page", "read_page", args=_first_claim_doc),
-                Step("finalize_claims", code_claims_finalize),
+                Step("finalize_claims", _claims_step),
             ),
             "reread": (Step("finalize_reread", code_reread_finalize),),
         }
     ),
 }
+
+CODE_PIPELINES: dict[str, PipelineSpec] = {
+    tool: PipelineSpec(
+        phases={
+            phase: tuple(step for step in steps if not isinstance(step.target, str))
+            for phase, steps in spec.phases.items()
+        }
+    )
+    for tool, spec in PIPELINES.items()
+}
+"""The code steps alone: the run of a class with no dictionary parameter (`extract.py`)."""

@@ -22,6 +22,7 @@ from pdfplumber.page import Page
 from amber.core.ingest.config import IngestConfig
 from amber.core.ingest.hidden import classify_hidden_chars, hidden_issues, invisible_char_boxes
 from amber.core.ingest.models import BBox, Cell, IngestIssue, PageData, TableData, Token
+from amber.core.ingest.render import dark_share_reader
 
 __all__ = ["TextLayer", "Word", "build_tokens", "extract_text_layer", "hex_color"]
 
@@ -347,6 +348,7 @@ def extract_text_layer(
             invisible,
             images,
             config,
+            dark_share=dark_share_reader(path, page_no, page.cropbox),
         )
         hidden = {key for key in reasons}
         visible = page.filter(lambda obj: obj.get("object_type") != "char" or id(obj) not in hidden)

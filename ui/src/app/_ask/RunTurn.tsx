@@ -19,7 +19,7 @@ import { Gates, type GateView } from "@/components/ask/Gates";
 import { fmtMs, nodeBlocks, WorkLog } from "@/components/ask/WorkLog";
 import { ItemContext } from "@/components/ItemContext";
 import { LocateTimeline } from "@/components/LocateTimeline";
-import { NeedsYouInbox } from "@/components/NeedsYouInbox";
+import { asksSomething, NeedsYouInbox } from "@/components/NeedsYouInbox";
 import { Loading } from "@/components/Notices";
 import { ReplayScrubber } from "@/components/ReplayScrubber";
 import { StatusChip } from "@/components/StatusChip";
@@ -29,7 +29,7 @@ import type { Envelope } from "@/contract";
 import { postControl, useResults } from "@/lib/api";
 import { runHref, traceHref } from "@/lib/links";
 import { locatePlan } from "@/lib/plan-lines";
-import { useRunData } from "@/lib/run-data";
+import { inboxItemsOf, useRunData } from "@/lib/run-data";
 import { specialistLabel } from "@/lib/specialists";
 import { resumeRun } from "@/lib/sse";
 
@@ -66,7 +66,7 @@ export function RunTurn(p: RunTurnProps) {
   const root = roots.find((e) => e.run.run_id === runId) ?? null;
   const openEvidence = p.onOpenEvidence ?? (() => undefined);
 
-  const gates: GateView[] = useMemo(() => {
+  const gates: GateView[] = (() => {
     const envs = root ? [root] : data.envelopes;
     const seen = new Set<string>();
     return envs.flatMap((env) =>
@@ -79,7 +79,7 @@ export function RunTurn(p: RunTurnProps) {
           return [{ handoffId: hid, question: o.question, verdict: p.verdicts[hid] ?? null }];
         }),
     );
-  }, [root, data.envelopes, p.verdicts]);
+  })();
 
   const verifier: VerifierMap = {};
   for (const e of visible) {
@@ -91,7 +91,8 @@ export function RunTurn(p: RunTurnProps) {
   const models = [...new Set(llm.map((c) => `${c.model_id ?? "unknown model"} (${String(c.location ?? "?").toLowerCase()})`))];
   const egress = visible.filter((e) => e.kind === "egress.decision");
   const denied = egress.filter((e) => String((e.payload as Record<string, unknown>).decision) !== "allow").length;
-  const items = data.inbox.filter((i) => i.reason_code !== POLICY);
+  // the root package's result is not announced by a finding, yet it may hold an item's question
+  const items = inboxItemsOf(runId, stream.events, live, [...data.envelopes, ...roots]).filter((i) => i.reason_code !== POLICY && asksSomething(i));
   const openItems = items.filter((i) => i.state === "open").length;
   const waitingGates = gates.filter((g) => g.verdict === null).length;
   const budgetNode = Object.values(state.nodes).find((n) => n.budget_remaining === state.budget_remaining);
@@ -141,7 +142,7 @@ export function RunTurn(p: RunTurnProps) {
           : <Loading label="Waiting for the first recorded step" rows={2} />
       ) : (
         <Tabs value={tab} onValueChange={setTab} className="gap-4">
-          <div className="flex flex-col gap-3 rounded-lg border bg-card p-4" data-testid="turn-summary">
+          <div className="flex flex-col gap-3" data-testid="turn-summary">
             <div className="flex flex-wrap items-center gap-2">
               <StatusChip status={status} />
               {streaming && <span className="live-dot size-2 animate-pulse rounded-full bg-primary" aria-label="live" />}
@@ -220,7 +221,7 @@ export function RunTurn(p: RunTurnProps) {
                 {items.length > 0 && (
                   <NeedsYouInbox
                     items={items}
-                    itemLink={(item) => <ItemContext runId={item.run_id} findingIds={item.finding_ids} envelopes={data.envelopes} showRun={false} />}
+                    itemLink={(item) => <ItemContext runId={item.run_id} findingIds={item.finding_ids} envelopes={[...data.envelopes, ...roots]} showRun={false} />}
                     onAnswer={async (item, answer) => {
                       const res = await postControl({ command: "answer_open_item", run_id: item.run_id, args: { open_item_id: item.open_item_id, answer } });
                       resumeRun(item.run_id);
@@ -238,7 +239,7 @@ export function RunTurn(p: RunTurnProps) {
             )}
           </TabsContent>
 
-          <TabsContent value="timeline" className="turn-timeline flex flex-col gap-3 rounded-lg border bg-card p-4">
+          <TabsContent value="timeline" className="turn-timeline flex flex-col gap-3">
             <p className="text-xs text-muted-foreground">Every specialist on one time scale. Drag the replay to rewind this reply to any recorded step.</p>
             <LocateTimeline runId={runId} plan={plan} live={streaming} selected={selected} />
             <ReplayScrubber events={stream.events} value={atSeq} onChange={setAtSeq} />

@@ -20,7 +20,7 @@ per-tool body models from the handlers' real annotations.
 import base64
 import inspect
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import Annotated, Any, cast
 
 from fastapi import Depends, FastAPI, Header, Query
@@ -111,6 +111,17 @@ def _with_body(handler: Callable[..., Any], model: type[BaseModel]) -> None:
         p.replace(annotation=model) if p.name == "body" else p for p in sig.parameters.values()
     ]
     handler.__signature__ = sig.replace(parameters=params)  # type: ignore[attr-defined]
+
+
+def _says_something(value: object) -> bool:
+    """False for nothing at all: null, blank text, or a list or object holding only those."""
+    if isinstance(value, str):
+        return bool(value.strip())
+    if isinstance(value, Mapping):
+        return any(_says_something(v) for v in cast(Mapping[object, object], value).values())
+    if isinstance(value, list):
+        return any(_says_something(v) for v in cast(list[object], value))
+    return value is not None
 
 
 def create_app(
@@ -322,6 +333,11 @@ def create_app(
             err = from_exception(exc)
             return JSONResponse(err.body(), status_code=err.status)
         args = dict(body.get("args") or {})
+        if not _says_something(args.get("answer")):
+            return JSONResponse(
+                {"code": "SCHEMA_INVALID", "message": "Write an answer first: it was empty."},
+                status_code=422,
+            )
         out = await coordinator.answer_open_item(
             command_id=str(body.get("command_id") or ""),
             run_id=str(body.get("run_id") or ""),
@@ -393,7 +409,12 @@ def create_app(
     @app.get("/v1/runs", include_in_schema=False)
     async def list_runs_route(who: Annotated[Principal, Depends(principal)]) -> dict[str, Any]:
         who.require(ROLE_VIEWER)
-        return {"runs": [{"run_id": rid} for rid in coordinator.list_runs()]}
+        return {
+            "runs": [
+                {"run_id": rid, "result_ids": coordinator.result_ids(rid)}
+                for rid in coordinator.list_runs()
+            ]
+        }
 
     @app.get("/v1/documents", include_in_schema=False)
     async def list_documents_route(who: Annotated[Principal, Depends(principal)]) -> dict[str, Any]:

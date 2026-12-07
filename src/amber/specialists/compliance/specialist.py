@@ -32,7 +32,8 @@ from amber.core.contract.tasks.compliance import (
     Verdict,
     subject_family_for,
 )
-from amber.core.ingest import load_ingest_config, scan_issues
+from amber.core.evidence import EvidenceError
+from amber.core.ingest import IngestIssue, load_ingest_config, scan_issues
 from amber.core.specialist import (
     BaseSpecialist,
     CorePlan,
@@ -52,8 +53,9 @@ from amber.core.store import (
     output_hash,
 )
 from amber.core.tools import ToolSet
+from amber.specialists.compliance import extract
 from amber.specialists.compliance.assemble import SEVERITY
-from amber.specialists.compliance.domain import config, dictionary, ids
+from amber.specialists.compliance.domain import config, dictionary, ids, linter
 from amber.specialists.compliance.models import (
     CandidateScopeMismatch,
     ClaimRecord,
@@ -65,7 +67,11 @@ from amber.specialists.compliance.models import (
 from amber.specialists.compliance.models import (
     CheckRun as ModelCheckRun,
 )
-from amber.specialists.compliance.pipeline import PIPELINES
+from amber.specialists.compliance.pipeline import (
+    CODE_PIPELINES,
+    PIPELINES,
+    reads_whole_documents,
+)
 from amber.specialists.compliance.prompts import COMPLIANCE_PROMPTS
 from amber.specialists.compliance.rules import handoffs as compliance_handoffs
 from amber.specialists.compliance.rules.admissibility import apply_identity, apply_sc6, apply_sc12
@@ -154,6 +160,65 @@ def _read_decisions_for_subjects(
     return found
 
 
+_HIDDEN_KINDS: dict[str, str] = {
+    "white_text": "near_white",
+    "tiny_text": "tiny_font",
+    "off_page": "off_page",
+    "clipped": "off_page",
+    "invisible_render_mode": "zero_opacity",
+}
+
+
+def _hidden_hits(
+    ctx: RunContext, document_id: str, issues: Sequence[IngestIssue]
+) -> list[dict[str, Any]]:
+    """One hit per (page, kind): the scan reports one issue per hidden run of one line."""
+    found = sorted(
+        {
+            (issue.page_no, _HIDDEN_KINDS[issue.reason])
+            for issue in issues
+            if issue.kind == "hidden_text_present" and issue.reason in _HIDDEN_KINDS
+        }
+    )
+    hits: list[dict[str, Any]] = []
+    for page_no, kind in found:
+        text = ctx.docs.page(document_id, page_no).text
+        hits.append(
+            {
+                "document_id": document_id,
+                "page": page_no,
+                "kind": kind,
+                "ordinal": 1 + sum(1 for h in hits if h["page"] == page_no),
+                "text_sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(),
+            }
+        )
+    return hits
+
+
+def _page_evidence(
+    ctx: RunContext, outcome: CoreOutcome, document_id: str, page_no: int
+) -> list[str]:
+    """The page the finding is about, cited by its first visible line (the hidden text itself is
+    excluded from the page and can never be quoted)."""
+    text = ctx.docs.page(document_id, page_no).text
+    line = next((ln.strip() for ln in text.splitlines() if ln.strip()), None)
+    if line is None:
+        return []
+    start = text.index(line)
+    try:
+        ev = ctx.docs.cite(
+            document_id,
+            Locator(page=page_no, bbox=None, char_span=(start, start + len(line))),
+            line,
+            side="claim",
+            claim_supported="page that carries hidden text",
+        )
+    except EvidenceError:
+        return []
+    outcome.evidence[ev.evidence_id] = ev
+    return [ev.evidence_id]
+
+
 def _load_dict() -> tuple[list[dictionary.DictionaryEntry], str]:
     return dictionary.load(COMP_CONFIG / "dictionary.yaml")
 
@@ -223,13 +288,23 @@ class ComplianceRulePack:
                 "ordinal": int(payload.get("ordinal", 1)),
             }
             fam = subject_family_for(draft.type, payload)
+            fid = finding_id(draft.type, sids, [])
+            if any(f.finding_id == fid for f in outcome.findings):
+                continue
+            hidden = draft.type == "suspicious_hidden_text"
+            title = ctx.docs.document(str(payload["document_id"])).doc_type
             outcome.findings.append(
                 Finding(
-                    finding_id=finding_id(draft.type, sids, []),
+                    finding_id=fid,
                     subject_key=subject_key(fam, sids),
                     type=draft.type,
                     statement=(
-                        f"{draft.type} observed on {payload['document_id']} p.{payload['page']}."
+                        f"Hidden text ({str(payload['kind']).replace('_', ' ')}) on page "
+                        f"{payload['page']} of the {title} document {payload['document_id']}; "
+                        "it was excluded from everything read."
+                        if hidden
+                        else f"{draft.type} observed on {payload['document_id']} "
+                        f"p.{payload['page']}."
                     ),
                     severity=draft.severity,
                     values=[],
@@ -241,7 +316,11 @@ class ComplianceRulePack:
                         method="compliance security scan",
                         interval=None,
                     ),
-                    evidence_ids=[],
+                    evidence_ids=_page_evidence(
+                        ctx, outcome, str(payload["document_id"]), int(payload["page"])
+                    )
+                    if hidden
+                    else [],
                     payload=payload,
                 )
             )
@@ -338,6 +417,32 @@ class ComplianceRulePack:
         return outcome
 
 
+def _quote(outcome: CoreOutcome, evidence_id: str) -> str:
+    """`p.N "line"` of cited evidence; the line is left to the evidence view when it holds a word
+    a statement may never carry."""
+    ev = outcome.evidence.get(evidence_id)
+    if ev is None or ev.locator is None:
+        return "(see evidence)"
+    shown = "(see evidence)" if linter.check(ev.quote) else f'"{ev.quote}"'
+    return f"p.{ev.locator.page} {shown}"
+
+
+def _unmapped_statement(
+    req: RequirementRecord, quoted: Sequence[ClaimRecord], outcome: CoreOutcome
+) -> str:
+    required = f"Specification {_quote(outcome, req.draft.span_evidence_id)}."
+    if not quoted:
+        return (
+            f"Undeterminable: {req.draft.term}. {required} No statement about it was found in "
+            "the datasheet or submittal documents (this check does not read quotes)."
+        )
+    offered = "; ".join(_quote(outcome, c.draft.evidence_id) for c in quoted)
+    return (
+        f"Undeterminable by rule: {req.draft.term}. {required} Supplier documents state: "
+        f"{offered}. A person must compare them."
+    )
+
+
 @register_specialist
 class ComplianceSpecialist(BaseSpecialist):
     """Spec and submittal compliance specialist (`spec_submittal_compliance`)."""
@@ -381,15 +486,19 @@ class ComplianceSpecialist(BaseSpecialist):
         self._states: dict[str, RunState] = {}
         self._memory_sets: dict[str, tuple[RequirementSetRec, list[RequirementRecord]]] = {}
         self._rules_pack = ComplianceRulePack()
+        self._code_only = False
 
     def toolset(self, ctx: RunContext) -> ToolSet:
         state = self._states.get(ctx.run_id) or RunState(tool=ctx.tool, task=dict(ctx.request.task))
         phase = current_phase()
         phase_name = phase.toolset_phase if phase is not None else "claims"
+        if reads_whole_documents(ctx, state):
+            # No parameter to look up: the code steps read the documents (extract.py).
+            return ToolSet.empty()
         return build_toolset(ctx, state, phase_name)
 
     def pipeline(self, tool: str) -> PipelineSpec:
-        return PIPELINES[tool]
+        return (CODE_PIPELINES if self._code_only else PIPELINES)[tool]
 
     def rules(self) -> ComplianceRulePack:
         return self._rules_pack
@@ -453,19 +562,11 @@ class ComplianceSpecialist(BaseSpecialist):
                     pg = ctx.docs.page(doc_id, 1)
                     doc_routes[doc_id] = pg.route
                     if drec.path is not None:
-                        issues = scan_issues(drec, Path(drec.path), ingest_cfg)
-                        for issue in issues:
-                            if "hidden" in issue.kind:
-                                hidden_hits.append(
-                                    {
-                                        "document_id": doc_id,
-                                        "page": issue.page_no,
-                                        "kind": "tiny_font",
-                                        "text_sha256": hashlib.sha256(
-                                            pg.text.encode("utf-8")
-                                        ).hexdigest(),
-                                    }
-                                )
+                        hidden_hits.extend(
+                            _hidden_hits(
+                                ctx, doc_id, scan_issues(drec, Path(drec.path), ingest_cfg)
+                            )
+                        )
             except Exception:
                 continue
 
@@ -572,6 +673,8 @@ class ComplianceSpecialist(BaseSpecialist):
     def plan_core(self, ctx: RunContext) -> CorePlan:
         """Phases per tool/freshness; on Medium/Large fans out claims per supplier doc."""
         state = self._states.get(ctx.run_id)
+        # The shell asks for `pipeline(tool)` right after this plan, with no await between.
+        self._code_only = state is not None and reads_whole_documents(ctx, state)
         if ctx.tool == "compliance.build_requirement_set":
             return CorePlan(
                 phases=[
@@ -769,9 +872,15 @@ class ComplianceSpecialist(BaseSpecialist):
                 gov_claim = (
                     run_state.claims.get(ver.governing_claim_id) if ver.governing_claim_id else None
                 )
+                quoted = [
+                    run_state.claims[c] for c in run_state.offered_for.get(req.requirement_id, [])
+                ]
+                if gov_claim is None and quoted:
+                    gov_claim = quoted[0]
                 ev_ids = [req.draft.span_evidence_id]
                 if gov_claim is not None:
                     ev_ids.append(gov_claim.draft.evidence_id)
+                ev_ids.extend(c.draft.evidence_id for c in quoted)
                 ev_ids = [e for e in dict.fromkeys(ev_ids) if e in outcome.evidence]
                 if not ev_ids:
                     run_state.unchecked_requirement_ids.add(req.requirement_id)
@@ -818,7 +927,7 @@ class ComplianceSpecialist(BaseSpecialist):
                 pj = model.model_dump(mode="json")
                 fam = subject_family_for(vtype, pj)
                 sids = {"requirement_id": req.requirement_id, "offered_key": ok}
-                sev = SEVERITY.get(vtype, "info")
+                sev = "review" if quoted else SEVERITY.get(vtype, "info")
                 verified_all = bool(ev_ids) and all(
                     e in outcome.evidence and outcome.evidence[e].verified for e in ev_ids
                 )
@@ -850,7 +959,10 @@ class ComplianceSpecialist(BaseSpecialist):
                         finding_id=finding_id(vtype, sids, ev_ids),
                         subject_key=subject_key(fam, sids),
                         type=vtype,
-                        statement=f"Requirement {req.requirement_id} evaluated as {ver.verdict}.",
+                        statement=_unmapped_statement(req, quoted, outcome)
+                        if req.draft.operator == "text_judgment"
+                        and req.draft.parameter == "unmapped"
+                        else f"Requirement {req.requirement_id} evaluated as {ver.verdict}.",
                         severity=sev,  # type: ignore[arg-type]
                         values=model.to_values(
                             {
@@ -896,6 +1008,14 @@ class ComplianceSpecialist(BaseSpecialist):
                             owner_role="submittal_reviewer",
                         )
                     )
+
+        undetermined = [
+            f.finding_id
+            for f in outcome.findings
+            if f.type == "verdict_cannot_assess" and f.payload.get("parameter") == "unmapped"
+        ]
+        if undetermined:
+            outcome.open_items.append(extract.undetermined_open_item(ctx, undetermined))
 
         # Emit submittal_summary finding on check_submittal (§P.2.6 / §P.5 SC-HO-1 edge parent)
         if tool == "compliance.check_submittal" and run_state.verdicts:

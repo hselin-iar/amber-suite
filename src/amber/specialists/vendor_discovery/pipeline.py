@@ -1,5 +1,6 @@
 """Code-first vendor identity resolution for the fixed pipeline runner."""
 
+import re
 from base64 import b32encode
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
@@ -138,6 +139,12 @@ async def _lookup_all(
             key = (verified.source_id, verified.row.record_ref, verified.row.content_hash)
             matches[key] = verified
     return matches
+
+
+def _company_only(name: str) -> str:
+    """The company name without the address and phone number written after it."""
+    head = re.split(r",\s*(?=P\.?\s?O\.?\s?Box|\d|Ph\b|Phone\b|Tel\b|www\.)", name)[0]
+    return re.sub(r"\s+(?:Headquarters|HQ|P\d+|Plant \d+)$", "", head)
 
 
 def _with_name_evidence(
@@ -1109,7 +1116,10 @@ def _ingest_agent_claims(ctx: RunContext, state: UnitState) -> None:
         finding = factory.build(
             "vendor_lead_unranked",
             payload.model_dump(mode="json"),
-            statement="Verified run evidence lists this company for the requested scope.",
+            statement=(
+                f"{_company_only(surface_name)} is named in your documents. It was not checked "
+                "against a vendor registry."
+            ),
             confidence=confidence,
             evidence_ids=[ev.evidence_id for ev in evidences],
         )

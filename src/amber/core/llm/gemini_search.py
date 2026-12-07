@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from typing import Any, cast
 
 import httpx
+import pypdfium2 as pdfium  # pyright: ignore[reportMissingTypeStubs]
 
 from amber.core.llm.egress_stub import GetHttpClient, egress_refusal
 from amber.core.llm.errors import EgressDenied, ModelUnavailable, QuotaExceeded
@@ -28,9 +29,12 @@ __all__ = [
     "strip_html",
 ]
 
+TINYFISH_URL = "https://api.search.tinyfish.ai"
 MAX_URLS = 5
 MAX_REDIRECTS = 5
 MAX_BYTES = 2_000_000
+MAX_PDF_BYTES = 15_000_000  # a PDF cut short cannot be opened at all
+MAX_PDF_PAGES = 20
 TOTAL_TIMEOUT_S = 45.0
 _REDIRECTS = frozenset({301, 302, 303, 307, 308})
 _HIDDEN_TAG = re.compile(r"(script|style|noscript)\b", re.IGNORECASE)
@@ -79,6 +83,8 @@ class WebSource:
     title: str
     url: str
     snippet: str | None = None
+    text: str = ""
+    """The page's own text, when it was fetched here (not by the model provider)."""
 
 
 @dataclass(frozen=True)
@@ -202,7 +208,7 @@ class GeminiSearchClient:
         self, http: httpx.AsyncClient, raw_url: str
     ) -> tuple[int, str, str, bytes]:
         """`(status, content_type, encoding, body)`, following redirects by hand so every hop
-        is checked; the body is cut at `MAX_BYTES`."""
+        is checked; the body is cut at `MAX_BYTES` (`MAX_PDF_BYTES` for a PDF)."""
         url = httpx.URL(raw_url)
         for _ in range(MAX_REDIRECTS + 1):
             await self._check_url(url)
@@ -217,24 +223,38 @@ class GeminiSearchClient:
                 if resp.status_code in _REDIRECTS and location:
                     url = url.join(location)
                     continue
+                is_pdf = "pdf" in resp.headers.get("content-type", "").lower() or str(
+                    url.path
+                ).lower().endswith(".pdf")
+                limit = MAX_PDF_BYTES if is_pdf else MAX_BYTES
                 body = bytearray()
                 if resp.status_code < 400:
                     async for chunk in resp.aiter_bytes():
                         body += chunk
-                        if len(body) >= MAX_BYTES:
+                        if len(body) >= limit:
                             break
                 return (
                     resp.status_code,
                     resp.headers.get("content-type", "").lower(),
                     resp.charset_encoding or "utf-8",
-                    bytes(body[:MAX_BYTES]),
+                    bytes(body[:limit]),
                 )
         raise _Refused(f"refused: more than {MAX_REDIRECTS} redirects")
 
     @staticmethod
     def _page_text(url: str, ctype: str, encoding: str, body: bytes) -> str:
-        if "pdf" in ctype or url.lower().endswith(".pdf"):
-            return f"[PDF document at {url}, {len(body)} bytes read]"
+        """The readable text; empty when there is none. Not thread-safe for PDFs (pdfium)."""
+        if "pdf" in ctype or body.startswith(b"%PDF"):
+            try:
+                document = pdfium.PdfDocument(body)
+                try:
+                    count = min(len(document), MAX_PDF_PAGES)
+                    pages = [document[i].get_textpage().get_text_range() for i in range(count)]
+                finally:
+                    document.close()
+            except pdfium.PdfiumError:
+                return ""
+            return "\n".join(pages).strip()
         try:
             text = body.decode(encoding, errors="replace")
         except LookupError:
@@ -270,9 +290,21 @@ class GeminiSearchClient:
                         errors.append(f"{u} (HTTP {status})")
                         sources.append(WebSource(title=u, url=u, snippet=f"HTTP_{status}"))
                         continue
-                    text = await asyncio.to_thread(self._page_text, u, ctype, encoding, body)
+                    if "pdf" in ctype or body.startswith(b"%PDF"):
+                        text = self._page_text(u, ctype, encoding, body)  # pdfium: this thread
+                    else:
+                        text = await asyncio.to_thread(self._page_text, u, ctype, encoding, body)
+                    if not text:
+                        errors.append(f"{u} (no readable text in it)")
+                        sources.append(WebSource(title=u, url=u, snippet="NO_READABLE_TEXT"))
+                        continue
                     sources.append(
-                        WebSource(title=u, url=u, snippet="URL_RETRIEVAL_STATUS_SUCCESS")
+                        WebSource(
+                            title=u,
+                            url=u,
+                            snippet="URL_RETRIEVAL_STATUS_SUCCESS",
+                            text=text[:40_000],
+                        )
                     )
                     excerpts.append(f"URL: {u}\n{text[:12000]}")
                 except (httpx.HTTPError, httpx.InvalidURL, OSError, ValueError) as exc:
@@ -329,6 +361,70 @@ class GeminiSearchClient:
             tokens_out=comp.tokens_out,
             latency_ms=round((time.monotonic() - started) * 1000),
             error="Partial URL failures: " + "; ".join(errors) if errors else None,
+        )
+
+    async def search_tinyfish(
+        self,
+        query: str,
+        api_key: str,
+        *,
+        caller: str = "core",
+        purpose: str = "llm.chat",
+        max_results: int = 5,
+    ) -> WebSearchOutcome:
+        """One TinyFish search. A failure is an outcome with `error`, never an exception, except a
+        refusal by the egress guard."""
+
+        def failed(error: str, *, quota: bool = False) -> WebSearchOutcome:
+            return WebSearchOutcome(
+                query=query,
+                summary="",
+                queries=(query,),
+                sources=(),
+                provider="tinyfish",
+                model_id="search",
+                quota_exceeded=quota,
+                error=error,
+            )
+
+        try:
+            async with self._get_http_client(caller, purpose) as http:
+                resp = await http.get(
+                    TINYFISH_URL,
+                    params={"query": query},
+                    headers={"X-API-Key": api_key},
+                    timeout=30.0,
+                )
+        except httpx.HTTPError as exc:
+            blocked = egress_refusal(exc)
+            if blocked is not None:
+                raise EgressDenied(str(blocked)) from exc
+            return failed("the search service could not be reached")
+        if resp.status_code != 200:
+            return failed(
+                f"the search service answered HTTP {resp.status_code}",
+                quota=resp.status_code in (402, 429),
+            )
+        try:
+            rows = cast(list[Mapping[str, Any]], resp.json()["results"])
+            sources = tuple(
+                WebSource(
+                    title=str(row.get("title") or row["url"]),
+                    url=str(row["url"]),
+                    snippet=str(row.get("snippet") or ""),
+                )
+                for row in rows
+                if str(row.get("url") or "").startswith("https://")
+            )[:max_results]
+        except (ValueError, KeyError, TypeError, AttributeError):
+            return failed("the search service answered in an unreadable form")
+        return WebSearchOutcome(
+            query=query,
+            summary="",
+            queries=(query,),
+            sources=sources,
+            provider="tinyfish",
+            model_id="search",
         )
 
     async def generate_grounded(

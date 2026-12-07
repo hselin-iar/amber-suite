@@ -27,7 +27,10 @@ def check_bl13(bundle: BidderBundle) -> RuleEffect:
                 blocking=True,
                 owner_role="procurement_manager",
                 bidder_id=bundle.bidder_id,
-                question=f"Obtain written validity extension from bidder {bundle.bidder_id}.",
+                question=(
+                    f"The price in {bundle.bidder_id} has expired or expires before award. "
+                    "Ask the bidder for a written extension or a new quote."
+                ),
             ),
         ),
         status_floor="needs_human",
@@ -62,7 +65,10 @@ def check_bl15(bundle: BidderBundle) -> RuleEffect:
             blocking=False,
             owner_role="estimator",
             bidder_id=bundle.bidder_id,
-            question=f"Confirm escalation index/horizon assumptions for bidder {bundle.bidder_id}.",
+            question=(
+                f"The price in {bundle.bidder_id} can change, and no document says by how much. "
+                "Can the bidder fix the price or cap the change?"
+            ),
         )
     ]
     if cites_lme:

@@ -5,9 +5,9 @@ import { Suspense, useMemo } from "react";
 import type { Envelope } from "@/contract";
 import { ItemContext } from "@/components/ItemContext";
 import { SitRep, type SitCell } from "@/components/Intel";
-import { countdown, NeedsYouInbox } from "@/components/NeedsYouInbox";
+import { asksSomething, countdown, NeedsYouInbox } from "@/components/NeedsYouInbox";
 import { Loading } from "@/components/Notices";
-import { postControl, useResults } from "@/lib/api";
+import { postControl, useResults, useRunResultIds } from "@/lib/api";
 import { fold } from "@/lib/reducer";
 import { inboxItemsOf, resultIdsOf } from "@/lib/run-data";
 import { resumeRun, useEventStore, useRunStreams } from "@/lib/sse";
@@ -25,11 +25,12 @@ function NeedsYou() {
   const recent = useEventStore((s) => s.recent);
   const streams = useRunStreams(recent);
   const allEvents = useMemo(() => Object.values(streams).flatMap((s) => s.events), [streams]);
-  const results = useResults(resultIdsOf(allEvents));
+  const held = useRunResultIds(recent);
+  const results = useResults([...new Set([...resultIdsOf(allEvents), ...held])]);
   const envelopes = results.map((r) => r.data).filter((x): x is Envelope => x !== undefined);
   const items = recent.flatMap((id) => {
     const events = streams[id]?.events ?? [];
-    return inboxItemsOf(id, events, fold(events, { runId: id }), envelopes);
+    return inboxItemsOf(id, events, fold(events, { runId: id }), envelopes).filter(asksSomething);
   });
   const openItems = items.filter((i) => i.state === "open");
   const open = openItems.length;

@@ -1305,6 +1305,8 @@ def build_toolset(ctx: RunContext) -> ToolSet:
         _FetchPageLocalTool() if private else _FetchPageCloudTool(),
         _ProposeCandidateFlatTool() if private else _ProposeCandidateCloudTool(),
     ]
-    if not private:
+    # Neither tool is connected to a source yet, so an ONLINE run is not offered them: an "ok" with
+    # no results would read as a search that found nothing.
+    if not private and ctx.request.mode != "ONLINE":
         tools.extend((_SearchWebTool(), _RegistryLookupTool()))
     return ToolSet.of(*tools)

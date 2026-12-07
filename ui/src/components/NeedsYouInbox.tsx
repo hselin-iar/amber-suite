@@ -54,6 +54,31 @@ export function countdown(deadline: string | null, now: Date): { text: string; l
   return { text: `overdue by ${-days} day${days === -1 ? "" : "s"}`, late: true };
 }
 
+/** An item with neither a finding nor a question asks for nothing, so it is not shown. */
+export function asksSomething(item: Pick<InboxItem, "finding_ids" | "question">): boolean {
+  return item.finding_ids.length > 0 || Boolean(item.question?.trim());
+}
+
+/** Strings trimmed, all the way down. */
+function trimmed(v: unknown): unknown {
+  if (typeof v === "string") return v.trim();
+  if (Array.isArray(v)) return v.map(trimmed);
+  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, trimmed(x)]));
+  return v;
+}
+
+/** Nothing to record: missing, blank, or a list or object holding only such values. */
+function isEmptyAnswer(v: unknown): boolean {
+  if (v === undefined || v === null) return true;
+  if (typeof v === "string") return v.trim() === "";
+  if (typeof v === "object") return Object.values(v).every(isEmptyAnswer);
+  return false;
+}
+
+/** A schema that names no field would render no input: ask in words instead. */
+const FREE_TEXT: RJSFSchema = { type: "object", properties: { answer: { type: "string", title: "Your answer" } }, required: ["answer"] };
+const namesAField = (s: Record<string, unknown>) => ["type", "properties", "oneOf", "anyOf", "allOf", "enum", "const", "$ref"].some((k) => k in s);
+
 function byDeadline(a: InboxItem, b: InboxItem): number {
   if (a.deadline === b.deadline) return Number(b.blocking) - Number(a.blocking);
   if (a.deadline === null) return 1;
@@ -61,11 +86,13 @@ function byDeadline(a: InboxItem, b: InboxItem): number {
   return a.deadline < b.deadline ? -1 : 1;
 }
 
-export function NeedsYouInbox({ items, onAnswer, itemLink, now, initialOpen }: NeedsYouInboxProps) {
+export function NeedsYouInbox({ items: all, onAnswer, itemLink, now, initialOpen }: NeedsYouInboxProps) {
   const [openId, setOpenId] = useState<string | null>(initialOpen ?? null);
   const [busy, setBusy] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<Record<string, AnswerOutcome>>({});
+  const [drafts, setDrafts] = useState<Record<string, unknown>>({});
   const clock = now ?? new Date();
+  const items = all.filter(asksSomething);
 
   const open = items.filter((i) => i.state === "open");
   const closed = items.filter((i) => i.state !== "open");
@@ -86,7 +113,9 @@ export function NeedsYouInbox({ items, onAnswer, itemLink, now, initialOpen }: N
     );
   }
 
-  const submit = async (item: InboxItem, data: Record<string, unknown>) => {
+  const submit = async (item: InboxItem, raw: unknown) => {
+    const data = trimmed(raw) as Record<string, unknown>;
+    if (isEmptyAnswer(data)) return;
     setBusy(item.open_item_id);
     try {
       const res = await onAnswer(item, data);
@@ -148,6 +177,9 @@ export function NeedsYouInbox({ items, onAnswer, itemLink, now, initialOpen }: N
                       </span>
                     </span>
                   </div>
+                  {item.needed && item.needed !== item.question && (
+                    <p className="inbox-needed text-sm"><span className="text-muted-foreground">What is needed: </span>{item.needed}</p>
+                  )}
                   {expanded && (
                     <div id={`form-${item.open_item_id}`} className="inbox-form">
                       {itemLink && <div className="inbox-link">{itemLink(item)}</div>}
@@ -158,14 +190,14 @@ export function NeedsYouInbox({ items, onAnswer, itemLink, now, initialOpen }: N
                         </div>
                       ) : schema ? (
                         <Form
-                          schema={schema as RJSFSchema}
+                          schema={namesAField(schema) ? (schema as RJSFSchema) : FREE_TEXT}
+                          formData={drafts[item.open_item_id]}
+                          onChange={({ formData }) => setDrafts((d) => ({ ...d, [item.open_item_id]: formData as unknown }))}
                           validator={validator}
                           // A person picks every answer: no option is pre-selected from the schema.
                           experimental_defaultFormStateBehavior={{ constAsDefaults: "never", emptyObjectFields: "skipDefaults" }}
                           disabled={busy === item.open_item_id}
-                          onSubmit={({ formData }) =>
-                            void submit(item, (formData ?? {}) as Record<string, unknown>)
-                          }
+                          onSubmit={({ formData }) => void submit(item, formData)}
                           showErrorList={false}
                         >
                           <div className="inbox-actions">
@@ -174,7 +206,7 @@ export function NeedsYouInbox({ items, onAnswer, itemLink, now, initialOpen }: N
                               className="btn"
                               data-variant="primary"
                               aria-busy={busy === item.open_item_id}
-                              disabled={busy === item.open_item_id}
+                              disabled={busy === item.open_item_id || isEmptyAnswer(drafts[item.open_item_id])}
                             >
                               Send answer
                             </button>

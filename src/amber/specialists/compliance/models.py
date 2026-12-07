@@ -193,6 +193,8 @@ class RunState(StrictModel):
     must_check_parameters: list[str] = Field(default_factory=list)
     requirements: dict[str, RequirementRecord] = Field(default_factory=dict)
     claims: dict[str, ClaimRecord] = Field(default_factory=dict)
+    offered_for: dict[str, list[str]] = Field(default_factory=dict)
+    """requirement_id -> claim ids quoted for an `unmapped` requirement (never compared)."""
     declarations: dict[str, DeclarationDraft] = Field(default_factory=dict)
     addenda_ops: list[AddendumOp] = Field(default_factory=list[AddendumOp])
     verdicts: dict[str, VerdictResult] = Field(default_factory=dict)

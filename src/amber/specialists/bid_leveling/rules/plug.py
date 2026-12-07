@@ -31,8 +31,8 @@ def check_bl5(bundle: BidderBundle) -> RuleEffect:
                 owner_role="estimator",
                 bidder_id=bundle.bidder_id,
                 question=(
-                    f"Confirm scope inclusion or plug basis for silent line(s) "
-                    f"{', '.join(silent_lines)} on {bundle.bidder_id}."
+                    f"Does {bundle.bidder_id} include these items, which it does not mention? "
+                    f"If not, what amount should be added for them: {', '.join(silent_lines)}"
                 ),
             ),
         ),
@@ -97,8 +97,8 @@ def check_bl19(state: CoreState) -> RuleEffect:
                 blocking=True,
                 owner_role="estimator",
                 question=(
-                    f"Record common exclusion decision or plug basis for all-silent line(s) "
-                    f"{', '.join(all_silent)}."
+                    "No bid prices these items. Should they be left out of the comparison, or "
+                    f"what amount should be added for them: {', '.join(all_silent)}"
                 ),
             ),
         ),

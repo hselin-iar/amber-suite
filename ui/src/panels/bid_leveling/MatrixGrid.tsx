@@ -34,7 +34,9 @@ export function MatrixGrid({ bidders, rows, mappingChips, priceHidden }: MatrixG
         <div className="bl-row" aria-label="Line mapping statuses">
           {mappingChips.map((m) => (
             <span key={m.findingId} className="bl-pill">
-              <span className="mono">{m.baselineLineId}·{m.bidderId}</span>
+              <span>
+                {rows.find((r) => r.line_id === m.baselineLineId)?.label ?? m.baselineLineId} · {m.bidderId}
+              </span>
               <StatusChip status={MAPPING_TONE[m.mappingStatus] ?? "quiet"} label={m.mappingStatus} />
               {m.href && (
                 <a href={m.href} className="note">

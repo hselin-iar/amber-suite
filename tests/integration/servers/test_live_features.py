@@ -145,6 +145,20 @@ async def test_upload_image_render_crop_and_open_item_control(tmp_path: Path) ->
             if known:
                 break
             await asyncio.sleep(0.02)
+        blanks: list[dict[str, Any]] = [{}, {"value": "   "}, {"value": None, "note": []}]
+        for blank in blanks:
+            refused = await client.post(
+                "/v1/controls",
+                json={
+                    "command_id": "CMD-BLANK",
+                    "command": "answer_open_item",
+                    "run_id": run_id,
+                    "args": {"open_item_id": next(iter(known)), "answer": blank},
+                },
+                headers=_auth(),
+            )
+            assert refused.status_code == 422, blank
+        assert coord.state(run_id)["open_items"][next(iter(known))]["state"] == "open"
         assert (await answer("OI-NOPE", "CMD-ANS-0"))["state"] == "rejected"
         applied = await answer(next(iter(known)), "CMD-ANS-1")
         assert applied["state"] == "applied"

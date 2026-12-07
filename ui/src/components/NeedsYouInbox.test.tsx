@@ -86,3 +86,27 @@ describe("NeedsYouInbox keyboard", () => {
     expect(document.activeElement).toBe(b);
   });
 });
+
+describe("NeedsYouInbox empty answers", () => {
+  const free = () => item({ open_item_id: "OI-FREE", answer_schema: {}, question: "Which voltage applies?", needed: "the site voltage" });
+
+  it("cannot send nothing or blanks, and states what is needed", async () => {
+    const onAnswer = vi.fn().mockResolvedValue({ state: "applied" });
+    render(<NeedsYouInbox now={NOW} items={[free()]} onAnswer={onAnswer} initialOpen="OI-FREE" />);
+    expect(screen.getByText(/the site voltage/)).toBeInTheDocument();
+    const send = screen.getByRole("button", { name: "Send answer" });
+    expect(send).toBeDisabled();
+    fireEvent.change(screen.getByLabelText(/Your answer/), { target: { value: "   " } });
+    expect(send).toBeDisabled();
+    fireEvent.submit(send.closest("form")!);
+    expect(onAnswer).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText(/Your answer/), { target: { value: " 480 V " } });
+    fireEvent.click(send);
+    await waitFor(() => expect(onAnswer).toHaveBeenCalledWith(expect.anything(), { answer: "480 V" }));
+  });
+
+  it("does not render an item with neither a finding nor a question", () => {
+    render(<NeedsYouInbox now={NOW} onAnswer={vi.fn()} items={[item({ question: null, finding_ids: [] })]} />);
+    expect(screen.getByText("Nothing needs you.")).toBeInTheDocument();
+  });
+});

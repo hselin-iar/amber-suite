@@ -1,7 +1,7 @@
 """Hidden-text detector (DOC3-overall §3.3): reported as `hidden_text_present`, never followed.
 
-A character is hidden when it is drawn invisibly (text render mode 3), in white on the assumed
-white background, below the tiny-font size, or outside the page box (a word wholly outside is
+A character is hidden when it is drawn invisibly (text render mode 3), in white with nothing but
+white behind it, below the tiny-font size, or outside the page box (a word wholly outside is
 `off_page`, a word crossing the edge is `clipped`). Hidden characters are removed from the
 page's tokens, text and tables, so `cite` can never quote them; each run of hidden characters on
 one line becomes one located issue. The issue detail never repeats the hidden text (it may be a
@@ -14,7 +14,7 @@ dropped from the tokens (the page then routes to OCR) but not reported.
 from __future__ import annotations
 
 import ctypes
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal, cast
@@ -35,6 +35,8 @@ __all__ = [
 
 HiddenReason = Literal["white_text", "tiny_text", "off_page", "clipped", "invisible_render_mode"]
 Char = Mapping[str, Any]
+# White text covers well under 70% of its own box, so a fill behind it shows at least this much.
+_FILL_SHARE = 0.3
 
 
 def to_displayed(
@@ -116,6 +118,27 @@ def _effective_size(char: Char) -> float:
     return float(char["size"]) if char.get("upright", True) else float(char["width"])
 
 
+def _on_a_fill(
+    words: Sequence[Sequence[Char]], config: IngestConfig, dark_share: Callable[[BBox], float]
+) -> set[int]:
+    """`id(char)` of white characters whose word sits on something that is not white (a banner,
+    a badge, a photo), judged from the rendered page: such text is plainly visible."""
+    seen: set[int] = set()
+    for word in words:
+        white = [c for c in word if _is_white(c.get("non_stroking_color"), config.white_tolerance)]
+        if not white:
+            continue
+        box = (
+            min(float(c["x0"]) for c in white),
+            min(float(c["top"]) for c in white),
+            max(float(c["x1"]) for c in white),
+            max(float(c["bottom"]) for c in white),
+        )
+        if dark_share(box) >= _FILL_SHARE:
+            seen.update(id(c) for c in white)
+    return seen
+
+
 def classify_hidden_chars(
     chars: Sequence[Char],
     words: Sequence[Sequence[Char]],
@@ -123,6 +146,7 @@ def classify_hidden_chars(
     invisible: Sequence[BBox],
     images: Sequence[BBox],
     config: IngestConfig,
+    dark_share: Callable[[BBox], float] | None = None,
 ) -> dict[int, HiddenReason | None]:
     """Map `id(char)` to its hidden reason, or None for an OCR layer that is dropped silently.
 
@@ -130,12 +154,15 @@ def classify_hidden_chars(
     chars) and decide `off_page` versus `clipped` per word.
     """
     reasons: dict[int, HiddenReason | None] = {}
+    backed = _on_a_fill(words, config, dark_share) if dark_share else set[int]()
     for char in chars:
         if invisible and _centre_in(char, invisible):
             reasons[id(char)] = (
                 None if images and _centre_in(char, images) else ("invisible_render_mode")
             )
-        elif _is_white(char.get("non_stroking_color"), config.white_tolerance):
+        elif id(char) not in backed and _is_white(
+            char.get("non_stroking_color"), config.white_tolerance
+        ):
             reasons[id(char)] = "white_text"
         elif _effective_size(char) < config.tiny_font_pt:
             reasons[id(char)] = "tiny_text"

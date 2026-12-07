@@ -44,17 +44,22 @@ def schema_instruction(schema: Mapping[str, Any]) -> dict[str, Any]:
     """The schema as a turn, for a provider that does not honour `response_format: json_schema`."""
     return {
         "role": "user",
-        "content": "Reply with one JSON object only, matching this JSON Schema:\n"
+        "content": "This reply has no tools: do not call or describe any, and answer from what is "
+        "above. Reply with one JSON object only, matching this JSON Schema:\n"
         + json.dumps(schema, sort_keys=True),
     }
 
 
 def unfenced(text: str | None) -> str | None:
-    """The reply without the Markdown code fence some endpoints put round JSON."""
+    """The reply without the Markdown code fence, or the words, some endpoints put round JSON.
+    Only the wrapping goes: what is left is still validated against the schema."""
     if text is None:
         return None
-    match = re.fullmatch(r"\s*```(?:json)?\s*(.*?)\s*```\s*", text, re.DOTALL)
-    return match.group(1) if match else text
+    match = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", text, re.DOTALL)
+    if match:
+        return match.group(1)
+    start, end = text.find("{"), text.rfind("}")
+    return text[start : end + 1] if 0 <= start < end else text
 
 
 def format_messages(extracted: str, schema: Mapping[str, Any]) -> list[dict[str, Any]]:

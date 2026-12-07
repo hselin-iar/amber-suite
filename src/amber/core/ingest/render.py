@@ -6,6 +6,7 @@ pdfium applies the page's /Rotate, so the image is in the same displayed frame a
 from __future__ import annotations
 
 import io
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -14,7 +15,7 @@ from PIL import Image, ImageDraw, ImageOps
 
 from amber.core.ingest.register import is_image
 
-__all__ = ["crop_region", "render_page"]
+__all__ = ["crop_region", "dark_share_reader", "render_page"]
 
 
 def render_page(path: Path, page_no: int, dpi: int) -> bytes:
@@ -39,6 +40,34 @@ def render_page(path: Path, page_no: int, dpi: int) -> bytes:
         return buffer.getvalue()
     finally:
         document.close()
+
+
+def dark_share_reader(
+    path: Path, page_no: int, cropbox: tuple[float, float, float, float]
+) -> Callable[[tuple[float, float, float, float]], float]:
+    """Share of a box (points, top-left origin) that renders as anything but white. The page is
+    rendered once, on the first question."""
+    cache: list[Image.Image] = []
+    scale = 2.0
+
+    def share(box: tuple[float, float, float, float]) -> float:
+        if not cache:
+            cache.append(Image.open(io.BytesIO(render_page(path, page_no, int(72 * scale)))))
+            cache[0] = cache[0].convert("L")
+        image = cache[0]
+        left, top = cropbox[0], cropbox[1]
+        area = (
+            max(0, int((box[0] - left) * scale)),
+            max(0, int((box[1] - top) * scale)),
+            min(image.width, int((box[2] - left) * scale)),
+            min(image.height, int((box[3] - top) * scale)),
+        )
+        if area[2] <= area[0] or area[3] <= area[1]:
+            return 0.0
+        counts = image.crop(area).histogram()
+        return sum(counts[:230]) / max(1, sum(counts))
+
+    return share
 
 
 def crop_region(

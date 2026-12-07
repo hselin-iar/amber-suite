@@ -5,7 +5,57 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-__all__ = ["statement_for", "statement_priced_for"]
+__all__ = ["statement_for", "statement_priced_for", "term_statement", "topic"]
+
+_TOPICS = {
+    "X-FRT": "freight",
+    "X-OFL": "offloading and lifting",
+    "X-STO": "storage",
+    "X-SU": "start-up",
+    "X-FAT": "factory acceptance testing",
+    "X-FLD": "field assembly and testing",
+    "X-FUEL": "fuel, oil and consumables",
+    "X-CX": "commissioning support",
+    "X-TRN": "training",
+    "X-SPR": "spare parts",
+    "X-ACC": "accessories and controls",
+    "X-WAR": "warranty",
+    "X-TAX": "taxes and duties",
+    "C-ESC": "price escalation",
+    "C-PAY": "payment terms",
+    "C-LD": "liquidated damages",
+    "C-LIA": "limits on liability",
+    "C-FM": "force majeure and supply disruption",
+    "C-TTL": "title and risk of loss",
+    "C-TERMS": "the seller's own terms and conditions",
+    "Q-SUB": "a proposed substitute product",
+    "Q-DEV": "a deviation from the specification",
+    "Q-ADD": "addenda acknowledgement",
+    "Q-ALW": "an allowance",
+}
+_STANCE = {
+    "excluded": "excluded",
+    "included": "included",
+    "conditional": "subject to a condition",
+    "by_others": "left to others",
+    "at_additional_cost": "charged extra",
+}
+_QUOTE_MAX = 140
+
+
+def topic(code: object) -> str:
+    return _TOPICS.get(str(code), "a term that is not classified")
+
+
+def term_statement(bidder: str, code: str | None, polarity: str, clause: str | None) -> str:
+    """One quote clause in plain words. `clause` is quoted only when the caller found no money
+    in it, so the statement stays price-free."""
+    stated = _STANCE.get(polarity, polarity.replace("_", " "))
+    head = f"Bidder {bidder}: {topic(code)}, {stated}."
+    words = " ".join((clause or "").split()).replace('"', "'")
+    if len(words) > _QUOTE_MAX:
+        words = words[:_QUOTE_MAX].rsplit(" ", 1)[0] + " ..."
+    return f'{head} The quote says: "{words}"' if words else head
 
 
 def statement_for(finding_type: str, payload: Mapping[str, Any]) -> str:
@@ -29,9 +79,11 @@ def statement_for(finding_type: str, payload: Mapping[str, Any]) -> str:
         )
     if finding_type == "commercial_risk":
         basis = payload.get("exposure_basis") or payload.get("severity_basis")
-        return (
-            f"Bidder {bidder}: commercial term {payload.get('c_code')} evaluated (basis: {basis})."
-        )
+        how = {
+            "unquantified": "its cost effect is not quantified",
+            "class_default": "its cost effect is a default estimate for this equipment",
+        }.get(str(basis), f"cost effect basis: {str(basis).replace('_', ' ')}")
+        return f"Bidder {bidder}: {topic(payload.get('c_code'))} could change what you pay; {how}."
     if finding_type == "price_screen":
         outcome = "flagged for review" if payload.get("fired") else "within screen bounds"
         sample_n = payload.get("benchmark_n", 0)
@@ -80,10 +132,8 @@ def statement_for(finding_type: str, payload: Mapping[str, Any]) -> str:
         ag = payload.get("agreement")
         return f"Bidder {bidder}: baseline line {line_id} mapped as {st} (agreement {ag})."
     if finding_type in ("exclusion", "condition", "qualification"):
-        tcode = payload.get("taxonomy_code") or "unclassified"
-        return (
-            f"Bidder {bidder}: {finding_type} clause classified as {tcode} "
-            f"({payload.get('treatment')})."
+        return term_statement(
+            str(bidder), payload.get("taxonomy_code"), str(payload.get("polarity")), None
         )
     if finding_type == "entity_unresolved":
         return f"Bidder {bidder}: legal entity unresolved ({payload.get('resolve_state')})."

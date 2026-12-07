@@ -45,7 +45,8 @@ export async function getJson<T>(path: string, init?: RequestInit): Promise<T> {
       throw new RouteNotServed(404, "ROUTE_NOT_SERVED", `${path} is not served by this API`);
     }
     const code = typeof body.code === "string" ? body.code : `HTTP_${res.status}`;
-    const message = typeof body.message === "string" ? body.message : res.statusText;
+    const detail = Array.isArray(body.detail) ? body.detail.map((d) => (d as { msg?: string }).msg ?? "").join("; ") : body.detail;
+    const message = typeof body.message === "string" ? body.message : typeof detail === "string" && detail ? detail : res.statusText;
     throw new ApiError(res.status, code, message);
   }
   return body as T;
@@ -108,6 +109,18 @@ export function useServerRunStates(runIds: string[]): UseQueryResult<RunState>[]
       refetchInterval: 5000,
     })),
   });
+}
+
+/** Result ids the API holds for these runs: a question with no finding is only readable there. */
+export function useRunResultIds(runIds: string[]): string[] {
+  const index = useQuery({
+    queryKey: ["runs-index"],
+    queryFn: () => getJson<{ runs: { run_id: string; result_ids?: string[] }[] }>("/runs"),
+    retry,
+    refetchInterval: 5000,
+  });
+  const wanted = new Set(runIds);
+  return (index.data?.runs ?? []).filter((r) => wanted.has(r.run_id)).flatMap((r) => r.result_ids ?? []);
 }
 
 export function useResult(resultId: string | null): UseQueryResult<Envelope> {

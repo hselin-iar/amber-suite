@@ -337,7 +337,7 @@ function Ask() {
 function RouteMiss({ reason, unserved, routes }: { reason: string; unserved: string[]; routes: ServedRoute[] }) {
   const can = routable(routes);
   return (
-    <div className="route-miss rounded-lg border bg-card p-3 text-sm" role="status">
+    <div className="route-miss text-sm" role="status">
       <p>
         {reason === "not-served"
           ? <>Your words point at {unserved.join(", ").replace(/_/g, " ")}, which this API does not run.</>
@@ -450,7 +450,7 @@ function ThreadView({ thread, documents, onContinue, sending, onOpenEvidence, on
           </div>
         )}
         {thread.state === "incomplete" && (
-          <p className="rounded-lg border bg-card px-3 py-2 text-sm text-warn" role="status">
+          <p className="text-sm text-warn" role="status">
             Not fully answered: Amber stopped before finishing this request. Treat what is above as partial.
           </p>
         )}
@@ -526,7 +526,7 @@ function Home({ threads, onPick, onForget, routes }: {
       {recent.length > 0 && (
         <section aria-labelledby="threads-h" className="flex flex-col gap-2">
           <h2 id="threads-h" className="text-sm font-medium text-muted-foreground">Recent</h2>
-          <ul className="history flex flex-col divide-y rounded-lg border">
+          <ul className="history flex flex-col divide-y border-y">
             {recent.map((t) => {
               const last = t.runIds[t.runIds.length - 1];
               const st = last ? stateOf.get(last) : undefined;

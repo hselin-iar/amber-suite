@@ -7,6 +7,7 @@
 import { AlertCircle, Bot, CheckCircle2, ChevronDown, Cpu, Crop, FileSearch, Globe, Loader2 } from "lucide-react";
 import { Shimmer } from "@/components/ai-elements/shimmer";
 import { Task, TaskContent, TaskTrigger } from "@/components/ai-elements/task";
+import { MarkdownMessage } from "@/components/ask/MarkdownMessage";
 import { Badge } from "@/components/ui/badge";
 import type { ChatToolEvent } from "@/lib/api";
 
@@ -61,7 +62,7 @@ export function AgentActivity({ inFlight, unfinished, statusText, statusHistory 
       : "Orchestration trace";
 
   return (
-    <div className="rounded-xl border border-border/80 bg-card/60 px-3.5 py-2.5">
+    <div>
       <Task defaultOpen={inFlight || toolCalls.length > 0}>
         <TaskTrigger title={titleText}>
           <button type="button" className="group flex w-full cursor-pointer items-center justify-between gap-2 text-left text-xs">
@@ -97,14 +98,14 @@ export function AgentActivity({ inFlight, unfinished, statusText, statusHistory 
           )}
 
           {thoughtText && (
-            <div className="rounded-lg border border-border/60 bg-muted/30 px-2.5 py-2 text-xs text-muted-foreground">
+            <div className="text-xs text-muted-foreground">
               <p className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/80">Reasoning</p>
               <p className="whitespace-pre-wrap leading-relaxed">{thoughtText}</p>
             </div>
           )}
 
           {toolCalls.length > 0 && (
-            <div className="space-y-1.5" aria-label="Amber tool activity">
+            <div className="divide-y divide-border/60" aria-label="Amber tool activity">
               {toolCalls.map((tc, idx) => {
                 const isAgent = tc.tool.startsWith("agent:");
                 const hasDetail = Boolean(tc.detail);
@@ -113,7 +114,7 @@ export function AgentActivity({ inFlight, unfinished, statusText, statusHistory 
                   <details
                     key={tc.call_id ?? `${tc.tool}-${idx}`}
                     open={tc.status === "running"}
-                    className="group/item rounded-lg border border-border/70 bg-background/60 px-2.5 py-1.5 text-xs"
+                    className="group/item py-1.5 text-xs"
                   >
                     <summary className="flex cursor-pointer list-none items-center justify-between gap-2">
                       <span className="flex min-w-0 items-center gap-2">
@@ -143,8 +144,13 @@ export function AgentActivity({ inFlight, unfinished, statusText, statusHistory 
                       </span>
                     </summary>
                     {hasDetail && (
-                      <div className="mt-2 border-t border-border/50 pt-2 text-[11px] leading-relaxed text-muted-foreground whitespace-pre-wrap">
-                        {tc.detail}
+                      <div
+                        role="region"
+                        aria-label={`${toolDisplayName(tc.tool)} output`}
+                        tabIndex={0}
+                        className="mt-2 max-h-96 overflow-y-auto pr-2 text-xs leading-relaxed break-words text-muted-foreground"
+                      >
+                        <MarkdownMessage text={tc.detail ?? ""} />
                       </div>
                     )}
                   </details>

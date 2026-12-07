@@ -104,7 +104,7 @@ async def test_budget_exhaustion_ends_the_item_partial_never_error() -> None:
     # trial 1 gets budget.tools_per_trial for one target; the RC-17 call is not its to spend
     assert len(_tool_calls(run)) == 4
     reasons = sorted(str(i.reason_code) for i in env.open_items)
-    assert reasons == ["EVIDENCE_INSUFFICIENT", "EVIDENCE_INSUFFICIENT"]  # loop's and RC-17's
+    assert reasons == ["EVIDENCE_INSUFFICIENT"]  # RC-17's; the loop's budget is in errors
     assert not any(i.blocking for i in env.open_items)
 
 

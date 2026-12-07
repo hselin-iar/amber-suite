@@ -109,7 +109,10 @@
    "fetch_receipt_id": null,
    "locator": {
     "bbox": null,
-    "char_span": null,
+    "char_span": [
+     0,
+     31
+    ],
     "col": null,
     "page": 2,
     "row": null,
@@ -134,7 +137,10 @@
    "fetch_receipt_id": null,
    "locator": {
     "bbox": null,
-    "char_span": null,
+    "char_span": [
+     0,
+     41
+    ],
     "col": null,
     "page": 2,
     "row": null,

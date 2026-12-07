@@ -20,7 +20,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Plan, PlanContent, PlanDescription, PlanHeader, PlanTitle, PlanTrigger } from "@/components/ai-elements/plan";
 import { Task, TaskContent, TaskItem, TaskTrigger } from "@/components/ai-elements/task";
 import type { RunEvent } from "@/contract";
@@ -32,8 +32,8 @@ import { StatusIcon, statusTone } from "../StatusChip";
 
 type P = Record<string, unknown>;
 
-/** Rows shown per node before "show earlier"; the trace holds every event. */
-const ROWS = 14;
+/** Rows rendered at first, and added each time the handler scrolls to the top of the log. */
+const ROWS = 40;
 
 /** The kinds a work block lists (step.started and tool.started are implied by their finish). */
 const SHOWN: Record<string, [LucideIcon, string]> = {
@@ -142,9 +142,31 @@ function NodeTask({ runId, b }: { runId: string; b: NodeBlockData }) {
   // open while it runs; the handler's own toggle wins afterwards
   const [toggled, setToggled] = useState<boolean | null>(null);
   const open = toggled ?? b.status === "running";
-  const [all, setAll] = useState(false);
   const every = b.events.filter((e) => SHOWN[e.kind] && !(e.kind === "step.finished" && isNodeStep(e)));
-  const rows = all ? every : every.slice(-ROWS);
+  // index of the first rendered row; null follows the newest ROWS
+  const [from, setFrom] = useState<number | null>(null);
+  const start = from ?? Math.max(0, every.length - ROWS);
+  const rows = every.slice(start);
+  const log = useRef<HTMLDivElement | null>(null);
+  const atEnd = useRef(true);
+  const heightBefore = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const el = log.current;
+    if (!el) return;
+    if (heightBefore.current !== null) {
+      // older rows were added above: keep what was on screen where it was
+      el.scrollTop += el.scrollHeight - heightBefore.current;
+      heightBefore.current = null;
+    } else if (atEnd.current) el.scrollTop = el.scrollHeight;
+  }, [open, start, every.length]);
+  const onScroll = (ev: React.UIEvent<HTMLDivElement>) => {
+    const el = ev.currentTarget;
+    atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+    if (el.scrollTop < 24 && start > 0) {
+      heightBefore.current = el.scrollHeight;
+      setFrom(Math.max(0, start - ROWS));
+    }
+  };
   const t0 = b.events[0]?.ts;
   const parts = [
     b.counts.steps > 0 ? `${b.counts.steps} step${b.counts.steps === 1 ? "" : "s"}` : null,
@@ -177,12 +199,7 @@ function NodeTask({ runId, b }: { runId: string; b: NodeBlockData }) {
           {rows.length === 0 ? (
             <TaskItem>{b.status === "planned" ? "Waiting to start." : "Nothing recorded yet."}</TaskItem>
           ) : (
-            <>
-              {every.length > rows.length && (
-                <button type="button" className="wl-more text-xs text-muted-foreground underline-offset-2 hover:underline" onClick={() => setAll(true)}>
-                  Show {every.length - rows.length} earlier event{every.length - rows.length === 1 ? "" : "s"}
-                </button>
-              )}
+            <div ref={log} onScroll={onScroll} role="region" aria-label={`Event log of ${specialistLabel(b.specialist)}, ${every.length} events`} tabIndex={0} className="max-h-80 overflow-y-auto">
               <ol className="wl-rows flex flex-col gap-1.5">
                 {rows.map((e) => {
                   const [Icon, word] = SHOWN[e.kind]!;
@@ -201,7 +218,7 @@ function NodeTask({ runId, b }: { runId: string; b: NodeBlockData }) {
                   );
                 })}
               </ol>
-            </>
+            </div>
           )}
         </TaskContent>
       </Task>
@@ -216,15 +233,15 @@ export function WorkLog({ runId, events, state, live }: { runId: string; events:
   const title = live ? "Working through the plan" : "Plan";
   const description = `${done} of ${blocks.length} specialist task${blocks.length === 1 ? "" : "s"} finished`;
   return (
-    <Plan defaultOpen isStreaming={Boolean(live)} className="gap-3 py-4">
-      <PlanHeader className="px-4">
+    <Plan defaultOpen isStreaming={Boolean(live)} className="gap-3 border-0 bg-transparent py-0">
+      <PlanHeader className="px-0">
         <div>
           <PlanTitle className="text-sm">{title}</PlanTitle>
           <PlanDescription className="text-xs">{description}</PlanDescription>
         </div>
         <PlanTrigger aria-label="Show or hide the plan" />
       </PlanHeader>
-      <PlanContent className="px-4">
+      <PlanContent className="px-0">
         <ol className="worklog flex flex-col gap-1" aria-label="Specialist work">
           {blocks.map((b) => <NodeTask key={b.nodeId} runId={runId} b={b} />)}
         </ol>

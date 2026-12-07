@@ -242,7 +242,7 @@ export function selectBidLevelingPanel(
 
     if (f.type === "baseline_line") {
       const lineId = String(p.baseline_line_id ?? p.line_id ?? f.finding_id);
-      const label = String(p.description ?? p.label ?? lineId);
+      const label = String(p.text ?? p.description ?? p.label ?? lineId);
       lineLabels.set(lineId, label);
     } else if (f.type === "adjustment") {
       const adj = p as unknown as AdjustmentPayload;

@@ -457,11 +457,9 @@ exports[`BidLevelingPanel > matches structural snapshot over bid leveling fixtur
       <span
         class="bl-pill"
       >
-        <span
-          class="mono"
-        >
+        <span>
           L-1
-          ·
+           · 
           BID-A
         </span>
         <span

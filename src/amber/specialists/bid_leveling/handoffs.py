@@ -861,8 +861,8 @@ def plan(
                         bidder_id=bidder_id,
                         finding_id=unres_fids[0] if unres_fids else None,
                         question=(
-                            f"No price-free entity identity block recorded for bidder {bidder_id} "
-                            "(BL-HO-5)."
+                            "What is the legal name and address of the company behind "
+                            f"{bidder_id}? Its documents give no identity block to check it with."
                         ),
                     )
                 )

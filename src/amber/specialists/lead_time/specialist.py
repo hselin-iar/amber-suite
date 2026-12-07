@@ -101,6 +101,20 @@ async def record_lead_time_edges(
         await staleness.record_edges(Ref(finding.finding_id, "finding"), item_parents)
 
 
+def _code_steps_only(ctx: RunContext) -> bool:
+    """True when a tool loop cannot help: the pipeline reads the documents itself, and an item with
+    no equipment class (or no class key to estimate from) ends in the same open item either way. A
+    loop that exhausts its budget first would skip that step and return nothing."""
+    task = ctx.request.task
+    if ctx.tool == "lead_time.estimate_lead_time":
+        items = cast("list[Mapping[str, Any]]", task.get("items") or [])
+        return all(item.get("equipment_subclass") is None for item in items)
+    if ctx.tool == "lead_time.check_quote":
+        item = cast("Mapping[str, Any] | None", task.get("item"))
+        return item is not None and item.get("equipment_class") in (None, "other")
+    return False
+
+
 @register_specialist
 class LeadTimeSpecialist(BaseSpecialist):
     id: ClassVar[SpecialistId] = "lead_time_prediction"
@@ -152,6 +166,8 @@ class LeadTimeSpecialist(BaseSpecialist):
         except FileNotFoundError:
             bands = {}
             sources = ()
+        if _code_steps_only(ctx):
+            return ToolSet.empty()
         return build_default_toolset(ctx, bands=bands, sources=sources)
 
     def pipeline(self, tool: str) -> PipelineSpec:

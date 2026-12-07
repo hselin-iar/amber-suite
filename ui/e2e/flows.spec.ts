@@ -73,6 +73,10 @@ test("3. open a finding and see the highlighted bbox", async ({ page }) => {
   const external = await guardNetwork(page);
   const fx = reviewFixture();
   await page.goto(`/runs/${fx.runId}`);
+  // findings sit behind their category card
+  await expect(page.locator(".fgroups > li").first()).toBeVisible();
+  const closed = page.locator(".fgroups button[aria-expanded='false']");
+  while ((await closed.count()) > 0) await closed.first().click();
   const finding = page.getByTestId(`finding-${fx.findingIds[1]}`);
   await finding.getByRole("link", { name: /Open evidence/ }).click();
   await expect(page).toHaveURL(/\/evidence\/D-SYN-TABLE60\/1\?result=/);

@@ -19,8 +19,9 @@ for `PipelineRunner` (it registers itself with `register_agentic_runner`), over 
 Guarantees: the loop never calls a write tool (the ToolSet holds read-only tools only); every
 model call is logged by the gateway as `llm.started`/`llm.call` and every tool call by the ToolSet
 as `tool.started`/`tool.call`, on the run's emitter (span_id, node_id); budget exhaustion ends the
-unit `partial` with an `EVIDENCE_INSUFFICIENT` open item naming the unfinished work (the shell
-turns a unit with nothing verified into `abstained`), never `error`; `pause_run` lets the current
+unit `partial` with the unfinished work named in `errors[]` and no open item, because there is
+nothing to ask a person (the shell turns a unit with nothing verified into `abstained`), never
+`error`; `pause_run` lets the current
 step finish, checkpoints, and waits; a resumed unit (same process or a new one) continues from
 the checkpoint and repeats no step.
 
@@ -60,9 +61,9 @@ from amber.core.agent.two_pass import (
     screen_claims,
     verifier_claim,
 )
-from amber.core.contract.envelope import CheckRun, OpenItem
-from amber.core.contract.ids import canonical_json, digest26
-from amber.core.contract.registries import OpenItemReason, RoleAlias
+from amber.core.contract.envelope import CheckRun
+from amber.core.contract.ids import canonical_json
+from amber.core.contract.registries import RoleAlias
 from amber.core.evidence.errors import EvidenceError, OriginalCorrupted, ScopeViolation
 from amber.core.llm.local_safe import to_local_safe
 from amber.core.tools.base import (
@@ -347,7 +348,6 @@ class AgentLoop:
             raise
         self._checkpoints.delete(key)
         if unit.cut:
-            unit.open_item()
             return UnitResult(state.unit_id, state.phase, "partial", tuple(unit.cut))
         return UnitResult(state.unit_id, state.phase, "complete")
 
@@ -830,30 +830,6 @@ class _Unit:
         for claim in self.cur.to_verify:
             self._claim_check(claim.claim_id, "fail", "abstained: budget exhausted before verify")
         return out
-
-    def open_item(self) -> None:
-        """The unfinished work, as an open item (budget exhaustion is never `error`)."""
-        ctx, state = self.ctx, self.state
-        state.open_items.append(
-            OpenItem(
-                open_item_id="OI-"
-                + digest26([ctx.run_id, state.phase, state.unit_id, "budget_exhausted"]),
-                reason_code=OpenItemReason.EVIDENCE_INSUFFICIENT,
-                needed=f"budget to finish unit {state.unit_id} ({state.phase}): "
-                + ", ".join(self.cut),
-                from_role=str(ctx.specialist_id),
-                question=(
-                    f"The run budget ran out for unit {state.unit_id} before: "
-                    + ", ".join(self.cut)
-                    + ". Re-run with a larger budget, or answer from the documents."
-                ),
-                answer_schema={},
-                blocking=False,
-                deadline=None,
-                finding_ids=[],
-                owner_role="operator",
-            )
-        )
 
 
 # --- helpers ------------------------------------------------------------------------------------

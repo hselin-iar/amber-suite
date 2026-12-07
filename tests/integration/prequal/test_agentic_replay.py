@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from amber.core.agent import BudgetHandle, budget_for
-from amber.core.contract.registries import ErrorCode, OpenItemReason
+from amber.core.contract.registries import ErrorCode
 from amber.core.contract.tasks.prequal import CriterionTemplate, TradeScope
 from amber.core.llm import RecordingTransport, ReplayTransport
 from amber.core.specialist import BudgetCaps
@@ -247,10 +247,7 @@ async def test_pq_per_vendor_isolation_and_agentic_replay_with_budget_exhaustion
         b_env = await spec.run(b_ctx.tool, b_ctx.request, b_ctx)
         assert b_env.status in {"partial", "abstained"}
         assert any(err.code == ErrorCode.BUDGET_EXHAUSTED for err in b_env.errors)
-        assert any(
-            oi.reason_code == OpenItemReason.EVIDENCE_INSUFFICIENT and not oi.blocking
-            for oi in b_env.open_items
-        )
+        assert not any("budget" in item.question.lower() for item in b_env.open_items)
     finally:
         await store.stop()
         store.close()

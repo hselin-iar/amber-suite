@@ -8,6 +8,7 @@ from amber.specialists.bid_leveling.domain.severity import severity_for
 from amber.specialists.bid_leveling.ids import BL_4, BL_12, BL_14, BL_20
 from amber.specialists.bid_leveling.models import BidderBundle, RuleCheck, RuleEffect
 from amber.specialists.bid_leveling.open_items import make_open_item
+from amber.specialists.bid_leveling.statements import topic
 
 __all__ = ["check_bl4", "check_bl12", "check_bl14", "check_bl20"]
 
@@ -121,7 +122,10 @@ def check_bl14(bundle: BidderBundle, mode: ProcurementMode) -> RuleEffect:
                 blocking=True,
                 owner_role="procurement_manager" if tcs_missing else "contracting_officer",
                 bidder_id=bundle.bidder_id,
-                question=f"Address {cat} deviation on bidder {bundle.bidder_id}.",
+                question=(
+                    f"A term in {bundle.bidder_id} departs from your terms: "
+                    f"{topic(cat.split(':')[0])}. Should the bidder be asked to drop it?"
+                ),
             ),
         ),
         status_floor="needs_human",

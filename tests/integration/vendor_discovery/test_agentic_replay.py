@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from amber.core.agent import BudgetHandle, budget_for
-from amber.core.contract.registries import ErrorCode, OpenItemReason
+from amber.core.contract.registries import ErrorCode
 from amber.core.ingest import Cell, DocumentRecord, PageData, TableData
 from amber.core.llm import ReplayTransport
 from amber.core.specialist import BudgetCaps, RunContext
@@ -123,7 +123,7 @@ async def test_vd_agentic_budget_exhaustion_sets_budget_error_and_open_item() ->
     assert replay.remaining == 0
     assert env.status == "abstained"
     assert any(err.code == ErrorCode.BUDGET_EXHAUSTED for err in env.errors)
-    assert any(oi.reason_code == OpenItemReason.EVIDENCE_INSUFFICIENT for oi in env.open_items)
+    assert not any("budget" in oi.question.lower() for oi in env.open_items)
     assert not env.findings
 
 

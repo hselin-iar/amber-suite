@@ -12,8 +12,10 @@ from rapidfuzz import fuzz
 
 from amber.core.agent import PipelineSpec, Step, UnitState
 from amber.core.contract import BidClockPhrase, Locator
+from amber.core.contract.envelope import CheckRun, OpenItem
 from amber.core.contract.evidence import Evidence
-from amber.core.contract.registries import DataClass
+from amber.core.contract.ids import digest26
+from amber.core.contract.registries import DataClass, OpenItemReason
 from amber.core.contract.tasks.bid_leveling import (
     BidDocKind,
     BidLineKind,
@@ -28,6 +30,8 @@ from amber.core.tools import record_evidence
 from amber.specialists.bid_leveling.clarify.templates import render_template
 from amber.specialists.bid_leveling.config import BlConfig
 from amber.specialists.bid_leveling.domain.money import money_in_text, parse_amount
+from amber.specialists.bid_leveling.extract import Line, read_bid
+from amber.specialists.bid_leveling.models import ClauseRec
 from amber.specialists.bid_leveling.session import BidLevelingSession
 from amber.specialists.bid_leveling.tools import (
     AtomizeClausesArgs,
@@ -129,6 +133,30 @@ def _cite_doc(
     return ev
 
 
+def _unreadable(state: UnitState, ctx: RunContext, document_id: str) -> None:
+    message = (
+        f"The bid document {document_id} has no readable text (an image or scan), so nothing in "
+        "it was levelled. Check it by eye or provide a text copy."
+    )
+    state.checks_run.append(
+        CheckRun(check_id="BL-READ", result="skipped", location=document_id, message=message)
+    )
+    state.open_items.append(
+        OpenItem(
+            open_item_id="OI-" + digest26([ctx.run_id, document_id, "unreadable"]),
+            reason_code=OpenItemReason.EVIDENCE_INSUFFICIENT,
+            needed=f"a readable copy of {document_id}",
+            from_role=str(ctx.specialist_id),
+            question=message,
+            answer_schema={},
+            blocking=False,
+            deadline=None,
+            finding_ids=[],
+            owner_role="estimator",
+        )
+    )
+
+
 def _guess_doc_kind(doc_type: str, text: str) -> tuple[BidDocKind, bool]:
     low = f"{doc_type} {text[:400]}".casefold()
     if "terms" in low or "conditions" in low:
@@ -183,12 +211,33 @@ def _detect_clock_phrase(text: str) -> BidClockPhrase:
     return "unspecified"
 
 
+def _model_reads(session: BidLevelingSession, ctx: RunContext) -> bool:
+    """With a model, `extract.py` reads the bid for an equipment class outside the closed set,
+    or when the profile asks for it (`read_documents`)."""
+    return ctx.mode == "agentic" and (
+        bool(ctx.profile.flags.get("read_documents"))
+        or getattr(session.item, "equipment_class", None) == "other"
+    )
+
+
 async def _baseline_step(ctx: RunContext, state: UnitState) -> dict[str, Any]:
     session = state.data
     if not isinstance(session, BidLevelingSession):
         raise TypeError("UnitState.data must be BidLevelingSession")
     if not session.needs_build_baseline:
         return {"skipped_fresh_baseline": True, "lines": len(session.baseline_lines)}
+
+    if _model_reads(session, ctx):
+        # The line heuristic turns every printed line of an arbitrary specification, headings
+        # included, into a scope line that every bid is then "silent" on.
+        message = (
+            "No scope baseline was built for this equipment class, so what the bid leaves out "
+            "of the specification was not assessed. Use the compliance check for that."
+        )
+        state.checks_run.append(
+            CheckRun(check_id="BL-BASELINE", result="skipped", location="run", message=message)
+        )
+        return {"skipped_out_of_set_class": True}
 
     proposer = ProposeBaselineLineTool(session)
     superseder = RecordSupersessionTool(session)
@@ -345,6 +394,40 @@ async def confirmer_run(
     )
 
 
+async def _record_delivery(
+    session: BidLevelingSession, ctx: RunContext, bidder_id: str, text: str, evidence_id: str
+) -> None:
+    """A delivery claim only for a duration the clause states in weeks; never a default."""
+    mr = _WEEKS_RANGE_RE.search(text)
+    ms = _WEEKS_SINGLE_RE.search(text)
+    if mr:
+        w_lo, w_hi = Decimal(mr.group(1)), Decimal(mr.group(2))
+    elif ms:
+        w_lo = w_hi = Decimal(ms.group(1))
+    else:
+        return
+    low = text.casefold()
+    end_cls: Literal["ex_works_ship", "delivered", "other"] = (
+        "ex_works_ship"
+        if "ex-works" in low or "ship" in low
+        else ("delivered" if "deliver" in low else "other")
+    )
+    await RecordDeliveryClaimTool(session).run(
+        RecordDeliveryClaimArgs(
+            bidder_id=bidder_id,
+            weeks_low=w_lo,
+            weeks_high=w_hi,
+            clock_phrase=_detect_clock_phrase(text),
+            end_class=end_cls,
+            firmness="estimate",
+            delivery_evidence_id=evidence_id,
+            clock_phrase_evidence_id=evidence_id,
+            evidence_ids=[evidence_id],
+        ),
+        ctx,
+    )
+
+
 async def _bidder_unit_step(ctx: RunContext, state: UnitState) -> dict[str, Any]:
     session = state.data
     if not isinstance(session, BidLevelingSession):
@@ -360,7 +443,6 @@ async def _bidder_unit_step(ctx: RunContext, state: UnitState) -> dict[str, Any]
     atom_tool = AtomizeClausesTool(session)
     syn_tool = GetSynonymsTool(session)
     term_tool = RecordTermTool(session)
-    del_tool = RecordDeliveryClaimTool(session)
     map_tool = MapLineTool(session)
 
     # Scan intake issues + BL-10 injection / hidden text per bidder document.
@@ -441,13 +523,24 @@ async def _bidder_unit_step(ctx: RunContext, state: UnitState) -> dict[str, Any]
                 has_price_evidence=has_price,
             )
         )
-        if not has_existing_work:
+        first_text = next(
+            (
+                (pno, ln.strip())
+                for pno in range(1, doc_info.pages + 1)
+                for ln in ctx.docs.page(did, pno).text.splitlines()
+                if ln.strip()
+            ),
+            None,
+        )
+        if first_text is None:
+            _unreadable(state, ctx, did)
+        elif not has_existing_work:
             ev_s = _cite_doc(
                 session,
                 ctx,
                 did,
-                page=1,
-                quote=next((ln.strip() for ln in joined.splitlines() if ln.strip()), did),
+                page=first_text[0],
+                quote=first_text[1],
                 data_class=DataClass.INTERNAL,
                 side="bid",
             )
@@ -474,6 +567,9 @@ async def _bidder_unit_step(ctx: RunContext, state: UnitState) -> dict[str, Any]
         return {"bidder_id": bidder_id, "held_injection": True}
 
     if not has_existing_work:
+        model_reads = _model_reads(session, ctx)
+        lines: list[Line] = []
+        clauses: list[ClauseRec] = []
         for doc_info in list_res.documents:
             did = doc_info.document_id
             for pno in range(1, doc_info.pages + 1):
@@ -531,8 +627,12 @@ async def _bidder_unit_step(ctx: RunContext, state: UnitState) -> dict[str, Any]
                         ctx,
                     )
 
+                if model_reads:
+                    lines.extend(
+                        Line(did, pno, ln.strip()) for ln in ptext.splitlines() if ln.strip()
+                    )
                 # Price lines from tables & delimited text
-                for raw_ln in ptext.splitlines():
+                for raw_ln in [] if model_reads else ptext.splitlines():
                     ln = raw_ln.strip()
                     if not ln or not money_in_text(ln):
                         continue
@@ -591,6 +691,12 @@ async def _bidder_unit_step(ctx: RunContext, state: UnitState) -> dict[str, Any]
                     ),
                     ctx,
                 )
+                if model_reads:
+                    page_ids = {c.clause_id for c in atom_res.clauses}
+                    clauses.extend(
+                        c for c in session.clauses.get(bidder_id, ()) if c.clause_id in page_ids
+                    )
+                    continue
                 for cl in atom_res.clauses:
                     code, pol, fields = _match_taxonomy_code(cl.text, session.cfg)
                     if code is None:
@@ -626,41 +732,78 @@ async def _bidder_unit_step(ctx: RunContext, state: UnitState) -> dict[str, Any]
                         ),
                         ctx,
                     )
-                    if (
-                        code == "C-DEL"
-                        or _WEEKS_RANGE_RE.search(cl.text)
-                        or _WEEKS_SINGLE_RE.search(cl.text)
-                    ):
-                        mr = _WEEKS_RANGE_RE.search(cl.text)
-                        ms = _WEEKS_SINGLE_RE.search(cl.text)
-                        if mr:
-                            w_lo, w_hi = Decimal(mr.group(1)), Decimal(mr.group(2))
-                        elif ms:
-                            w_lo = Decimal(ms.group(1))
-                            w_hi = w_lo
-                        else:
-                            w_lo, w_hi = Decimal("20"), Decimal("24")
-                        phrase = _detect_clock_phrase(cl.text)
-                        low_cl = cl.text.casefold()
-                        end_cls: Literal["ex_works_ship", "delivered", "other"] = (
-                            "ex_works_ship"
-                            if "ex-works" in low_cl or "ship" in low_cl
-                            else ("delivered" if "deliver" in low_cl else "other")
-                        )
-                        await del_tool.run(
-                            RecordDeliveryClaimArgs(
-                                bidder_id=bidder_id,
-                                weeks_low=w_lo,
-                                weeks_high=w_hi,
-                                clock_phrase=phrase,
-                                end_class=end_cls,
-                                firmness="estimate",
-                                delivery_evidence_id=ev_c.evidence_id,
-                                clock_phrase_evidence_id=ev_c.evidence_id,
-                                evidence_ids=[ev_c.evidence_id],
-                            ),
-                            ctx,
-                        )
+                    await _record_delivery(session, ctx, bidder_id, cl.text, ev_c.evidence_id)
+
+        if model_reads:
+            reading = await read_bid(ctx, state, session.cfg, lines, clauses)
+            for price in reading.prices:
+                if not 1 <= price.line <= len(lines):
+                    continue
+                src = lines[price.line - 1]
+                if price.amount.strip() not in src.text:
+                    continue
+                ev_p = _cite_doc(
+                    session,
+                    ctx,
+                    src.document_id,
+                    page=src.page,
+                    quote=src.text,
+                    data_class=DataClass.PRICE,
+                    side="bid",
+                )
+                await line_tool.run(
+                    RecordBidLineArgs(
+                        bidder_id=bidder_id,
+                        kind=price.kind,
+                        amount=price.amount.strip(),
+                        currency=bid.currency,
+                        is_stated_total=price.is_total,
+                        evidence_ids=[ev_p.evidence_id],
+                    ),
+                    ctx,
+                )
+            seen_clauses: set[str] = set()  # one term finding per clause
+            for term in reading.terms:
+                if not 1 <= term.clause <= len(clauses):
+                    continue
+                cl_rec = clauses[term.clause - 1]
+                if cl_rec.clause_id in seen_clauses:
+                    continue
+                seen_clauses.add(cl_rec.clause_id)
+                ev_c = _cite_doc(
+                    session,
+                    ctx,
+                    cl_rec.document_id,
+                    page=int(cl_rec.locator.get("page", 1)),
+                    quote=cl_rec.text,
+                    data_class=DataClass.PRICE
+                    if money_in_text(cl_rec.text)
+                    else DataClass.INTERNAL,
+                    side="bid",
+                )
+                matched_code, _, fields = _match_taxonomy_code(cl_rec.text, session.cfg)
+                await term_tool.run(
+                    RecordTermArgs(
+                        bidder_id=bidder_id,
+                        taxonomy_code=term.code,
+                        polarity=term.polarity,
+                        fields=fields if matched_code == term.code else {},
+                        clause_ids=[cl_rec.clause_id],
+                        evidence_ids=[ev_c.evidence_id],
+                    ),
+                    ctx,
+                )
+            for cl_rec in clauses:
+                if _WEEKS_SINGLE_RE.search(cl_rec.text):
+                    ev_d = _cite_doc(
+                        session,
+                        ctx,
+                        cl_rec.document_id,
+                        page=int(cl_rec.locator.get("page", 1)),
+                        quote=cl_rec.text,
+                        side="bid",
+                    )
+                    await _record_delivery(session, ctx, bidder_id, cl_rec.text, ev_d.evidence_id)
 
         # Logged synonym sweep across all bidder documents before mapping (BL-11)
         last_sweep_ref = ""

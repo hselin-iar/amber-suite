@@ -5,7 +5,8 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import json
-from collections.abc import Sequence
+import re
+from collections.abc import Mapping, Sequence
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, ClassVar, cast
@@ -69,7 +70,7 @@ from amber.specialists.bid_leveling.config import (
 from amber.specialists.bid_leveling.domain.arithmetic import check_arith, version_diff
 from amber.specialists.bid_leveling.domain.bands import estimate_band
 from amber.specialists.bid_leveling.domain.escalation import exposure_band, select_series
-from amber.specialists.bid_leveling.domain.money import quantize_amount
+from amber.specialists.bid_leveling.domain.money import money_in_text, quantize_amount
 from amber.specialists.bid_leveling.domain.ranges import compute_leveled_range
 from amber.specialists.bid_leveling.domain.screens import (
     ps_line_low,
@@ -96,6 +97,7 @@ from amber.specialists.bid_leveling.pipeline import PIPELINES
 from amber.specialists.bid_leveling.prompts import register_bid_leveling_agent
 from amber.specialists.bid_leveling.rules import RULEPACK
 from amber.specialists.bid_leveling.session import BidLevelingSession
+from amber.specialists.bid_leveling.statements import term_statement
 from amber.specialists.bid_leveling.status import decide_envelope_status
 from amber.specialists.bid_leveling.tools import build_toolset
 
@@ -198,6 +200,12 @@ class BidLevelingSpecialist(BaseSpecialist):
 
         session = self._sessions.get(ctx.run_id)
         if session is None:
+            return ToolSet.empty()
+        if getattr(session.item, "equipment_class", None) == "other" or ctx.profile.flags.get(
+            "read_documents"
+        ):
+            # Out-of-distribution fallback: the fixed code steps alone. An open tool loop spends
+            # the unit's tool cap before they run, and an exhausted unit levels nothing.
             return ToolSet.empty()
         phase = current_phase()
         name = phase.toolset_phase if phase is not None else "bidder"
@@ -302,6 +310,8 @@ class BidLevelingSpecialist(BaseSpecialist):
                 if did not in bid_doc_set
                 and did != task.owner_estimate_document_id
                 and did != task.fx_basis_document_id
+                # What a vendor offers is never a requirement of the buyer's.
+                and ctx.docs.document(did).doc_type not in _OFFER_DOC_TYPES
             )
             snapshot, offline_no_snap = _load_snapshot_if_available(
                 task.index_snapshot_id, ctx, default_root=self._config_root.parent
@@ -790,7 +800,8 @@ class BidLevelingSpecialist(BaseSpecialist):
                 arith_res = version_diff(totals[0][1], totals[1][1], totals[0][0], totals[1][0])
                 arith_var = "two_versions"
                 two_vers = tuple(t[0] for t in totals)
-            elif len(totals) == 1:
+            elif len(totals) == 1 and base_lines:
+                # A quote that states only a total has nothing to add up.
                 arith_res = check_arith(
                     totals[0][1],
                     [ln.amount for ln in base_lines],
@@ -802,7 +813,7 @@ class BidLevelingSpecialist(BaseSpecialist):
 
             base_amount: Decimal | None = (
                 totals[0][1]
-                if (len(totals) == 1 and arith_res and arith_res.ok)
+                if len(totals) == 1 and (not base_lines or (arith_res and arith_res.ok))
                 else (base_sum if base_lines else None)
             )
             if arith_res is not None and not arith_res.ok:
@@ -1183,6 +1194,14 @@ class BidLevelingSpecialist(BaseSpecialist):
                 entry = session.cfg.taxonomy.get(trm.taxonomy_code) if trm.taxonomy_code else None
                 treatment = entry.default_treatment if entry else "review"
                 eids = list(trm.evidence_ids) or _cite_calc("bl.code.v1", trm.term_id, trm.polarity)
+                clause = next(
+                    (
+                        c.text
+                        for c in session.clauses.get(bidder_id, ())
+                        if c.clause_id == trm.clause_ids[0]
+                    ),
+                    "",
+                )
                 findings.append(
                     factory.build(
                         ftype,
@@ -1211,6 +1230,12 @@ class BidLevelingSpecialist(BaseSpecialist):
                         ),
                         severity="blocking" if bundle.holds.held_deviation else "review",
                         value_evidence_ids={},
+                        statement=term_statement(
+                            bidder_id,
+                            trm.taxonomy_code,
+                            trm.polarity,
+                            None if money_in_text(clause) else clause,
+                        ),
                     )
                 )
             if (
@@ -1585,6 +1610,7 @@ class BidLevelingSpecialist(BaseSpecialist):
             )
 
         # Materialize RuleEffect checks and open items
+        names = _reader_names(ctx, session)
         seen_oi: set[str] = {o.open_item_id for o in outcome.open_items}
         for eff in all_effs:
             for chk in eff.checks:
@@ -1606,9 +1632,9 @@ class BidLevelingSpecialist(BaseSpecialist):
                     OpenItem(
                         open_item_id=oid,
                         reason_code=cast(OpenItemReason, rc),
-                        needed=str(oi_raw.get("bidder_id") or session.package_id),
+                        needed=_in_words(str(oi_raw["question"]), names),
                         from_role=self.id,
-                        question=str(oi_raw["question"]),
+                        question=_in_words(str(oi_raw["question"]), names),
                         answer_schema={"note": "string"},
                         blocking=bool(oi_raw["blocking"]),
                         deadline=None,
@@ -1666,9 +1692,9 @@ class BidLevelingSpecialist(BaseSpecialist):
                 OpenItem(
                     open_item_id=oid,
                     reason_code=cast(OpenItemReason, rc),
-                    needed=str(oi_raw.get("bidder_id") or session.package_id),
+                    needed=_in_words(str(oi_raw["question"]), names),
                     from_role=self.id,
-                    question=str(oi_raw["question"]),
+                    question=_in_words(str(oi_raw["question"]), names),
                     answer_schema={"note": "string"},
                     blocking=bool(oi_raw["blocking"]),
                     deadline=None,
@@ -1767,6 +1793,41 @@ class BidLevelingSpecialist(BaseSpecialist):
                 "as_of": (session.as_of if session else env.as_of),
             }
         )
+
+
+_OFFER_DOC_TYPES = frozenset(
+    {"quote", "bid", "submittal", "vendor_sheet", "datasheet", "nameplate", "certificate", "claim"}
+)
+_LINE_RUN = re.compile(r"bln-[0-9A-Za-z]+(?:, bln-[0-9A-Za-z]+)*")
+_LINES_NAMED = 5
+
+
+def _reader_names(ctx: RunContext, session: Any) -> dict[str, str]:
+    """What a person calls each bid and baseline line: the document's file name, the line's text."""
+    names: dict[str, str] = {}
+    for bidder_id, bid in session.bids_by_id.items():
+        record = ctx.docs.document(bid.document_ids[0])
+        names[bidder_id] = f"the quote {record.version or record.document_id}"
+    for line_id, line in session.baseline_lines.items():
+        text = " ".join(line.text.split())
+        names[line_id] = f"“{text if len(text) <= 90 else text[:89].rstrip() + '…'}”"
+    return names
+
+
+def _in_words(question: str, names: Mapping[str, str]) -> str:
+    """The question with internal ids replaced by what the documents call them."""
+
+    def lines(match: re.Match[str]) -> str:
+        ids = match.group().split(", ")
+        named = "; ".join(names.get(i, i) for i in ids[:_LINES_NAMED])
+        more = len(ids) - _LINES_NAMED
+        return f"{named}; and {more} more" if more > 0 else named
+
+    question = _LINE_RUN.sub(lines, question)
+    for key, name in names.items():
+        if not key.startswith("bln-"):
+            question = re.sub(rf"{re.escape(key)}(?![\w-])", lambda _m, n=name: n, question)
+    return question
 
 
 def _load_snapshot_if_available(

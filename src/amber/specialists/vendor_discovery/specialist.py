@@ -12,7 +12,9 @@ from amber.core.agent import (
     register_agent_spec,
 )
 from amber.core.contract import Envelope, ErrorItem, SpecialistId, StrictModel
-from amber.core.contract.registries import ErrorCode, RoleAlias
+from amber.core.contract.envelope import OpenItem
+from amber.core.contract.ids import digest26
+from amber.core.contract.registries import ErrorCode, OpenItemReason, RoleAlias
 from amber.core.contract.tasks.vendor_discovery import (
     FindVendorsTask,
     RecheckEntitiesTask,
@@ -52,6 +54,27 @@ _VENDOR_FINDING_TYPES = frozenset(
         "vendor_discovery.vendor_lead_unranked",
     }
 )
+
+
+_NO_SEARCH = (
+    "The vendor specialist has no vendor registry connected, so it checked no vendors. Someone "
+    "must confirm any vendor named in the answer, or found by its web search, before use."
+)
+
+
+def _no_search_open_item(ctx: RunContext) -> OpenItem:
+    return OpenItem(
+        open_item_id="OI-" + digest26([ctx.run_id, "vendor_search_unavailable"]),
+        reason_code=OpenItemReason.HUMAN_LOOKUP_REQUIRED,
+        needed="Confirm each vendor before use: no vendor registry is connected.",
+        from_role="procurement_lead",
+        question=_NO_SEARCH,
+        answer_schema={},
+        blocking=False,
+        deadline=None,
+        finding_ids=[],
+        owner_role="procurement_lead",
+    )
 
 
 @register_specialist
@@ -156,7 +179,27 @@ class VendorDiscoverySpecialist(BaseSpecialist):
             await record_vd_edges(staleness, ctx, outcome.findings, outcome.evidence)
 
     async def post_core(self, tool: str, outcome: CoreOutcome, ctx: RunContext) -> CoreOutcome:
+        online = tool == "vendor_discovery.find_vendors" and ctx.request.mode == "ONLINE"
+        if online:
+            outcome.open_items.append(_no_search_open_item(ctx))
         if outcome.budget_exhausted:
+            return outcome
+        if online:
+            named = any(item.type in _VENDOR_FINDING_TYPES for item in outcome.findings)
+            outcome.gates.append(
+                GateEffect("A3-H10", "partial")
+                if named
+                else GateEffect(
+                    "A3-H9",
+                    "abstained",
+                    error=ErrorItem(
+                        code=ErrorCode.INSUFFICIENT_EVIDENCE,
+                        message=_NO_SEARCH,
+                        retryable=False,
+                    ),
+                )
+            )
+            await self._record_staleness(outcome, ctx)
             return outcome
         if tool == "vendor_discovery.find_vendors":
             if any(item.type in _VENDOR_FINDING_TYPES for item in outcome.findings):

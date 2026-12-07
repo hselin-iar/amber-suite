@@ -561,6 +561,19 @@ class AtomizeClausesTool(Tool[AtomizeClausesArgs, AtomizeClausesResult]):
     def __init__(self, session: BidLevelingSession) -> None:
         self._s = session
 
+    def spec(self) -> dict[str, Any]:
+        """A pair printed as `prefixItems` has no `items`, which some providers refuse."""
+        spec = super().spec()
+        spec["parameters"]["properties"]["page_range"] = {
+            "default": [1, 1],
+            "items": {"type": "integer"},
+            "maxItems": 2,
+            "minItems": 2,
+            "title": "Page Range",
+            "type": "array",
+        }
+        return spec
+
     async def run(self, args: AtomizeClausesArgs, ctx: RunContext) -> AtomizeClausesResult:
         _check_bidder_scope(self._s, ctx, args.bidder_id, self.name)
         _check_doc_scope(self._s, ctx, args.bidder_id, args.document_id, self.name)

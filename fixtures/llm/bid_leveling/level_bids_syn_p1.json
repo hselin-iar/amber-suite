@@ -2993,16 +2993,11 @@
                         1,
                         1
                       ],
+                      "items": {
+                        "type": "integer"
+                      },
                       "maxItems": 2,
                       "minItems": 2,
-                      "prefixItems": [
-                        {
-                          "type": "integer"
-                        },
-                        {
-                          "type": "integer"
-                        }
-                      ],
                       "title": "Page Range",
                       "type": "array"
                     }
@@ -4354,16 +4349,11 @@
                         1,
                         1
                       ],
+                      "items": {
+                        "type": "integer"
+                      },
                       "maxItems": 2,
                       "minItems": 2,
-                      "prefixItems": [
-                        {
-                          "type": "integer"
-                        },
-                        {
-                          "type": "integer"
-                        }
-                      ],
                       "title": "Page Range",
                       "type": "array"
                     }
@@ -5734,16 +5724,11 @@
                         1,
                         1
                       ],
+                      "items": {
+                        "type": "integer"
+                      },
                       "maxItems": 2,
                       "minItems": 2,
-                      "prefixItems": [
-                        {
-                          "type": "integer"
-                        },
-                        {
-                          "type": "integer"
-                        }
-                      ],
                       "title": "Page Range",
                       "type": "array"
                     }
@@ -7133,16 +7118,11 @@
                         1,
                         1
                       ],
+                      "items": {
+                        "type": "integer"
+                      },
                       "maxItems": 2,
                       "minItems": 2,
-                      "prefixItems": [
-                        {
-                          "type": "integer"
-                        },
-                        {
-                          "type": "integer"
-                        }
-                      ],
                       "title": "Page Range",
                       "type": "array"
                     }
@@ -8607,16 +8587,11 @@
                         1,
                         1
                       ],
+                      "items": {
+                        "type": "integer"
+                      },
                       "maxItems": 2,
                       "minItems": 2,
-                      "prefixItems": [
-                        {
-                          "type": "integer"
-                        },
-                        {
-                          "type": "integer"
-                        }
-                      ],
                       "title": "Page Range",
                       "type": "array"
                     }
@@ -9968,16 +9943,11 @@
                         1,
                         1
                       ],
+                      "items": {
+                        "type": "integer"
+                      },
                       "maxItems": 2,
                       "minItems": 2,
-                      "prefixItems": [
-                        {
-                          "type": "integer"
-                        },
-                        {
-                          "type": "integer"
-                        }
-                      ],
                       "title": "Page Range",
                       "type": "array"
                     }
@@ -11348,16 +11318,11 @@
                         1,
                         1
                       ],
+                      "items": {
+                        "type": "integer"
+                      },
                       "maxItems": 2,
                       "minItems": 2,
-                      "prefixItems": [
-                        {
-                          "type": "integer"
-                        },
-                        {
-                          "type": "integer"
-                        }
-                      ],
                       "title": "Page Range",
                       "type": "array"
                     }
@@ -12747,16 +12712,11 @@
                         1,
                         1
                       ],
+                      "items": {
+                        "type": "integer"
+                      },
                       "maxItems": 2,
                       "minItems": 2,
-                      "prefixItems": [
-                        {
-                          "type": "integer"
-                        },
-                        {
-                          "type": "integer"
-                        }
-                      ],
                       "title": "Page Range",
                       "type": "array"
                     }

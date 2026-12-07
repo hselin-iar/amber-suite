@@ -109,7 +109,10 @@
    "fetch_receipt_id": null,
    "locator": {
     "bbox": null,
-    "char_span": null,
+    "char_span": [
+     42,
+     64
+    ],
     "col": null,
     "page": 2,
     "row": null,

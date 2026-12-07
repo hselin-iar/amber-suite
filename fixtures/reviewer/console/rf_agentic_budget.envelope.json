@@ -206,18 +206,6 @@
  "next_cursor": null,
  "open_items": [
   {
-   "answer_schema": {},
-   "blocking": false,
-   "deadline": null,
-   "finding_ids": [],
-   "from_role": "reviewer_challenger",
-   "needed": "budget to finish unit F-SYNLT0000000000000000000101:source_support (review): pass1, pass2, verify, review_item",
-   "open_item_id": "OI-4UQ6TY5XAW5BMERVIKQ3BEOG5R",
-   "owner_role": "operator",
-   "question": "The run budget ran out for unit F-SYNLT0000000000000000000101:source_support before: pass1, pass2, verify, review_item. Re-run with a larger budget, or answer from the documents.",
-   "reason_code": "EVIDENCE_INSUFFICIENT"
-  },
-  {
    "answer_schema": {
     "properties": {
      "note": {
@@ -296,6 +284,6 @@
   "version": "0.1.0"
  },
  "status": "partial",
- "summary": "1 targets reviewed. 0 flagged. 2 left for a person. Nothing was changed.",
+ "summary": "1 targets reviewed. 0 flagged. 1 left for a person. Nothing was changed.",
  "valid_until": null
 }

@@ -12,6 +12,7 @@ Every call is charged to the unit budget (tokens, cost; `tools` for the second t
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
@@ -28,6 +29,8 @@ from amber.specialists.reviewer.tools import item_brief, statement_lines
 
 if TYPE_CHECKING:
     from amber.core.specialist import RunContext
+
+_LOG = logging.getLogger(__name__)
 
 __all__ = ["Answer", "ask", "fixed_prompt_chars", "prompt_id_for", "user_text"]
 
@@ -194,7 +197,8 @@ async def _structured(
             prompt_version="+".join(sorted(p.tag for p in used)),
             two_step=None if charge_tool else False,
         )
-    except SchemaInvalid:
+    except SchemaInvalid as exc:
+        _LOG.warning("reviewer answer for %s did not fit its schema: %s", item.check_kind, exc)
         if charge_tool:
             ctx.budget.charge(tools=1)
         return Answer({}, [], "", used, format_failed=True)

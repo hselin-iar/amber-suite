@@ -12,7 +12,7 @@ import { ControlBar, type PendingGate } from "@/components/ControlBar";
 import { ItemContext } from "@/components/ItemContext";
 import { WorkLog } from "@/components/ask/WorkLog";
 import { LocateTimeline } from "@/components/LocateTimeline";
-import { NeedsYouInbox } from "@/components/NeedsYouInbox";
+import { asksSomething, NeedsYouInbox } from "@/components/NeedsYouInbox";
 import { Empty, Loading } from "@/components/Notices";
 import { ReplayScrubber } from "@/components/ReplayScrubber";
 import { StatusChip } from "@/components/StatusChip";
@@ -85,7 +85,8 @@ function RunView() {
     bands[r.finding.confidence.band] += 1;
     sev[r.finding.severity] += 1;
   }
-  const openNow = Object.values(state.open_items).filter((o) => o.state === "open");
+  const asked = new Set(data.inbox.filter(asksSomething).map((i) => i.open_item_id));
+  const openNow = Object.entries(state.open_items).filter(([id, o]) => o.state === "open" && asked.has(id)).map(([, o]) => o);
   const blockingNow = openNow.filter((o) => o.blocking).length;
   const cells: SitCell[] = [
     {
@@ -95,7 +96,7 @@ function RunView() {
       sub: Object.values(state.handoffs).some((h) => h.state === "requested") ? "A handoff gate is waiting for your release" : "Answers are recorded as decisions",
     },
     {
-      id: "findings", label: "Findings", value: data.findings.length || state.findings.length, unit: "recorded",
+      id: "findings", label: "Findings", value: data.findings.length || new Set(state.findings).size, unit: "recorded",
       status: sev.blocking > 0 ? "blocking" : sev.review > 0 ? "review" : "info",
       statusLabel: sev.blocking > 0 ? `${sev.blocking} blocking` : sev.review > 0 ? `${sev.review} to review` : "none to review",
       sub: `${sev.blocking} blocking · ${sev.review} review · ${sev.info} info`,
@@ -169,7 +170,7 @@ function RunView() {
                 </div>
                 <LocateTimeline runId={runId} plan={plan} live={isLive} selected={selectedNode} />
               </section>
-              <FindingsSection data={data} stale={state.stale} verifier={verifier} count={state.findings.length} />
+              <FindingsSection data={data} stale={state.stale} verifier={verifier} count={data.findings.length || new Set(state.findings).size} />
               <section aria-labelledby="items-h" id="open-items">
                 <div className="section-head"><h2 id="items-h">Open items</h2></div>
                 <NeedsYouInbox
@@ -264,7 +265,7 @@ function FindingsSection({ data, stale, verifier, count }: {
     <section aria-labelledby="findings-h">
       <div className="section-head">
         <h2 id="findings-h">Findings</h2>
-        <span className="note">{count} emitted · every answer beside the page it cites</span>
+        <span className="note">{count} recorded · every answer beside the page it cites</span>
       </div>
       {count === 0 ? (
         <div className="sheet"><Empty title="No findings emitted yet.">The specialists have not emitted a finding on this run. Each one will appear here with its confidence, verifier outcome and cited source.</Empty></div>

@@ -14,6 +14,7 @@ the reviewer's own evidence (`side=reviewer`) through `ctx.docs.cite` and runs V
 
 from __future__ import annotations
 
+import re
 from decimal import Decimal, InvalidOperation
 from typing import TYPE_CHECKING, Any, ClassVar
 
@@ -23,6 +24,7 @@ from amber.core.contract.base import OpenModel, StrictModel
 from amber.core.contract.evidence import Locator
 from amber.core.contract.registries import EvidenceSide
 from amber.core.contract.tasks.reviewer import CheckKind, RubricItemId, StatementAnswer, Verdict
+from amber.core.evidence import EvidenceError
 from amber.core.tools import Tool, ToolSet, record_evidence
 from amber.specialists.reviewer import ids
 from amber.specialists.reviewer.domain.spans import (
@@ -345,6 +347,26 @@ class ConvertUnits(_ItemTool[ConvertArgs, ConvertResult]):
         return ConvertResult(value=format(out.value, "f"), unit=out.unit)
 
 
+def _span_of(ctx: RunContext, document_id: str, page_no: int, quote: str) -> tuple[int, int] | None:
+    """Where the quoted words sit on the page, widened to whole tokens; None when they are not
+    there."""
+    words = quote.split()
+    if not words:
+        return None
+    page = ctx.docs.page(document_id, page_no)
+    found = re.search(r"\s+".join(re.escape(w) for w in words), page.text)
+    if found is None:
+        return None
+    start, end = found.span()
+    spans = [t.char_span for t in page.tokens if t.char_span is not None]
+    if not spans:
+        return (start, end)
+    covering = [(a, b) for a, b in spans if a < end and b > start]
+    if not covering:
+        return None
+    return (min(a for a, _ in covering), max(b for _, b in covering))
+
+
 class QuoteSpan(_ItemTool[QuoteArgs, QuoteResult]):
     name: ClassVar[str] = ids.T_QUOTE_SPAN
     description: ClassVar[str] = (
@@ -362,13 +384,20 @@ class QuoteSpan(_ItemTool[QuoteArgs, QuoteResult]):
             self.refuse()
             return QuoteResult(error=refused)
         self.check_document(ctx, args.document_id)
-        ev = ctx.docs.cite(
-            args.document_id,
-            Locator(page=args.page_no, bbox=None),
-            args.quote,
-            side=EvidenceSide.REVIEWER.value,
-        )
-        if not ev.quote or not ctx.verifier.verify(ev).verified:
+        try:
+            ev = ctx.docs.cite(
+                args.document_id,
+                Locator(
+                    page=args.page_no,
+                    bbox=None,
+                    char_span=_span_of(ctx, args.document_id, args.page_no, args.quote),
+                ),
+                args.quote,
+                side=EvidenceSide.REVIEWER.value,
+            )
+        except EvidenceError:
+            ev = None
+        if ev is None or not ev.quote or not ctx.verifier.verify(ev).verified:
             self.session.v2_failures += 1
             return QuoteResult(error=ids.V2_FAIL)
         ev = ev.model_copy(update={"verified": True})

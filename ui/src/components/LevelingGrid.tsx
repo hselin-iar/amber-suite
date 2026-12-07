@@ -53,7 +53,11 @@ export function LevelingGrid({ bidders, rows, caption = "Leveling grid" }: Level
     return h.columns([
       h.accessor("line_id", {
         header: "Line",
-        cell: (c) => <span className="mono">{c.getValue()}</span>,
+        // An internal line id says nothing to a reader: number the row when its words are known.
+        cell: (c) => {
+          const id = c.getValue();
+          return id.startsWith("bln-") && c.row.original.label !== id ? <span>{c.row.index + 1}</span> : <span className="mono">{id}</span>;
+        },
       }),
       h.accessor("label", { header: "Scope" }),
       ...bidders.map((b) =>
