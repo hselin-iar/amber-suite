@@ -334,10 +334,12 @@ def report(
     *,
     leads: Leads | None,
     cite: Callable[[Fact], str],
+    documents_only: bool = False,
 ) -> str:
-    """The part of the answer written by code. Empty when there was nothing to read."""
+    """The part of the answer written by code. Empty when there was nothing to read.
+    `documents_only` leaves out what needs the later work (vendors) and the source list."""
     if not (facts.specs or facts.offers):
-        if not facts.unread:
+        if documents_only or not facts.unread:
             return ""
         return "### Sources used\n" + "\n".join(_sources(facts, titles))
     parts: list[str] = []
@@ -352,6 +354,8 @@ def report(
             rows.append(f"- {flag.text}" + (f" ({where})" if where else "") + f" {marks}".rstrip())
         parts.append("### Checks on the documents\n" + "\n".join(rows))
     parts.append("### Lead time\n" + "\n".join(_lead_time(facts, today)))
+    if documents_only:
+        return "\n\n".join(parts)
     if vendors := _vendors(facts, leads):
         parts.append("### Vendors\n" + "\n".join(vendors))
     parts.append("### Sources used\n" + "\n".join(_sources(facts, titles)))

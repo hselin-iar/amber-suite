@@ -368,6 +368,7 @@ def create_app(
         ]
         raw_size = str(body.get("size") or "medium").strip().lower()
         chat_size = raw_size if raw_size in ("small", "medium", "large") else "medium"
+        reviewed = [str(d) for d in list(body.get("reviewed_document_ids") or []) if d]
         return StreamingResponse(
             stream_chat(
                 coordinator,
@@ -375,6 +376,7 @@ def create_app(
                 prompt=prompt,
                 document_ids=doc_ids,
                 history=history,
+                reviewed_document_ids=reviewed,
                 actor=who.caller,
                 mode=str(body.get("mode") or "agentic"),
                 size=chat_size,

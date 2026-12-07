@@ -16,7 +16,7 @@ import { asksSomething, NeedsYouInbox } from "@/components/NeedsYouInbox";
 import { Empty, Loading } from "@/components/Notices";
 import { ReplayScrubber } from "@/components/ReplayScrubber";
 import { StatusChip } from "@/components/StatusChip";
-import { postControl } from "@/lib/api";
+import { postControl, uploadDocument } from "@/lib/api";
 import { evidenceHref, traceHref } from "@/lib/links";
 import { locatePlan } from "@/lib/plan-lines";
 import { useRunData } from "@/lib/run-data";
@@ -174,6 +174,7 @@ function RunView() {
               <section aria-labelledby="items-h" id="open-items">
                 <div className="section-head"><h2 id="items-h">Open items</h2></div>
                 <NeedsYouInbox
+                  onUpload={(file) => uploadDocument(file)}
                   items={data.inbox}
                   initialOpen={params.get("item")}
                   itemLink={(item) => <ItemContext runId={item.run_id} findingIds={item.finding_ids} envelopes={data.envelopes} showRun={false} />}

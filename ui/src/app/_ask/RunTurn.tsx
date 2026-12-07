@@ -26,7 +26,7 @@ import { StatusChip } from "@/components/StatusChip";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { Envelope } from "@/contract";
-import { postControl, useResults } from "@/lib/api";
+import { postControl, useResults, uploadDocument } from "@/lib/api";
 import { runHref, traceHref } from "@/lib/links";
 import { locatePlan } from "@/lib/plan-lines";
 import { inboxItemsOf, useRunData } from "@/lib/run-data";
@@ -220,6 +220,7 @@ export function RunTurn(p: RunTurnProps) {
                 )}
                 {items.length > 0 && (
                   <NeedsYouInbox
+                    onUpload={(file) => uploadDocument(file)}
                     items={items}
                     itemLink={(item) => <ItemContext runId={item.run_id} findingIds={item.finding_ids} envelopes={[...data.envelopes, ...roots]} showRun={false} />}
                     onAnswer={async (item, answer) => {

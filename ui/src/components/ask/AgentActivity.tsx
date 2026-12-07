@@ -1,15 +1,20 @@
 "use client";
 /**
- * IDE-style live agentic activity feed inside an Ask Amber turn:
- * streams coordinator step progression, parallel sub-agent cards, specialist execution,
- * web grounding checks, visual cropping steps, and expandable per-agent findings.
+ * Everything Amber does for one turn, folded into one line between the request and the answer.
+ * Closed it says what is happening now and for how long; opened it lists the steps; a step opens
+ * to what it found, and a specialist step opens further to its recorded run. Display only.
  */
-import { AlertCircle, Bot, CheckCircle2, ChevronDown, Cpu, Crop, FileSearch, Globe, Loader2 } from "lucide-react";
+import { AlertCircle, Bot, Check, ChevronRight, Cpu, Crop, FileSearch, Globe, Loader2 } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Shimmer } from "@/components/ai-elements/shimmer";
-import { Task, TaskContent, TaskTrigger } from "@/components/ai-elements/task";
 import { MarkdownMessage } from "@/components/ask/MarkdownMessage";
-import { Badge } from "@/components/ui/badge";
 import type { ChatToolEvent } from "@/lib/api";
+import { specialistLabel } from "@/lib/specialists";
+
+export interface ActivityRun {
+  runId: string;
+  specialist?: string;
+}
 
 interface AgentActivityProps {
   inFlight: boolean;
@@ -17,149 +22,236 @@ interface AgentActivityProps {
   unfinished?: boolean;
   statusText?: string;
   statusHistory?: string[];
+  /** the same statuses with the time each arrived; older turns have none */
+  statusLog?: { message: string; at: number }[];
   thoughtText?: string;
   toolCalls?: ChatToolEvent[];
+  startedAt?: number;
+  endedAt?: number;
+  runs?: ActivityRun[];
+  /** the inside of a specialist's recorded run; mounted when its step is opened */
+  renderRun?: (runId: string) => ReactNode;
 }
 
-function toolIcon(tool: string, status: string) {
+export function clock(ms: number): string {
+  if (ms < 1000) return "<1s";
+  const s = Math.round(ms / 1000);
+  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, "0")}s`;
+}
+
+/** The current time, ticking each second while `active`. */
+function useNow(active: boolean): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!active) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [active]);
+  return now;
+}
+
+/** The server's status line without its size and step prefixes. */
+export function phaseLabel(message: string): string {
+  const text = message
+    .replace(/^\[[^\]]*\]\s*/, "")
+    .replace(/^Step \d+[^:]*:\s*/, "")
+    .replace(/^(Running \d+ (?:checks? in parallel|check)) \(.*$/, "$1")
+    .replace(/(\.\.\.|…)$/, "");
+  if (text.startsWith("Planning checks")) return "Planning";
+  if (text.startsWith("Reconciling tool outputs")) return "Thinking it through";
+  return text;
+}
+
+const GROUPED: Record<string, string> = { crop_evidence_image: "Cropped evidence", inspect_document_page: "Looked at pages" };
+const NAMED: Record<string, string> = { ...GROUPED, search_web: "Web search", read_web_urls: "Read web pages", list_documents: "Listed documents" };
+
+/** The specialist a call asks for, or null when it is not a specialist run. */
+function specialistOf(tc: ChatToolEvent, runs: ActivityRun[]): string | null {
+  const target = tc.tool === "run_specialist" ? String(tc.args?.target ?? "") : tc.tool;
+  if (!target || tc.tool.startsWith("agent:") || NAMED[target]) return null;
+  if (target.startsWith("suite.")) return "suite";
+  const known = specialistLabel(target) !== target.replace(/_/g, " ") || runs.some((r) => r.specialist === target);
+  return known || tc.tool === "run_specialist" ? target : null;
+}
+
+interface Row {
+  key: string;
+  name: string;
+  calls: ChatToolEvent[];
+  agent: boolean;
+  runId: string | null;
+  startedAt?: number;
+}
+
+/** One row per call; repeated page looks and crops share one. Each run is claimed by one row. */
+function rowsOf(calls: ChatToolEvent[], runs: ActivityRun[]): Row[] {
+  const claimed = new Set(calls.flatMap((c) => (c.run_id ? [c.run_id] : [])));
+  const rows: Row[] = [];
+  for (const [i, tc] of calls.entries()) {
+    const spec = specialistOf(tc, runs);
+    let runId = tc.run_id ?? null;
+    if (spec && !runId) {
+      runId = runs.find((r) => r.specialist === spec && !claimed.has(r.runId))?.runId ?? null;
+      if (runId) claimed.add(runId);
+    }
+    const agent = tc.tool.startsWith("agent:");
+    const name = agent
+      ? tc.tool.slice(6).replace(/_/g, " ")
+      : spec
+        ? spec === "suite" ? "Full package review" : specialistLabel(spec)
+        : (NAMED[tc.tool] ?? tc.tool.replace(/_/g, " "));
+    const last = rows[rows.length - 1];
+    if (GROUPED[tc.tool] && last?.calls[0]?.tool === tc.tool) last.calls.push(tc);
+    else rows.push({ key: tc.call_id ?? `${tc.tool}-${i}`, name, calls: [tc], agent, runId, startedAt: tc.startedAt });
+  }
+  // a run no call names (older turns) still has a place to be opened
+  for (const r of runs) {
+    if (!rows.some((row) => row.runId === r.runId) && !claimed.has(r.runId)) {
+      rows.push({ key: r.runId, name: specialistLabel(r.specialist ?? "specialist run"), calls: [], agent: false, runId: r.runId });
+    }
+  }
+  return rows;
+}
+
+const statusOf = (row: Row) =>
+  row.calls.some((c) => c.status === "running") ? "running" : row.calls.some((c) => c.status === "error") ? "error" : "done";
+
+function rowMs(row: Row, now: number): number | null {
+  const starts = row.calls.flatMap((c) => (c.startedAt ? [c.startedAt] : []));
+  if (starts.length === 0) {
+    const reported = row.calls.flatMap((c) => (typeof c.latency_ms === "number" ? [c.latency_ms] : []));
+    return reported.length ? reported.reduce((a, b) => a + b, 0) : null;
+  }
+  const end = statusOf(row) === "running" ? now : Math.max(...row.calls.map((c) => c.endedAt ?? c.startedAt ?? 0));
+  return Math.max(0, end - Math.min(...starts));
+}
+
+function RowIcon({ row }: { row: Row }) {
+  const status = statusOf(row);
+  const tool = row.calls[0]?.tool ?? "";
   if (status === "running") return <Loader2 className="size-3.5 shrink-0 animate-spin text-primary" aria-hidden="true" />;
   if (status === "error") return <AlertCircle className="size-3.5 shrink-0 text-destructive" aria-hidden="true" />;
-  if (tool.startsWith("agent:")) return <Bot className="size-3.5 shrink-0 text-primary" aria-hidden="true" />;
-  if (tool === "crop_evidence_image") return <Crop className="size-3.5 shrink-0 text-primary" aria-hidden="true" />;
-  if (tool === "search_web" || tool === "read_web_urls") return <Globe className="size-3.5 shrink-0 text-primary" aria-hidden="true" />;
-  if (tool === "run_specialist") return <Cpu className="size-3.5 shrink-0 text-primary" aria-hidden="true" />;
-  if (tool === "inspect_document_page") return <FileSearch className="size-3.5 shrink-0 text-primary" aria-hidden="true" />;
-  return <CheckCircle2 className="size-3.5 shrink-0 text-emerald-400" aria-hidden="true" />;
+  const Icon = row.agent ? Bot : tool === "crop_evidence_image" ? Crop : tool === "search_web" || tool === "read_web_urls" ? Globe
+    : tool === "inspect_document_page" ? FileSearch : row.runId ? Cpu : Check;
+  return <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />;
 }
 
-function toolDisplayName(tool: string): string {
-  if (tool.startsWith("agent:")) return tool.slice(6).replace(/_/g, " ");
-  return tool.replace(/_/g, " ");
+function StepRow({ row, now, renderRun }: { row: Row; now: number; renderRun?: (runId: string) => ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const status = statusOf(row);
+  const ms = rowMs(row, now);
+  const details = row.calls.map((c) => c.detail ?? "").filter(Boolean).join("\n\n");
+  const model = row.calls.find((c) => c.model_id)?.model_id;
+  const expandable = Boolean(details || (row.runId && renderRun));
+  const head = (
+    <>
+      <RowIcon row={row} />
+      <span className="min-w-0 truncate first-letter:uppercase">{row.name}</span>
+      {row.calls.length > 1 && <span className="text-muted-foreground">×{row.calls.length}</span>}
+      {row.agent && <span className="text-[10px] text-muted-foreground">sub-agent</span>}
+      <span className="sr-only">{status}</span>
+      {status === "error" && <span className="text-[10px] text-destructive" aria-hidden="true">failed</span>}
+      <span className="ml-auto shrink-0 pl-2 font-mono text-[11px] tabular-nums text-muted-foreground">{ms === null ? "" : clock(ms)}</span>
+      <ChevronRight className={`size-3 shrink-0 text-muted-foreground transition-transform group-open/row:rotate-90 ${expandable ? "" : "invisible"}`} aria-hidden="true" />
+    </>
+  );
+  if (!expandable) return <div className="flex items-center gap-2 py-1">{head}</div>;
+  return (
+    <details className="group/row" onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary className="flex cursor-pointer list-none items-center gap-2 py-1 hover:text-foreground">{head}</summary>
+      <div className="mb-2 ml-1.5 flex flex-col gap-2 border-l border-border/70 pl-3">
+        {model && <p className="font-mono text-[10px] text-muted-foreground">{model}</p>}
+        {details && (
+          <div
+            role="region"
+            aria-label={`${row.name} output`}
+            tabIndex={0}
+            className="max-h-72 overflow-y-auto pr-2 leading-relaxed break-words text-muted-foreground"
+          >
+            <MarkdownMessage text={details} />
+          </div>
+        )}
+        {open && row.runId && renderRun?.(row.runId)}
+      </div>
+    </details>
+  );
 }
 
-export function AgentActivity({ inFlight, unfinished, statusText, statusHistory = [], thoughtText, toolCalls = [] }: AgentActivityProps) {
-  const hasAny = inFlight || statusText || statusHistory.length > 0 || thoughtText || toolCalls.length > 0;
-  if (!hasAny) return null;
+export function AgentActivity(p: AgentActivityProps) {
+  const { inFlight, unfinished, statusText, statusHistory = [], thoughtText, toolCalls = [], runs = [] } = p;
+  const now = useNow(inFlight);
+  const rows = rowsOf(toolCalls, runs);
+  if (!inFlight && !statusText && statusHistory.length === 0 && !thoughtText && rows.length === 0) return null;
 
-  const agentCount = toolCalls.filter((t) => t.tool.startsWith("agent:")).length;
-  const cropCount = toolCalls.filter((t) => t.tool === "crop_evidence_image" && t.status === "done").length;
-  const runningCount = toolCalls.filter((t) => t.status === "running").length;
-
-  const summaryBits: string[] = [];
-  if (agentCount > 0) summaryBits.push(`${agentCount} ${agentCount === 1 ? "sub-agent" : "sub-agents"}`);
-  if (toolCalls.length - agentCount > 0) {
-    const others = toolCalls.length - agentCount;
-    summaryBits.push(`${others} ${others === 1 ? "tool" : "tools"}`);
+  const log: { message: string; at?: number }[] = p.statusLog?.length ? p.statusLog : statusHistory.map((message) => ({ message }));
+  const end = inFlight ? now : p.endedAt;
+  // each step belongs to the status that was current when it started
+  const phases = log.map((s, i) => ({ ...s, until: log[i + 1]?.at ?? end, rows: [] as Row[] }));
+  const loose: Row[] = [];
+  for (const row of rows) {
+    const home = row.startedAt ? phases.findLast((ph) => ph.at !== undefined && ph.at <= row.startedAt!) : undefined;
+    (home ? home.rows : loose).push(row);
   }
-  if (cropCount > 0) summaryBits.push(`${cropCount} ${cropCount === 1 ? "crop" : "crops"}`);
 
-  const titleText = inFlight
-    ? statusText || (runningCount > 0 ? `Running ${runningCount} parallel checks…` : "Working across agents and evidence…")
-    : unfinished
-      ? ["Stopped before finishing", ...summaryBits].join(" · ")
-    : summaryBits.length > 0
-      ? `Completed orchestration · ${summaryBits.join(" · ")}`
-      : "Orchestration trace";
+  const total = p.startedAt && end ? clock(end - p.startedAt) : null;
+  const agents = rows.filter((r) => r.agent).length;
+  const specialists = new Set(rows.flatMap((r) => (r.runId ? [r.runId] : []))).size;
+  const count = (n: number, word: string) => (n > 0 ? [`${n} ${word}${n === 1 ? "" : "s"}`] : []);
+  const running = rows.filter((r) => statusOf(r) === "running").map((r) => r.name);
+  const doing = running.length ? running.slice(0, 2).join(", ") + (running.length > 2 ? ` +${running.length - 2}` : "")
+    : statusText ? phaseLabel(statusText) : "Working";
+  const title = inFlight
+    ? doing
+    : [
+        unfinished ? "Stopped before finishing" : total ? `Worked for ${total}` : "How Amber got there",
+        ...count(specialists, "specialist"),
+        ...count(agents, "sub-agent"),
+        ...(unfinished && total ? [total] : []),
+      ].join(" · ");
 
   return (
-    <div>
-      <Task defaultOpen={inFlight || toolCalls.length > 0}>
-        <TaskTrigger title={titleText}>
-          <button type="button" className="group flex w-full cursor-pointer items-center justify-between gap-2 text-left text-xs">
-            <span className="flex min-w-0 items-center gap-2">
-              {inFlight ? (
-                <Loader2 className="size-3.5 shrink-0 animate-spin text-primary" aria-hidden="true" />
-              ) : unfinished ? (
-                <AlertCircle className="size-3.5 shrink-0 text-warn" aria-hidden="true" />
-              ) : (
-                <CheckCircle2 className="size-3.5 shrink-0 text-emerald-400" aria-hidden="true" />
+    <details className="group/work text-xs">
+      <summary className="flex cursor-pointer list-none items-center gap-2 py-1 text-muted-foreground hover:text-foreground">
+        {inFlight ? (
+          <Loader2 className="size-3.5 shrink-0 animate-spin text-primary" aria-hidden="true" />
+        ) : unfinished ? (
+          <AlertCircle className="size-3.5 shrink-0 text-warn" aria-hidden="true" />
+        ) : (
+          <Check className="size-3.5 shrink-0" aria-hidden="true" />
+        )}
+        {inFlight ? (
+          <Shimmer as="span" className="truncate font-medium text-xs first-letter:uppercase">{title}</Shimmer>
+        ) : (
+          <span className="truncate font-medium">{title}</span>
+        )}
+        {inFlight && total && <span className="shrink-0 font-mono text-[11px] tabular-nums">{total}</span>}
+        <ChevronRight className="size-3.5 shrink-0 transition-transform group-open/work:rotate-90" aria-hidden="true" />
+      </summary>
+      <div className="mt-1 ml-1.5 flex flex-col gap-1 border-l border-border/70 pl-3" aria-label="Amber tool activity">
+        {phases.map((ph, i) => (
+          <div key={i}>
+            <div className="flex items-center gap-2 py-0.5 text-muted-foreground">
+              <span className="size-1.5 shrink-0 rounded-full bg-primary/60" aria-hidden="true" />
+              <span className="min-w-0 truncate">{phaseLabel(ph.message)}</span>
+              {ph.at !== undefined && ph.until !== undefined && (
+                <span className="ml-auto shrink-0 pr-5 font-mono text-[11px] tabular-nums">{clock(ph.until - ph.at)}</span>
               )}
-              {inFlight ? (
-                <Shimmer as="span" className="truncate font-medium text-xs">
-                  {titleText}
-                </Shimmer>
-              ) : (
-                <span className="truncate font-medium text-foreground">{titleText}</span>
-              )}
-            </span>
-            <ChevronDown className="size-3.5 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" aria-hidden="true" />
-          </button>
-        </TaskTrigger>
-        <TaskContent className="mt-2.5 space-y-2 border-l border-border/70 pl-3">
-          {statusHistory.length > 0 && (
-            <div className="space-y-1">
-              {statusHistory.map((msg, idx) => (
-                <div key={idx} className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                  <span className="size-1.5 shrink-0 rounded-full bg-primary/60" aria-hidden="true" />
-                  <span>{msg}</span>
-                </div>
-              ))}
             </div>
-          )}
-
-          {thoughtText && (
-            <div className="text-xs text-muted-foreground">
-              <p className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/80">Reasoning</p>
-              <p className="whitespace-pre-wrap leading-relaxed">{thoughtText}</p>
-            </div>
-          )}
-
-          {toolCalls.length > 0 && (
-            <div className="divide-y divide-border/60" aria-label="Amber tool activity">
-              {toolCalls.map((tc, idx) => {
-                const isAgent = tc.tool.startsWith("agent:");
-                const hasDetail = Boolean(tc.detail);
-                const secs = typeof tc.latency_ms === "number" ? `${(tc.latency_ms / 1000).toFixed(1)}s` : null;
-                return (
-                  <details
-                    key={tc.call_id ?? `${tc.tool}-${idx}`}
-                    open={tc.status === "running"}
-                    className="group/item py-1.5 text-xs"
-                  >
-                    <summary className="flex cursor-pointer list-none items-center justify-between gap-2">
-                      <span className="flex min-w-0 items-center gap-2">
-                        {toolIcon(tc.tool, tc.status)}
-                        <span className="truncate font-medium capitalize text-foreground">
-                          {toolDisplayName(tc.tool)}
-                        </span>
-                        {isAgent && (
-                          <Badge variant="outline" className="rounded px-1.5 py-0 font-normal text-[10px] text-muted-foreground">
-                            sub-agent
-                          </Badge>
-                        )}
-                        {tc.model_id && (
-                          <span className="hidden truncate font-mono text-[10px] text-muted-foreground sm:inline">
-                            {tc.model_id}
-                          </span>
-                        )}
-                      </span>
-                      <span className="flex shrink-0 items-center gap-1.5">
-                        {secs && <span className="font-mono text-[10px] text-muted-foreground">{secs}</span>}
-                        <Badge
-                          variant={tc.status === "error" ? "destructive" : "secondary"}
-                          className="rounded-full px-1.5 py-0 text-[10px] font-normal"
-                        >
-                          {tc.status}
-                        </Badge>
-                      </span>
-                    </summary>
-                    {hasDetail && (
-                      <div
-                        role="region"
-                        aria-label={`${toolDisplayName(tc.tool)} output`}
-                        tabIndex={0}
-                        className="mt-2 max-h-96 overflow-y-auto pr-2 text-xs leading-relaxed break-words text-muted-foreground"
-                      >
-                        <MarkdownMessage text={tc.detail ?? ""} />
-                      </div>
-                    )}
-                  </details>
-                );
-              })}
-            </div>
-          )}
-        </TaskContent>
-      </Task>
-    </div>
+            {ph.rows.length > 0 && (
+              <div className="pl-3.5">
+                {ph.rows.map((row) => <StepRow key={row.key} row={row} now={now} renderRun={p.renderRun} />)}
+              </div>
+            )}
+          </div>
+        ))}
+        {loose.map((row) => <StepRow key={row.key} row={row} now={now} renderRun={p.renderRun} />)}
+        {thoughtText && (
+          <details>
+            <summary className="cursor-pointer list-none py-1 text-muted-foreground hover:text-foreground">Reasoning</summary>
+            <p className="max-h-72 overflow-y-auto whitespace-pre-wrap pr-2 leading-relaxed text-muted-foreground">{thoughtText}</p>
+          </details>
+        )}
+      </div>
+    </details>
   );
 }

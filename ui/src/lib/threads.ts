@@ -1,5 +1,6 @@
 /**
- * Ask Amber threads: what the handler asked, what the console stand-in routed it to, and the run
+ * Ask Amber threads: one entry per turn; turns that share a `chatId` are one conversation.
+ * Each holds what the handler asked, what the console stand-in routed it to, and the run
  * ids the API answered with. Kept on this desk (localStorage); the API stores the runs themselves.
  * Nothing here is written by a specialist: a thread holds the handler's words and request ids only.
  */
@@ -37,19 +38,59 @@ export interface Thread {
   thoughtText?: string;
   toolCalls?: ChatToolEvent[];
   artifacts?: ChatArtifact[];
+  /** the conversation this turn belongs to; a first turn names itself */
+  chatId?: string;
+  /** every document the conversation holds as of this turn (`documentIds` are the ones it added) */
+  contextDocumentIds?: string[];
+  statusLog?: { message: string; at: number }[];
+  /** the specialist runs this turn started, in order */
+  runSpecialists?: Record<string, string>;
+  /** parts of the answer received before the whole answer */
+  sections?: { id: string; markdown: string }[];
+  endedAt?: number;
+}
+
+export const chatOf = (t: Thread) => t.chatId ?? t.id;
+
+export interface Chat {
+  id: string;
+  /** oldest first */
+  turns: Thread[];
+}
+
+/** The conversations on this desk, the one used last first. */
+export function chatsOf(threads: Thread[]): Chat[] {
+  const by = new Map<string, Thread[]>();
+  for (const t of threads) by.set(chatOf(t), [...(by.get(chatOf(t)) ?? []), t]);
+  const latest = (c: Chat) => c.turns[c.turns.length - 1]!.createdAt;
+  return [...by.entries()]
+    .map(([id, turns]) => ({ id, turns: [...turns].sort((a, b) => a.createdAt.localeCompare(b.createdAt)) }))
+    .sort((a, b) => latest(b).localeCompare(latest(a)));
 }
 
 /** One card per call: keyed by `call_id` when the server sends it, else the tool's running card. */
-export function applyToolEvent(calls: ChatToolEvent[], ev: ChatToolEvent): ChatToolEvent[] {
-  if (ev.call_id) {
-    const at = calls.findIndex((c) => c.call_id === ev.call_id);
-    return at < 0 ? [...calls, ev] : calls.map((c, i) => (i === at ? ev : c));
-  }
-  return [...calls.filter((c) => !(!c.call_id && c.tool === ev.tool && c.status === "running")), ev];
+export function applyToolEvent(calls: ChatToolEvent[], ev: ChatToolEvent, now?: number): ChatToolEvent[] {
+  const same = (c: ChatToolEvent) =>
+    ev.call_id ? c.call_id === ev.call_id : !c.call_id && c.tool === ev.tool && c.status === "running";
+  const at = calls.findIndex(same);
+  const before = at < 0 ? undefined : calls[at];
+  const next: ChatToolEvent =
+    now === undefined
+      ? ev
+      : {
+          ...ev,
+          args: ev.args ?? before?.args,
+          startedAt: before?.startedAt ?? now,
+          ...(ev.status === "running" ? {} : { endedAt: now }),
+        };
+  if (ev.call_id) return at < 0 ? [...calls, next] : calls.map((c, i) => (i === at ? next : c));
+  return [...calls.filter((c) => !same(c)), next];
 }
 
 const stopRunning = (calls: ChatToolEvent[] | undefined) =>
-  calls?.map((c) => (c.status === "running" ? { ...c, status: "error" } : c));
+  calls?.map((c) =>
+    c.status === "running" ? { ...c, status: "error", ...(c.startedAt ? { endedAt: Date.now() } : {}) } : c,
+  );
 
 /** The thread after its chat stream is over; `done` is `chat.done.status`, null when none arrived. */
 export function endChat(t: Thread, done: string | null): Partial<Thread> {
@@ -73,10 +114,12 @@ interface ThreadStore {
   add: (t: Thread) => void;
   update: (id: string, patch: Partial<Thread> | ((t: Thread) => Partial<Thread>)) => void;
   addRun: (id: string, runId: string) => void;
+  /** one turn */
   remove: (id: string) => void;
+  removeChat: (chatId: string) => void;
 }
 
-const MAX = 40;
+const MAX = 80;
 
 export const useThreads = create<ThreadStore>()(
   persist(
@@ -92,6 +135,7 @@ export const useThreads = create<ThreadStore>()(
           threads: s.threads.map((t) => (t.id === id && !t.runIds.includes(runId) ? { ...t, runIds: [...t.runIds, runId] } : t)),
         })),
       remove: (id) => set((s) => ({ threads: s.threads.filter((t) => t.id !== id) })),
+      removeChat: (chatId) => set((s) => ({ threads: s.threads.filter((t) => chatOf(t) !== chatId) })),
     }),
     {
       name: "amber-console.threads",

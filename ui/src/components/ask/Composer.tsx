@@ -55,6 +55,8 @@ export interface ComposerProps {
   onRoute: (path: string | null) => void;
   onSize: (s: Size) => void;
   onSend: () => void;
+  /** set while this conversation is being answered: the send button becomes a stop button */
+  onStop?: () => void;
   sending: boolean;
   /** what blocks sending, said in words; null when it can be sent */
   blocked: string | null;
@@ -221,11 +223,15 @@ export function Composer(p: ComposerProps) {
               </>
             )}
           </PromptInputTools>
-          <PromptInputSubmit
-            aria-label="Send"
-            disabled={Boolean(p.blocked) || p.sending || p.uploading}
-            status={p.sending ? "submitted" : undefined}
-          />
+          {p.onStop ? (
+            <PromptInputSubmit aria-label="Stop" title="Stop, and put the request back in the box" status="streaming" onStop={p.onStop} />
+          ) : (
+            <PromptInputSubmit
+              aria-label="Send"
+              disabled={Boolean(p.blocked) || p.sending || p.uploading}
+              status={p.sending ? "submitted" : undefined}
+            />
+          )}
         </PromptInputFooter>
       </PromptInput>
 

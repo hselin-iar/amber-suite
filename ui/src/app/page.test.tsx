@@ -52,4 +52,49 @@ describe("Ask page", () => {
     expect(await screen.findByText(/bad\.pdf: Internal Server Error/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Detach DOC-GOOD" })).toBeInTheDocument();
   });
+
+  it("keeps a follow-up in the same chat and sends what is above it", async () => {
+    const asked: Parameters<typeof streamChat>[0][] = [];
+    vi.mocked(streamChat).mockImplementation(async (req, h: ChatStreamHandlers) => {
+      asked.push(req);
+      h.onDelta?.(`answer ${asked.length}`);
+      h.onDone?.({ status: "ok" });
+    });
+    render(<AskPage />);
+    await userEvent.upload(screen.getByLabelText("Upload file input"), new File(["x"], "good.pdf", { type: "application/pdf" }));
+    await userEvent.type(screen.getByRole("textbox", { name: "Ask the specialists" }), "check this{Enter}");
+    await waitFor(() => expect(useThreads.getState().threads[0]?.state).toBe("answered"));
+    await userEvent.type(screen.getByRole("textbox", { name: "Ask the specialists" }), "and why{Enter}");
+    await waitFor(() => expect(asked).toHaveLength(2));
+
+    const [follow, first] = useThreads.getState().threads;
+    expect(follow!.chatId).toBe(first!.id);
+    expect(nav.t).toBe(first!.id);
+    expect(asked[1]).toMatchObject({
+      prompt: "and why",
+      document_ids: ["DOC-GOOD"],
+      reviewed_document_ids: ["DOC-GOOD"],
+      history: [{ role: "user", content: "check this" }, { role: "assistant", content: "answer 1" }],
+    });
+    expect(screen.getAllByRole("article", { name: "Your request" })).toHaveLength(2);
+  });
+
+  it("stops on the stop button and puts the request back in the box", async () => {
+    let signal: AbortSignal | undefined;
+    vi.mocked(streamChat).mockImplementation(
+      (_req, _h, s) =>
+        new Promise((_resolve, reject) => {
+          signal = s;
+          s?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+        }),
+    );
+    render(<AskPage />);
+    const box = () => screen.getByRole("textbox", { name: "Ask the specialists" });
+    await userEvent.type(box(), "check this{Enter}");
+    await userEvent.click(await screen.findByRole("button", { name: "Stop" }));
+    expect(signal?.aborted).toBe(true);
+    expect(useThreads.getState().threads).toHaveLength(0);
+    expect(box()).toHaveValue("check this");
+    expect(screen.getByRole("button", { name: "Send" })).toBeInTheDocument();
+  });
 });

@@ -341,6 +341,11 @@ export interface ChatToolEvent {
   latency_ms?: number;
   artifact_id?: string;
   args?: Record<string, unknown>;
+  /** the specialist run this call made, once it is known */
+  run_id?: string;
+  /** when this console saw the call start and end (ms since epoch) */
+  startedAt?: number;
+  endedAt?: number;
 }
 
 export interface ChatArtifact {
@@ -359,6 +364,8 @@ export interface ChatStreamHandlers {
   onTool?: (ev: ChatToolEvent) => void;
   onRun?: (ev: { run_id: string; result_id?: string; status?: string; specialist?: string }) => void;
   onArtifact?: (art: ChatArtifact) => void;
+  /** a part of the answer that is ready before the whole answer is */
+  onSection?: (ev: { id: string; markdown: string }) => void;
   onDone?: (ev: { status: string; run_ids?: string[]; result_ids?: string[] }) => void;
   onError?: (message: string) => void;
 }
@@ -402,6 +409,8 @@ export async function streamChat(
     prompt: string;
     document_ids: string[];
     history?: { role: "user" | "assistant"; content: string }[];
+    /** documents an earlier turn of this conversation already reviewed */
+    reviewed_document_ids?: string[];
     mode?: "agentic" | "pipeline";
     size?: "small" | "medium" | "large";
   },
@@ -443,6 +452,7 @@ export async function streamChat(
     else if (eventName === "chat.tool") handlers.onTool?.(data as unknown as ChatToolEvent);
     else if (eventName === "chat.run") handlers.onRun?.(data as unknown as { run_id: string; result_id?: string; status?: string });
     else if (eventName === "chat.artifact") handlers.onArtifact?.(data as unknown as ChatArtifact);
+    else if (eventName === "chat.section") handlers.onSection?.(data as unknown as { id: string; markdown: string });
     else if (eventName === "chat.done") handlers.onDone?.(data as unknown as { status: string; run_ids?: string[]; result_ids?: string[] });
     else if (eventName === "chat.error") handlers.onError?.(String(data.message ?? "chat error"));
   };

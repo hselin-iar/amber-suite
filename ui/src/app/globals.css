@@ -705,6 +705,38 @@
   .inbox-actions {
     @apply flex flex-wrap gap-2;
   }
+  /* the answer form is generated from a schema: its fields are styled here, stacked */
+  .inbox-form fieldset {
+    @apply m-0 min-w-0 border-0 p-0;
+  }
+  .inbox-form .form-group {
+    @apply mb-0 flex min-w-0 flex-col gap-1.5;
+  }
+  .inbox-form form {
+    @apply flex flex-col gap-3;
+  }
+  .inbox-form label {
+    @apply text-xs font-medium;
+  }
+  .inbox-form :is(input:not([type="checkbox"], [type="radio"]), select, textarea) {
+    @apply block w-full rounded-md border border-input bg-background px-3 py-2 text-sm;
+  }
+  .inbox-form input[type="file"] {
+    @apply cursor-pointer py-1.5 text-muted-foreground file:mr-3 file:rounded-md file:border-0 file:bg-secondary file:px-3 file:py-1 file:text-xs file:text-foreground;
+  }
+  .inbox-form .field-radio-group {
+    @apply flex flex-wrap gap-x-4 gap-y-1;
+  }
+  .inbox-form :is(.checkbox, .radio) label,
+  .inbox-form .radio label > span {
+    @apply flex cursor-pointer items-center gap-2 font-normal;
+  }
+  .inbox-form :is(.field-description, .help-block) {
+    @apply text-xs text-muted-foreground;
+  }
+  .inbox-form .error-detail {
+    @apply m-0 list-none p-0 text-xs text-destructive;
+  }
   .inbox-closed {
     @apply text-muted-foreground;
   }

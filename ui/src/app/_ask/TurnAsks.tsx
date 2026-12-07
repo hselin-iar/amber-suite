@@ -1,0 +1,95 @@
+"use client";
+/**
+ * What one turn's runs need from the handler (gates and open items), gathered under the answer
+ * and closed until asked for. The coordinator records every decision; nothing is decided here.
+ */
+import { ChevronRight, Hand } from "lucide-react";
+import { useMemo } from "react";
+import { Gates, type GateView } from "@/components/ask/Gates";
+import { ItemContext } from "@/components/ItemContext";
+import { asksSomething, NeedsYouInbox } from "@/components/NeedsYouInbox";
+import type { Envelope } from "@/contract";
+import { postControl, uploadDocument, useResults, useRunResultIds } from "@/lib/api";
+import { fold } from "@/lib/reducer";
+import { inboxItemsOf, resultIdsOf } from "@/lib/run-data";
+import { resumeRun, useRunStreams } from "@/lib/sse";
+
+const POLICY = "POLICY_DECISION_NEEDED";
+type Verdict = "released" | "denied";
+
+interface Props {
+  runIds: string[];
+  resultIds: string[];
+  verdicts: Record<string, Verdict>;
+  onVerdict: (handoffId: string, verdict: Verdict) => void;
+}
+
+export function TurnAsks(p: Props) {
+  return p.runIds.length === 0 ? null : <Asks {...p} />;
+}
+
+function Asks({ runIds, resultIds, verdicts, onVerdict }: Props) {
+  const streams = useRunStreams(runIds);
+  const events = useMemo(() => Object.values(streams).flatMap((s) => s.events), [streams]);
+  const held = useRunResultIds(runIds);
+  const envelopes = useResults([...new Set([...resultIds, ...resultIdsOf(events), ...held])])
+    .map((r) => r.data)
+    .filter((x): x is Envelope => x !== undefined);
+
+  const items = runIds.flatMap((id) => {
+    const own = streams[id]?.events ?? [];
+    return inboxItemsOf(id, own, fold(own, { runId: id }), envelopes)
+      .filter((i) => i.reason_code !== POLICY && asksSomething(i));
+  });
+  const gateRun = new Map<string, string>();
+  const gates: GateView[] = envelopes.flatMap((env) =>
+    env.open_items
+      .filter((o) => o.reason_code === POLICY)
+      .flatMap((o) => {
+        const hid = o.needed.split(" ").pop() ?? "";
+        if (!hid.startsWith("H-") || gateRun.has(hid) || !runIds.includes(env.run.run_id)) return [];
+        gateRun.set(hid, env.run.run_id);
+        return [{ handoffId: hid, question: o.question, verdict: verdicts[hid] ?? null }];
+      }),
+  );
+  const waiting = items.filter((i) => i.state === "open").length + gates.filter((g) => g.verdict === null).length;
+  if (items.length + gates.length === 0) return null;
+
+  const decide = async (hid: string, command: "approve_handoff" | "deny_handoff") => {
+    const runId = gateRun.get(hid)!;
+    const res = await postControl({ command, run_id: runId, args: { handoff_id: hid } });
+    const already = /already (released|denied)/.exec(res.reason ?? "");
+    if (res.state === "applied") onVerdict(hid, command === "approve_handoff" ? "released" : "denied");
+    else if (already) onVerdict(hid, already[1] as Verdict);
+    resumeRun(runId);
+    return res;
+  };
+
+  return (
+    <details className="group/asks w-full rounded-lg border bg-card/50">
+      <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm">
+        <Hand className="size-4 text-warn" aria-hidden="true" />
+        <span className="font-medium">Needs you</span>
+        <span className="text-xs text-muted-foreground">
+          {waiting} waiting
+        </span>
+        <ChevronRight className="ml-auto size-4 text-muted-foreground transition-transform group-open/asks:rotate-90" aria-hidden="true" />
+      </summary>
+      <section className="flex flex-col gap-3 border-t p-3" aria-label="Needs you">
+        {gates.length > 0 && <Gates gates={gates} onVerdict={decide} />}
+        {items.length > 0 && (
+          <NeedsYouInbox
+            items={items}
+            onUpload={(file) => uploadDocument(file)}
+            itemLink={(item) => <ItemContext runId={item.run_id} findingIds={item.finding_ids} envelopes={envelopes} showRun={false} />}
+            onAnswer={async (item, answer) => {
+              const res = await postControl({ command: "answer_open_item", run_id: item.run_id, args: { open_item_id: item.open_item_id, answer } });
+              resumeRun(item.run_id);
+              return res;
+            }}
+          />
+        )}
+      </section>
+    </details>
+  );
+}

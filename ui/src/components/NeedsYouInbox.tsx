@@ -2,14 +2,15 @@
 /**
  * "Needs you": open items grouped by owner role and sorted by deadline, each answerable inline
  * through a form generated from its `answer_schema` (@rjsf/core, validated with ajv before it is
- * sent). Submitting hands the answer to `onAnswer`, which posts the `answer_open_item` control;
+ * sent), with the inputs `lib/answer-form` picks for what is asked. Submitting hands the answer to `onAnswer`, which posts the `answer_open_item` control;
  * the coordinator writes the HumanDecision. The inbox never records anything itself.
  */
 import Form from "@rjsf/core";
-import type { RJSFSchema } from "@rjsf/utils";
 import validator from "@rjsf/validator-ajv8";
 import { ChevronDown, ChevronRight, Clock, Lock } from "lucide-react";
 import { useState } from "react";
+import { answerForm } from "@/lib/answer-form";
+import { DocumentWidget, type UploadFile } from "./DocumentWidget";
 import { StatusChip } from "./StatusChip";
 
 export interface InboxItem {
@@ -29,11 +30,14 @@ export interface InboxItem {
 export interface AnswerOutcome {
   state: "applied" | "rejected";
   reason?: string | null;
+  detail?: Record<string, unknown>;
 }
 
 export interface NeedsYouInboxProps {
   items: InboxItem[];
   onAnswer: (item: InboxItem, answer: Record<string, unknown>) => Promise<AnswerOutcome>;
+  /** How a file field uploads; without it the field takes a document id. */
+  onUpload?: UploadFile;
   /** Link to the run or finding behind an item. */
   itemLink?: (item: InboxItem) => React.ReactNode;
   now?: Date;
@@ -42,6 +46,9 @@ export interface NeedsYouInboxProps {
 }
 
 const DAY = 86_400_000;
+
+/** Two runs can raise the same open item id, so a card is one item in one run. */
+const cardKey = (item: Pick<InboxItem, "run_id" | "open_item_id">) => `${item.run_id}:${item.open_item_id}`;
 
 /** "due in 2 days" / "overdue by 1 day" / "no deadline" (calendar days, UTC). */
 export function countdown(deadline: string | null, now: Date): { text: string; late: boolean } {
@@ -75,10 +82,6 @@ function isEmptyAnswer(v: unknown): boolean {
   return false;
 }
 
-/** A schema that names no field would render no input: ask in words instead. */
-const FREE_TEXT: RJSFSchema = { type: "object", properties: { answer: { type: "string", title: "Your answer" } }, required: ["answer"] };
-const namesAField = (s: Record<string, unknown>) => ["type", "properties", "oneOf", "anyOf", "allOf", "enum", "const", "$ref"].some((k) => k in s);
-
 function byDeadline(a: InboxItem, b: InboxItem): number {
   if (a.deadline === b.deadline) return Number(b.blocking) - Number(a.blocking);
   if (a.deadline === null) return 1;
@@ -86,8 +89,11 @@ function byDeadline(a: InboxItem, b: InboxItem): number {
   return a.deadline < b.deadline ? -1 : 1;
 }
 
-export function NeedsYouInbox({ items: all, onAnswer, itemLink, now, initialOpen }: NeedsYouInboxProps) {
-  const [openId, setOpenId] = useState<string | null>(initialOpen ?? null);
+export function NeedsYouInbox({ items: all, onAnswer, onUpload, itemLink, now, initialOpen }: NeedsYouInboxProps) {
+  const [openKey, setOpenKey] = useState<string | null>(() => {
+    const linked = all.find((i) => i.open_item_id === initialOpen);
+    return linked ? cardKey(linked) : null;
+  });
   const [busy, setBusy] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<Record<string, AnswerOutcome>>({});
   const [drafts, setDrafts] = useState<Record<string, unknown>>({});
@@ -116,14 +122,14 @@ export function NeedsYouInbox({ items: all, onAnswer, itemLink, now, initialOpen
   const submit = async (item: InboxItem, raw: unknown) => {
     const data = trimmed(raw) as Record<string, unknown>;
     if (isEmptyAnswer(data)) return;
-    setBusy(item.open_item_id);
+    setBusy(cardKey(item));
     try {
       const res = await onAnswer(item, data);
-      setOutcome((o) => ({ ...o, [item.open_item_id]: res }));
+      setOutcome((o) => ({ ...o, [cardKey(item)]: res }));
     } catch (err) {
       setOutcome((o) => ({
         ...o,
-        [item.open_item_id]: { state: "rejected", reason: err instanceof Error ? err.message : String(err) },
+        [cardKey(item)]: { state: "rejected", reason: err instanceof Error ? err.message : String(err) },
       }));
     } finally {
       setBusy(null);
@@ -145,23 +151,26 @@ export function NeedsYouInbox({ items: all, onAnswer, itemLink, now, initialOpen
       {[...groups.entries()].map(([role, list]) => (
         <section key={role} aria-labelledby={`role-${role}`} className="inbox-group">
           <h3 id={`role-${role}`} className="inbox-role">
-            {role} <span className="note">{list.length} open</span>
+            {role.replace(/_/g, " ")} <span className="note">{list.length} open</span>
           </h3>
           <ul className="inbox-list">
             {list.map((item) => {
-              const expanded = openId === item.open_item_id;
+              const key = cardKey(item);
+              const expanded = openKey === key;
               const due = countdown(item.deadline, clock);
-              const result = outcome[item.open_item_id];
-              const schema = typeof item.answer_schema === "object" ? item.answer_schema : null;
+              const result = outcome[key];
+              const form = item.answer_schema && typeof item.answer_schema === "object"
+                ? answerForm({ ...item, answer_schema: item.answer_schema })
+                : null;
               return (
-                <li key={item.open_item_id} className="inbox-item" data-testid={`item-${item.open_item_id}`}>
+                <li key={key} className="inbox-item" data-testid={`item-${item.open_item_id}`}>
                   <div className="inbox-line">
                     <button
                       type="button"
                       className="inbox-toggle"
                       aria-expanded={expanded}
-                      aria-controls={`form-${item.open_item_id}`}
-                      onClick={() => setOpenId(expanded ? null : item.open_item_id)}
+                      aria-controls={`form-${key}`}
+                      onClick={() => setOpenKey(expanded ? null : key)}
                     >
                       {expanded ? <ChevronDown size={16} aria-hidden="true" /> : <ChevronRight size={16} aria-hidden="true" />}
                       <span className="station-id mono">{item.open_item_id}</span>
@@ -181,22 +190,28 @@ export function NeedsYouInbox({ items: all, onAnswer, itemLink, now, initialOpen
                     <p className="inbox-needed text-sm"><span className="text-muted-foreground">What is needed: </span>{item.needed}</p>
                   )}
                   {expanded && (
-                    <div id={`form-${item.open_item_id}`} className="inbox-form">
+                    <div id={`form-${key}`} className="inbox-form">
                       {itemLink && <div className="inbox-link">{itemLink(item)}</div>}
                       {result?.state === "applied" ? (
                         <div className="notice" role="status">
-                          <StatusChip status="answered" /> Answer sent. The coordinator records the
-                          decision; dependent findings recompute and show up in the run.
+                          <StatusChip status="answered" />{" "}
+                          {result.detail?.recomputed === false
+                            ? "Answer recorded. Nothing is re-run automatically: to have a file checked, attach it to a new message."
+                            : "Answer sent. The coordinator records the decision; dependent findings recompute and show up in the run."}
                         </div>
-                      ) : schema ? (
+                      ) : form ? (
                         <Form
-                          schema={namesAField(schema) ? (schema as RJSFSchema) : FREE_TEXT}
-                          formData={drafts[item.open_item_id]}
-                          onChange={({ formData }) => setDrafts((d) => ({ ...d, [item.open_item_id]: formData as unknown }))}
+                          idPrefix={key}
+                          schema={form.schema}
+                          uiSchema={form.uiSchema}
+                          widgets={{ document: DocumentWidget }}
+                          formContext={{ upload: onUpload }}
+                          formData={drafts[key]}
+                          onChange={({ formData }) => setDrafts((d) => ({ ...d, [key]: formData as unknown }))}
                           validator={validator}
                           // A person picks every answer: no option is pre-selected from the schema.
                           experimental_defaultFormStateBehavior={{ constAsDefaults: "never", emptyObjectFields: "skipDefaults" }}
-                          disabled={busy === item.open_item_id}
+                          disabled={busy === key}
                           onSubmit={({ formData }) => void submit(item, formData)}
                           showErrorList={false}
                         >
@@ -205,8 +220,8 @@ export function NeedsYouInbox({ items: all, onAnswer, itemLink, now, initialOpen
                               type="submit"
                               className="btn"
                               data-variant="primary"
-                              aria-busy={busy === item.open_item_id}
-                              disabled={busy === item.open_item_id || isEmptyAnswer(drafts[item.open_item_id])}
+                              aria-busy={busy === key}
+                              disabled={busy === key || isEmptyAnswer(drafts[key])}
                             >
                               Send answer
                             </button>
@@ -239,7 +254,7 @@ export function NeedsYouInbox({ items: all, onAnswer, itemLink, now, initialOpen
           </h3>
           <ul className="inbox-list">
             {closed.map((item) => (
-              <li key={item.open_item_id} className="inbox-item inbox-closed" data-testid={`item-${item.open_item_id}`}>
+              <li key={cardKey(item)} className="inbox-item inbox-closed" data-testid={`item-${item.open_item_id}`}>
                 <div className="inbox-line">
                   <span className="station-id mono">{item.open_item_id}</span>
                   <span className="inbox-q">{item.question ?? item.reason_code}</span>

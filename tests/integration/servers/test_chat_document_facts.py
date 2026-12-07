@@ -3,6 +3,7 @@ states nothing about time that no document states. Synthetic documents only."""
 
 from __future__ import annotations
 
+import asyncio
 import json
 from datetime import date
 from pathlib import Path
@@ -11,7 +12,9 @@ from typing import Any
 import httpx
 import pytest
 
+from amber.core.contract.envelope import Access
 from amber.core.contract.registries import RoleAlias
+from amber.core.coordinator.chat import stream_chat
 from amber.core.coordinator.checks import drop_unsupported_durations
 from amber.core.coordinator.facts import Document, DocumentFacts, Fact, Spec, read_facts
 from amber.core.coordinator.leads import vendor_queries
@@ -358,3 +361,91 @@ async def test_a_written_delivery_line_is_read_even_when_the_model_misses_it() -
     found = ship["D1"]
     assert found is not None
     assert (found.value, found.page) == ("US-TX", 2)
+
+
+async def _upload(client: httpx.AsyncClient) -> list[str]:
+    ids: list[str] = []
+    for name, lines in (("spec.pdf", SPEC), ("quote.pdf", QUOTE)):
+        up = await client.post(
+            "/v1/documents",
+            files={"file": (name, _pdf_bytes(lines), "application/pdf")},
+            headers=_auth(),
+        )
+        ids.append(up.json()["document_id"])
+    return ids
+
+
+@pytest.mark.asyncio
+async def test_a_follow_up_is_answered_from_the_conversation_without_running_again(
+    tmp_path: Path,
+) -> None:
+    client, wiring, _coord = await _make_app(tmp_path, _handler)
+    try:
+        ids = await _upload(client)
+        asked = {"prompt": "Which offer should we buy?", "document_ids": ids, "size": "medium"}
+        first = _sse_frames((await client.post("/v1/chat", json=asked, headers=_auth())).text)
+        (section,) = [p for ev, p in first if ev == "chat.section"]
+        assert "mineral oil" in section["markdown"]
+        assert "Sources used" not in section["markdown"]
+        names = [ev for ev, _p in first]
+        assert names.index("chat.section") < names.index("chat.run")
+
+        follow_up = {
+            "prompt": "Why can the lead time not be determined?",
+            "document_ids": ids,
+            "reviewed_document_ids": ids,
+            "history": [
+                {"role": "user", "content": asked["prompt"]},
+                {"role": "assistant", "content": "The vendor says 3-4 business days."},
+            ],
+            "size": "medium",
+        }
+        again = _sse_frames((await client.post("/v1/chat", json=follow_up, headers=_auth())).text)
+        assert not [p for ev, p in again if ev in ("chat.run", "chat.tool", "chat.section")]
+        answer = "".join(p["delta"] for ev, p in again if ev == "chat.delta")
+        assert "3-4 business days" in answer
+        assert "Sources used" not in answer
+        assert next(p for ev, p in again if ev == "chat.done")["status"] == "ok"
+    finally:
+        await client.aclose()
+        await wiring._store.stop()  # pyright: ignore[reportPrivateUsage]
+        wiring._store.close()  # pyright: ignore[reportPrivateUsage]
+
+
+@pytest.mark.asyncio
+async def test_closing_the_stream_stops_the_specialist_runs(tmp_path: Path) -> None:
+    waiting = asyncio.Event()
+
+    async def slow(request: httpx.Request) -> httpx.Response:
+        response = _handler(request)
+        if json.loads(request.content).get("stream") or response.content.count(b"requirements"):
+            return response
+        if b"This describes something offered" in request.content:
+            return response
+        waiting.set()
+        await asyncio.sleep(60)  # a specialist's model call that never comes back in time
+        return response
+
+    client, wiring, coord = await _make_app(tmp_path, slow)
+    try:
+        ids = await _upload(client)
+        stream = stream_chat(
+            coord,
+            access=Access(roles=["caller"], price_view=True),
+            prompt="Which offer should we buy?",
+            document_ids=ids,
+        )
+        async for frame in stream:
+            if frame.startswith("event: chat.run"):
+                break
+        await asyncio.wait_for(waiting.wait(), timeout=20)
+        runs = set(coord._bg_tasks)  # pyright: ignore[reportPrivateUsage]
+        assert runs
+        await stream.aclose()  # pyright: ignore[reportUnknownMemberType, reportAttributeAccessIssue]
+        done, still = await asyncio.wait(runs, timeout=5)
+        assert not still
+        assert any(t.cancelled() for t in done)
+    finally:
+        await client.aclose()
+        await wiring._store.stop()  # pyright: ignore[reportPrivateUsage]
+        wiring._store.close()  # pyright: ignore[reportPrivateUsage]

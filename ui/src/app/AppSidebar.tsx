@@ -31,7 +31,7 @@ import {
   SidebarMenuItem,
   SidebarRail,
 } from "@/components/ui/sidebar";
-import { useThreads } from "@/lib/threads";
+import { chatOf, chatsOf, useThreads } from "@/lib/threads";
 import { useOpenCount } from "./useOpenCount";
 
 const PLACES = [
@@ -54,7 +54,10 @@ export function AppSidebar() {
   const current = params?.get("t") ?? null;
   const threads = useThreads((s) => s.threads);
   const open = useOpenCount();
-  const recent = [...threads].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 12);
+  const recent = chatsOf(threads).slice(0, 12);
+  // an old link may name a later turn: it still lights its conversation
+  const turn = threads.find((t) => t.id === current);
+  const currentChat = turn ? chatOf(turn) : current;
   return (
     <Sidebar collapsible="icon" aria-label="Console">
       <SidebarHeader>
@@ -92,10 +95,10 @@ export function AppSidebar() {
           <SidebarGroupContent>
             <SidebarMenu>
               {recent.length === 0 && <p className="px-2 py-1 text-xs text-muted-foreground">Requests you send appear here.</p>}
-              {recent.map((t) => (
-                <SidebarMenuItem key={t.id}>
-                  <SidebarMenuButton asChild isActive={current === t.id} title={t.prompt}>
-                    <Link href={`/?t=${t.id}`}><MessageSquare aria-hidden="true" /> <span>{t.prompt}</span></Link>
+              {recent.map(({ id, turns }) => (
+                <SidebarMenuItem key={id}>
+                  <SidebarMenuButton asChild isActive={currentChat === id} title={turns[0]!.prompt}>
+                    <Link href={`/?t=${id}`}><MessageSquare aria-hidden="true" /> <span>{turns[0]!.prompt}</span></Link>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               ))}

@@ -7,7 +7,7 @@ import { ItemContext } from "@/components/ItemContext";
 import { SitRep, type SitCell } from "@/components/Intel";
 import { asksSomething, countdown, NeedsYouInbox } from "@/components/NeedsYouInbox";
 import { Loading } from "@/components/Notices";
-import { postControl, useResults, useRunResultIds } from "@/lib/api";
+import { postControl, uploadDocument, useResults, useRunResultIds } from "@/lib/api";
 import { fold } from "@/lib/reducer";
 import { inboxItemsOf, resultIdsOf } from "@/lib/run-data";
 import { resumeRun, useEventStore, useRunStreams } from "@/lib/sse";
@@ -58,6 +58,7 @@ function NeedsYou() {
       <SitRep label="Needs you situation" cells={cells} />
       <NeedsYouInbox
         items={items}
+        onUpload={(file) => uploadDocument(file)}
         initialOpen={params.get("item")}
         itemLink={(item) => <ItemContext runId={item.run_id} findingIds={item.finding_ids} envelopes={envelopes} />}
         onAnswer={async (item, answer) => {

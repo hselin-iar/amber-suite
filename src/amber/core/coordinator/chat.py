@@ -882,6 +882,7 @@ async def stream_chat(
     prompt: str,
     document_ids: Sequence[str],
     history: Sequence[Mapping[str, Any]] = (),
+    reviewed_document_ids: Sequence[str] = (),
     actor: str = "amber",
     mode: str = "agentic",
     size: str = "medium",
@@ -935,6 +936,9 @@ async def stream_chat(
         docs_by_id = {did: d for did, d in in_view.items() if did not in withheld}
         attached = [d for d in document_ids if d in docs_by_id]
         attached_meta = [docs_by_id[did] for did in attached]
+        # A follow-up that brings no new document is answered from the conversation: nothing is
+        # read or run again unless the question makes the model call a specialist.
+        follow_up = bool(history and attached) and set(attached) <= set(reviewed_document_ids)
         withheld_note = (
             "Quote/bid documents withheld (no price access), not read: " + ", ".join(withheld)
             if withheld
@@ -966,6 +970,8 @@ async def stream_chat(
         reviewer_called = False
         crop_count = 0
         facts = DocumentFacts()
+        facts_lock = asyncio.Lock()
+        facts_read = False
         preflight_done: dict[str, dict[str, Any]] = {}
         web_pages: list[Document] = []
         # Only the latest run is reusable: any other run in between can change what a repeat reads.
@@ -996,7 +1002,12 @@ async def stream_chat(
         async def _execute_specialist(
             target: str, spec_docs: Sequence[str], call_args: Mapping[str, Any], key_seed: str
         ) -> dict[str, Any]:
-            nonlocal crop_count, last_run
+            nonlocal crop_count, last_run, facts, facts_read
+            if follow_up:
+                async with facts_lock:
+                    if not facts_read:
+                        facts = await _read_documents()
+                        facts_read = True
             mapped = _ROUTE_MAP.get(target)
             if mapped is None:
                 return {"error": f"Unknown target {target!r}"}
@@ -1089,10 +1100,15 @@ async def stream_chat(
                     {"run_id": rid, "specialist": spec_id or "suite", "tool": tool_name},
                 )
             )
-            while not task_handle.done():
-                await asyncio.wait({task_handle}, timeout=5.0)
-                if not task_handle.done():
-                    await queue.put(": keepalive\n\n")
+            try:
+                while not task_handle.done():
+                    await asyncio.wait({task_handle}, timeout=5.0)
+                    if not task_handle.done():
+                        await queue.put(": keepalive\n\n")
+            except asyncio.CancelledError:
+                # The caller stopped this turn, so the specialist run stops with it.
+                task_handle.cancel()
+                raise
             env: Envelope = await task_handle
             result_ids.append(env.result_id)
             _record_finding_ids(env)
@@ -1447,6 +1463,7 @@ async def stream_chat(
                         "call_id": call_id,
                         "status": "error" if _failed(res_dict) else "done",
                         "summary": canonical_json(res_dict)[:300],
+                        **({"run_id": str(res_dict["run_id"])} if res_dict.get("run_id") else {}),
                         "detail": str(
                             res_dict.get("error")
                             or res_dict.get("note")
@@ -1468,8 +1485,22 @@ async def stream_chat(
         prompt_urls = _extract_urls(prompt)
         if prompt_urls:
             preflight_notes.append(await _read_prompt_urls(prompt_urls))
-        if attached:
+        if attached and not follow_up:
             facts = await _read_documents()
+            # What the documents alone show is ready now; send it before the slower work.
+            read_texts = {d: coordinator.document_text(d) for d in attached}
+            now = coordinator.wiring.clock.today()
+            early = report(
+                facts,
+                find_flags(facts, read_texts, now),
+                _titles(),
+                now,
+                leads=None,
+                cite=lambda _fact: "",
+                documents_only=True,
+            )
+            if early:
+                await queue.put(_sse("chat.section", {"id": "documents", "markdown": early}))
             specs, submittals, quotes, schedules = _partition_docs(attached, docs_by_id)
             has_submittal_like = any(
                 str(docs_by_id[d].get("doc_type") or "").lower()
@@ -1528,7 +1559,7 @@ async def stream_chat(
         flags = find_flags(facts, texts, today)
         runtime = llm.runtime(RoleAlias.MID)
         leads: Leads | None = None
-        if attached and llm.can_search_leads:
+        if attached and not follow_up and llm.can_search_leads:
             leads = await _search_vendors()
 
         def _cite(fact: Fact) -> str:
@@ -1559,7 +1590,9 @@ async def stream_chat(
         async def _finish(answer: str) -> None:
             """Send the final answer: the model's words without unsupported time periods, then
             the sections code wrote."""
-            appendix = report(facts, flags, _titles(), today, leads=leads, cite=_cite)
+            appendix = (
+                "" if follow_up else report(facts, flags, _titles(), today, leads=leads, cite=_cite)
+            )
             if not_run:
                 why = (
                     "Some documents could not be read (see Sources used), so values may be "
@@ -1570,6 +1603,7 @@ async def stream_chat(
                 appendix += f"\n\n### Not checked\n{why}: {', '.join(not_run)}."
             if attached:
                 evidence = [*texts.values(), *(f.text for f in flags), prompt]
+                evidence += [str(t.get("content") or "") for t in history]
                 answer = drop_unsupported_durations(answer, evidence)
             full = "\n\n".join(part for part in (answer.strip(), appendix.strip()) if part)
             if full:
@@ -1589,13 +1623,21 @@ async def stream_chat(
             f"specialist_size={profile.default_size_hint}).\n\n" + prompt.strip()
         )
         if attached_meta:
-            user_header += "\n\nAttached documents:\n" + json.dumps(attached_meta, indent=2)
+            label = "Attached documents:"
+            if follow_up:
+                label = (
+                    "This is a follow-up in the same conversation. Its documents were reviewed "
+                    "for your earlier answers and nothing was run again. Answer from the "
+                    "conversation; inspect a page or run a specialist only if the question needs "
+                    "something that is not there.\nDocuments:"
+                )
+            user_header += f"\n\n{label}\n" + json.dumps(attached_meta, indent=2)
         if withheld_note:
             user_header += "\n\n" + withheld_note
         checklist = _requirement_checklist(
             {
                 did: coordinator.document_text(did)
-                for did in attached
+                for did in ([] if follow_up else attached)
                 if str(docs_by_id[did].get("doc_type") or "").lower() in _SPEC_DOC_TYPES
             }
         )
@@ -1620,7 +1662,7 @@ async def stream_chat(
         user_parts.append({"type": "text", "text": user_header})
 
         # Eagerly attach uploaded/selected image files so Amber sees them on turn 1
-        for did in attached:
+        for did in [] if follow_up else attached:
             meta = docs_by_id[did]
             if str(meta.get("media_type", "")).startswith("image/"):
                 png = coordinator.document_page_png(did, 1)
@@ -1708,6 +1750,7 @@ async def stream_chat(
                 # In Thorough (large) mode, guarantee an adversarial reviewer pass ran
                 if (
                     profile.force_reviewer
+                    and not follow_up
                     and not reviewer_called
                     and (collected_findings or document_ids)
                 ):
@@ -2088,6 +2131,8 @@ async def stream_chat(
                     "status": "error" if _failed(tool_out) else "done",
                     "summary": canonical_json(tool_out)[:300],
                 }
+                if tool_out.get("run_id"):
+                    tool_payload["run_id"] = str(tool_out["run_id"])
                 detail = (
                     tool_out.get("error")
                     or tool_out.get("note")

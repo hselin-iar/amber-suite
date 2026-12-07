@@ -32,3 +32,37 @@ describe("AgentActivity reviewer output", () => {
     expect(out).toHaveTextContent("LAST-LINE");
   });
 });
+
+describe("AgentActivity working log", () => {
+  it("is one closed line that times each step and opens a specialist's run on demand", () => {
+    const t0 = Date.parse("2026-12-01T00:00:00Z");
+    const renderRun = vi.fn(() => <p>run inside</p>);
+    const { container } = render(
+      <AgentActivity
+        inFlight={false}
+        startedAt={t0}
+        endedAt={t0 + 125_000}
+        statusLog={[{ message: "[Standard (medium)] Running 1 specialists...", at: t0 + 1000 }]}
+        toolCalls={[
+          { tool: "lead_time_prediction", status: "done", run_id: "RUN-1", startedAt: t0 + 2000, endedAt: t0 + 14_000 },
+          { tool: "crop_evidence_image", status: "done", startedAt: t0 + 15_000, endedAt: t0 + 16_000 },
+          { tool: "crop_evidence_image", status: "done", startedAt: t0 + 16_000, endedAt: t0 + 18_000 },
+        ]}
+        runs={[{ runId: "RUN-1", specialist: "lead_time_prediction" }]}
+        renderRun={renderRun}
+      />,
+    );
+    const log = container.querySelector("details")!;
+    expect(log.open).toBe(false);
+    expect(log.querySelector("summary")).toHaveTextContent("Worked for 2m 05s · 1 specialist");
+    expect(screen.getByText("Running 1 specialists")).toBeInTheDocument();
+    expect(screen.getByText("12s")).toBeInTheDocument();
+    expect(screen.getByText("×2")).toBeInTheDocument();
+    expect(screen.getByText("3s")).toBeInTheDocument();
+    expect(renderRun).not.toHaveBeenCalled();
+    const row = log.querySelector("details")!;
+    row.open = true;
+    fireEvent(row, new Event("toggle"));
+    expect(screen.getByText("run inside")).toBeInTheDocument();
+  });
+});

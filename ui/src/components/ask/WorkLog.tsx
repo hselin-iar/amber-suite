@@ -226,10 +226,17 @@ function NodeTask({ runId, b }: { runId: string; b: NodeBlockData }) {
   );
 }
 
-export function WorkLog({ runId, events, state, live }: { runId: string; events: readonly RunEvent[]; state: RunState; live?: boolean }) {
+/** `bare` is the list of tasks alone, for use inside another fold. */
+export function WorkLog({ runId, events, state, live, bare }: { runId: string; events: readonly RunEvent[]; state: RunState; live?: boolean; bare?: boolean }) {
   const blocks = nodeBlocks(events, state);
   if (blocks.length === 0) return <p className="text-sm text-muted-foreground">No plan recorded yet.</p>;
   const done = blocks.filter((b) => DONE.has(b.status)).length;
+  const list = (
+    <ol className="worklog flex flex-col gap-1" aria-label="Specialist work">
+      {blocks.map((b) => <NodeTask key={b.nodeId} runId={runId} b={b} />)}
+    </ol>
+  );
+  if (bare) return list;
   const title = live ? "Working through the plan" : "Plan";
   const description = `${done} of ${blocks.length} specialist task${blocks.length === 1 ? "" : "s"} finished`;
   return (
@@ -241,11 +248,7 @@ export function WorkLog({ runId, events, state, live }: { runId: string; events:
         </div>
         <PlanTrigger aria-label="Show or hide the plan" />
       </PlanHeader>
-      <PlanContent className="px-0">
-        <ol className="worklog flex flex-col gap-1" aria-label="Specialist work">
-          {blocks.map((b) => <NodeTask key={b.nodeId} runId={runId} b={b} />)}
-        </ol>
-      </PlanContent>
+      <PlanContent className="px-0">{list}</PlanContent>
     </Plan>
   );
 }

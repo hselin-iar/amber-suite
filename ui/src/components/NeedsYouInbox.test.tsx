@@ -1,3 +1,4 @@
+import userEvent from "@testing-library/user-event";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { reviewEnvelope } from "@/test/fixtures";
 import { countdown, NeedsYouInbox, type InboxItem } from "./NeedsYouInbox";
@@ -103,6 +104,54 @@ describe("NeedsYouInbox empty answers", () => {
     fireEvent.change(screen.getByLabelText(/Your answer/), { target: { value: " 480 V " } });
     fireEvent.click(send);
     await waitFor(() => expect(onAnswer).toHaveBeenCalledWith(expect.anything(), { answer: "480 V" }));
+  });
+
+  const open = (over: Partial<InboxItem>, onUpload = vi.fn(), onAnswer = vi.fn().mockResolvedValue({ state: "applied" })) => {
+    render(<NeedsYouInbox now={NOW} items={[item({ open_item_id: "OI-K", ...over })]} onAnswer={onAnswer} onUpload={onUpload} initialOpen="OI-K" />);
+    return { onAnswer, onUpload };
+  };
+
+  it("offers an upload when a document is asked for, and answers with its id", async () => {
+    const onUpload = vi.fn().mockResolvedValue({ document_id: "DOC-1" });
+    const { onAnswer } = open({ reason_code: "DOCUMENT_MISSING", answer_schema: { type: "object" }, needed: "Provide the quote document." }, onUpload);
+    const input = screen.getByLabelText("File");
+    expect(input).toHaveAttribute("type", "file");
+    await userEvent.upload(input, new File(["x"], "q.pdf", { type: "application/pdf" }));
+    expect(await screen.findByText("Uploaded: q.pdf")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Send answer" }));
+    await waitFor(() => expect(onAnswer).toHaveBeenCalledWith(expect.anything(), { document_id: "DOC-1" }));
+  });
+
+  it("turns a short field map into a date picker and yes/no choices", async () => {
+    const { onAnswer } = open({ answer_schema: { chosen_date: "date", send_request: "boolean" } });
+    expect(screen.getByLabelText("Chosen date")).toHaveAttribute("type", "date");
+    await userEvent.click(screen.getByRole("radio", { name: "No" }));
+    await userEvent.click(screen.getByRole("button", { name: "Send answer" }));
+    await waitFor(() => expect(onAnswer).toHaveBeenCalledWith(expect.anything(), { send_request: false }));
+  });
+
+  it("gives a confirmation two choices and a note, and a plain question a text box", () => {
+    open({ answer_schema: {}, needed: "Confirm each vendor before use." });
+    expect(screen.getByRole("radio", { name: "Not confirmed" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Note (optional)")).toBeInTheDocument();
+  });
+
+  it("asks in words when the schema is an object with no fields", () => {
+    render(<NeedsYouInbox now={NOW} items={[item({ open_item_id: "OI-OBJ", answer_schema: { type: "object" } })]} onAnswer={vi.fn()} initialOpen="OI-OBJ" />);
+    expect(screen.getByLabelText(/Your answer/)).toBeInTheDocument();
+  });
+
+  it("keeps two runs' items with the same id apart", async () => {
+    const onAnswer = vi.fn().mockResolvedValue({ state: "applied" });
+    const twin = (run_id: string) => item({ run_id, answer_schema: { type: "object" }, question: "What is the site name?", needed: null });
+    render(<NeedsYouInbox items={[twin("RUN-1"), twin("RUN-2")]} onAnswer={onAnswer} now={NOW} />);
+    const toggles = screen.getAllByRole("button", { expanded: false });
+    await userEvent.click(toggles[1]!);
+    expect(screen.getAllByLabelText(/Your answer/)).toHaveLength(1);
+    await userEvent.type(screen.getByLabelText(/Your answer/), "North yard");
+    await userEvent.click(screen.getByRole("button", { name: "Send answer" }));
+    expect(onAnswer).toHaveBeenCalledWith(expect.objectContaining({ run_id: "RUN-2" }), { answer: "North yard" });
+    expect(toggles[0]).toHaveAttribute("aria-expanded", "false");
   });
 
   it("does not render an item with neither a finding nor a question", () => {
