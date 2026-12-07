@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import itertools
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -200,9 +200,14 @@ def make_gateway(
     health: Callable[[ModelEntry], bool] | None = None,
     transport: httpx.AsyncBaseTransport | None = None,
     on_use: Callable[[str, ModelEntry], None] | None = None,
+    retries: int = 0,
+    sleep: Callable[[float], Awaitable[None]] | None = None,
 ) -> tuple[LLMGateway, StubEgressGuard]:
     guard = guard or StubEgressGuard()
     factory = stub_http_client_factory(guard, transport or _async(routed(server, checker)))
+    extra: dict[str, Any] = {"retries": retries}
+    if sleep is not None:
+        extra["sleep"] = sleep
     gateway = LLMGateway(
         models,
         profile,
@@ -212,6 +217,7 @@ def make_gateway(
         clock=fixed_clock(),
         new_id=counter_ids(),
         on_use=on_use,
+        **extra,
     )
     return gateway, guard
 

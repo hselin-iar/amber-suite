@@ -81,8 +81,10 @@ def _split_thought(text: str | None) -> tuple[str | None, str | None]:
 def _extra_content(call: Any) -> dict[str, Any] | None:
     """The SDK keeps unknown response fields in `model_extra`; `extra_content` carries Gemini's
     `thought_signature`."""
-    extra = getattr(call, "model_extra", None) or {}
-    value = extra.get("extra_content")
+    extra: Any = getattr(call, "model_extra", None)
+    if not isinstance(extra, Mapping):
+        return None
+    value: Any = cast(Mapping[str, Any], extra).get("extra_content")
     return cast(dict[str, Any], value) if isinstance(value, dict) and value else None
 
 

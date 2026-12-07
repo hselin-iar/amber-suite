@@ -63,7 +63,7 @@ from amber.core.agent.two_pass import (
 from amber.core.contract.envelope import CheckRun, OpenItem
 from amber.core.contract.ids import canonical_json, digest26
 from amber.core.contract.registries import OpenItemReason, RoleAlias
-from amber.core.evidence.errors import ScopeViolation
+from amber.core.evidence.errors import EvidenceError, OriginalCorrupted, ScopeViolation
 from amber.core.llm.local_safe import to_local_safe
 from amber.core.tools.base import BudgetExhausted, ToolArgsInvalid, ToolSet, evidence_ledger
 from amber.core.verifier.v5 import check_judgment
@@ -573,9 +573,9 @@ class _Unit:
             result = await self.toolset.call(name, args, self.ctx)  # pyright: ignore[reportUnknownArgumentType]
         except BudgetExhausted:
             raise _Exhausted("pass1") from None
-        except ScopeViolation:
+        except (ScopeViolation, OriginalCorrupted):
             raise
-        except (ToolArgsInvalid, LookupError, ValueError) as exc:
+        except (ToolArgsInvalid, LookupError, ValueError, EvidenceError) as exc:
             return _tool_error(f"{type(exc).__name__}: {exc}"[:500])
         dumped = result.model_dump(mode="json")
         self.cur.known_ids.update(_harvest_ids(dumped))

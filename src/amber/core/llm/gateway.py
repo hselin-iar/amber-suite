@@ -222,7 +222,7 @@ class LLMGateway:
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     ) -> None:
         """`retries`: how often a CLOUD alias's call is repeated on the SAME alias after a
-        retryable failure (5xx, connection, or a 429 whose `Retry-After` is within `RETRY_CAP_S`);
+        retryable failure (5xx, connection, or a 429 unless `Retry-After` exceeds `RETRY_CAP_S`);
         0 (the default) reports the first failure. Each attempt is its own `llm.call` event."""
         if retries < 0:
             raise ValueError(f"retries must be >= 0, got {retries}")
@@ -496,7 +496,9 @@ class LLMGateway:
             return None
         if isinstance(exc, QuotaExceeded):
             hint = exc.retry_after_s
-            return hint if hint is not None and hint <= RETRY_CAP_S else None
+            if hint is None:
+                return min(RETRY_CAP_S, 15.0 * (attempt + 1))
+            return hint if hint <= RETRY_CAP_S else None
         return min(RETRY_CAP_S, RETRY_BASE_S * 2**attempt)
 
     async def _call(

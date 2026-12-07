@@ -71,7 +71,7 @@ def _client(rig: Rig, recorder: Recorder, **kwargs: Any) -> GuardedClient:
     return GuardedClient(caller="bid_leveling", purpose="llm.chat", transport=transport, **kwargs)
 
 
-URL = "https://api.anthropic.com/v1/chat/completions"
+URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
 
 
 def test_call_context_nests_and_resets() -> None:
@@ -98,7 +98,7 @@ async def test_guarded_client_allows_and_recomputes_body_hash() -> None:
     [(row, durable)] = rig.log.rows
     assert (row.decision, row.destination, durable) == (
         "allow",
-        "api.anthropic.com:443",
+        "generativelanguage.googleapis.com:443",
         "every_row",
     )
     assert row.payload_hash == "sha256:" + hashlib.sha256(body).hexdigest()
@@ -121,7 +121,7 @@ async def test_guarded_client_no_context_blocks_with_a_row() -> None:
     [(row, _)] = rig.log.rows
     assert (row.caller, row.destination, row.decision) == (
         "bid_leveling",
-        "api.anthropic.com:443",
+        "generativelanguage.googleapis.com:443",
         "block",
     )
 
@@ -139,9 +139,9 @@ async def test_guarded_client_redirect_hop_is_checked_again() -> None:
         with _ctx(external()), pytest.raises(EgressBlocked) as info:
             await client.post(URL, content=b"{}")
     assert info.value.decision.reason_code == DecisionReason.NOT_ON_ALLOWLIST
-    assert [r.url.host for r in recorder.requests] == ["api.anthropic.com"]
+    assert [r.url.host for r in recorder.requests] == ["generativelanguage.googleapis.com"]
     assert [(r.destination, r.decision) for r, _ in rig.log.rows] == [
-        ("api.anthropic.com:443", "allow"),
+        ("generativelanguage.googleapis.com:443", "allow"),
         ("evil.syn.test:443", "block"),
     ]
 
@@ -149,7 +149,7 @@ async def test_guarded_client_redirect_hop_is_checked_again() -> None:
 @pytest.mark.asyncio
 async def test_guarded_client_redirect_to_allowed_path_gets_its_own_row() -> None:
     def handle(request: httpx.Request) -> httpx.Response:
-        if request.url.path == "/v1/old":
+        if request.url.path == "/v1beta/openai/old":
             return httpx.Response(307, headers={"location": URL})
         return httpx.Response(200, json={"ok": True})
 
@@ -157,7 +157,9 @@ async def test_guarded_client_redirect_to_allowed_path_gets_its_own_row() -> Non
     recorder = Recorder(handle)
     async with _client(rig, recorder, follow_redirects=True) as client:
         with _ctx(external()):
-            response = await client.post("https://api.anthropic.com/v1/old", content=b"{}")
+            response = await client.post(
+                "https://generativelanguage.googleapis.com/v1beta/openai/old", content=b"{}"
+            )
     assert response.status_code == 200
     assert [r.decision for r, _ in rig.log.rows] == ["allow", "allow"]
     assert len(recorder.requests) == 2
@@ -245,7 +247,10 @@ async def test_response_scan_blocks_and_decodes_gzip() -> None:
         with _ctx(external()):
             clean = await client.post(URL, content=b"{}")
             with pytest.raises(EgressBlocked) as info:
-                await client.post("https://api.anthropic.com/v1/leak", content=b"{}")
+                await client.post(
+                    "https://generativelanguage.googleapis.com/v1beta/openai/leak",
+                    content=b"{}",
+                )
     assert clean.text == "clean answer"
     assert info.value.decision.rule_id == "PD-7"
     assert [r.rule_id for r, _ in rig.log.rows] == ["ALLOW", "ALLOW", "PD-7"]
@@ -307,6 +312,6 @@ async def test_outbound_scan_covers_the_url_path(tail: str) -> None:
     recorder = Recorder()
     async with _client(rig, recorder) as client:
         with _ctx(external()), pytest.raises(EgressBlocked) as info:
-            await client.get(f"https://api.anthropic.com/v1/{tail}")
+            await client.get(f"https://generativelanguage.googleapis.com/v1beta/openai/{tail}")
     assert info.value.decision.rule_id == "PD-7"
     assert recorder.requests == []

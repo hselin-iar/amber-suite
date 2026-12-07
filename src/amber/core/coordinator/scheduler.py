@@ -718,7 +718,11 @@ class Scheduler:
             live.budgets.pop(node.node_id, None)
             await end_run(self._hooks, live, run_id)
         env = apply_facts(env, self._hooks.run_facts([run_id]))
-        return self._hooks.guard_envelope(env, live.profile)
+        env = self._hooks.guard_envelope(env, live.profile)
+        recorder = getattr(self._wiring, "record_envelope", None)
+        if recorder is not None:
+            await recorder(node_request, access, env)
+        return env
 
     # --- after a node --------------------------------------------------------------------------
 

@@ -12,6 +12,8 @@ from amber.core.ingest import (
     InMemoryDocumentRepo,
     OriginalStore,
     Provenance,
+    load_ingest_config,
+    parse_page,
     register_document,
 )
 from tests.integration.ingest.make_fixtures import ENCRYPTED_FILE, FIXTURES, LAYOUT_FILE
@@ -87,6 +89,21 @@ def test_explicit_id_and_version_are_kept(tmp_path: Path) -> None:
     )
     assert (record.document_id, record.version, record.page_count) == ("DOC-SYN-1", "rev B", 1)
     assert repo.by_hash(record.document_version_hash) == record
+
+
+def test_parse_page_on_non_pdf_raises_value_error(tmp_path: Path) -> None:
+    repo, originals = InMemoryDocumentRepo(), OriginalStore(tmp_path)
+    record = register_document(
+        repo,
+        originals,
+        scope_id="SCOPE-1",
+        data=b"<schedule><activity id='A1'/></schedule>",
+        doc_type="schedule",
+        provenance=PROV,
+        document_id="DOC-XML-1",
+    )
+    with pytest.raises(ValueError, match="not a PDF or tabular"):
+        parse_page(record, originals.path(record.document_version_hash), 1, load_ingest_config())
 
 
 def test_encrypted_pdf_raises_and_stores_nothing(tmp_path: Path) -> None:

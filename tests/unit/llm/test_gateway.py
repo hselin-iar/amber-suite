@@ -357,3 +357,84 @@ async def test_observer_sees_a_checker_call() -> None:
     )
     await gateway.check("claim", "evidence", ctx=FakeCtx())
     assert seen == ["checker"]
+
+
+# --- retries (CLOUD only) -----------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_cloud_retries_503_with_backoff_and_succeeds() -> None:
+    delays: list[float] = []
+
+    async def fake_sleep(s: float) -> None:
+        delays.append(s)
+
+    server = FakeOpenAIServer().script(
+        Reply(status=503), Reply(status=503), Reply(content="recovered")
+    )
+    gateway, _ = make_gateway(standard_models(), "cloud", server, retries=2, sleep=fake_sleep)
+    ctx = FakeCtx()
+    result = await gateway.chat("strong", MESSAGES, ctx=ctx)
+    assert result.text == "recovered"
+    assert delays == [2.0, 4.0]
+    assert len(server.requests) == 3
+    assert [p.error_type for p in ctx.events.payloads("llm.call")] == [
+        "MODEL_UNAVAILABLE",
+        "MODEL_UNAVAILABLE",
+        None,
+    ]
+
+
+@pytest.mark.asyncio
+async def test_cloud_retries_429_only_when_retry_after_within_cap() -> None:
+    delays: list[float] = []
+
+    async def fake_sleep(s: float) -> None:
+        delays.append(s)
+
+    server = FakeOpenAIServer().script(
+        Reply(status=429, headers=(("Retry-After", "5"),)),
+        Reply(content="ok"),
+    )
+    gateway, _ = make_gateway(standard_models(), "cloud", server, retries=2, sleep=fake_sleep)
+    assert (await gateway.chat("strong", MESSAGES, ctx=FakeCtx())).text == "ok"
+    assert delays == [5.0]
+
+    # Missing Retry-After on 429 falls back to bounded backoff; large Retry-After fails cleanly.
+    delays.clear()
+    srv_no_hdr = FakeOpenAIServer().script(Reply(status=429), Reply(content="ok_no_hdr"))
+    gw_no_hdr, _ = make_gateway(standard_models(), "cloud", srv_no_hdr, retries=2, sleep=fake_sleep)
+    assert (await gw_no_hdr.chat("strong", MESSAGES, ctx=FakeCtx())).text == "ok_no_hdr"
+    assert delays == [15.0]
+
+    delays.clear()
+    srv = FakeOpenAIServer().script(
+        Reply(status=429, headers=(("Retry-After", "120"),)), Reply(content="nope")
+    )
+    gw, _ = make_gateway(standard_models(), "cloud", srv, retries=2, sleep=fake_sleep)
+    with pytest.raises(ModelUnavailable):
+        await gw.chat("strong", MESSAGES, ctx=FakeCtx())
+    assert delays == []
+    assert len(srv.requests) == 1
+
+
+@pytest.mark.asyncio
+async def test_local_and_non_retryable_errors_are_not_retried() -> None:
+    delays: list[float] = []
+
+    async def fake_sleep(s: float) -> None:
+        delays.append(s)
+
+    srv_401 = FakeOpenAIServer().script(Reply(status=401), Reply(content="never"))
+    gw_cloud, _ = make_gateway(standard_models(), "cloud", srv_401, retries=2, sleep=fake_sleep)
+    with pytest.raises(ModelUnavailable):
+        await gw_cloud.chat("strong", MESSAGES, ctx=FakeCtx())
+    assert delays == []
+    assert len(srv_401.requests) == 1
+
+    srv_local = FakeOpenAIServer().script(Reply(status=503), Reply(content="never"))
+    gw_local, _ = make_gateway(standard_models(), "private", srv_local, retries=2, sleep=fake_sleep)
+    with pytest.raises(ModelUnavailable):
+        await gw_local.chat("strong", MESSAGES, ctx=FakeCtx())
+    assert delays == []
+    assert len(srv_local.requests) == 1

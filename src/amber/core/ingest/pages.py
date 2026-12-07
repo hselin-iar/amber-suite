@@ -20,7 +20,7 @@ from amber.core.ingest.docling_route import docling_tables
 from amber.core.ingest.models import Cell, DocumentRecord, IngestIssue, PageData, TableData, Token
 from amber.core.ingest.ocr import ocr_page
 from amber.core.ingest.pdf_text import TextLayer, extract_text_layer
-from amber.core.ingest.register import pdf_page_count
+from amber.core.ingest.register import is_pdf, pdf_page_count
 from amber.core.ingest.router import choose
 from amber.core.ingest.stitch import stitch_tables
 from amber.core.ingest.tabular import tabular_pages, tabular_reader_for
@@ -139,7 +139,15 @@ def _docling(sha256: str, path: str, base: PageData) -> PageData:
 
 
 def _page_count(record: DocumentRecord, path: Path) -> int:
-    return record.page_count if record.page_count is not None else pdf_page_count(path)
+    if record.page_count is not None:
+        return record.page_count
+    with path.open("rb") as fh:
+        head = fh.read(1024)
+    if not is_pdf(head):
+        raise ValueError(
+            f"{record.document_id} ({record.doc_type}) is not a PDF or tabular page document"
+        )
+    return pdf_page_count(path)
 
 
 def parse_page(

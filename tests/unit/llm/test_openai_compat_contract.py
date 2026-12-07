@@ -102,6 +102,36 @@ async def test_reasoning_text_is_kept_apart_from_content() -> None:
     assert completion.reasoning_text == "thinking..."
 
 
+async def test_leading_thought_block_is_stripped_into_reasoning_text() -> None:
+    server = FakeOpenAIServer().script(
+        Reply(content='<thought>step 1\nstep 2</thought>\n{"ok": true}')
+    )
+    completion = await _complete(_adapter(server))
+    assert completion.text == '{"ok": true}'
+    assert completion.reasoning_text == "step 1\nstep 2"
+
+
+async def test_unclosed_thought_block_stays_in_content() -> None:
+    raw = "<thought>unfinished"
+    server = FakeOpenAIServer().script(Reply(content=raw))
+    completion = await _complete(_adapter(server))
+    assert completion.text == raw
+    assert completion.reasoning_text is None
+
+
+async def test_tool_call_extra_content_is_captured() -> None:
+    sig = {"google": {"thought_signature": "sig-abc"}}
+    server = FakeOpenAIServer().script(
+        Reply(
+            tool_calls=(("t1", "read_page", '{"page": 1}'),),
+            tool_call_extra=(sig,),
+            finish_reason="tool_calls",
+        )
+    )
+    (call,) = (await _complete(_adapter(server))).tool_calls
+    assert call.extra_content == sig
+
+
 async def test_invalid_tool_arguments_are_kept_raw() -> None:
     server = FakeOpenAIServer().script(Reply(tool_calls=(("t1", "f", "{not json"),)))
     (call,) = (await _complete(_adapter(server))).tool_calls

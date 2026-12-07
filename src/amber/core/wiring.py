@@ -24,7 +24,7 @@ from pydantic import BaseModel
 
 from amber.core.agent.budget import BudgetHandle, budget_for
 from amber.core.contract.base import SpecialistId, TaskSize
-from amber.core.contract.envelope import Access, Request
+from amber.core.contract.envelope import Access, Envelope, Request
 from amber.core.contract.events import (
     CORE_EVENT_PAYLOADS,
     DOMAIN_EVENT_PAYLOADS,
@@ -595,6 +595,23 @@ class ProductionRunWiring:
         if specialist_id == "private_deployment" or profile.flags.get("eval_mode") == "pipeline":
             return "pipeline"
         return "agentic"
+
+    async def record_envelope(self, request: Request, access: Access, env: Envelope) -> None:
+        """Persist each completed specialist envelope so downstream readers (including
+        `reviewer_challenger` via `ctx.findings`) can read its findings and evidence."""
+        from sqlalchemy import select
+
+        from amber.core.store import ResultRepo, ScopeGuard
+        from amber.core.store import schema as st
+
+        with self._store.read() as conn:
+            seen = conn.execute(
+                select(st.result.c.result_id).where(st.result.c.result_id == env.result_id)
+            ).first()
+        if seen is not None:
+            return
+        guard = ScopeGuard(scope_ids=self.scopes(request, access), price_view=access.price_view)
+        await ResultRepo(self._store).save(guard, request.project_id, env)
 
     def context(
         self,

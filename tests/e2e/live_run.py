@@ -18,22 +18,37 @@ import sys
 import tempfile
 import time
 from collections import Counter
+from datetime import UTC, datetime
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
 import httpx
 from sqlalchemy import select
 
+from amber.core.contract.base import SCHEMA_VERSION
+from amber.core.contract.tasks.prequal import CriterionTemplate, TradeScope
+from amber.core.ingest import OriginalStore, Provenance, register_document
 from amber.core.llm.quota import watch_quota
+from amber.core.store import (
+    ScopeGuard,
+    SnapshotRecord,
+    SnapshotRepo,
+    StoreDocumentRepoPort,
+)
 from amber.core.store import schema as t
+from amber.specialists.prequal.models import CriteriaSet, Criterion
+from amber.specialists.prequal.repo import PrequalRepo, criteria_set_hash
 from tests.e2e.hero_server import HERO_KEY, build_app
-from tests.e2e.hero_wiring import HeroCase, HeroEnv, build_env
+from tests.e2e.hero_wiring import HERO_ROOT, HeroCase, HeroEnv, build_env
 from tests.e2e.live_wiring import LiveWiring
 
 SHORT = {
     "BL": "BL-GENSET-dev-2026",
     "SC": "SC-HEROCO-dev-2026",
     "SR": "SR-PA-dev-2026",
+    "LT": "lt_f1-2026",
+    "PQ": "pq_saf-2026",
 }
 
 
@@ -82,6 +97,29 @@ def _llm_summary(env: HeroEnv, events: list[dict[str, Any]]) -> dict[str, Any]:
             env, p["prompt_ref"]
         ):
             repairs += 1
+    tools = [e for e in events if e["kind"] == "tool.call"]
+    tool_counts = Counter(e["payload"]["tool"] for e in tools)
+    tool_errors: list[str] = []
+    seen_errs: set[str] = set()
+    for e in calls:
+        raw = _blob(env, e["payload"]["prompt_ref"])
+        if raw:
+            try:
+                msgs = json.loads(raw).get("messages", [])
+                for m in msgs:
+                    if m.get("role") == "tool" and '"error"' in str(m.get("content", "")):
+                        msg = str(m["content"])[:200]
+                        if msg not in seen_errs:
+                            seen_errs.add(msg)
+                            tool_errors.append(msg)
+            except ValueError:
+                pass
+    if not tool_errors:
+        tool_errors = [
+            f"{e['payload']['tool']}: {e['payload']['error']}"
+            for e in tools
+            if e["payload"].get("error")
+        ]
     return {
         "llm_calls": len(calls),
         "llm_calls_failed": dict(failed),
@@ -94,6 +132,8 @@ def _llm_summary(env: HeroEnv, events: list[dict[str, Any]]) -> dict[str, Any]:
         "llm_latency_sum_s": round(latency_ms / 1000, 1),
         "runs": sorted({e["run_id"] for e in events}),
         "specialists": dict(Counter(e["specialist"] for e in events if e["kind"] == "llm.call")),
+        "tool_calls": dict(tool_counts),
+        "tool_errors": tool_errors[:10],
     }
 
 
@@ -135,7 +175,7 @@ async def run_case(env: HeroEnv, app: Any, case: HeroCase, path: str) -> dict[st
     finally:
         logging.getLogger("amber.core.llm.gateway").removeHandler(handler)
     wall = time.monotonic() - started
-    env.coordinator.log.flush()  # type: ignore[attr-defined]
+    await asyncio.to_thread(env.coordinator.log.flush)  # type: ignore[attr-defined]
     events = _events(env, case.body["correlation_id"])
     return {
         "case": case.case_id,
@@ -150,9 +190,123 @@ async def run_case(env: HeroEnv, app: Any, case: HeroCase, path: str) -> dict[st
     }
 
 
+async def _seed_lt_and_pq(env: HeroEnv, data_dir: Path) -> None:
+    """Register lt_f1-2026 / pq_saf-2026 docs, snapshots, and PQ criteria."""
+    (data_dir / "snapshots").mkdir(parents=True, exist_ok=True)
+    repo = StoreDocumentRepoPort(env.store)
+    originals = OriginalStore(data_dir / "data" / "originals")
+    prov = Provenance(origin="synthetic", generator_version="hero", seed=2026)
+    now = datetime(2026, 12, 5, 12, tzinfo=UTC)
+    snaps = SnapshotRepo(env.store)
+
+    extra = (
+        (
+            "lt_f1-2026",
+            "/v1/lead_time_prediction/estimate_lead_time",
+            {"DOC-LTQ-2026": "quote", "DOC-LTP-2026": "requirement"},
+        ),
+        (
+            "pq_saf-2026",
+            "/v1/vendor_prequalification/assess_vendors",
+            {"DOC-PQ-2026": "claim", "DOC-PQSNAP-2026": "requirement"},
+        ),
+    )
+    for case_id, path, doc_types in extra:
+        case_dir = HERO_ROOT / case_id
+        meta = json.loads((case_dir / "case.json").read_text())
+        req = json.loads((case_dir / "request.json").read_text())
+        pid = str(req["project_id"])
+        await env.store.write(
+            lambda c, pid=pid: c.execute(
+                t.scope.insert().values(scope_id=pid, project_id=pid, bidder_or_vendor_id=None)
+            )
+        )
+        for d in meta["documents"]:
+            did = str(d["document_id"])
+            raw = (case_dir / "documents" / d["file_name"]).read_bytes()
+            register_document(
+                repo,
+                originals,
+                scope_id=pid,
+                data=raw,
+                doc_type=doc_types.get(did, "requirement"),
+                document_id=did,
+                provenance=prov,
+            )
+        await env.store.write(lambda _c: None)
+        snap_id = req.get("snapshot_id")
+        if snap_id:
+            await snaps.add(
+                SnapshotRecord(snapshot_id=snap_id, created_at=now, manifest={"pages": []})
+            )
+        task = dict(req["task"])
+        if case_id == "pq_saf-2026":
+            crit = Criterion.model_validate(
+                {
+                    "criterion_id": "CS-PQ-2026/trir_vs_benchmark/01",
+                    "criteria_set_id": "CS-PQ-2026",
+                    "template": CriterionTemplate.trir_vs_benchmark,
+                    "pqc_id": "PQC-05",
+                    "parameter": "trir",
+                    "operator": "<=",
+                    "unit": "rate_per_100_fte",
+                    "threshold": Decimal("3.0"),
+                    "hard": True,
+                    "required": True,
+                    "source": "policy_profile",
+                    "basis": "synthetic hero fixture",
+                }
+            )
+            criteria = CriteriaSet(
+                criteria_set_id="CS-PQ-2026",
+                package_id=str(req["package_id"]),
+                version=1,
+                policy_profile_id="prequal_default_us",
+                policy_profile_hash="sha256:fixture",
+                jurisdiction_profile_id="us_federal_default",
+                work_states=("VA",),
+                package_value_usd=None,
+                naics_code=None,
+                trade_scope=TradeScope(work_states=["VA"]),
+                criteria=(crit,),
+                source_document_hashes={},
+                restricted_templates={},
+                frozen_at=None,
+                hash=None,
+                created_by_result_id="SYN-CRITERIA",
+            )
+            digest = criteria_set_hash(criteria)
+            pq_repo = PrequalRepo(
+                env.store, ScopeGuard(frozenset({pid}), False), tables=t.metadata.tables
+            )
+            await pq_repo.save_criteria_set(criteria, scope_id=pid, created_at=now)
+            await pq_repo.freeze_criteria_set("CS-PQ-2026", digest, scope_id=pid, at=now)
+            task["criteria_set_hash"] = digest
+        body = {
+            "schema_version": SCHEMA_VERSION,
+            "request_id": f"REQ-{case_id}",
+            "caller": "amber",
+            "correlation_id": f"COR-{case_id}",
+            "project_id": pid,
+            "package_id": req.get("package_id") or f"PKG-{case_id}",
+            "document_ids": req["document_ids"],
+            "snapshot_id": snap_id,
+            "task": task,
+            "jurisdiction_profile_id": "us_federal_default",
+            "deployment_profile_id": LiveWiring.label,
+        }
+        env.cases.append(HeroCase(case_id, path, pid, body))
+
+
 async def main(names: list[str], out: Path | None) -> int:
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+        stream=sys.stderr,
+    )
     with tempfile.TemporaryDirectory(prefix="amber-live-") as td:
         env = await build_env(Path(td), LiveWiring)
+        await _seed_lt_and_pq(env, Path(td))
         app = build_app(env, HERO_KEY)
         records: list[dict[str, Any]] = []
         try:

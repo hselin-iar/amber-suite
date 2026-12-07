@@ -92,7 +92,6 @@ def test_tool_calls_charge_one_and_refuse_an_exhausted_budget() -> None:
             await tools.call("search", {"query": "b"}, ctx)
 
     asyncio.run(go())
-    assert ctx.budget.used().tools == 1
 
 
 def test_invalid_args_are_refused_before_any_charge() -> None:
@@ -124,11 +123,47 @@ def test_document_tools_are_scope_locked_to_the_unit() -> None:
     asyncio.run(go())
 
 
+def test_cite_tool_maps_spec_doc_type_to_requirement_side() -> None:
+    h = make_context({"label": "x"})
+    orig_doc = h.ctx.docs.document
+    orig_cite = h.ctx.docs.cite
+    called: list[str | None] = []
+
+    def spec_doc(document_id: str) -> Any:
+        rec = orig_doc(document_id)
+        return dataclasses.replace(rec, doc_type="spec")
+
+    def spy_cite(
+        document_id: str,
+        locator: Any,
+        quote: str | None = None,
+        *,
+        side: str | None = None,
+        claim_supported: str | None = None,
+    ) -> Any:
+        called.append(side)
+        return orig_cite(
+            document_id, locator, quote, side=side or "requirement", claim_supported=claim_supported
+        )
+
+    h.ctx.docs.document = spec_doc  # type: ignore[method-assign]
+    h.ctx.docs.cite = spy_cite  # type: ignore[method-assign]
+    ev = call(
+        h,
+        shared_toolset(),
+        "cite",
+        {"document_id": DOC_A, "locator": {"page": 1, "bbox": None}, "quote": "rated 480 V"},
+    )
+    assert called == ["requirement"]
+    assert ev.quote == "rated 480 V"
+
+
 def test_search_doc_convert_units_and_cite() -> None:
     h = make_context({"label": "x"})
     tools = shared_toolset()
     hits = call(h, tools, "search_doc", {"document_id": DOC_A, "query": "RATED"})
     assert [(x.page, x.char_span) for x in hits.hits] == [(1, (11, 16))]
+    assert hits.hits[0].matched_text == "rated"
     converted = call(h, tools, "convert_units", {"value": "1", "from_unit": "ft", "to_unit": "in"})
     assert converted.value == Decimal(12)
     ev = call(

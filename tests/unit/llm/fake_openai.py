@@ -38,6 +38,8 @@ class Reply:
     content: str | None = None
     tool_calls: tuple[tuple[str, str, str], ...] = ()
     """(id, name, arguments_json) per call."""
+    tool_call_extra: tuple[dict[str, Any] | None, ...] = ()
+    """Optional `extra_content` dict per tool call (e.g. Gemini `thought_signature`)."""
     reasoning_content: str | None = None
     finish_reason: str = "stop"
     prompt_tokens: int = 11
@@ -120,8 +122,18 @@ class FakeOpenAIServer:
             message["reasoning_content"] = reply.reasoning_content
         if reply.tool_calls:
             message["tool_calls"] = [
-                {"id": cid, "type": "function", "function": {"name": name, "arguments": args}}
-                for cid, name, args in reply.tool_calls
+                {
+                    "id": cid,
+                    "type": "function",
+                    "function": {"name": name, "arguments": args},
+                    **(
+                        {"extra_content": reply.tool_call_extra[idx]}
+                        if idx < len(reply.tool_call_extra)
+                        and reply.tool_call_extra[idx] is not None
+                        else {}
+                    ),
+                }
+                for idx, (cid, name, args) in enumerate(reply.tool_calls)
             ]
         return httpx.Response(
             200,

@@ -16,7 +16,7 @@ from pydantic import Field
 from amber.core.contract.base import OpenModel, StrictModel
 from amber.core.contract.evidence import Evidence, Locator
 from amber.core.contract.finding import Finding
-from amber.core.contract.registries import DataClass
+from amber.core.contract.registries import DataClass, EvidenceSide
 from amber.core.domain.units import convert
 from amber.core.ingest.config import load_ingest_config
 from amber.core.ingest.ocr import ocr_page as _ocr_page
@@ -93,7 +93,10 @@ class ListDocumentsResult(OpenModel):
 
 class ListDocumentsTool(Tool[ListDocumentsArgs, ListDocumentsResult]):
     name = "list_documents"
-    description = "List the documents of this request (id, type, version, page count)."
+    description = (
+        "List the documents of this request (id, type, version, page count). "
+        "Skip read_page and search_doc on documents whose page_count is null."
+    )
     args_model = ListDocumentsArgs
     result_model = ListDocumentsResult
 
@@ -259,6 +262,8 @@ class SearchDocArgs(StrictModel):
 class SearchHit(OpenModel):
     page: int
     char_span: tuple[int, int]
+    bbox: tuple[float, float, float, float] | None = None
+    matched_text: str | None = None
     snippet: str
 
 
@@ -272,7 +277,10 @@ _SNIPPET = 60
 
 class SearchDocTool(Tool[SearchDocArgs, SearchDocResult]):
     name = "search_doc"
-    description = "Find a phrase in a document (case-insensitive); returns pages and snippets."
+    description = (
+        "Find an exact phrase in a PDF document (case-insensitive); returns page, char_span, "
+        "bbox, matched_text, and snippet. Search for the full phrase you want to cite."
+    )
     args_model = SearchDocArgs
     result_model = SearchDocResult
 
@@ -281,13 +289,42 @@ class SearchDocTool(Tool[SearchDocArgs, SearchDocResult]):
         needle = args.query.casefold()
         hits: list[SearchHit] = []
         for page_no in range(1, ctx.docs.page_count(args.document_id) + 1):
-            text = ctx.docs.page(args.document_id, page_no).text
+            page = ctx.docs.page(args.document_id, page_no)
+            text = page.text
             folded = text.casefold()
             start = folded.find(needle)
             while start != -1 and len(hits) < args.max_hits:
                 end = start + len(needle)
-                lo, hi = max(0, start - _SNIPPET), min(len(text), end + _SNIPPET)
-                hits.append(SearchHit(page=page_no, char_span=(start, end), snippet=text[lo:hi]))
+                toks = [
+                    t
+                    for t in page.tokens
+                    if t.char_span is not None and t.char_span[0] < end and t.char_span[1] > start
+                ]
+                spans = [t.char_span for t in toks if t.char_span is not None]
+                span = (
+                    (min(s[0] for s in spans), max(s[1] for s in spans)) if spans else (start, end)
+                )
+                boxes = [t.bbox for t in toks if t.bbox is not None]
+                bbox = (
+                    (
+                        min(b[0] for b in boxes),
+                        min(b[1] for b in boxes),
+                        max(b[2] for b in boxes),
+                        max(b[3] for b in boxes),
+                    )
+                    if boxes
+                    else None
+                )
+                lo, hi = max(0, span[0] - _SNIPPET), min(len(text), span[1] + _SNIPPET)
+                hits.append(
+                    SearchHit(
+                        page=page_no,
+                        char_span=span,
+                        bbox=bbox,
+                        matched_text=text[span[0] : span[1]],
+                        snippet=text[lo:hi],
+                    )
+                )
                 start = folded.find(needle, end)
             if len(hits) >= args.max_hits:
                 break
@@ -389,15 +426,25 @@ class CiteArgs(StrictModel):
 
 class CiteTool(Tool[CiteArgs, Evidence]):
     name = "cite"
-    description = "Record evidence at a locator (pass 1); returns the evidence id for claims."
+    description = (
+        "Record evidence at a locator (pass 1); returns the evidence id for claims. "
+        "Pass the exact page, char_span, and bbox=null (or exact bbox) from search_doc without "
+        "changing char_span numbers, or pass table_id+row with bbox=null from get_table."
+    )
     args_model = CiteArgs
     result_model = Evidence
     result_data_class = DataClass.INTERNAL
 
     async def run(self, args: CiteArgs, ctx: RunContext) -> Evidence:
         self.check_document(ctx, args.document_id)
+        doc_type = ctx.docs.document(args.document_id).doc_type
+        side = EvidenceSide.REQUIREMENT.value if doc_type in ("spec", "rfq") else None
         evidence = ctx.docs.cite(
-            args.document_id, args.locator, args.quote, claim_supported=args.claim_supported
+            args.document_id,
+            args.locator,
+            args.quote,
+            side=side,
+            claim_supported=args.claim_supported,
         )
         record_evidence(evidence)
         return evidence

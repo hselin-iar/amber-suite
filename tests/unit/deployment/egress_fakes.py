@@ -188,9 +188,9 @@ ALLOWLIST: list[dict[str, Any]] = [
     {
         "entry_id": "byok-primary",
         "kind": "model",
-        "host": "api.anthropic.com",
+        "host": "generativelanguage.googleapis.com",
         "port": 443,
-        "path_prefix": "/v1",
+        "path_prefix": "/v1beta/openai",
         "max_class": "internal",
         "decision_ref": "syn-dec",
     },
@@ -432,9 +432,9 @@ def intent(**overrides: Any) -> CallIntent:
 def external(**overrides: Any) -> CallIntent:
     """A cloud chat call to byok-primary (hybrid/cloud profiles, alias mid)."""
     data: dict[str, Any] = {
-        "destination": "api.anthropic.com:443",
-        "path": "/v1/chat/completions",
-        "model_id": "claude-sonnet-5-5",
+        "destination": "generativelanguage.googleapis.com:443",
+        "path": "/v1beta/openai/chat/completions",
+        "model_id": "gemini-3.1-flash-lite",
         "role_alias": "mid",
         "field_paths": ["item.qty"],
     }

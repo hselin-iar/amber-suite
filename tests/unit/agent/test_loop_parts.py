@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, ClassVar
 
 import pytest
@@ -18,12 +18,15 @@ from amber.core.agent.loop import (
     agent_spec_for,
     register_agent_spec,
 )
+from amber.core.agent.pipeline import CoreOutcome
 from amber.core.agent.repair import MAX_REPAIRS, RepairLedger, failure_of
 from amber.core.agent.two_pass import AgentClaim, ClaimSet, screen_claims, verifier_claim
 from amber.core.contract.base import StrictModel
 from amber.core.contract.evidence import Evidence, Locator
-from amber.core.contract.registries import EvidenceSide, EvidenceTier
+from amber.core.contract.registries import EvidenceSide, EvidenceTier, RoleAlias
+from amber.core.evidence.errors import CiteError, ScopeViolation
 from amber.core.llm.errors import ModelUnavailable
+from amber.core.llm.gateway import ChatResult, ResolvedModel, ToolCallResult
 from amber.core.llm.local_safe import lint, to_local_safe
 from amber.core.tools.base import Tool, ToolSet
 from amber.core.verifier.v5 import check_judgment, clear_v5_hook, register_v5_hook
@@ -272,3 +275,109 @@ def test_a_registered_v5_hook_replaces_the_default_checker() -> None:
     assert out.result == "fail"
     assert seen == ["judged"]
     assert llm.calls == []
+
+
+def test_unit_tool_turns_cite_error_into_observation_and_reraises_scope_violation() -> None:
+    class CiteErrTool(Tool[_Args, _Out]):
+        name = "cite_fail"
+        description = "fails cite"
+        args_model = _Args
+        result_model = _Out
+
+        async def run(self, args: _Args, ctx: Any) -> _Out:
+            raise CiteError("no text under bbox")
+
+    class ScopeTool(Tool[_Args, _Out]):
+        name = "scope_fail"
+        description = "fails scope"
+        args_model = _Args
+        result_model = _Out
+
+        async def run(self, args: _Args, ctx: Any) -> _Out:
+            raise ScopeViolation("out of scope")
+
+    from tests.integration.toy.toy import make_context
+
+    unit = object.__new__(loop._Unit)  # pyright: ignore[reportPrivateUsage]
+    unit.toolset = ToolSet.of(CiteErrTool(), ScopeTool())
+    unit.spec = AgentSpec()
+    unit.steps = ()
+    unit.state = loop.UnitState(unit_id="u", phase="p", data=None, prior=CoreOutcome())
+    unit.cur = loop._Cursor()  # pyright: ignore[reportPrivateUsage]
+    unit.cur.known_ids.add("D-1")
+    unit.ctx = make_context({"label": "x"}).ctx
+
+    obs = asyncio.run(
+        unit._tool({"name": "cite_fail", "arguments": {"document_id": "D-1"}})  # pyright: ignore[reportPrivateUsage]
+    )
+    assert "CiteError: no text under bbox" in obs
+    with pytest.raises(ScopeViolation):
+        asyncio.run(
+            unit._tool({"name": "scope_fail", "arguments": {"document_id": "D-1"}})  # pyright: ignore[reportPrivateUsage]
+        )
+
+
+def test_unit_pass1_echoes_tool_call_extra_content() -> None:
+    from tests.integration.toy.toy import make_context
+
+    extra = {"google": {"thought_signature": "sig-abc"}}
+
+    class _ChatLlm:
+        def runtime(self, role: str) -> ResolvedModel:
+            return ResolvedModel(
+                role=RoleAlias.MID,
+                provider="byok:google",
+                family="gemini",
+                model_id="gemini-3.1-flash-lite",
+                location="CLOUD",
+                version=None,
+            )
+
+        async def chat(self, role: str, messages: Any, **kwargs: Any) -> ChatResult:
+            return ChatResult(
+                role=RoleAlias.MID,
+                provider="byok:google",
+                model_id="gemini-3.1-flash-lite",
+                location="CLOUD",
+                text="",
+                parsed=None,
+                tool_calls=[
+                    ToolCallResult(
+                        id="tc-1",
+                        name="list_documents",
+                        arguments_json="{}",
+                        arguments={},
+                        extra_content=extra,
+                    ),
+                    ToolCallResult(
+                        id="tc-2",
+                        name="list_documents",
+                        arguments_json="{}",
+                        arguments={},
+                        extra_content=None,
+                    ),
+                ],
+                finish_reason="tool_calls",
+                tokens_in=10,
+                tokens_out=5,
+                latency_ms=20,
+                cost_estimate=None,
+                call_ids=["c-1"],
+                two_step=False,
+                repairs=0,
+            )
+
+    bundle = make_context({"label": "x"})
+    unit = object.__new__(loop._Unit)  # pyright: ignore[reportPrivateUsage]
+    unit.toolset = ToolSet.of()
+    unit.spec = AgentSpec(role="mid")
+    unit.steps = ()
+    unit.state = loop.UnitState(unit_id="u", phase="p", data=None, prior=CoreOutcome())
+    unit.cur = loop._Cursor()  # pyright: ignore[reportPrivateUsage]
+    unit.ctx = replace(bundle.ctx, llm=_ChatLlm())  # type: ignore[arg-type]
+
+    asyncio.run(unit._pass1_step())  # pyright: ignore[reportPrivateUsage]
+
+    tool_calls = unit.cur.messages[-1]["tool_calls"]
+    assert tool_calls[0]["extra_content"] == extra
+    assert "extra_content" not in tool_calls[1]

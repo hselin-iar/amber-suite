@@ -88,7 +88,7 @@ def _bid_leveling_scopes_and_types(
 ) -> tuple[dict[str, str], dict[str, str]]:
     """Shared documents in `SCOPE-1`; each bid in its own scope (`SCOPE-BID-x`)."""
     scopes = {d: "SCOPE-1" for d in doc_ids}
-    types = {d: "spec" for d in doc_ids}
+    types = {d: "requirement" for d in doc_ids}
     types[str(task["owner_estimate_document_id"])] = "owner_estimate"
     for bid in cast("list[dict[str, Any]]", task["bids"]):
         for did in cast("list[str]", bid["document_ids"]):

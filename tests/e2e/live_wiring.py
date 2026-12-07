@@ -9,6 +9,7 @@ run only: the `cloud` profile file keeps its fail-closed placeholders (1 token, 
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any, ClassVar
 
 from amber.core.contract.tasks.deployment import BudgetCaps, ProfileView
@@ -16,8 +17,8 @@ from amber.core.specialist import RunContext
 from tests.e2e.hero_wiring import HeroWiring
 
 LIVE_LABEL = "Synthetic documents. Live Gemini models (free tier). Not production."
-LLM_RETRIES = 3
-"""Same-alias retries of a 503/5xx or a short 429 per model call (the gateway's `retries`)."""
+LLM_RETRIES = 4
+"""Same-alias retries of a 5xx/connection/429 per model call (the gateway's `retries`)."""
 
 LIVE_CAPS = {
     "small": BudgetCaps(tools=10, tokens=200_000, wall_ms=900_000),
@@ -36,6 +37,8 @@ class LiveWiring(HeroWiring):
     with_reviewer: ClassVar[bool] = True
 
     def __init__(self, **kwargs: Any) -> None:
+        if "snapshots_dir" not in kwargs and "data_dir" in kwargs:
+            kwargs["snapshots_dir"] = Path(kwargs["data_dir"]).parent / "snapshots"
         super().__init__(llm_retries=LLM_RETRIES, **kwargs)
 
     def profile(self, profile_id: str) -> ProfileView:

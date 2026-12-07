@@ -20,6 +20,7 @@ from typing import Any
 import httpx
 import pytest
 
+from amber.core.store import FindingRepo, ScopeGuard
 from tests.e2e.hero_server import HERO_KEY, build_app, seed_runs
 from tests.e2e.hero_wiring import HERO_ROOT, PROFILE_LABEL, build_env
 
@@ -34,6 +35,7 @@ class Collected:
     sse: str
     unauthorised: int
     missing_doc: int
+    bl_persisted_ids: list[str]
 
 
 async def _collect() -> Collected:
@@ -60,7 +62,15 @@ async def _collect() -> Collected:
                 missing = (await c.get("/v1/documents/DOC-NOPE/original")).status_code
             async with httpx.AsyncClient(transport=transport, base_url="http://hero") as anon:
                 unauthorised = (await anon.get("/v1/profile")).status_code
-            return Collected(runs, envelopes, docs, profile, health, sse, unauthorised, missing)
+            bl_env = envelopes["BL-GENSET-dev-2026"]
+            bl_guard = ScopeGuard(scope_ids=frozenset({"PRJ-HERO-BL"}), price_view=True)
+            bl_persisted_ids = [
+                FindingRepo(env.store).get(bl_guard, f["finding_id"]).finding_id
+                for f in bl_env["findings"]
+            ]
+            return Collected(
+                runs, envelopes, docs, profile, health, sse, unauthorised, missing, bl_persisted_ids
+            )
         finally:
             await env.store.stop()
             env.store.close()
@@ -104,6 +114,7 @@ def test_bid_leveling_has_26_findings_all_evidence_verified(hero: Collected) -> 
     held = [o for o in env["open_items"] if o["owner_role"] == "operator"]
     assert {o["reason_code"] for o in held} == {"POLICY_DECISION_NEEDED"}
     assert len(held) == 3
+    assert hero.bl_persisted_ids == [f["finding_id"] for f in env["findings"]]
 
 
 def test_compliance_reports_the_blocking_undisclosed_deviation(hero: Collected) -> None:

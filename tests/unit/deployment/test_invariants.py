@@ -63,6 +63,7 @@ def test_inv_2_every_model_route_is_decidable() -> None:
     ]
     cloud = read(CLOUD)
     cloud["allowlist"] = [e for e in cloud["allowlist"] if e["entry_id"] != "byok-reviewer"]
+    cloud["model_registry"][3]["base_url"] = "https://reviewer.example.invalid/v1"
     profile = ProfileFile.model_validate(cloud)
     found = inv.inv_2(profile, ctx_reserve_tokens=512)
     assert _codes(found) == [("SCHEMA", "model_base_url_not_allowlisted")]
