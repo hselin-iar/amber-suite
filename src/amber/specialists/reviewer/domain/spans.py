@@ -36,6 +36,17 @@ __all__ = [
 CHARS_PER_TOKEN = 4
 """Token estimate for the private span budget (heuristic, not a tokenizer)."""
 
+# Evidence side -> whose document it is, in words the model can read.
+_SOURCE = {
+    "baseline": "the specification",
+    "requirement": "the specification",
+    "bid": "the bidder's own submission",
+    "quote": "the supplier's own quote",
+    "claim": "the supplier's own document",
+    "owner_estimate": "the owner's estimate",
+    "web": "a web page",
+}
+
 _LEFT, _RIGHT = "\u2039\u2039", "\u203a\u203a"
 _DELIMS = ("<</SPAN>>", "<</CLAIM>>", "<</MEMO>>", "<<SPAN", "<<CLAIM", "<<MEMO")
 
@@ -82,6 +93,7 @@ def build_spans(
                 bbox=e.locator.bbox,
                 table_id=e.locator.table_id,
                 quote=e.quote,
+                source=_SOURCE.get(e.side, ""),
                 finding_id=t.finding_id,
                 side=side,
             )
@@ -108,10 +120,9 @@ def shuffle_spans(spans: Sequence[Span], seed: str) -> list[Span]:
 def datamark(span: Span) -> str:
     table = f" table={span.table_id}" if span.table_id else ""
     side = f" side={span.side}" if span.side != "single" else ""
-    return (
-        f"<<SPAN id={span.evidence_id} doc={span.document_id} page={span.page}{table}{side}>>"
-        f"{escape(span.quote)}<</SPAN>>"
-    )
+    source = f' from="{span.source}"' if span.source else ""
+    head = f"id={span.evidence_id} doc={span.document_id} page={span.page}{table}{side}{source}"
+    return f"<<SPAN {head}>>{escape(span.quote)}<</SPAN>>"
 
 
 def datamark_claim(t: TargetView, *, side: Literal["left", "right", "single"] = "single") -> str:

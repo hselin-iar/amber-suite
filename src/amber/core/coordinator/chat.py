@@ -710,8 +710,10 @@ def _requirement_checklist(texts: Mapping[str, str], *, limit: int = 40) -> str:
     return (
         "Requirement checklist, verbatim from the attached specification. For a compliance "
         "question, the final answer has one table row per item: met, not met, or not shown in the "
-        "documents, each with its evidence. A specialist run that covered only some items does "
-        "not cover the others.\n" + "\n".join(rows[:limit]) + cut
+        'documents, each with its evidence. Write "not met" only where a document states '
+        "something that contradicts the item; silence, a typical figure or a general rating "
+        'convention is "not shown". A specialist run that covered only some items does not '
+        "cover the others.\n" + "\n".join(rows[:limit]) + cut
     )
 
 
@@ -1539,7 +1541,10 @@ async def stream_chat(
                     {"step": 0, "message": "Reading the values stated in your documents..."},
                 )
             )
-            return await read_facts([*documents, *web_pages], _chat_json)
+            typed = [str(t.get("content") or "") for t in history if t.get("role") == "user"]
+            return await read_facts(
+                [*documents, *web_pages], _chat_json, question="\n".join([*typed, prompt])
+            )
 
         async def _preflight_specialist(target: str, docs: list[str]) -> tuple[str, dict[str, Any]]:
             call_id = f"preflight-{target}"
@@ -1713,7 +1718,11 @@ async def stream_chat(
                     if facts.unread
                     else "No attached document states what these need"
                 )
-                appendix += f"\n\n### Not checked\n{why}: {', '.join(not_run)}."
+                appendix += (
+                    f"\n\n### Not checked\n{why}: {', '.join(not_run)}. Say a missing value in "
+                    "your question (how many, what size, or the delivery city and state) and it "
+                    "will be used."
+                )
             if attached:
                 evidence = [*texts.values(), *(f.text for f in flags), prompt, *time_left]
                 evidence += [str(t.get("content") or "") for t in history]
@@ -1787,7 +1796,8 @@ async def stream_chat(
             )
         if facts.specs or facts.offers:
             user_header += (
-                f"\n\nToday is {today}. Values read from the documents: "
+                f"\n\nToday is {today}. Values the checks used (the user's own first, then the "
+                "documents'): "
                 + json.dumps(facts.task_args(attached))
                 + "\nProblems code found (your verdict must account for them):\n"
                 + "\n".join(f"- {f.text}" for f in flags)

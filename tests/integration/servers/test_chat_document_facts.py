@@ -20,7 +20,13 @@ from amber.core.coordinator.chat import (
     _default_task_for,  # pyright: ignore[reportPrivateUsage]
     stream_chat,
 )
-from amber.core.coordinator.checks import drop_unsupported_durations, find_flags, time_until
+from amber.core.coordinator.checks import (
+    comparison_table,
+    drop_unsupported_durations,
+    find_flags,
+    report,
+    time_until,
+)
 from amber.core.coordinator.facts import (
     Document,
     DocumentFacts,
@@ -468,6 +474,8 @@ async def test_closing_the_stream_stops_the_specialist_runs(tmp_path: Path) -> N
             return response
         if b"This describes something offered" in request.content:
             return response
+        if b"what the buyer typed" in request.content:
+            return response
         waiting.set()
         await asyncio.sleep(60)  # a specialist's model call that never comes back in time
         return response
@@ -696,3 +704,152 @@ def test_the_time_left_to_a_stated_date_is_counted_by_code() -> None:
     assert lines == ["2027-02-11 is 65 days (about 9 weeks) from today."]
     said = drop_unsupported_durations("Only 9 weeks remain.", lines)
     assert said == "Only 9 weeks remain."
+
+
+def _reader(
+    spec: dict[str, Any], offer: dict[str, Any], asked: dict[str, Any] | None = None
+) -> Any:
+    answers = {"_SpecRead": spec, "_OfferRead": offer, "_AskedRead": asked or {}}
+
+    async def chat(messages: list[dict[str, Any]], model: type[Any]) -> Any:
+        return model.model_validate(answers[model.__name__])
+
+    return chat
+
+
+def _stated(value: str, quote: str, **extra: str) -> dict[str, Any]:
+    return {"value": value, "page": 1, "quote": quote, **extra}
+
+
+@pytest.mark.parametrize(
+    ("required", "offered", "model_says", "verdict"),
+    [
+        ("154 inches maximum", "3433", "no", "unclear"),  # no unit: nothing to compare
+        ("154 inches maximum", "5110 mm", "yes", "no"),
+        ("154 inches maximum", "3433 mm", "no", "yes"),
+        ("not less than 500 kW", "0.6 MW", "no", "yes"),
+        ("minimum 625 kVA", "500 kW", "yes", "unclear"),  # different quantities
+        ("480 V", "480 volts", "no", "yes"),
+        ("80 percent power factor", "0.8 power factor", "yes", "yes"),
+        ("Level 1", "Level 2", "no", "no"),  # no unit on either side: the reading stands
+        ("480 V", "480 Volts", "no", "yes"),
+        ("12 or 24V", "24 Volts DC", "yes", "yes"),  # several figures: the reading stands
+        ("120/208, 60 hertz", "480 V", "no", "no"),
+        ("154 inches maximum", "3433 1500 2065", "no", "unclear"),
+    ],
+)
+@pytest.mark.asyncio
+async def test_numbers_are_compared_in_their_units_by_code(
+    required: str, offered: str, model_says: str, verdict: str
+) -> None:
+    chat = _reader(
+        {"requirements": [{"parameter": "limit", **_stated(required, required)}]},
+        {
+            "values": [
+                {
+                    "parameter": "limit",
+                    "matches_requirement": model_says,
+                    **_stated(offered, offered),
+                }
+            ]
+        },
+    )
+    facts = await read_facts(
+        [Document("S", "spec", "s", (required,)), Document("Q", "quote", "q", (offered,))], chat
+    )
+    assert facts.offers[0].values["limit"][1] == verdict
+
+
+@pytest.mark.asyncio
+async def test_only_the_size_of_the_goods_is_their_rating() -> None:
+    spec = "Standby output not less than 100.0. Accept 125.0 kVA in a single step."
+    chat = _reader(
+        {
+            "requirements": [
+                {"parameter": "capacity", **_stated("not less than 100.0", spec)},
+                {"parameter": "single step load", **_stated("125.0 kVA", spec)},
+            ]
+        },
+        {"rating": _stated("500kW", "Qty 2 500kW standby generator")},
+    )
+    facts = await read_facts(
+        [
+            Document("S", "spec", "s", (spec,)),
+            Document("Q", "quote", "q", ("Qty 2 500kW standby generator",)),
+        ],
+        chat,
+    )
+    args = facts.task_args(["S", "Q"])
+    assert (args["rating_value"], args["rating_unit"]) == (500, "kW")
+    # the offered size answers the size requirement even when the model left it out
+    assert "500kW" in comparison_table(facts)
+
+
+def test_an_item_nobody_read_is_not_called_unstated() -> None:
+    spec = Spec("S", "s", requirements={"rated speed": Fact("1800 rpm", "S", 1, "q")})
+    table = comparison_table(DocumentFacts([spec], [Offer("Q", "quote", "quote.pdf")]))
+    assert "not found" in table
+    assert "not stated" not in table
+
+
+@pytest.mark.asyncio
+async def test_a_seller_of_a_listed_make_is_not_reported_as_unlisted() -> None:
+    quote = "SYN-Northline Supply offers two SYN-Genco X500 generators"
+    chat = _reader(
+        {"manufacturers": [_stated("SYN-Genco", "Approved maker SYN-Genco")]},
+        {"company": _stated("SYN-Northline Supply", quote), "maker": _stated("SYN-Genco", quote)},
+    )
+    facts = await read_facts(
+        [
+            Document("S", "spec", "s", ("Approved maker SYN-Genco",)),
+            Document("Q", "quote", "q", (quote,)),
+        ],
+        chat,
+    )
+    said = report(facts, [], {}, date(2026, 1, 1), leads=None, cite=lambda _f: "")
+    assert "not on that list" not in said
+    assert "SYN-Northline Supply offers SYN-Genco, which the specification lists" in said
+
+
+@pytest.mark.asyncio
+async def test_values_typed_in_the_question_count() -> None:
+    question = "We need two 500 kW standby generators delivered to Austin, TX. Can we use this?"
+    chat = _reader(
+        {},
+        {"quantity": _stated("1", "Qty 1")},
+        {
+            "quantity": _stated("2", "two 500 kW standby generators"),
+            "rating": _stated("500 kW", "two 500 kW standby generators"),
+            "ship_to": _stated(
+                "Austin", "delivered to Austin, TX", state_code="TX", country_code="US"
+            ),
+        },
+    )
+    docs = [Document("Q", "quote", "q.pdf", ("Qty 1",))]
+    facts = await read_facts(docs, chat, question=question)
+    args = facts.task_args(["Q"])
+    assert args["quantity"] == 2
+    assert (args["rating_value"], args["rating_unit"]) == (500, "kW")
+    assert args["region"] == {"iso_3166_2": "US-TX", "country": "US"}
+    found = [f.text for f in find_flags(facts, {"Q": "Qty 1"}, date(2026, 1, 1))]
+    assert [t for t in found if "Your question says 2" in t]
+
+
+@pytest.mark.asyncio
+async def test_a_value_the_question_does_not_state_is_not_taken_from_it() -> None:
+    chat = _reader({}, {}, {"quantity": _stated("4", "two generators")})
+    facts = await read_facts(
+        [Document("Q", "quote", "q", ("x quote",))], chat, question="We need two generators."
+    )
+    assert "quantity" not in facts.task_args(["Q"])
+
+
+@pytest.mark.asyncio
+async def test_a_word_a_heading_only_capitalises_may_still_be_searched() -> None:
+    spec = "DIESEL ENGINE-GENERATOR SET for SYN-Harbor. Furnish a packaged generator set."
+    sheet = "SYN sheet. Runs on number 2 diesel fuel. Visit www.harbor.example"
+    chat = _reader({"search_terms": "diesel generator set harbor"}, {})
+    facts = await read_facts(
+        [Document("S", "spec", "s", (spec,)), Document("D", "vendor_sheet", "d", (sheet,))], chat
+    )
+    assert facts.specs[0].search_terms == "diesel generator set"

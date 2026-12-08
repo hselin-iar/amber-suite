@@ -58,7 +58,8 @@ Extract = Callable[[list[dict[str, Any]], type[Any]], Awaitable[Any]]
 def vendor_queries(facts: DocumentFacts, args: dict[str, Any]) -> tuple[str, ...]:
     """At most two searches, or none when no specification gives words that may be sent."""
     terms = next((s.search_terms for s in facts.specs if s.search_terms), "")
-    quoting = {w for o in facts.offers if o.company for w in o.company.value.casefold().split()}
+    named = [f for o in facts.offers for f in (o.company, o.maker) if f]
+    quoting = {w for f in named for w in f.value.casefold().split()}
     parts = [w for w in terms.split() if w.casefold() not in quoting]
     if not parts:
         return ()

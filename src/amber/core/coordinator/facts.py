@@ -16,7 +16,18 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-__all__ = ["Document", "DocumentFacts", "Fact", "Offer", "Spec", "read_facts"]
+from amber.core.coordinator.measure import judge
+
+__all__ = [
+    "Asked",
+    "Document",
+    "DocumentFacts",
+    "Fact",
+    "Offer",
+    "Spec",
+    "is_size_of_goods",
+    "read_facts",
+]
 
 _MAX_CHARS = 40_000
 
@@ -56,6 +67,7 @@ class _SpecRead(BaseModel):
 
 class _OfferRead(BaseModel):
     company: _Said = Field(default_factory=_Said)
+    maker: _Said = Field(default_factory=_Said)
     values: list[_OfferValue] = Field(default_factory=list[_OfferValue])
     rating: _Said = Field(default_factory=_Said)
     quantity: _Said = Field(default_factory=_Said)
@@ -66,6 +78,12 @@ class _OfferRead(BaseModel):
     validity: list[_Said] = Field(default_factory=list[_Said])
     tax: list[_Tax] = Field(default_factory=list[_Tax])
     lead_times: list[_Said] = Field(default_factory=list[_Said])
+
+
+class _AskedRead(BaseModel):
+    quantity: _Said = Field(default_factory=_Said)
+    rating: _Said = Field(default_factory=_Said)
+    ship_to: _ShipTo = Field(default_factory=_ShipTo)
 
 
 @dataclass(frozen=True)
@@ -107,6 +125,7 @@ class Offer:
     doc_type: str
     title: str
     company: Fact | None = None
+    maker: Fact | None = None
     values: dict[str, tuple[Fact, str]] = field(default_factory=dict[str, "tuple[Fact, str]"])
     rating: Fact | None = None
     quantity: Fact | None = None
@@ -131,10 +150,35 @@ class Offer:
 
 
 @dataclass
+class Asked:
+    """What the buyer typed. It says what is needed, so it outranks what a document says."""
+
+    quantity: Fact | None = None
+    rating: Fact | None = None
+    ship_to: Fact | None = None
+
+
+# Words that may qualify "capacity", "rating", "size" or "output" when it means the goods' size.
+_SIZE_WORDS = ("capacity", "rating", "size", "output")
+_SIZE_QUALIFIERS = frozenset(
+    {"standby", "prime", "continuous", "electrical", "power", "output", "rated", "nominal"}
+    | {"net", "gross", "total", "minimum", "unit", "equipment"}
+)
+
+
+def is_size_of_goods(parameter: str, equipment: str = "") -> bool:
+    """ "standby rating" or "boiler capacity", not "breaker rating" or "single step load"."""
+    words = _words(parameter)
+    allowed = _SIZE_QUALIFIERS | set(_words(equipment))
+    return bool(words) and words[-1] in _SIZE_WORDS and all(w in allowed for w in words[:-1])
+
+
+@dataclass
 class DocumentFacts:
     specs: list[Spec] = field(default_factory=list[Spec])
     offers: list[Offer] = field(default_factory=list[Offer])
     unread: dict[str, str] = field(default_factory=dict[str, str])  # document id -> why
+    asked: Asked = field(default_factory=Asked)
 
     def task_args(self, document_ids: Sequence[str]) -> dict[str, Any]:
         """The values specialists take, from these documents only. Absent when not stated."""
@@ -150,47 +194,26 @@ class DocumentFacts:
             out["equipment_name"] = equipment
         if cls := _equipment_class(equipment):
             out["equipment_class"] = cls
-        rating = (
-            next(
-                (
-                    r
-                    for f in (f for s in specs for f in s.requirements.values())
-                    if (r := _rating_of(f.value))
-                ),
-                None,
-            )
-            or next(
-                (
-                    r
-                    for o in offers
-                    if o.rating
-                    and (r := _rating_of(o.rating.value, _SIZE_UNITS) or _any_size(o.rating.value))
-                ),
-                None,
-            )
-            or next(
-                (
-                    r
-                    for s in specs
-                    for name, f in s.requirements.items()
-                    if "capacity" in name and (r := _any_size(f.value))
-                ),
-                None,
-            )
-        )
+        # The size of the goods: as asked, else as the specification states it for the goods
+        # themselves, else as offered. Any other requirement's number is a different thing.
+        sizes = [self.asked.rating] if self.asked.rating else []
+        sizes += [
+            f
+            for s in specs
+            for name, f in s.requirements.items()
+            if is_size_of_goods(name, equipment)
+        ]
+        sizes += [o.rating for o in offers if o.rating]
+        rating = next((r for f in sizes if (r := _size(f.value))), None)
         if rating:
             out["rating_value"], out["rating_unit"] = rating
+        counted = (self.asked.quantity, *(h.quantity for h in (*offers, *specs)))
         quantity = next(
-            (
-                int(m.group())
-                for holder in (*offers, *specs)
-                if holder.quantity and (m := re.search(r"\d+", holder.quantity.value))
-            ),
-            None,
+            (int(m.group()) for f in counted if f and (m := re.search(r"\d+", f.value))), None
         )
         if quantity:
             out["quantity"] = quantity
-        ship = next((h.ship_to for h in (*offers, *specs) if h.ship_to), None)
+        ship = self.asked.ship_to or next((h.ship_to for h in (*offers, *specs) if h.ship_to), None)
         if ship:
             out["region"] = {"iso_3166_2": ship.value, "country": ship.value[:2]}
         bids = [
@@ -208,9 +231,7 @@ class DocumentFacts:
         return out
 
 
-# Units named the one way the specialists compare them. A specification's other requirements
-# also carry numbers (a pressure, a breaker), so only electrical power is taken from any of
-# them; every other unit is read from a stated size or capacity.
+# Units named the one way the specialists compare them.
 _POWER_UNITS = (("kVA", r"(?i:kva)"), ("MVA", r"(?i:mva)"), ("kW", r"(?i:kw)"), ("MW", r"(?i:mw)"))
 _SIZE_UNITS = (
     *_POWER_UNITS,
@@ -235,6 +256,10 @@ def _rating_of(
     return (int(value) if value.is_integer() else value), unit
 
 
+def _size(text: str) -> tuple[float, str] | None:
+    return _rating_of(text, _SIZE_UNITS) or _any_size(text)
+
+
 # Words that can follow a number without being its unit.
 _NOT_UNITS = frozenset(
     {"million", "thousand", "billion", "phase", "ph", "pole", "wire"}
@@ -256,11 +281,13 @@ def _any_size(text: str) -> tuple[float, str] | None:
     return (int(value) if value.is_integer() else value), unit
 
 
-def search_words(phrase: str, text: str, names: Sequence[str]) -> str:
-    """The words of `phrase` that may go to a public web search: ones the specification itself
-    writes as ordinary lower-case words, or short all-capital terms (UPS, TPO, FR-3). Project,
-    place and company names are capitalised wherever they appear; prices are not words."""
-    ordinary = set(re.findall(r"(?<![\w-])[a-z][a-z-]*(?![\w-])", text))
+def search_words(phrase: str, text: str, names: Sequence[str], others: str = "") -> str:
+    """The words of `phrase` that may go to a public web search: ones the specification, or
+    `others` (the other documents), writes as ordinary lower-case words, or short all-capital
+    terms of the specification (UPS, TPO, FR-3). Project, place and company names are
+    capitalised wherever they appear in prose; web and mail addresses are left out."""
+    prose = re.sub(r"\S*(?:@|www\.|://|\.[a-z]{2,}\b)\S*", " ", f"{text}\n{others}")
+    ordinary = set(re.findall(r"(?<![\w-])[a-z][a-z-]*(?![\w-])", prose))
     named = {w for n in names for w in re.findall(r"[a-z0-9]+", n.casefold())}
     kept: list[str] = []
     for raw in phrase.split():
@@ -457,7 +484,7 @@ def _written_ship_to(doc: Document) -> Fact | None:
     return None
 
 
-def _spec_from(doc: Document, read: _SpecRead) -> Spec:
+def _spec_from(doc: Document, read: _SpecRead, others: str = "") -> Spec:
     spec = Spec(doc.document_id, doc.title)
     spec.equipment = _fact(doc, read.equipment)
     for item in read.requirements:
@@ -469,6 +496,7 @@ def _spec_from(doc: Document, read: _SpecRead) -> Spec:
         read.search_terms.strip() or (spec.equipment.value if spec.equipment else ""),
         "\n".join(doc.pages),
         [f.value for f in spec.manufacturers],
+        others,
     )
     spec.quantity = _fact(doc, read.quantity)
     spec.ship_to = _ship_to(doc, read.ship_to) or _written_ship_to(doc)
@@ -478,6 +506,7 @@ def _spec_from(doc: Document, read: _SpecRead) -> Spec:
 def _offer_from(doc: Document, read: _OfferRead) -> Offer:
     offer = Offer(doc.document_id, doc.doc_type, doc.title)
     offer.company = _fact(doc, read.company)
+    offer.maker = _fact(doc, read.maker)
     for item in read.values:
         if fact := _fact(doc, item):
             offer.values.setdefault(
@@ -526,15 +555,19 @@ _SPEC_ASK = (
     "`manufacturers`: each maker the specification lists, `value` the company name only, not "
     "its series or model. `standards`: each code, standard, certification or regulation the "
     "goods must meet, `value` its short designation exactly as written. `search_terms`: the "
-    "product as a maker's catalogue would name it, in at most eight lower-case words (keep "
-    "acronyms capital), with no company, project, place, person, price or model number. "
+    "product as a maker's catalogue would name it, including the fuel, medium or power source "
+    "it runs on or is filled with when stated, in at most eight lower-case words (keep acronyms "
+    "capital), with no company, project, place, person, price or model number. "
     "`ship_to`: ISO state and country codes of the delivery place."
 )
 _OFFER_ASK = (
     "This describes something offered: a quote, datasheet, nameplate or web page. `company`: who "
-    "makes or quotes it. `values`: for each specification parameter listed below that this "
-    "document says something about, use that exact `parameter` name, the offered value, and "
-    "whether it meets the requirement (a value inside a stated maximum or minimum meets it). "
+    "quotes or publishes it. `maker`: who manufactures the offered goods, when the document names "
+    "them. `values`: work through the specification parameters listed below one at a time, "
+    "looking in tables and headings as well as sentences, and give an entry for each one this "
+    "document says anything about: that exact `parameter` name, the offered value with its unit "
+    "as the document writes it, and whether it meets the requirement (a value inside a stated "
+    "maximum or minimum meets it). "
     "`rating`: the size of the offered unit. `quantity`: the "
     "quantity quoted. `plural_references`: places that refer to the quoted goods in the plural, "
     "`value` being the plural word. `currency`: ISO code. `quote_date`: value as YYYY-MM-DD. "
@@ -542,6 +575,34 @@ _OFFER_ASK = (
     "statement about tax. `lead_times`: every statement of delivery or lead time, `value` the "
     "time as written. `ship_to`: ISO state and country codes of the delivery place."
 )
+
+_ASKED_ASK = (
+    "This is not a document: it is what the buyer typed. Report only what the buyer says they "
+    "need. `quantity`: how many units, `value` in digits. `rating`: the size of the goods, with "
+    "its unit. `ship_to`: ISO state and country codes of the place the goods must be delivered "
+    "to. Leave a field empty when the buyer did not say it. If something is said twice, the "
+    "later statement counts."
+)
+_NUMBER_WORDS = (
+    *("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"),
+    *("eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen"),
+    *("eighteen", "nineteen", "twenty"),
+)
+
+
+def _asked_from(doc: Document, read: _AskedRead) -> Asked:
+    asked = Asked(rating=_fact(doc, read.rating))
+    said, count = read.quantity, read.quantity.value.strip()
+    if count.isdigit() and (found := _fact(doc, said, value="stated")):
+        written = set(re.findall(r"(?<![\w.])(\d+)(?=\s?x\b|(?![\w.]))", found.quote))
+        written |= {
+            str(_NUMBER_WORDS.index(w) + 1) for w in _words(found.quote) if w in _NUMBER_WORDS
+        }
+        if count in written:
+            asked.quantity = Fact(count, found.document_id, found.page, found.quote)
+    asked.ship_to = _ship_to(doc, read.ship_to) or _written_ship_to(doc)
+    return asked
+
 
 Chat = Callable[[list[dict[str, Any]], type[BaseModel]], Awaitable[Any]]
 
@@ -559,9 +620,12 @@ def _messages(doc: Document, ask: str) -> list[dict[str, Any]]:
     return [{"role": "system", "content": _RULES}, {"role": "user", "content": content}]
 
 
-async def read_facts(documents: Sequence[Document], chat: Chat) -> DocumentFacts:
-    """Read the specifications first, then every offer against their parameter names. A document
-    that cannot be read is listed in `unread`; it never stops the turn."""
+async def read_facts(
+    documents: Sequence[Document], chat: Chat, *, question: str = ""
+) -> DocumentFacts:
+    """Read the specifications first, then every offer against their parameter names, and what
+    the buyer typed. A document that cannot be read is listed in `unread`; it never stops the
+    turn."""
     facts = DocumentFacts()
     spec_types = ("spec", "rfq", "requirement")
     readable = [d for d in documents if d.doc_type != "schedule"]
@@ -577,11 +641,17 @@ async def read_facts(documents: Sequence[Document], chat: Chat) -> DocumentFacts
             facts.unread[doc.document_id] = f"reading it failed ({type(exc).__name__})"
             return doc, None
 
+    typed = Document("your question", "question", "your question", (question,))
+    asking = [read(typed, _ASKED_ASK, _AskedRead)] if question.strip() else []
     for doc, got in await asyncio.gather(
-        *(read(d, _SPEC_ASK, _SpecRead) for d in readable if d.doc_type in spec_types)
+        *asking,
+        *(read(d, _SPEC_ASK, _SpecRead) for d in readable if d.doc_type in spec_types),
     ):
+        if isinstance(got, _AskedRead):
+            facts.asked = _asked_from(doc, got)
         if isinstance(got, _SpecRead):
-            facts.specs.append(_spec_from(doc, got))
+            others = "\n".join(p for d in readable if d is not doc for p in d.pages)
+            facts.specs.append(_spec_from(doc, got, others))
     names = sorted({name for s in facts.specs for name in s.requirements})
     ask = (
         _OFFER_ASK
@@ -600,4 +670,10 @@ async def read_facts(documents: Sequence[Document], chat: Chat) -> DocumentFacts
     ):
         if isinstance(got, _OfferRead):
             facts.offers.append(_offer_from(doc, got))
+    required = {name: f for s in reversed(facts.specs) for name, f in s.requirements.items()}
+    for offer in facts.offers:
+        for name, (fact, said) in offer.values.items():
+            if need := required.get(name):
+                verdict = judge(name, need.value, fact.value, said, need.quote)
+                offer.values[name] = (fact, verdict)
     return facts
