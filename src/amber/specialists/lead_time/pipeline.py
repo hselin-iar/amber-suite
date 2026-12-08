@@ -10,7 +10,15 @@ from typing import Literal
 from pydantic import TypeAdapter
 
 from amber.core.agent import PipelineSpec, Step, UnitState
-from amber.core.contract import CheckRun, Confidence, Finding, OpenItem, OpenItemReason, StrictModel
+from amber.core.contract import (
+    CheckRun,
+    Confidence,
+    Evidence,
+    Finding,
+    OpenItem,
+    OpenItemReason,
+    StrictModel,
+)
 from amber.core.contract.finding import Interval
 from amber.core.contract.ids import digest26, finding_id, subject_key
 from amber.core.contract.tasks.lead_time import (
@@ -35,7 +43,8 @@ from amber.core.contract.tasks.lead_time import (
     RowDrop,
     subject_ids_for,
 )
-from amber.core.specialist import RunContext
+from amber.core.specialist import FindingEvidenceReader, RunContext
+from amber.core.store import ScopeViolation
 from amber.core.tools import BudgetExhausted, Tool, ToolArgsInvalid, ToolSet
 from amber.specialists.lead_time.adapters.sources_registry import SourceRegistryEntry
 from amber.specialists.lead_time.config import ClockPhrase, ClockPhraseTable, LeadTimeConfig
@@ -238,6 +247,38 @@ async def _model_quote_candidate(
     return page, line, match
 
 
+def _quote_document(ctx: RunContext, task: CheckQuoteTask) -> tuple[str | None, Evidence | None]:
+    if task.quote_ref.document_id is not None:
+        return task.quote_ref.document_id, None
+    reader = ctx.findings
+    finding_id = task.quote_ref.finding_id
+    claim = task.item.bid_delivery_claim
+    if finding_id is None or claim is None or not isinstance(reader, FindingEvidenceReader):
+        return None, None
+    try:
+        finding = reader.get(finding_id)
+        if finding.type != "delivery_claim" or claim.evidence_id not in finding.evidence_ids:
+            return None, None
+        evidence = reader.evidence(claim.evidence_id)
+    except (KeyError, ScopeViolation):
+        return None, None
+    if evidence.verified and evidence.locator is not None:
+        context = task.handoff_context
+        if (
+            context is not None
+            and context.citations
+            and not any(
+                ref.evidence_id == evidence.evidence_id
+                and ref.document_id == evidence.document_id
+                and ref.page == evidence.locator.page
+                for ref in context.citations
+            )
+        ):
+            return None, None
+        return evidence.document_id, evidence
+    return None, None
+
+
 async def _read_document_quote(
     ctx: RunContext,
     state: UnitState,
@@ -245,7 +286,7 @@ async def _read_document_quote(
     clocks: ClockPhraseTable,
 ) -> DocumentQuote | None:
     item_id = task.item.item_id
-    document_id = task.quote_ref.document_id
+    document_id, upstream = _quote_document(ctx, task)
     if document_id is None or document_id not in ctx.request.document_ids:
         _question(state, item_id, OpenItemReason.DOCUMENT_MISSING, "Provide the quote document.")
         return None
@@ -258,6 +299,19 @@ async def _read_document_quote(
     candidates = [
         (number, line, match) for number, line in pages for match in _DELIVERY.finditer(line)
     ]
+    if upstream is not None and upstream.locator is not None and upstream.quote.strip():
+        anchor = " ".join(upstream.quote.casefold().split())
+        anchored = [
+            (number, line, match)
+            for number, line, match in candidates
+            if number == upstream.locator.page
+            and (
+                anchor in " ".join(line.casefold().split())
+                or " ".join(line.casefold().split()) in anchor
+            )
+        ]
+        if anchored:
+            candidates = anchored
     if not candidates:
         proposal = await _model_quote_candidate(ctx, pages)
         if proposal is not None:
@@ -400,11 +454,19 @@ async def _check_document_quote(ctx: RunContext, state: UnitState) -> None:
     payload_json = payload.model_dump(mode="json")
     subject = {"ids": subject_ids_for("quote_check", payload_json, payload.milestone_pair)}
     evidence_ids = quote.evidence_ids
+    statement = f"The quote states {payload.lead_time_value} {payload.lead_time_unit}."
+    if payload.clock_start_event != "UNKNOWN":
+        clock_label = payload.clock_start_event.lower().replace("_", " ")
+        if payload.clock_start_event == "SUBMITTAL_APPROVED":
+            clock_label = "submittal sign-off"
+        statement += f" Delivery clock starts at {clock_label}."
+    if payload.valid_until is not None:
+        statement += f" Valid through {payload.valid_until.isoformat()}."
     finding = Finding(
         finding_id=finding_id("lead_time.quote_check", subject, evidence_ids),
         subject_key=subject_key(SUBJECT_FAMILY["quote_check"], subject),
         type="lead_time.quote_check",
-        statement="The quote states a delivery duration.",
+        statement=statement,
         severity="review",
         confidence=Confidence(
             band="low",

@@ -1,3 +1,4 @@
+import type { Envelope } from "@/contract";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { streamChat, type ChatStreamHandlers } from "@/lib/api";
@@ -32,16 +33,28 @@ vi.mock("@/lib/api", async (original) => ({
 // the questions panel has its own tests: here it only hands an answer to the page
 vi.mock("./_ask/TurnAsks", async () => {
   const { continueWith } = await import("@/lib/answers");
+  const { reviewEnvelope } = await import("@/test/fixtures");
   const question = "No document gives a lead time. Can you get one? Documents state: 42 weeks.";
   return {
-    TurnAsks: ({ runIds }: { runIds: string[] }) =>
+    TurnAsks: ({ runIds, onContinued }: {
+      runIds: string[];
+      onContinued: (result: Envelope, findings: Set<string>, items: Set<string>) => void;
+    }) =>
       runIds.length > 0 && (
+        <>
         <button
           type="button"
           onClick={() => continueWith({ run_id: runIds[0]!, reason_code: "EVIDENCE_INSUFFICIENT", question }, { note: "use 42 weeks" })}
         >
           answer the question
         </button>
+        <button type="button" onClick={() => {
+          const base = reviewEnvelope();
+          const evidence = { ...base.evidence[0]!, evidence_id: "EV-QUOTE", document_id: "DOC-SYNQUOTE", locator: { page: 2, bbox: null }, verified: true };
+          const finding = { ...base.findings[0]!, finding_id: "F-QUOTE", statement: "The quote states 12 weeks.", evidence_ids: [evidence.evidence_id] };
+          onContinued({ ...base, result_id: "RES-CONTINUED", findings: [finding], evidence: [evidence], open_items: [] }, new Set(), new Set());
+        }}>finish handoff</button>
+        </>
       ),
   };
 });
@@ -58,6 +71,24 @@ describe("Ask page", () => {
     await userEvent.type(screen.getByRole("textbox", { name: "Ask the specialists" }), "check this{Enter}");
     await waitFor(() => expect(useThreads.getState().threads[0]?.state).toBe("failed"));
     expect(useThreads.getState().threads[0]?.replyText).toBe("half an ans");
+  });
+
+  it("adds cited handoff results to the original answer exactly once", async () => {
+    vi.mocked(streamChat).mockImplementation(async (_req, h) => {
+      h.onRun?.({ run_id: "RUN-ORIGINAL" });
+      h.onDelta?.("Original reply.");
+      h.onDone?.({ status: "ok" });
+    });
+    render(<AskPage />);
+    await userEvent.type(screen.getByRole("textbox", { name: "Ask the specialists" }), "check this{Enter}");
+    const finish = await screen.findByRole("button", { name: "finish handoff" });
+    await userEvent.click(finish);
+    await userEvent.click(finish);
+    expect(useThreads.getState().threads).toHaveLength(1);
+    const reply = useThreads.getState().threads[0]?.replyText ?? "";
+    expect(reply).toContain("Original reply.");
+    expect(reply).toContain("The quote states 12 weeks. [[DOC-SYNQUOTE, p.2]] (F-QUOTE)");
+    expect(reply.match(/F-QUOTE/g)).toHaveLength(1);
   });
 
   it("reports a failed file by name and still uploads the others", async () => {

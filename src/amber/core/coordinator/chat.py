@@ -6,10 +6,11 @@ import asyncio
 import base64
 import json
 import re
-from collections.abc import AsyncIterator, Mapping, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from typing import Any, cast
+from typing import Any, Literal, cast
 
+from amber.core.agent.budget import BudgetHandle, budget_for
 from amber.core.contract.envelope import Access, Envelope, Request
 from amber.core.contract.finding import Finding
 from amber.core.contract.ids import canonical_json, digest26
@@ -32,8 +33,9 @@ from amber.core.coordinator.leads import (
 )
 from amber.core.events.emit import Emitter
 from amber.core.llm.errors import ModelUnavailable
-from amber.core.llm.gateway import LLMGateway, StreamChunk
+from amber.core.llm.gateway import ChatResult, LLMGateway, StreamChunk
 from amber.core.llm.gemini_search import WebSearchOutcome
+from amber.core.tools.base import BudgetExhausted
 from amber.core.wiring import RunBlobs
 
 __all__ = ["MissingInputs", "_default_task_for", "stream_chat"]
@@ -64,7 +66,7 @@ class _SizeProfile:
     max_pages: int
     max_crops: int
     force_reviewer: bool
-    default_size_hint: str
+    default_size_hint: Literal["small", "medium", "large"]
 
 
 _SIZE_PROFILES: dict[str, _SizeProfile] = {
@@ -1035,6 +1037,47 @@ async def stream_chat(
             blobs=blobs,
         )
 
+        deployment = coordinator.wiring.profile(coordinator.active_profile)
+        planned_dispatch = deployment.flags.get("chat_dependency_planning") is True
+        limits = budget_for(profile.default_size_hint, deployment.max_budgets)
+        turn_budget = (
+            BudgetHandle(limits, clock=coordinator.wiring.clock) if planned_dispatch else None
+        )
+        dispatch_slots = asyncio.Semaphore(deployment.max_parallel_units)
+        deadline = asyncio.get_running_loop().time() + limits.wall_ms / 1000
+
+        def reserve_dispatch() -> bool:
+            return turn_budget is None or (
+                not turn_budget.exhausted and asyncio.get_running_loop().time() < deadline
+            )
+
+        async def _turn_chat(
+            role: RoleAlias, messages: Sequence[Mapping[str, Any]], **kwargs: Any
+        ) -> ChatResult:
+            if turn_budget is None:
+                return await llm.chat(role, messages, **kwargs)
+            if not reserve_dispatch():
+                raise BudgetExhausted("The chat turn budget is exhausted.")
+            async with asyncio.timeout_at(deadline):
+                result = await llm.chat(role, messages, **kwargs)
+            turn_budget.charge(
+                tokens=result.tokens_in + result.tokens_out, cost=result.cost_estimate
+            )
+            return result
+
+        async def _turn_web(
+            call: Callable[[], Awaitable[WebSearchOutcome]],
+        ) -> WebSearchOutcome:
+            if turn_budget is None:
+                return await call()
+            if not reserve_dispatch():
+                raise BudgetExhausted("The chat turn budget is exhausted.")
+            turn_budget.charge(tools=1)
+            async with asyncio.timeout_at(deadline):
+                outcome = await call()
+            turn_budget.charge(tokens=outcome.tokens_in + outcome.tokens_out)
+            return outcome
+
         # What this turn may see: the attached documents (all, when none are attached), minus
         # quotes and bids when the caller has no price access.
         in_view = {
@@ -1082,6 +1125,7 @@ async def stream_chat(
         collected_gaps: list[str] = []
         anomaly_locations: set[str] = set()
         assessment_gaps: dict[str, tuple[str, ...]] = {}
+        consequential_findings: set[str] = set()
         collected_finding_ids: list[str] = []
         reviewer_called = False
         crop_count = 0
@@ -1092,6 +1136,7 @@ async def stream_chat(
         web_pages: list[Document] = []
         # Only the latest run is reusable: any other run in between can change what a repeat reads.
         last_run: tuple[str, dict[str, Any]] | None = None
+        in_flight: dict[str, asyncio.Task[dict[str, Any]]] = {}
 
         def _record_finding_ids(env: Envelope) -> None:
             if env.specialist.id == "reviewer_challenger":
@@ -1126,7 +1171,7 @@ async def stream_chat(
         async def _execute_specialist(
             target: str, spec_docs: Sequence[str], call_args: Mapping[str, Any], key_seed: str
         ) -> dict[str, Any]:
-            nonlocal crop_count, last_run, facts, facts_read
+            nonlocal facts, facts_read
             if follow_up:
                 async with facts_lock:
                     if not facts_read:
@@ -1219,8 +1264,33 @@ async def stream_chat(
                     "not run again. This is that run's result."
                 )
                 return {**earlier, "note": note}
+            if not planned_dispatch:
+                return await _run_specialist_request(req, target, tool_name, spec_id, request_key)
+            if (pending := in_flight.get(request_key)) is not None:
+                return await asyncio.shield(pending)
+            if not reserve_dispatch():
+                return {"status": "not_run", "note": "The turn's dispatch budget is exhausted."}
+
+            async def dispatch() -> dict[str, Any]:
+                async with dispatch_slots:
+                    return await _run_specialist_request(
+                        req, target, tool_name, spec_id, request_key
+                    )
+
+            pending = asyncio.create_task(dispatch())
+            in_flight[request_key] = pending
+            try:
+                async with asyncio.timeout_at(deadline):
+                    return await pending
+            finally:
+                in_flight.pop(request_key, None)
+
+        async def _run_specialist_request(
+            req: Request, target: str, tool_name: str, spec_id: str | None, request_key: str
+        ) -> dict[str, Any]:
+            nonlocal crop_count, last_run
             rid, task_handle = await coordinator.start_run(
-                req, access=access, tool=tool_name, specialist=spec_id
+                req, access=access, tool=tool_name, specialist=spec_id, turn_budget=turn_budget
             )
             run_ids.append(rid)
             await queue.put(
@@ -1241,6 +1311,9 @@ async def stream_chat(
             env: Envelope = await task_handle
             result_ids.append(env.result_id)
             _record_finding_ids(env)
+            consequential_findings.update(
+                finding.finding_id for finding in env.findings if finding.severity == "blocking"
+            )
             coverage: list[str] = []
             for finding in env.findings:
                 checked = finding.payload.get("requirements_checked")
@@ -1350,6 +1423,11 @@ async def stream_chat(
             """Invoke adversarial reviewer with full worker context and page images. The bool says
             whether there were findings to challenge (an earlier call is not the review)."""
             had_findings = bool(collected_findings)
+            if not reserve_dispatch():
+                return {
+                    "status": "not_run",
+                    "note": "The turn's dispatch budget is exhausted.",
+                }, False
             parts: list[str] = []
             if explicit_prior:
                 parts.append(explicit_prior)
@@ -1400,7 +1478,7 @@ async def stream_chat(
             ]
             notes = [f"Not shown to the reviewer: {', '.join(skipped)}."] if skipped else []
             try:
-                sub_res = await llm.chat(
+                sub_res = await _turn_chat(
                     RoleAlias.REVIEWER,
                     sub_msgs,
                     ctx=ctx,
@@ -1414,7 +1492,7 @@ async def stream_chat(
                 )
                 # Fallback to text-only if a specific reviewer endpoint rejects image parts
                 text_only = "\n".join(str(p["text"]) for p in sub_parts if p.get("type") == "text")
-                sub_res = await llm.chat(
+                sub_res = await _turn_chat(
                     RoleAlias.REVIEWER,
                     [
                         {"role": "system", "content": sub_sys},
@@ -1489,12 +1567,14 @@ async def stream_chat(
             }
             await queue.put(_sse("chat.tool", running))
             try:
-                out = await llm.read_urls(
-                    RoleAlias.MID,
-                    urls,
-                    "Extract technical specifications, ratings, certifications, and "
-                    f"discrepancies relevant to: {prompt}",
-                    ctx=ctx,
+                out = await _turn_web(
+                    lambda: llm.read_urls(
+                        RoleAlias.MID,
+                        urls,
+                        "Extract technical specifications, ratings, certifications, and "
+                        f"discrepancies relevant to: {prompt}",
+                        ctx=ctx,
+                    )
                 )
                 res_dict: dict[str, Any] = {
                     "summary": out.summary,
@@ -1529,10 +1609,39 @@ async def stream_chat(
             return f"[read_web_urls]\n{json.dumps(res_dict, default=str)}"
 
         async def _chat_json(messages: list[dict[str, Any]], model: type[Any]) -> Any:
-            res = await llm.chat(
+            res = await _turn_chat(
                 RoleAlias.MID, messages, response_schema=model, ctx=ctx, purpose="chat.facts"
             )
             return model.model_validate(res.parsed)
+
+        retrieved_alternates: dict[str, str] = {}
+        alternate_fetches = 0
+
+        async def _retrieve_alternates(urls: Sequence[str]) -> dict[str, str]:
+            nonlocal alternate_fetches
+            for page in web_pages:
+                retrieved_alternates.setdefault(page.document_id, page.pages[0])
+            remaining = max(0, profile.max_docs - alternate_fetches)
+            missing = [url for url in urls if url not in retrieved_alternates][:remaining]
+            if missing:
+                alternate_fetches += len(missing)
+                retrieved_alternates.update(dict.fromkeys(missing, ""))
+                try:
+                    out = await _turn_web(
+                        lambda: llm.read_urls(
+                            RoleAlias.MID,
+                            missing,
+                            "Read the public product documents.",
+                            ctx=ctx,
+                            source_only=True,
+                        )
+                    )
+                except Exception:
+                    return retrieved_alternates
+                for source in out.sources:
+                    if source.url in missing and source.text:
+                        retrieved_alternates[source.url] = source.text
+            return retrieved_alternates
 
         async def _search_vendors() -> Leads:
             queries = vendor_queries(facts, facts.task_args(attached))
@@ -1546,15 +1655,21 @@ async def stream_chat(
             }
             await queue.put(_sse("chat.tool", running))
             requirements = hard_requirements(facts)
+            retrieve = (
+                _retrieve_alternates
+                if deployment.flags.get("chat_verify_web_documents") is True
+                else None
+            )
             known = [f.value for s in facts.specs for f in s.manufacturers]
             known += [o.company.value for o in facts.offers if o.company]
             try:
                 found = await find_leads(
                     queries,
-                    lambda q, n: llm.search_leads(q, ctx=ctx, max_results=n),
+                    lambda q, n: _turn_web(lambda: llm.search_leads(q, ctx=ctx, max_results=n)),
                     _chat_json,
                     known,
                     requirements,
+                    retrieve=retrieve,
                 )
             except Exception as exc:
                 found = Leads(queries, error=f"{type(exc).__name__}")
@@ -1562,9 +1677,10 @@ async def stream_chat(
             try:
                 times = await find_lead_times(
                     asked_time,
-                    lambda q, n: llm.search_leads(q, ctx=ctx, max_results=n),
+                    lambda q, n: _turn_web(lambda: llm.search_leads(q, ctx=ctx, max_results=n)),
                     _chat_json,
                     requirements,
+                    retrieve=retrieve,
                 )
                 found = replace(found, lead_query=asked_time, lead_times=times)
             except Exception:  # no claim either way is made about a search that did not run
@@ -1950,7 +2066,7 @@ async def stream_chat(
             )
             await queue.put(_sse("chat.status", {"step": _step + 1, "message": step_label}))
             try:
-                res = await llm.chat(
+                res = await _turn_chat(
                     RoleAlias.STRONG,
                     messages,
                     # A model never writes a query for the web where grounding is unavailable.
@@ -1964,6 +2080,12 @@ async def stream_chat(
                     purpose="coordinator.chat",
                     on_delta=on_delta,
                 )
+            except (BudgetExhausted, TimeoutError):
+                if turn_budget is None:
+                    raise
+                await _finish("The review reached its turn budget. The completed checks are below.")
+                await queue.put(_sse("chat.done", {"status": "incomplete", "run_ids": run_ids}))
+                return
             except ModelUnavailable as exc:
                 # Keep what code already established; only the model's verdict is missing.
                 await queue.put(_sse("chat.error", {"message": f"ModelUnavailable: {exc}"}))
@@ -1990,6 +2112,11 @@ async def stream_chat(
                     and not follow_up
                     and not reviewer_called
                     and (collected_findings or document_ids)
+                    and (
+                        not planned_dispatch
+                        or any(assessment_gaps.values())
+                        or bool(consequential_findings)
+                    )
                 ):
                     await queue.put(
                         _sse(
@@ -2164,7 +2291,7 @@ async def stream_chat(
                                     else sub_parts[0]["text"],
                                 },
                             ]
-                            sub_res = await llm.chat(
+                            sub_res = await _turn_chat(
                                 sub_alias,
                                 sub_msgs,
                                 ctx=ctx,
@@ -2313,8 +2440,8 @@ async def stream_chat(
                     elif call.name == "search_web":
                         q = str(args.get("query") or "")
                         limit = int(args.get("max_results") or 5)
-                        out: WebSearchOutcome = await llm.search_web(
-                            RoleAlias.MID, q, ctx=ctx, max_results=limit
+                        out = await _turn_web(
+                            lambda: llm.search_web(RoleAlias.MID, q, ctx=ctx, max_results=limit)
                         )
                         allowed_urls.update(s.url.rstrip("/") for s in out.sources)
                         if out.summary:
@@ -2342,7 +2469,9 @@ async def stream_chat(
                         if not urls:
                             tool_out = {"error": refusal or "No URL given"}
                         else:
-                            out = await llm.read_urls(RoleAlias.MID, urls, question, ctx=ctx)
+                            out = await _turn_web(
+                                lambda: llm.read_urls(RoleAlias.MID, urls, question, ctx=ctx)
+                            )
                             if out.summary:
                                 collected_findings.append(f"[read_web_urls]\n{out.summary[:12000]}")
                             tool_out = {

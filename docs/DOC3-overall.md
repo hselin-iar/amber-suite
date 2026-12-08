@@ -710,6 +710,11 @@ class OpenItem(Open):  open_item_id: str; reason_code: OpenItemReason; needed: s
 class HandoffRequest(Open): target_specialist: SpecialistId; tool: str   # "prefix.verb_object"
                        task: dict; reason_code: str; finding_ids: list[FindingId]
                        mode: Literal["same_run","follow_up"] = "same_run"
+                       context: HandoffContext | None = None
+# Optional HandoffContext carries question, requirements, document/page/evidence citations,
+# upstream finding/result IDs, evidence gaps, and evidence-linked facts. An opted-in receiver
+# declares handoff_context; the coordinator forwards it through ordinary receiver validation.
+# Lead Time verifies the cited document/page against its scoped upstream evidence reader.
 class Assumption(Open): statement: str; impact: str; editable_by_human: bool; finding_ids: list[FindingId]
 class CheckRun(Open):  check_id: str; result: Literal["pass","fail","skipped"]; location: str | None; message: str
 class DependsOn(Open): ref_id: str; kind: Literal["document","finding","result","snapshot","decision","config"]

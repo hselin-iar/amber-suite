@@ -6,10 +6,11 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Literal
 
-from pydantic import ModelWrapValidatorHandler, model_validator
+from pydantic import Field, ModelWrapValidatorHandler, model_validator
 
 from amber.core.contract.base import (
     DocumentId,
+    EvidenceId,
     FindingId,
     Mode,
     OpenModel,
@@ -73,6 +74,28 @@ class OpenItem(OpenModel):
     owner_role: str
 
 
+class HandoffCitation(StrictModel):
+    document_id: DocumentId
+    page: int = Field(ge=1)
+    evidence_id: EvidenceId
+
+
+class HandoffFact(StrictModel):
+    name: str
+    value: str
+    evidence_id: EvidenceId
+
+
+class HandoffContext(StrictModel):
+    question: str
+    requirements: list[str] = Field(default_factory=list[str])
+    citations: list[HandoffCitation] = Field(default_factory=list[HandoffCitation])
+    finding_ids: list[FindingId] = Field(default_factory=list[FindingId])
+    result_ids: list[ResultId] = Field(default_factory=list[ResultId])
+    evidence_gaps: list[str] = Field(default_factory=list[str])
+    facts: list[HandoffFact] = Field(default_factory=list[HandoffFact])
+
+
 class HandoffRequest(OpenModel):
     target_specialist: SpecialistId
     tool: str
@@ -81,6 +104,7 @@ class HandoffRequest(OpenModel):
     reason_code: HandoffReasonCode
     finding_ids: list[FindingId]
     mode: Literal["same_run", "follow_up"] = "same_run"
+    context: HandoffContext | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class Assumption(OpenModel):

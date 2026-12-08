@@ -25,7 +25,7 @@ interface Props {
   resultIds: string[];
   verdicts: Record<string, Verdict>;
   onVerdict: (handoffId: string, verdict: Verdict) => void;
-  onContinued: (result: Envelope, earlierFindingIds: Set<string>) => void;
+  onContinued: (result: Envelope, earlierFindingIds: Set<string>, earlierOpenItemIds: Set<string>) => void;
 }
 
 export function TurnAsks(p: Props) {
@@ -73,7 +73,11 @@ function Asks({ runIds, resultIds, verdicts, onVerdict, onContinued }: Props) {
       : already?.[1] as Verdict | undefined;
     if (verdict === "released" && (res.detail.live === false || already)) {
       const result = await continueChatHandoff(hid);
-      onContinued(result, new Set(envelopes.flatMap((env) => env.findings.map((f) => f.finding_id))));
+      onContinued(
+        result,
+        new Set(envelopes.flatMap((env) => env.findings.map((f) => f.finding_id))),
+        new Set(envelopes.flatMap((env) => env.open_items.map((item) => item.open_item_id))),
+      );
     }
     if (verdict) onVerdict(hid, verdict);
     resumeRun(runId);

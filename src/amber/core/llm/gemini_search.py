@@ -272,6 +272,7 @@ class GeminiSearchClient:
         environ: Mapping[str, str],
         caller: str,
         purpose: str,
+        source_only: bool = False,
     ) -> WebSearchOutcome:
         """Fetch URLs directly over HTTP and summarize via OpenAI-compatible chat endpoint."""
         started = time.monotonic()
@@ -326,6 +327,18 @@ class GeminiSearchClient:
                 error="URL retrieval failed: " + "; ".join(errors)
                 if errors
                 else "No readable URL content",
+            )
+
+        if source_only:
+            return WebSearchOutcome(
+                query=prompt,
+                summary="",
+                queries=(prompt,),
+                sources=tuple(sources),
+                provider=entry.provider,
+                model_id=entry.model_id,
+                latency_ms=round((time.monotonic() - started) * 1000),
+                error="Partial URL failures: " + "; ".join(errors) if errors else None,
             )
 
         adapter = OpenAICompatAdapter(
@@ -542,10 +555,17 @@ class GeminiSearchClient:
         environ: Mapping[str, str],
         caller: str = "core",
         purpose: str = "llm.chat",
+        source_only: bool = False,
     ) -> WebSearchOutcome:
-        if self._is_openai_endpoint(entry):
+        if source_only or self._is_openai_endpoint(entry):
             return await self._read_urls_http(
-                entry, urls, prompt, environ=environ, caller=caller, purpose=purpose
+                entry,
+                urls,
+                prompt,
+                environ=environ,
+                caller=caller,
+                purpose=purpose,
+                source_only=source_only,
             )
         joined = "\n".join(urls)
         full_prompt = f"{prompt}\n\nURLs to inspect:\n{joined}".strip()

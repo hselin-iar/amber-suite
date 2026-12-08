@@ -11,6 +11,9 @@ from __future__ import annotations
 import asyncio
 from collections import Counter
 
+import pytest
+
+from amber.core.agent.budget import Budget, BudgetHandle
 from amber.core.contract.envelope import Access, Envelope
 from amber.core.coordinator import ControlCommand, Coordinator
 from amber.core.events import MemoryEventLog
@@ -67,6 +70,60 @@ def test_a_direct_tool_call_runs_one_node_and_streams_events() -> None:
     assert node["status"] == "complete"
     assert node["steps_finished"] == 4  # list, read, cite, claim
     assert coord.result(env.result_id) == env
+
+
+def test_specialist_runs_charge_one_shared_turn_budget() -> None:
+    async def exercise() -> None:
+        bid = toy("bid_leveling")
+        wiring = ToyWiring()
+        coord, _ = coordinator(bid, wiring=wiring)
+        budget = BudgetHandle(
+            Budget(tools=6, tokens=10_000, cost=None, wall_ms=10_000), clock=wiring.clock
+        )
+        for request_id in ("REQ-ONE", "REQ-TWO"):
+            env = await coord.run(
+                request(request_id=request_id),
+                access=OPERATOR,
+                tool=tool_of("bid_leveling"),
+                specialist="bid_leveling",
+                turn_budget=budget,
+            )
+            assert env.status == "complete"
+        assert len(bid.contexts) == 2
+        assert budget.used().tools == 6
+        assert budget.exhausted
+
+    asyncio.run(exercise())
+
+
+def test_cancelled_start_does_not_leave_a_background_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def exercise() -> None:
+        bid = toy("bid_leveling")
+        coord, _ = coordinator(bid)
+        entered = asyncio.Event()
+        cancelled = asyncio.Event()
+
+        async def pending_run(*args: object, **kwargs: object) -> Envelope:
+            entered.set()
+            try:
+                await asyncio.Future[None]()
+            finally:
+                cancelled.set()
+            raise AssertionError("test run should have been cancelled")
+
+        monkeypatch.setattr(coord, "run", pending_run)
+        starter = asyncio.create_task(
+            coord.start_run(
+                request(), access=OPERATOR, tool=tool_of("bid_leveling"), specialist="bid_leveling"
+            )
+        )
+        await entered.wait()
+        starter.cancel()
+        await asyncio.gather(starter, return_exceptions=True)
+        assert cancelled.is_set()
+        assert not bid.contexts
+
+    asyncio.run(exercise())
 
 
 def test_the_coordinator_sets_access_whatever_the_caller_sent() -> None:

@@ -544,16 +544,28 @@ function ThreadView({ thread, artifacts, documents, onContinue, sending, onOpenE
           <TurnAsks
             runIds={thread.runIds}
             resultIds={thread.resultIds}
-            onContinued={(result, earlierFindingIds) => {
+            onContinued={(result, earlierFindingIds, earlierOpenItemIds) => {
               addRun(thread.id, result.run.run_id);
               remember(result.run.run_id);
               update(thread.id, (cur) => {
                 if (cur.resultIds.includes(result.result_id)) return {};
                 const seen = new Set([...earlierFindingIds, ...(cur.handoffFindingIds ?? [])]);
                 const findings = result.findings.filter((f) => !seen.has(f.finding_id));
-                const text = findings.length > 0
-                  ? findings.map((f) => `- ${f.statement}`).join("\n")
-                  : result.errors.map((error) => error.message).join("\n") || result.summary;
+                const evidence = new Map(result.evidence.map((item) => [item.evidence_id, item]));
+                const lines = findings.map((f) => {
+                  const citations = new Set(f.evidence_ids.flatMap((id) => {
+                    const item = evidence.get(id);
+                    return item?.verified && item.document_id && item.locator
+                      ? [`[[${item.document_id}, p.${item.locator.page}]]`] : [];
+                  }));
+                  return `- ${f.statement} ${[...citations].join(" ")} (${f.finding_id})`;
+                });
+                const gaps = result.open_items
+                  .filter((item) => item.reason_code !== "POLICY_DECISION_NEEDED"
+                    && !earlierOpenItemIds.has(item.open_item_id))
+                  .map((item) => `- Evidence gap. ${item.needed}`);
+                const text = [...lines, ...gaps, ...result.errors.map((error) => error.message)].join("\n")
+                  || result.summary;
                 return {
                   resultIds: [...cur.resultIds, result.result_id],
                   handoffFindingIds: [...(cur.handoffFindingIds ?? []), ...findings.map((f) => f.finding_id)],

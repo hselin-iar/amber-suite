@@ -1,4 +1,4 @@
-﻿import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Envelope } from "@/contract";
 import { continueChatHandoff, postControl, useResults } from "@/lib/api";
@@ -51,7 +51,7 @@ describe("chat handoff decisions", () => {
     await waitFor(() => expect(onVerdict).toHaveBeenCalledWith("H-QUOTE", button === "Release" ? "released" : "denied"));
     if (continues) {
       expect(continueChatHandoff).toHaveBeenCalledWith("H-QUOTE");
-      expect(onContinued).toHaveBeenCalledWith(next, expect.any(Set));
+      expect(onContinued).toHaveBeenCalledWith(next, expect.any(Set), expect.any(Set));
     } else {
       expect(continueChatHandoff).not.toHaveBeenCalled();
       expect(onContinued).not.toHaveBeenCalled();

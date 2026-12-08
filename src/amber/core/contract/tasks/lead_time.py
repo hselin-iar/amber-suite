@@ -10,6 +10,7 @@ from pydantic import Field, field_validator, model_validator
 
 # EvidenceId, FindingId, DocumentId are the L-1 aliases (str)
 from amber.core.contract.base import DocumentId, EvidenceId, FindingId, OpenModel, StrictModel
+from amber.core.contract.envelope import HandoffContext
 from amber.core.contract.evidence import Locator
 from amber.core.contract.finding import Value
 from amber.core.contract.shared_types import (
@@ -335,6 +336,7 @@ class EstimateLeadTimeTask(StrictModel):
 class CheckQuoteTask(StrictModel):
     item: LeadTimeItem
     quote_ref: RefById
+    handoff_context: HandoffContext | None = None
     milestones: Milestones | None = None
     accept_default_milestones: bool = False
     ship_to_region: Region | None = (
