@@ -412,6 +412,14 @@ class ComplianceRulePack:
             errors=[],
             findings_present=bool(outcome.findings),
         )
+        if (
+            ctx.tool == "compliance.check_submittal"
+            and decided == "complete"
+            and reads_whole_documents(ctx, run_state)
+            and run_state.verdicts
+            and all(verdict.verdict == "cannot_assess" for verdict in run_state.verdicts.values())
+        ):
+            decided = "partial"
         if decided in ("partial", "needs_human", "blocked", "abstained"):
             outcome.status = decided
         return outcome
@@ -1026,6 +1034,15 @@ class ComplianceSpecialist(BaseSpecialist):
             open_review = sum(1 for f in outcome.findings if f.severity == "review")
             sub_ev_ids = sorted({eid for f in outcome.findings for eid in f.evidence_ids})
             sub_id = str(run_state.task.get("submittal_id") or "")
+            unassessed = run_state.unchecked_requirement_ids | {
+                verdict.requirement_id
+                for verdict in run_state.verdicts.values()
+                if verdict.verdict in ("cannot_assess", "missing_evidence", "conflicting_evidence")
+            }
+            assessed = {
+                verdict.requirement_id for verdict in run_state.verdicts.values()
+            } - unassessed
+            unchecked = len(unassessed)
             summary_payload = (
                 PAYLOAD_BY_TYPE["submittal_summary"]
                 .model_validate(
@@ -1039,8 +1056,8 @@ class ComplianceSpecialist(BaseSpecialist):
                         "review_due_date": run_state.task.get("review_due_date"),
                         "long_lead": bool(run_state.task.get("long_lead")),
                         "result_id": ctx.run_id,
-                        "requirements_checked": len(run_state.verdicts),
-                        "requirements_unchecked": len(run_state.unchecked_requirement_ids),
+                        "requirements_checked": len(assessed),
+                        "requirements_unchecked": unchecked,
                     }
                 )
                 .model_dump(mode="json")
@@ -1054,10 +1071,12 @@ class ComplianceSpecialist(BaseSpecialist):
                         subject_key=subject_key(sum_fam, sum_sids),
                         type="submittal_summary",
                         statement=(
-                            f"Submittal {sub_id or ctx.run_id}: checked {len(run_state.verdicts)} "
-                            f"requirement(s). Nothing is approved."
+                            f"Submittal {sub_id or ctx.run_id}: {len(assessed)} assessed, "
+                            f"{unchecked} unassessed."
                         ),
-                        severity="review" if (open_blocking or open_review) else "info",
+                        severity="review"
+                        if (unchecked or open_blocking or open_review)
+                        else "info",
                         values=[],
                         confidence=Confidence(
                             band="low",

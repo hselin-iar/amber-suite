@@ -25,6 +25,7 @@ PAUSED_AT (per mid-flight row): A: — · B: B10 live cloud-vs-private `compare_
 - Done (C14 prep): Candidate freeze hashes and historical synthetic baselines are recorded. The public SAM exclusion capture and versioned exact-exclusion case are available. Six public Arm B dev cases are admitted in local custody.
 - In flight (C14): The remaining six Arm B dev and 15 held-out cases, and all ten public dev and 15 held-out Product Discovery cases, still need eligible evidence and final gold keys.
 - Next (C14): Complete the source bundles and arrange the six-case blind Arm B review with Yash. Run the integrated dev checkpoint after the guarded evaluation profile is ready.
+- Done (run quality): #134?#139 are open for cross-track review. Finished chat releases resume the original request through its node ledger.
 - Open (C14): Sohan's PQ and VD policy signatures, Nilesh's PD co-signature, the signed PQ-7 financial tolerance or explicit unsealed status, Reviewer dev confirmation, and the SP10 model/checker pins remain pending. Nilesh owns final preregistration and the A14 sealed run.
 - Files (C14 prep) Product discovery, vendor discovery, and pre-qualification specialist READMEs.
 - Closed (C7): PQ-17/E4 was ruled on 6 Dec. The aggregate coverage-term claim stays flagged. Lead-time deployed wiring #111 and production SAM exclusions #109 merged.

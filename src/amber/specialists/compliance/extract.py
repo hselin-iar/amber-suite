@@ -336,8 +336,8 @@ def undetermined_open_item(ctx: RunContext, finding_ids: Sequence[str]) -> OpenI
         needed="Compare each requirement with the supplier wording quoted beside it.",
         from_role=str(ctx.specialist_id),
         question=(
-            f"{len(finding_ids)} requirement(s) have no checking rule for this equipment class, "
-            "so none was decided. Compare the quoted lines and record any deviation."
+            f"{len(finding_ids)} requirement(s) were extracted as text and remain unassessed. "
+            "Compare the quoted lines and record any deviation."
         ),
         answer_schema={},
         blocking=False,

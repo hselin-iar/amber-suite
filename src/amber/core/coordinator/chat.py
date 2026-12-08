@@ -1081,6 +1081,7 @@ async def stream_chat(
         collected_findings: list[str] = []
         collected_gaps: list[str] = []
         anomaly_locations: set[str] = set()
+        assessment_gaps: dict[str, tuple[str, ...]] = {}
         collected_finding_ids: list[str] = []
         reviewer_called = False
         crop_count = 0
@@ -1240,6 +1241,24 @@ async def stream_chat(
             env: Envelope = await task_handle
             result_ids.append(env.result_id)
             _record_finding_ids(env)
+            coverage: list[str] = []
+            for finding in env.findings:
+                checked = finding.payload.get("requirements_checked")
+                unchecked = finding.payload.get("requirements_unchecked")
+                if (
+                    finding.type == "submittal_summary"
+                    and isinstance(checked, int)
+                    and isinstance(unchecked, int)
+                    and unchecked > 0
+                ):
+                    coverage.append(
+                        f"Submittal compliance: {checked} "
+                        f"{'requirement' if checked == 1 else 'requirements'} assessed, "
+                        f"{unchecked} unassessed. See the submittal findings for the gaps."
+                    )
+            if not coverage and env.status in ("partial", "abstained", "blocked", "error"):
+                coverage.append(f"{target.replace('_', ' ').capitalize()}: {env.status}.")
+            assessment_gaps[request_key] = tuple(coverage)
             await queue.put(
                 _sse(
                     "chat.run",
@@ -1783,8 +1802,16 @@ async def stream_chat(
             if anomaly_locations:
                 bullets = "\n".join(f"- {location}" for location in sorted(anomaly_locations))
                 anomalies = f"### Document anomalies\n\n{bullets}"
+            coverage_notes = dict.fromkeys(
+                note for notes in assessment_gaps.values() for note in notes
+            )
+            coverage = (
+                "### Assessment incomplete\n\n" + "\n".join(f"- {note}" for note in coverage_notes)
+                if coverage_notes
+                else ""
+            )
             full = "\n\n".join(
-                part for part in (answer.strip(), anomalies, appendix.strip()) if part
+                part for part in (coverage, answer.strip(), anomalies, appendix.strip()) if part
             )
             if full:
                 await queue.put(_sse("chat.delta", {"delta": full}))
