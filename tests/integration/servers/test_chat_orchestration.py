@@ -1370,9 +1370,7 @@ async def test_chat_marks_a_wholly_unassessed_submittal_incomplete(
     from amber.specialists.compliance import extract
 
     def profile(_wiring: _ChatTestWiring, _profile_id: str) -> ProfileView:
-        return toy_profile().model_copy(
-            update={"id": "cloud", "flags": {"eval_mode": "pipeline", "read_documents": True}}
-        )
+        return toy_profile().model_copy(update={"id": "cloud", "flags": {"read_documents": True}})
 
     async def extract_rows(
         _ctx: Any, _state: Any, prompt: str, body: dict[str, Any], model: type[Any]
@@ -1399,7 +1397,11 @@ async def test_chat_marks_a_wholly_unassessed_submittal_incomplete(
         ]
         result = coordinator.result(result_id)
         assert result is not None
-        assert result.status == "partial"
+        assert result.status == "partial", [(f.type, f.payload) for f in result.findings]
+        assert any(
+            f.type == "verdict_cannot_assess" and f.payload.get("parameter") == "unmapped"
+            for f in result.findings
+        )
         (summary,) = [finding for finding in result.findings if finding.type == "submittal_summary"]
         assert summary.severity == "review"
         assert summary.payload["requirements_checked"] == 0
