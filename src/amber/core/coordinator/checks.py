@@ -385,8 +385,10 @@ def _web(leads: Leads | None) -> list[str]:
     elif leads.pages:
         lines.append("- The web search returned these pages; no further company name was read:")
         lines += [f"  - {_link(title, url)}" for title, url in leads.pages]
-    else:
+    elif leads.error:
         lines.append(f"- The web search did not work: {leads.error}.")
+    else:
+        lines.append("- The search found no result that supported every stated requirement.")
     lines.append(f"- Searched for: {searched}. Nothing else from your documents was sent.")
     return lines
 

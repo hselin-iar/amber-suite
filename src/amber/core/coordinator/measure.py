@@ -59,7 +59,15 @@ def _bound(name: str, required: str, quote: str) -> str:
     return ""
 
 
-def judge(name: str, required: str, offered: str, said: str, quote: str = "") -> str:
+def judge(
+    name: str,
+    required: str,
+    offered: str,
+    said: str,
+    quote: str = "",
+    *,
+    strict_exact: bool = False,
+) -> str:
     """ "yes", "no" or "unclear": the reading `said`, corrected where numbers decide it."""
     wanted, got = _amounts(required), _amounts(offered)
     if not wanted or not got:
@@ -87,4 +95,4 @@ def judge(name: str, required: str, offered: str, said: str, quote: str = "") ->
         return "yes" if value >= need.value - slack else "no"
     if bound == "max":
         return "yes" if value <= need.value + slack else "no"
-    return "yes" if abs(value - need.value) <= slack else said
+    return "yes" if abs(value - need.value) <= slack else ("no" if strict_exact else said)
