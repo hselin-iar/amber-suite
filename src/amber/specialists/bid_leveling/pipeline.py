@@ -200,13 +200,20 @@ def _match_taxonomy_code(
     return None, "conditional", {}
 
 
+# "approved shop drawings", "approval of submittals", "drawing approval", "submittals are approved"
+_DRAWINGS_APPROVED = re.compile(
+    r"approv\w*\s+(?:of\s+)?(?:\w+\s+)?(?:drawing|submittal)"
+    r"|(?:drawing|submittal)s?\s+(?:(?:are|is|have been|has been)\s+)?approv"
+)
+
+
 def _detect_clock_phrase(text: str) -> BidClockPhrase:
-    low = text.casefold()
-    if "approved drawing" in low or "submittal approval" in low:
+    low = " ".join(text.casefold().split())
+    if _DRAWINGS_APPROVED.search(low):
         return "after_approved_drawings"
     if "after release" in low or "release for manufacturing" in low:
         return "after_release"
-    if "aro" in low or "after receipt of order" in low or "after po" in low:
+    if re.search(r"\baro\b", low) or "after receipt of order" in low or "after po" in low:
         return "ARO"
     return "unspecified"
 

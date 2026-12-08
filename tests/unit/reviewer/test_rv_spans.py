@@ -123,3 +123,12 @@ def test_trim_text() -> None:
     assert trim_text("x" * 100, 5) == "x" * 20
     assert trim_text("short", 6000) == "short"
     assert trim_text("x", 0) == ""
+
+
+def test_a_span_says_whose_document_it_was_quoted_from() -> None:
+    t = view("F-1", "bid_leveling", "commercial_risk").model_copy(
+        update={"evidence": [_ev("E-bid", side="bid"), _ev("E-other", side="schedule")]}
+    )
+    bid, other = (datamark(s) for s in build_spans(t))
+    assert 'from="the bidder\'s own submission"' in bid
+    assert "from=" not in other

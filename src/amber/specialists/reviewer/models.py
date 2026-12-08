@@ -131,6 +131,8 @@ class Span(_Frozen):
     bbox: tuple[float, float, float, float] | None = None
     table_id: str | None = None
     quote: str
+    source: str = ""
+    """Whose document the quote is from, in code's words (never document text)."""
     table_header: list[str] | None = None
     finding_id: FindingId
     """The finding that cites it (a pair or consistency item holds two findings' spans)."""

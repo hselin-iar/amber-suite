@@ -296,7 +296,7 @@
   "egress_log_ref": null,
   "mode": "pipeline",
   "profile_hash": "0000000000000000000000000000000000000000000000000000000000000000",
-  "prompt_version": "rv_core@v1#d5f5b1b2",
+  "prompt_version": "rv_core@v1#7c175fa4",
   "reviewer_same_family": false,
   "rule_pack_version": "rc-0.3",
   "run_id": "RUN-SYN-RV-10B",

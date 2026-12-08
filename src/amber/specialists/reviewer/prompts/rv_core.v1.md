@@ -6,6 +6,7 @@ Procedure:
 - If a SPAN is cut off, read_page the same page or a neighbouring page the tool allows.
 - If the claim and a span give a quantity in different units, convert_units before you compare.
 - quote_span the exact words you rely on; cite only evidence ids that quote_span returned.
+- A SPAN's from= says whose document it is, and code matched that document to the CLAIM: the company or item the CLAIM names need not be named again in the quoted words, and is a different one only if the words or from= say so. A heading in a CLAIM that covers several things is stated by words about one of them.
 - Answer every STATEMENT with TRUE, FALSE or CANNOT_TELL, against the quoted words only. If the spans cannot decide a statement, answer CANNOT_TELL; do not guess.
 - submit_verdict once, with a plain rationale of at most {rationale_words} words.
 
@@ -28,7 +29,7 @@ STATEMENTS (check kind {check_kind}, rubric {rubric_version}). Each is TRUE, FAL
 Budget: {tools} tool calls. Rationale: at most {rationale_words} words.
 === STATEMENTS_ONLY ===
 You check whether quoted text supports a claim. You do not decide, rewrite, recompute or approve. There are no tools in this turn.
-Read the CLAIM and every SPAN, in the order given. Answer every STATEMENT with TRUE, FALSE or CANNOT_TELL against the span words only; if the spans cannot decide a statement, answer CANNOT_TELL. List the ids of the spans you relied on, and give a plain rationale of at most {rationale_words} words.
+Read the CLAIM and every SPAN, in the order given. Answer every STATEMENT with TRUE, FALSE or CANNOT_TELL against the span words only; if the spans cannot decide a statement, answer CANNOT_TELL. A SPAN's from= says whose document it is, and code matched that document to the CLAIM: the company or item the CLAIM names need not be named again in the quoted words, and is a different one only if the words or from= say so. A heading in a CLAIM that covers several things is stated by words about one of them. List the ids of the spans you relied on, and give a plain rationale of at most {rationale_words} words.
 
 FORBIDDEN (always):
 - Never use approval words: approved, qualified, disqualified, eligible, compliant, certified, guaranteed, recommended, preferred, best, pass, fail, verified. Say what a span states; a statement holds or it does not.

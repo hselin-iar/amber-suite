@@ -9,8 +9,9 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 
-from amber.core.coordinator.facts import DocumentFacts, Fact, Offer
+from amber.core.coordinator.facts import DocumentFacts, Fact, Offer, is_size_of_goods
 from amber.core.coordinator.leads import Leads
+from amber.core.coordinator.measure import judge
 
 __all__ = ["Flag", "comparison_table", "drop_unsupported_durations", "find_flags", "report"]
 
@@ -67,6 +68,14 @@ def _differences(facts: DocumentFacts) -> dict[str, tuple[Fact, list[tuple[Offer
     return out
 
 
+def _is_listed(name: str, listed: Sequence[Fact]) -> bool:
+    """Whether `name` mentions a maker the specification lists (by its first long word)."""
+    text = name.casefold()
+    return any(
+        (words := re.findall(r"[\w-]{3,}", m.value.casefold())) and words[0] in text for m in listed
+    )
+
+
 def _no_listed_maker(facts: DocumentFacts, texts: Mapping[str, str]) -> Flag | None:
     """Offers exist and none of them mentions a maker the specification lists."""
     listed = [f for s in facts.specs for f in s.manufacturers]
@@ -76,10 +85,8 @@ def _no_listed_maker(facts: DocumentFacts, texts: Mapping[str, str]) -> Flag | N
         f"{texts.get(o.document_id, '')} {o.company.value if o.company else ''}"
         for o in facts.offers
     ).casefold()
-    for maker in listed:
-        words = re.findall(r"[\w-]{4,}", maker.value.casefold())
-        if words and words[0] in offered:
-            return None
+    if _is_listed(offered, listed):
+        return None
     names = "; ".join(dict.fromkeys(_clean(f.value) for f in listed))
     return Flag(
         "No offer in your documents is from a maker the specification lists. Ask "
@@ -124,6 +131,38 @@ def _unmentioned_standards(facts: DocumentFacts, texts: Mapping[str, str]) -> Fl
         f"{'; '.join(names[:8])}{more}. Ask each bidder to confirm them in writing.",
         tuple(missing[:8]),
     )
+
+
+def _against_question(facts: DocumentFacts) -> list[Flag]:
+    """Where a quote is for something other than what the buyer typed."""
+    asked, out = facts.asked, list[Flag]()
+    for offer in facts.offers:
+        if offer.doc_type not in _QUOTE_TYPES:
+            continue
+        name = _label(offer)
+        pairs = (
+            (asked.quantity, offer.quantity, r"\d+", "{asked} units; the {name} quotes {got}"),
+            (asked.ship_to, offer.ship_to, r".+", "delivery to {asked}; the {name} says {got}"),
+        )
+        for wanted, stated, number, words in pairs:
+            if not (wanted and stated):
+                continue
+            a, b = re.search(number, wanted.value), re.search(number, stated.value)
+            if a and b and a.group() != b.group():
+                said = words.format(asked=a.group(), got=b.group(), name=name)
+                out.append(Flag(f"Your question says {said}. The checks used yours.", (stated,)))
+        if asked.rating and offer.rating:
+            if judge("rating", asked.rating.value, offer.rating.value, "unclear") == "unclear":
+                continue
+            if judge("rating", asked.rating.value, offer.rating.value, "no") == "no":
+                out.append(
+                    Flag(
+                        f"Your question asks for {_clean(asked.rating.value)}; the {name} offers "
+                        f"{_clean(offer.rating.value)}.",
+                        (offer.rating,),
+                    )
+                )
+    return out
 
 
 def find_flags(facts: DocumentFacts, texts: Mapping[str, str], today: date) -> list[Flag]:
@@ -184,6 +223,8 @@ def find_flags(facts: DocumentFacts, texts: Mapping[str, str], today: date) -> l
                 )
             )
 
+    flags += _against_question(facts)
+
     for spec in facts.specs:
         text = texts.get(spec.document_id, "")
         for units in _SIZE_FAMILIES:
@@ -237,23 +278,31 @@ def comparison_table(facts: DocumentFacts) -> str:
     lines = ["| " + " | ".join(head) + " |", "|" + " --- |" * len(head)]
     spec = facts.specs[0]
     rows: list[list[str]] = []
-    stated = any(re.search(r"rating|capacity|\bsize\b|kva|\bkw\b", n) for n in spec.requirements)
-    if not stated and any(o.rating for o in offers):
+    equipment = spec.equipment.value if spec.equipment else ""
+    marks = {"yes": "meets", "no": "**differs**", "unclear": "unclear"}
+
+    def cell(fact: Fact, match: str) -> str:
+        where = f"p.{fact.page}" if fact.checked else "from the photo"
+        return f"{_clean(fact.value)}: {marks[match]} ({where})"
+
+    sized = any(is_size_of_goods(n, equipment) for n in spec.requirements)
+    if not sized and any(o.rating for o in offers):
         cells = [
-            f"{_clean(o.rating.value)} (p.{o.rating.page})" if o.rating else "not stated"
+            f"{_clean(o.rating.value)} (p.{o.rating.page})" if o.rating else "not found"
             for o in offers
         ]
         rows.append(["rating", "not stated in the specification", *cells])
-    marks = {"yes": "meets", "no": "**differs**", "unclear": "unclear"}
     for name, required in spec.requirements.items():
         cells = [name, f"{_clean(required.value)} (p.{required.page})"]
         for offer in offers:
             if name in offer.values:
-                fact, match = offer.values[name]
-                where = f"p.{fact.page}" if fact.checked else "from the photo"
-                cells.append(f"{_clean(fact.value)}: {marks[match]} ({where})")
+                cells.append(cell(*offer.values[name]))
+            elif offer.rating and is_size_of_goods(name, equipment):
+                match = judge(name, required.value, offer.rating.value, "unclear", required.quote)
+                cells.append(cell(offer.rating, match))
             else:
-                cells.append("not stated")
+                # nothing was read for it; the document may still say it
+                cells.append("not found")
         rows.append(cells)
     lines += ["| " + " | ".join(r) + " |" for r in rows[:_MAX_ROWS]]
     if len(rows) > _MAX_ROWS:
@@ -348,10 +397,14 @@ def _vendors(facts: DocumentFacts, leads: Leads | None) -> list[str]:
     lines: list[str] = []
     if names:
         lines.append(f"- Listed in the specification (p.{listed[0].page}): {', '.join(names)}.")
-    known = " ".join(names).casefold()
     others: dict[str, str] = {}
+    sellers: dict[str, str] = {}
     for offer in facts.offers:
-        if offer.company and offer.company.value.casefold() not in known:
+        maker = offer.maker if offer.maker and _is_listed(offer.maker.value, listed) else None
+        if maker:
+            if offer.company and not _is_listed(offer.company.value, listed):
+                sellers[_clean(offer.company.value)] = _clean(maker.value)
+        elif offer.company and not _is_listed(offer.company.value, listed):
             name = _clean(offer.company.value)
             kind = _KINDS.get(offer.doc_type, "document")
             same = next((n for n in others if n.casefold() == name.casefold()), name)
@@ -363,6 +416,10 @@ def _vendors(facts: DocumentFacts, leads: Leads | None) -> list[str]:
             else ("The specification lists no makers; your documents name")
         )
         lines.append(f"- {head}: " + "; ".join(f"{n} ({k})" for n, k in others.items()) + ".")
+    lines += [
+        f"- {seller} offers {maker}, which the specification lists."
+        for seller, maker in sellers.items()
+    ]
     return lines + (_web(leads) if facts.specs else [])
 
 

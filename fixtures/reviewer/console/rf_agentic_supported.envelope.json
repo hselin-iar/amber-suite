@@ -245,7 +245,7 @@
   "egress_log_ref": null,
   "mode": "agentic",
   "profile_hash": "0000000000000000000000000000000000000000000000000000000000000000",
-  "prompt_version": "agent_pass1@v1#12aee029+rv_core@v1#68d9cf68",
+  "prompt_version": "agent_pass1@v1#12aee029+rv_core@v1#fd2cb9ac",
   "reviewer_same_family": false,
   "rule_pack_version": "rc-0.3",
   "run_id": "RUN-SYN-RV-10B",
