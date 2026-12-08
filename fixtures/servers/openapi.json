@@ -1046,8 +1046,123 @@
     "title": "HTTPValidationError",
     "type": "object"
    },
+   "HandoffCitation": {
+    "additionalProperties": false,
+    "properties": {
+     "document_id": {
+      "title": "Document Id",
+      "type": "string"
+     },
+     "evidence_id": {
+      "title": "Evidence Id",
+      "type": "string"
+     },
+     "page": {
+      "minimum": 1.0,
+      "title": "Page",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "document_id",
+     "page",
+     "evidence_id"
+    ],
+    "title": "HandoffCitation",
+    "type": "object"
+   },
+   "HandoffContext": {
+    "additionalProperties": false,
+    "properties": {
+     "citations": {
+      "items": {
+       "$ref": "#/components/schemas/HandoffCitation"
+      },
+      "title": "Citations",
+      "type": "array"
+     },
+     "evidence_gaps": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Evidence Gaps",
+      "type": "array"
+     },
+     "facts": {
+      "items": {
+       "$ref": "#/components/schemas/HandoffFact"
+      },
+      "title": "Facts",
+      "type": "array"
+     },
+     "finding_ids": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Finding Ids",
+      "type": "array"
+     },
+     "question": {
+      "title": "Question",
+      "type": "string"
+     },
+     "requirements": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Requirements",
+      "type": "array"
+     },
+     "result_ids": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Result Ids",
+      "type": "array"
+     }
+    },
+    "required": [
+     "question"
+    ],
+    "title": "HandoffContext",
+    "type": "object"
+   },
+   "HandoffFact": {
+    "additionalProperties": false,
+    "properties": {
+     "evidence_id": {
+      "title": "Evidence Id",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "value": {
+      "title": "Value",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "value",
+     "evidence_id"
+    ],
+    "title": "HandoffFact",
+    "type": "object"
+   },
    "HandoffRequest": {
     "properties": {
+     "context": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/HandoffContext"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "finding_ids": {
       "items": {
        "type": "string"

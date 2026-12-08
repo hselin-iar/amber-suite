@@ -274,6 +274,16 @@ def route(
         ledger=ledger,
         sources=sources,
     )
+    if handoff.context is not None and "handoff_context" in entry.task_model.model_fields:
+        context = handoff.context.model_copy(
+            update={
+                "finding_ids": list(
+                    dict.fromkeys([*handoff.finding_ids, *handoff.context.finding_ids])
+                ),
+                "result_ids": list(dict.fromkeys([source.result_id, *handoff.context.result_ids])),
+            }
+        )
+        task["handoff_context"] = context.model_dump(mode="json")
     try:
         entry.task_model.model_validate(task)
     except ValidationError as exc:

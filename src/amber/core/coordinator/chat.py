@@ -8,7 +8,7 @@ import json
 import re
 from collections.abc import AsyncIterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 from amber.core.contract.envelope import Access, Envelope, Request
 from amber.core.contract.finding import Finding
@@ -64,7 +64,7 @@ class _SizeProfile:
     max_pages: int
     max_crops: int
     force_reviewer: bool
-    default_size_hint: str
+    default_size_hint: Literal["small", "medium", "large"]
 
 
 _SIZE_PROFILES: dict[str, _SizeProfile] = {
@@ -1035,6 +1035,22 @@ async def stream_chat(
             blobs=blobs,
         )
 
+        deployment = coordinator.wiring.profile(coordinator.active_profile)
+        planned_dispatch = deployment.flags.get("chat_dependency_planning") is True
+        limits = deployment.max_budgets[profile.default_size_hint]
+        dispatches = 0
+        dispatch_slots = asyncio.Semaphore(deployment.max_parallel_units)
+        deadline = asyncio.get_running_loop().time() + limits.wall_ms / 1000
+
+        def reserve_dispatch() -> bool:
+            nonlocal dispatches
+            if not planned_dispatch:
+                return True
+            if dispatches >= limits.tools or asyncio.get_running_loop().time() >= deadline:
+                return False
+            dispatches += 1
+            return True
+
         # What this turn may see: the attached documents (all, when none are attached), minus
         # quotes and bids when the caller has no price access.
         in_view = {
@@ -1082,6 +1098,7 @@ async def stream_chat(
         collected_gaps: list[str] = []
         anomaly_locations: set[str] = set()
         assessment_gaps: dict[str, tuple[str, ...]] = {}
+        consequential_findings: set[str] = set()
         collected_finding_ids: list[str] = []
         reviewer_called = False
         crop_count = 0
@@ -1092,6 +1109,7 @@ async def stream_chat(
         web_pages: list[Document] = []
         # Only the latest run is reusable: any other run in between can change what a repeat reads.
         last_run: tuple[str, dict[str, Any]] | None = None
+        in_flight: dict[str, asyncio.Task[dict[str, Any]]] = {}
 
         def _record_finding_ids(env: Envelope) -> None:
             if env.specialist.id == "reviewer_challenger":
@@ -1126,7 +1144,7 @@ async def stream_chat(
         async def _execute_specialist(
             target: str, spec_docs: Sequence[str], call_args: Mapping[str, Any], key_seed: str
         ) -> dict[str, Any]:
-            nonlocal crop_count, last_run, facts, facts_read
+            nonlocal facts, facts_read
             if follow_up:
                 async with facts_lock:
                     if not facts_read:
@@ -1219,6 +1237,31 @@ async def stream_chat(
                     "not run again. This is that run's result."
                 )
                 return {**earlier, "note": note}
+            if not planned_dispatch:
+                return await _run_specialist_request(req, target, tool_name, spec_id, request_key)
+            if (pending := in_flight.get(request_key)) is not None:
+                return await asyncio.shield(pending)
+            if not reserve_dispatch():
+                return {"status": "not_run", "note": "The turn's dispatch budget is exhausted."}
+
+            async def dispatch() -> dict[str, Any]:
+                async with dispatch_slots:
+                    return await _run_specialist_request(
+                        req, target, tool_name, spec_id, request_key
+                    )
+
+            pending = asyncio.create_task(dispatch())
+            in_flight[request_key] = pending
+            try:
+                async with asyncio.timeout_at(deadline):
+                    return await pending
+            finally:
+                in_flight.pop(request_key, None)
+
+        async def _run_specialist_request(
+            req: Request, target: str, tool_name: str, spec_id: str | None, request_key: str
+        ) -> dict[str, Any]:
+            nonlocal crop_count, last_run
             rid, task_handle = await coordinator.start_run(
                 req, access=access, tool=tool_name, specialist=spec_id
             )
@@ -1241,6 +1284,9 @@ async def stream_chat(
             env: Envelope = await task_handle
             result_ids.append(env.result_id)
             _record_finding_ids(env)
+            consequential_findings.update(
+                finding.finding_id for finding in env.findings if finding.severity == "blocking"
+            )
             coverage: list[str] = []
             for finding in env.findings:
                 checked = finding.payload.get("requirements_checked")
@@ -1350,6 +1396,11 @@ async def stream_chat(
             """Invoke adversarial reviewer with full worker context and page images. The bool says
             whether there were findings to challenge (an earlier call is not the review)."""
             had_findings = bool(collected_findings)
+            if not reserve_dispatch():
+                return {
+                    "status": "not_run",
+                    "note": "The turn's dispatch budget is exhausted.",
+                }, False
             parts: list[str] = []
             if explicit_prior:
                 parts.append(explicit_prior)
@@ -1534,6 +1585,29 @@ async def stream_chat(
             )
             return model.model_validate(res.parsed)
 
+        retrieved_alternates: dict[str, str] = {}
+        alternate_fetches = 0
+
+        async def _retrieve_alternates(urls: Sequence[str]) -> dict[str, str]:
+            nonlocal alternate_fetches
+            for page in web_pages:
+                retrieved_alternates.setdefault(page.document_id, page.pages[0])
+            remaining = max(0, profile.max_docs - alternate_fetches)
+            missing = [url for url in urls if url not in retrieved_alternates][:remaining]
+            if missing:
+                alternate_fetches += len(missing)
+                retrieved_alternates.update(dict.fromkeys(missing, ""))
+                try:
+                    out = await llm.read_urls(
+                        RoleAlias.MID, missing, "Read the public product documents.", ctx=ctx
+                    )
+                except Exception:
+                    return retrieved_alternates
+                for source in out.sources:
+                    if source.url in missing and source.text:
+                        retrieved_alternates[source.url] = source.text
+            return retrieved_alternates
+
         async def _search_vendors() -> Leads:
             queries = vendor_queries(facts, facts.task_args(attached))
             if not queries:
@@ -1546,6 +1620,11 @@ async def stream_chat(
             }
             await queue.put(_sse("chat.tool", running))
             requirements = hard_requirements(facts)
+            retrieve = (
+                _retrieve_alternates
+                if deployment.flags.get("chat_verify_web_documents") is True
+                else None
+            )
             known = [f.value for s in facts.specs for f in s.manufacturers]
             known += [o.company.value for o in facts.offers if o.company]
             try:
@@ -1555,6 +1634,7 @@ async def stream_chat(
                     _chat_json,
                     known,
                     requirements,
+                    retrieve=retrieve,
                 )
             except Exception as exc:
                 found = Leads(queries, error=f"{type(exc).__name__}")
@@ -1565,6 +1645,7 @@ async def stream_chat(
                     lambda q, n: llm.search_leads(q, ctx=ctx, max_results=n),
                     _chat_json,
                     requirements,
+                    retrieve=retrieve,
                 )
                 found = replace(found, lead_query=asked_time, lead_times=times)
             except Exception:  # no claim either way is made about a search that did not run
@@ -1990,6 +2071,11 @@ async def stream_chat(
                     and not follow_up
                     and not reviewer_called
                     and (collected_findings or document_ids)
+                    and (
+                        not planned_dispatch
+                        or any(assessment_gaps.values())
+                        or bool(consequential_findings)
+                    )
                 ):
                     await queue.put(
                         _sse(

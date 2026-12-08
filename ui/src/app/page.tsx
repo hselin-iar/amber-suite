@@ -544,7 +544,7 @@ function ThreadView({ thread, artifacts, documents, onContinue, sending, onOpenE
           <TurnAsks
             runIds={thread.runIds}
             resultIds={thread.resultIds}
-            onContinued={(result, earlierFindingIds) => {
+            onContinued={(result, earlierFindingIds, earlierOpenItemIds) => {
               addRun(thread.id, result.run.run_id);
               remember(result.run.run_id);
               update(thread.id, (cur) => {
@@ -562,7 +562,7 @@ function ThreadView({ thread, artifacts, documents, onContinue, sending, onOpenE
                 });
                 const gaps = result.open_items
                   .filter((item) => item.reason_code !== "POLICY_DECISION_NEEDED"
-                    && item.finding_ids.some((id) => findings.some((finding) => finding.finding_id === id)))
+                    && !earlierOpenItemIds.has(item.open_item_id))
                   .map((item) => `- Evidence gap. ${item.needed}`);
                 const text = [...lines, ...gaps, ...result.errors.map((error) => error.message)].join("\n")
                   || result.summary;

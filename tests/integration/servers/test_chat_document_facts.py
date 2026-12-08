@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from collections.abc import Sequence
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -955,3 +956,82 @@ async def test_a_word_a_heading_only_capitalises_may_still_be_searched() -> None
         [Document("S", "spec", "s", (spec,)), Document("D", "vendor_sheet", "d", (sheet,))], chat
     )
     assert facts.specs[0].search_terms == "diesel generator set"
+
+
+@pytest.mark.asyncio
+async def test_document_search_requires_one_named_configuration() -> None:
+    from amber.core.coordinator.leads import find_leads
+    from amber.core.llm.gemini_search import WebSearchOutcome, WebSource
+
+    good = "https://maker.example.com/syn-a"
+    mixed = "https://maker.example.com/models"
+    one = "Maker SYN-A is rated 480 V at 60 Hz."
+    separate = "Maker SYN-B is rated 480 V. Maker SYN-C is rated 60 Hz."
+    calls: list[tuple[str, ...]] = []
+
+    async def search(query: str, _max_results: int) -> WebSearchOutcome:
+        return WebSearchOutcome(
+            query,
+            "",
+            (query,),
+            (WebSource("Maker", good, "480 V 60 Hz"), WebSource("Maker", mixed, "480 V 60 Hz")),
+            "synthetic",
+            "fixture",
+        )
+
+    async def retrieve(urls: Sequence[str]) -> dict[str, str]:
+        calls.append(tuple(urls))
+        return {good: one, mixed: separate}
+
+    async def extract(_messages: list[dict[str, Any]], model: type[Any]) -> Any:
+        if model.__name__ == "_Companies":
+            return model.model_validate({"companies": [{"result": 1, "name": "Maker"}]})
+        values = [
+            {
+                "parameter": "voltage",
+                "value": "480 V",
+                "quote": "480 V",
+                "matches_requirement": "yes",
+            },
+            {
+                "parameter": "frequency",
+                "value": "60 Hz",
+                "quote": "60 Hz",
+                "matches_requirement": "yes",
+            },
+        ]
+        return model.model_validate(
+            {
+                "candidates": [
+                    {
+                        "result": 1,
+                        "configuration": "SYN-A",
+                        "configuration_excerpt": one,
+                        "values": values,
+                    },
+                    {
+                        "result": 2,
+                        "configuration": "SYN-B",
+                        "configuration_excerpt": "Maker SYN-B is rated 480 V.",
+                        "values": values,
+                    },
+                ]
+            }
+        )
+
+    requirements = {
+        "voltage": Fact("480 V", "D1", 1, "480 V"),
+        "frequency": Fact("60 Hz", "D1", 1, "60 Hz"),
+    }
+    result = await find_leads(
+        ("generator manufacturer", "generator supplier"),
+        search,
+        extract,
+        (),
+        requirements,
+        retrieve=retrieve,
+    )
+    assert calls == [(good, mixed)]
+    assert result.document_checked
+    assert [lead.url for lead in result.vendors] == [good]
+    assert result.unverified == (("Maker", mixed),)

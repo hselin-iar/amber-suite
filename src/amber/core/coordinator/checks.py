@@ -378,8 +378,9 @@ def _web(leads: Leads | None) -> list[str]:
     lines: list[str] = []
     if leads.vendors:
         lines.append(
-            "- Found by web search and not checked. Confirm that each offers the specified build "
-            "before use:"
+            "- Public documents support the listed requirements for a named configuration:"
+            if leads.document_checked
+            else "- Found by web search and not checked. Confirm the specified build before use:"
         )
         lines += [f"  - {_clean(v.name)}: {_link(v.title, v.url)}" for v in leads.vendors]
     elif leads.pages:
@@ -389,6 +390,9 @@ def _web(leads: Leads | None) -> list[str]:
         lines.append(f"- The web search did not work: {leads.error}.")
     else:
         lines.append("- The search found no result that supported every stated requirement.")
+    if leads.unverified:
+        lines.append("- Unverified leads with insufficient document evidence:")
+        lines.extend(f"  - {_link(title, url)}" for title, url in leads.unverified)
     lines.append(f"- Searched for: {searched}. Nothing else from your documents was sent.")
     return lines
 

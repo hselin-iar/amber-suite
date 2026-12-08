@@ -14,7 +14,12 @@ from amber.core.contract import (
     FindingId,
     pair_is_ordered,
 )
-from amber.core.contract.envelope import HandoffRequest
+from amber.core.contract.envelope import (
+    HandoffCitation,
+    HandoffContext,
+    HandoffFact,
+    HandoffRequest,
+)
 from amber.core.contract.evidence import Evidence, Locator
 from amber.core.contract.finding import Finding
 from amber.core.contract.registries import DataClass
@@ -768,6 +773,33 @@ def plan(
                     )
                 else:
                     ho2_ok = True
+                    if ev is not None and ev.document_id is not None and ev.locator is not None:
+                        ho2 = ho2.model_copy(
+                            update={
+                                "context": HandoffContext(
+                                    question="When will this quote deliver?",
+                                    requirements=["Check duration, clock and validity."],
+                                    citations=[
+                                        HandoffCitation(
+                                            document_id=ev.document_id,
+                                            page=ev.locator.page,
+                                            evidence_id=ev.evidence_id,
+                                        )
+                                    ],
+                                    finding_ids=[claim_fid],
+                                    evidence_gaps=["The delivery clock is unspecified."]
+                                    if dc.clock_start == "UNKNOWN"
+                                    else [],
+                                    facts=[
+                                        HandoffFact(
+                                            name="stated delivery range in weeks",
+                                            value=f"{dc.weeks_low} to {dc.weeks_high}",
+                                            evidence_id=ev.evidence_id,
+                                        )
+                                    ],
+                                )
+                            }
+                        )
                     result.handoffs.append(ho2)
 
             # Collect eligible bidder scenario for combined BL-HO-3 (§P.3.8), gated by BL-22.

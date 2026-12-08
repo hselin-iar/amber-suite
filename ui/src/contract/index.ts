@@ -3277,10 +3277,42 @@ export interface CheckProfileTask {
  */
 export interface CheckQuoteTask {
   accept_default_milestones?: boolean;
+  handoff_context?: HandoffContext | null;
   item: LeadTimeItem;
   milestones?: Milestones | null;
   quote_ref: RefById;
   ship_to_region?: Region | null;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "HandoffContext".
+ */
+export interface HandoffContext {
+  citations?: HandoffCitation[];
+  evidence_gaps?: string[];
+  facts?: HandoffFact[];
+  finding_ids?: string[];
+  question: string;
+  requirements?: string[];
+  result_ids?: string[];
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "HandoffCitation".
+ */
+export interface HandoffCitation {
+  document_id: string;
+  evidence_id: string;
+  page: number;
+}
+/**
+ * This interface was referenced by `AmberContract`'s JSON-Schema
+ * via the `definition` "HandoffFact".
+ */
+export interface HandoffFact {
+  evidence_id: string;
+  name: string;
+  value: string;
 }
 /**
  * This interface was referenced by `AmberContract`'s JSON-Schema
@@ -5544,6 +5576,7 @@ export interface Value {
  * via the `definition` "HandoffRequest".
  */
 export interface HandoffRequest {
+  context?: HandoffContext | null;
   finding_ids: string[];
   mode?: "same_run" | "follow_up";
   reason_code: string;

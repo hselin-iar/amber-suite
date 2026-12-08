@@ -479,10 +479,15 @@ class Coordinator:
         )
         self._bg_tasks.add(task)
         task.add_done_callback(self._bg_tasks.discard)
-        for _ in range(200):
-            if expected_run_id in self._runs or task.done():
-                break
-            await asyncio.sleep(0.01)
+        try:
+            for _ in range(200):
+                if expected_run_id in self._runs or task.done():
+                    break
+                await asyncio.sleep(0.01)
+        except asyncio.CancelledError:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+            raise
         return expected_run_id, task
 
     def state(self, run_id: str, at_seq: int | None = None) -> dict[str, Any]:

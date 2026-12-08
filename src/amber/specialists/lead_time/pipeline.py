@@ -255,6 +255,18 @@ def _quote_document(ctx: RunContext, task: CheckQuoteTask) -> str | None:
     except (KeyError, ScopeViolation):
         return None
     if evidence.verified and evidence.locator is not None:
+        context = task.handoff_context
+        if (
+            context is not None
+            and context.citations
+            and not any(
+                ref.evidence_id == evidence.evidence_id
+                and ref.document_id == evidence.document_id
+                and ref.page == evidence.locator.page
+                for ref in context.citations
+            )
+        ):
+            return None
         return evidence.document_id
     return None
 
