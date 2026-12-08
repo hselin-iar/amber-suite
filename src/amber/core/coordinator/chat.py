@@ -26,6 +26,7 @@ from amber.core.coordinator.leads import (
     Leads,
     find_lead_times,
     find_leads,
+    hard_requirements,
     lead_time_query,
     vendor_queries,
 )
@@ -131,6 +132,28 @@ def _readable_statements(findings: Sequence[Finding]) -> dict[str, str]:
         )
         for f in findings
     }
+
+
+def _anomaly_location(finding: Finding, titles: Mapping[str, str]) -> str | None:
+    document_id = finding.payload.get("document_id")
+    page = finding.payload.get("page")
+    if not isinstance(document_id, str) or not isinstance(page, int) or page < 1:
+        return None
+    if finding.type == "suspicious_hidden_text":
+        kind = {
+            "tiny_font": "tiny type",
+            "near_white": "near-white type",
+            "off_page": "off-page text",
+            "zero_opacity": "transparent text",
+        }.get(str(finding.payload.get("kind")))
+        label = f"Hidden text ({kind})" if kind else "Hidden text"
+    elif finding.type == "injection_text_quoted":
+        label = "Instruction-like text"
+    else:
+        return None
+    filename = " ".join(titles.get(document_id, document_id).split())
+    filename = re.sub(r"([\\`*_[\]<>])", r"\\\1", filename)
+    return f"{label} in {filename}, page {page}."
 
 
 def _sse(event: str, payload: Mapping[str, Any]) -> str:
@@ -1057,6 +1080,7 @@ async def stream_chat(
         result_ids: list[str] = []
         collected_findings: list[str] = []
         collected_gaps: list[str] = []
+        anomaly_locations: set[str] = set()
         collected_finding_ids: list[str] = []
         reviewer_called = False
         crop_count = 0
@@ -1090,6 +1114,14 @@ async def stream_chat(
                 lines.append(f"- Error {err.get('code')}: {err.get('message')}")
             collected_findings.append("\n".join(lines)[:12000])
 
+        def _specialist_docs(target: str, docs: Sequence[str]) -> list[str]:
+            excluded: set[str] = (
+                facts.visual_only
+                if target in ("spec_submittal_compliance", "bid_leveling")
+                else set()
+            )
+            return [did for did in docs if did not in excluded and did in docs_by_id]
+
         async def _execute_specialist(
             target: str, spec_docs: Sequence[str], call_args: Mapping[str, Any], key_seed: str
         ) -> dict[str, Any]:
@@ -1112,11 +1144,12 @@ async def stream_chat(
                     "read from the documents, so it was not run again. This is that run's result."
                 )
                 return {**earlier, "note": note}
-            spec_docs = [d for d in spec_docs if d in docs_by_id]
+            spec_docs = _specialist_docs(target, spec_docs)
             proj_id = _project_of(spec_docs, docs_by_id)
 
-            preset = coordinator.preset_for_docs(list(dict.fromkeys([*attached, *spec_docs])), path)
-            if preset is not None and not set(preset.get("document_ids") or ()) & set(withheld):
+            eligible = _specialist_docs(target, [*attached, *spec_docs])
+            preset = coordinator.preset_for_docs(list(dict.fromkeys(eligible)), path)
+            if preset is not None and set(preset.get("document_ids") or ()) <= set(eligible):
                 body = json.loads(json.dumps(preset))
                 req_id = "REQ-" + digest26([chat_id, key_seed, target, sorted(spec_docs)])
                 body["request_id"] = req_id
@@ -1215,6 +1248,11 @@ async def stream_chat(
             )
             ev_by_id = {e.evidence_id: e for e in env.evidence}
             said = _readable_statements(env.findings)
+            titles = _titles()
+            for finding in env.findings:
+                if location := _anomaly_location(finding, titles):
+                    said[finding.finding_id] = location
+                    anomaly_locations.add(location)
             cropped_artifacts: list[dict[str, Any]] = []
             for f in env.findings:
                 if crop_count >= profile.max_crops or len(cropped_artifacts) >= profile.max_crops:
@@ -1488,6 +1526,7 @@ async def stream_chat(
                 "args": {"queries": list(queries)},
             }
             await queue.put(_sse("chat.tool", running))
+            requirements = hard_requirements(facts)
             known = [f.value for s in facts.specs for f in s.manufacturers]
             known += [o.company.value for o in facts.offers if o.company]
             try:
@@ -1496,13 +1535,17 @@ async def stream_chat(
                     lambda q, n: llm.search_leads(q, ctx=ctx, max_results=n),
                     _chat_json,
                     known,
+                    requirements,
                 )
             except Exception as exc:
                 found = Leads(queries, error=f"{type(exc).__name__}")
             asked_time = lead_time_query(queries)
             try:
                 times = await find_lead_times(
-                    asked_time, lambda q, n: llm.search_leads(q, ctx=ctx, max_results=n)
+                    asked_time,
+                    lambda q, n: llm.search_leads(q, ctx=ctx, max_results=n),
+                    _chat_json,
+                    requirements,
                 )
                 found = replace(found, lead_query=asked_time, lead_times=times)
             except Exception:  # no claim either way is made about a search that did not run
@@ -1510,7 +1553,7 @@ async def stream_chat(
             detail = "\n".join(
                 [f"- {v.name}: {v.url}" for v in found.vendors]
                 or [f"- {title}: {url}" for title, url in found.pages]
-                or [str(found.error)]
+                or [found.error or "No search result supported every stated requirement."]
             )
             allowed_urls.update(url.rstrip("/") for _title, url in found.pages)
             collected_findings.append(f"[web vendor leads, unchecked]\n{detail[:6000]}")
@@ -1520,7 +1563,7 @@ async def stream_chat(
                     {
                         "tool": "search_web",
                         "call_id": "preflight-search",
-                        "status": "done" if found.pages else "error",
+                        "status": "error" if found.error else "done",
                         "summary": f"{len(found.vendors)} companies, {len(found.pages)} pages",
                         "detail": detail,
                     },
@@ -1646,7 +1689,10 @@ async def stream_chat(
                     if target == "spec_submittal_compliance"
                     else list(attached)
                 )
-                preset = coordinator.preset_for_docs(attached, _ROUTE_MAP[target][2])
+                docs = _specialist_docs(target, docs)
+                preset = coordinator.preset_for_docs(
+                    _specialist_docs(target, attached), _ROUTE_MAP[target][2]
+                )
                 if preset is None:
                     try:
                         _default_task_for(
@@ -1733,7 +1779,13 @@ async def stream_chat(
                 evidence = [*texts.values(), *(f.text for f in flags), prompt, *time_left]
                 evidence += [str(t.get("content") or "") for t in history]
                 answer = drop_unsupported_durations(answer, evidence)
-            full = "\n\n".join(part for part in (answer.strip(), appendix.strip()) if part)
+            anomalies = ""
+            if anomaly_locations:
+                bullets = "\n".join(f"- {location}" for location in sorted(anomaly_locations))
+                anomalies = f"### Document anomalies\n\n{bullets}"
+            full = "\n\n".join(
+                part for part in (answer.strip(), anomalies, appendix.strip()) if part
+            )
             if full:
                 await queue.put(_sse("chat.delta", {"delta": full}))
 
@@ -1780,6 +1832,13 @@ async def stream_chat(
             words := _documents_text({d: texts.get(d, "") for d in attached}, _titles())
         ):
             user_header += "\n\n" + words
+        if facts.visual_only:
+            visual_names = ", ".join(_titles().get(did, did) for did in sorted(facts.visual_only))
+            user_header += (
+                "\n\nThe following documents were read visually and have no searchable text: "
+                f"{visual_names}. Distinguish an unavailable text-based check from an "
+                "unreadable document."
+            )
         if preflight_notes:
             user_header += (
                 "\n\nAlready run for you (use these results; do not call them again):\n"

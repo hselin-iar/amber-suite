@@ -28,7 +28,7 @@ describe("findings, once each and grouped", () => {
   it("shows one plain sentence per category and expands to the findings with their sources", () => {
     const open = show([hidden, hidden, cannot]);
     const group = screen.getByRole("button", { name: /Hidden text/ });
-    expect(group).toHaveTextContent(/a reader would not see.*tiny type.*1 page of 1 document/i);
+    expect(group).toHaveTextContent(/a reader would not see.*tiny type.*DOC-SYN, page 3/i);
     expect(screen.queryByTestId("finding-F-H1")).toBeNull();
     fireEvent.click(group);
     const row = screen.getByTestId("finding-F-H1");

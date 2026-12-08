@@ -1223,6 +1223,51 @@ async def test_a_photo_whose_words_are_not_read_is_still_shown(
 
 
 @pytest.mark.asyncio
+async def test_a_visually_read_nameplate_does_not_raise_a_text_copy_request(tmp_path: Path) -> None:
+    script = _Script()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        response = script(request)
+        if (
+            "image_url" in script.requests[-1]
+            and response.headers.get("content-type") == "application/json"
+        ):
+            data = response.json()
+            if "choices" in data and "message" in data["choices"][0]:
+                data["choices"][0]["message"]["content"] = json.dumps(
+                    {
+                        "rating": {"value": "500 kW", "page": 1, "quote": "Standby rating: 500 kW"},
+                    }
+                )
+                return httpx.Response(200, json=data)
+        return response
+
+    client, wiring, coord = await _make_app(tmp_path, handler)
+    try:
+        spec = await _upload(client, "spec.pdf", [*_SPEC, "Rated voltage shall be 480 V."])
+        sheet = await _upload(client, "datasheet.pdf", [*_SHEET, "Rated voltage: 480 V"])
+        up = await client.post(
+            "/v1/documents",
+            files={"file": ("plate.png", _png_bytes(), "image/png")},
+            data={"doc_type": "nameplate"},
+            headers=_auth(),
+        )
+        plate = str(up.json()["document_id"])
+        frames = await _chat(client, prompt="Check compliance", document_ids=[spec, sheet, plate])
+        answer = "".join(p["delta"] for event, p in frames if event == "chat.delta")
+        assert "plate.png: read from the image" in answer
+        (result_id,) = [
+            p["result_id"] for event, p in frames if event == "chat.run" and "result_id" in p
+        ]
+        result = coord.result(result_id)
+        assert result is not None
+        assert plate not in {dep.ref_id for dep in result.depends_on}
+        assert not any("plate.png" in item.needed for item in result.open_items)
+    finally:
+        await _close(client, wiring)
+
+
+@pytest.mark.asyncio
 async def test_call_ids_and_incomplete_when_steps_run_out(tmp_path: Path) -> None:
     script = _Script([("list_documents", {})], repeat=True)
     client, wiring, _ = await _make_app(tmp_path, script)
@@ -1333,6 +1378,34 @@ async def test_search_hits_do_not_share_the_model_summary() -> None:
 
     provider = _GeminiSearchProvider(_Llm(), FakeCtx())
     assert [h.snippet for h in await provider.search("q", max_results=5)] == [None, None]
+
+
+@pytest.mark.asyncio
+async def test_chat_names_the_document_and_page_of_hidden_text(tmp_path: Path) -> None:
+    client, wiring, _ = await _make_app(tmp_path, _Script())
+    try:
+        spec = await _upload(client, "spec.pdf", [*_SPEC, "Rated voltage shall be 480 V."])
+        buf = io.BytesIO()
+        pdf = canvas.Canvas(buf)
+        pdf.drawString(54, 700, "Manufacturer data sheet. Model: SYN-1. Rated voltage: 480 V.")
+        pdf.setFont("Helvetica", 1)
+        pdf.drawString(54, 650, "Synthetic small-print marker")
+        pdf.showPage()
+        pdf.save()
+        response = await client.post(
+            "/v1/documents",
+            files={"file": ("synthetic-datasheet.pdf", buf.getvalue(), "application/pdf")},
+            data={"doc_type": "vendor_sheet"},
+            headers=_auth(),
+        )
+        assert response.status_code in (200, 201), response.text
+        sheet = response.json()["document_id"]
+        frames = await _chat(client, prompt="Check compliance", document_ids=[spec, sheet])
+        answer = "".join(p["delta"] for event, p in frames if event == "chat.delta")
+        assert "Hidden text (tiny type) in synthetic-datasheet.pdf, page 1" in answer
+        assert "Synthetic small-print marker" not in answer
+    finally:
+        await _close(client, wiring)
 
 
 @pytest.mark.asyncio
