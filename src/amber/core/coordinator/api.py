@@ -76,6 +76,7 @@ from amber.core.specialist import (
     RunContext,
     ToolEntry,
 )
+from amber.core.specialist_answers import answer_error
 from amber.core.wiring import RunEvents, UploadRejected
 
 __all__ = [
@@ -421,6 +422,64 @@ class Coordinator:
                 "command": "answer_open_item",
                 "state": "rejected",
                 "reason": f"run {run_id!r} has no open item {open_item_id!r}",
+                "detail": {},
+            }
+        item = next(
+            (
+                item
+                for env in self._results.values()
+                if env.run.run_id == run_id
+                for item in env.open_items
+                if item.open_item_id == open_item_id
+            ),
+            None,
+        )
+        schema: Any = (
+            item.answer_schema
+            if item is not None
+            else next(
+                (
+                    event.payload.get("answer_schema")
+                    for event in reversed(events)
+                    if event.kind == "open_item.created"
+                    and event.payload.get("open_item_id") == open_item_id
+                ),
+                None,
+            )
+        )
+        reason = (
+            answer_error(cast(dict[str, Any], schema), dict(answer))
+            if isinstance(schema, dict)
+            else None
+        )
+        document_ids = {
+            value
+            for key, value in answer.items()
+            if (key == "document_id" or key.endswith("_document_id")) and isinstance(value, str)
+        }
+        if document_ids:
+            scopes: frozenset[str] = (
+                self.wiring.scopes(live.request, live.access) if live is not None else frozenset()
+            )
+            allowed = {
+                doc["document_id"]
+                for doc in self.list_documents()
+                if doc.get("scope_id") in scopes
+                and (
+                    (live is not None and live.access.price_view)
+                    or doc.get("doc_type") not in {"bid", "quote", "priced_bid"}
+                )
+            }
+            if not document_ids <= allowed:
+                reason = "Choose a document available within this run's scope."
+        if self.state(run_id)["open_items"].get(open_item_id, {}).get("state") == "answered":
+            reason = "This item already has a recorded answer."
+        if reason:
+            return {
+                "command_id": command_id,
+                "command": "answer_open_item",
+                "state": "rejected",
+                "reason": reason,
                 "detail": {},
             }
         decision_id = "DEC-" + digest26([command_id, run_id, open_item_id])
@@ -1005,6 +1064,14 @@ class Coordinator:
         for live in self._runs.values():
             gate = live.gates.get(hid)
             if gate is not None and not live.finished:
+                if (
+                    gate.verdict is None
+                    and gate.release_at is not None
+                    and asyncio.get_running_loop().time() >= gate.release_at
+                ):
+                    gate.verdict = "released"
+                    live.memory.verdicts[hid] = "released"
+                    live.wake.set()
                 if gate.verdict is not None:
                     raise ControlRejected(f"handoff {hid} is already {gate.verdict}")
                 gate.verdict = verdict

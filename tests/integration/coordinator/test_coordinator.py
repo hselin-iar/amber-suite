@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 from collections import Counter
+from typing import Literal
 
 import pytest
 
@@ -235,6 +236,73 @@ def test_continue_released_chat_handoffs_reuses_the_original_request() -> None:
     assert len(bl.contexts) == 1
     asyncio.run(coord.continue_handoff(gates[-1], actor="amber", access=OPERATOR))
     assert len(lt.contexts) == 3
+
+
+@pytest.mark.parametrize(
+    ("command", "expired"),
+    [
+        (None, False),
+        ("approve_handoff", False),
+        ("deny_handoff", False),
+        ("approve_handoff", True),
+        ("deny_handoff", True),
+    ],
+)
+def test_timed_chat_handoff_decision_is_applied_once(
+    monkeypatch: pytest.MonkeyPatch,
+    command: Literal["approve_handoff", "deny_handoff"] | None,
+    expired: bool,
+) -> None:
+    from amber.core.coordinator import scheduler
+
+    monkeypatch.setattr(scheduler, "HANDOFF_REVIEW_SECONDS", 0 if command is None else 5)
+
+    async def exercise() -> None:
+        lt = toy("lead_time_prediction")
+        bl = toy("bid_leveling", handoffs=[handoff("lead_time_prediction", reason="BL-HO-2")])
+        wiring = ToyWiring()
+        coord, log = coordinator(bl, lt, wiring=wiring)
+        budget = BudgetHandle(Budget(20, 10_000, None, 30_000), clock=wiring.clock)
+        rid, task = await coord.start_run(
+            request(size_hint="large"),
+            access=OPERATOR,
+            tool=tool_of("bid_leveling"),
+            specialist="bid_leveling",
+            turn_budget=budget,
+        )
+        events = []
+        for _ in range(100):
+            events = [e for e in log.list(rid) if e.kind == "handoff.requested"]
+            if events:
+                break
+            await asyncio.sleep(0)
+        assert len(events) == 1
+        hid = events[0].payload["handoff_id"]
+        assert isinstance(hid, str)
+        if command is not None:
+            if expired:
+                live = coord.live(rid)
+                assert live is not None
+                live.gates[hid].release_at = asyncio.get_running_loop().time() - 1
+            verdict = await coord.control(
+                ControlCommand(command=command, command_id="C-DECIDE", args={"handoff_id": hid}),
+                actor="amber",
+                roles=OP,
+            )
+            assert verdict.state == ("rejected" if expired else "applied")
+        await asyncio.wait_for(task, timeout=2)
+        duplicate = await coord.control(
+            ControlCommand(
+                command="approve_handoff", command_id="C-REPEAT", args={"handoff_id": hid}
+            ),
+            actor="amber",
+            roles=OP,
+        )
+        assert duplicate.state == "rejected"
+        assert len(lt.contexts) == (0 if command == "deny_handoff" and not expired else 1)
+        assert len(bl.contexts) == 1
+
+    asyncio.run(exercise())
 
 
 def test_deny_handoff_stops_it() -> None:

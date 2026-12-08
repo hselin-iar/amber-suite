@@ -1040,22 +1040,16 @@ async def stream_chat(
         deployment = coordinator.wiring.profile(coordinator.active_profile)
         planned_dispatch = deployment.flags.get("chat_dependency_planning") is True
         limits = budget_for(profile.default_size_hint, deployment.max_budgets)
-        turn_budget = (
-            BudgetHandle(limits, clock=coordinator.wiring.clock) if planned_dispatch else None
-        )
+        turn_budget = BudgetHandle(limits, clock=coordinator.wiring.clock)
         dispatch_slots = asyncio.Semaphore(deployment.max_parallel_units)
         deadline = asyncio.get_running_loop().time() + limits.wall_ms / 1000
 
         def reserve_dispatch() -> bool:
-            return turn_budget is None or (
-                not turn_budget.exhausted and asyncio.get_running_loop().time() < deadline
-            )
+            return not turn_budget.exhausted and asyncio.get_running_loop().time() < deadline
 
         async def _turn_chat(
             role: RoleAlias, messages: Sequence[Mapping[str, Any]], **kwargs: Any
         ) -> ChatResult:
-            if turn_budget is None:
-                return await llm.chat(role, messages, **kwargs)
             if not reserve_dispatch():
                 raise BudgetExhausted("The chat turn budget is exhausted.")
             async with asyncio.timeout_at(deadline):
@@ -1068,8 +1062,6 @@ async def stream_chat(
         async def _turn_web(
             call: Callable[[], Awaitable[WebSearchOutcome]],
         ) -> WebSearchOutcome:
-            if turn_budget is None:
-                return await call()
             if not reserve_dispatch():
                 raise BudgetExhausted("The chat turn budget is exhausted.")
             turn_budget.charge(tools=1)
@@ -1264,12 +1256,15 @@ async def stream_chat(
                     "not run again. This is that run's result."
                 )
                 return {**earlier, "note": note}
-            if not planned_dispatch:
-                return await _run_specialist_request(req, target, tool_name, spec_id, request_key)
-            if (pending := in_flight.get(request_key)) is not None:
-                return await asyncio.shield(pending)
             if not reserve_dispatch():
                 return {"status": "not_run", "note": "The turn's dispatch budget is exhausted."}
+            if not planned_dispatch:
+                async with dispatch_slots, asyncio.timeout_at(deadline):
+                    return await _run_specialist_request(
+                        req, target, tool_name, spec_id, request_key
+                    )
+            if (pending := in_flight.get(request_key)) is not None:
+                return await asyncio.shield(pending)
 
             async def dispatch() -> dict[str, Any]:
                 async with dispatch_slots:
@@ -2081,8 +2076,6 @@ async def stream_chat(
                     on_delta=on_delta,
                 )
             except (BudgetExhausted, TimeoutError):
-                if turn_budget is None:
-                    raise
                 await _finish("The review reached its turn budget. The completed checks are below.")
                 await queue.put(_sse("chat.done", {"status": "incomplete", "run_ids": run_ids}))
                 return

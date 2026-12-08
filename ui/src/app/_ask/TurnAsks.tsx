@@ -61,8 +61,19 @@ function Asks({ runIds, resultIds, verdicts, onVerdict, onContinued }: Props) {
         return [{ handoffId: hid, question: o.question, verdict: verdicts[hid] ?? null }];
       }),
   );
+  const timed: GateView[] = [];
+  const resolvedEdges = new Set(events.flatMap((event) =>
+    event.kind === "handoff.scheduled" || event.kind === "handoff.denied" ? [event.edge_id] : []));
+  for (const event of events) {
+    if (event.kind !== "handoff.requested" || resolvedEdges.has(event.edge_id)) continue;
+    const payload = event.payload as Record<string, unknown>;
+    const hid = payload.handoff_id;
+    if (typeof hid !== "string" || payload.review_seconds !== 5 || gateRun.has(hid) || verdicts[hid]) continue;
+    gateRun.set(hid, event.run_id);
+    timed.push({ handoffId: hid, question: `${event.specialist ?? "A specialist"} asks ${String(payload.target_specialist)}`, verdict: null, timed: true });
+  }
   const waiting = items.filter((i) => i.state === "open").length + gates.filter((g) => g.verdict === null).length;
-  if (items.length + gates.length === 0) return null;
+  if (items.length + gates.length + timed.length === 0) return null;
 
   const decide = async (hid: string, command: "approve_handoff" | "deny_handoff") => {
     const runId = gateRun.get(hid)!;
@@ -100,7 +111,9 @@ function Asks({ runIds, resultIds, verdicts, onVerdict, onContinued }: Props) {
   );
 
   return (
-    <details className="group/asks w-full rounded-lg border bg-card/50">
+    <>
+    {timed.length > 0 && <div aria-label="Pending handoffs"><Gates gates={timed} onVerdict={decide} /></div>}
+    {(items.length > 0 || gates.length > 0) && <details className="group/asks w-full rounded-lg border bg-card/50">
       <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm">
         <Hand className="size-4 text-muted-foreground" aria-hidden="true" />
         <span className="font-medium">Needs you</span>
@@ -119,6 +132,7 @@ function Asks({ runIds, resultIds, verdicts, onVerdict, onContinued }: Props) {
           </details>
         )}
       </section>
-    </details>
+    </details>}
+    </>
   );
 }

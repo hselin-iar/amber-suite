@@ -710,6 +710,8 @@ Large payloads (page text, prompts, completions) are stored by reference in `Tra
 | `inject_revision` | Registers a new document version (demo of bet C). Runs the "what changed" diff | scope check |
 | `switch_profile` | Changes the deployment profile for **new** runs only. Never re-routes an in-flight run | confirm; `private` → `cloud` requires a typed confirmation |
 
+Chat runs with a shared effort budget open a five-second coordinator review window for eligible handoffs. Explicit approval or denial commits the decision during the window. At expiry the coordinator releases a pending handoff. Existing routing, depth, egress and access restrictions still apply. The plan's handoff and follow-up edges identify the activity branches.
+
 New error/reason codes: `OPERATOR_CANCELLED` and `OPERATOR_DENIED` (CR-overall-01, accepted by the integration owner).
 
 ### Views (each a route in `ui/`; each specialist's DOC3 specifies its own domain panel)

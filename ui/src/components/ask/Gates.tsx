@@ -23,6 +23,7 @@ import { StatusChip } from "../StatusChip";
 
 export interface GateView {
   handoffId: string;
+  timed?: boolean;
   /** the open item's question as the coordinator wrote it */
   question: string;
   verdict: "released" | "denied" | null;
@@ -84,7 +85,7 @@ export function Gates({ gates, onVerdict, onContinue, continuing, requestId }: G
             <span className="sr-only">As the coordinator recorded it: </span>{g.question}
           </ConfirmationTitle>
           <ConfirmationRequest>
-            <p className="text-xs text-muted-foreground">Release lets the second specialist run with what the first one found. Deny keeps the run to what it has.</p>
+            <p className="text-xs text-muted-foreground">{g.timed ? "This handoff proceeds automatically after five seconds unless you deny it." : "Release lets the second specialist run with what the first one found. Deny keeps the run to what it has."}</p>
           </ConfirmationRequest>
           <ConfirmationAccepted>
             <p className="text-xs text-muted-foreground" role="status">{note[g.handoffId] ?? "Release recorded by the coordinator."}</p>
@@ -100,7 +101,7 @@ export function Gates({ gates, onVerdict, onContinue, continuing, requestId }: G
             </ConfirmationAction>
             <ConfirmationAction disabled={busy !== null}
               aria-busy={busy === `${g.handoffId}:approve_handoff`} onClick={() => void send(g, "approve_handoff")}>
-              <ShieldCheck className="size-4" aria-hidden="true" /> Release
+              <ShieldCheck className="size-4" aria-hidden="true" /> {g.timed ? "Approve" : "Release"}
             </ConfirmationAction>
           </ConfirmationActions>
           <span className="sr-only">gate {g.handoffId}</span>

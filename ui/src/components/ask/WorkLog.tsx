@@ -138,7 +138,7 @@ export function nodeBlocks(events: readonly RunEvent[], state: RunState): NodeBl
 
 const DONE = new Set(["complete", "partial", "abstained", "needs_human", "blocked", "error"]);
 
-function NodeTask({ runId, b, startOpen, plain }: { runId: string; b: NodeBlockData; startOpen?: boolean; plain?: boolean }) {
+function NodeTask({ runId, b, startOpen, plain, children }: { runId: string; b: NodeBlockData; startOpen?: boolean; plain?: boolean; children?: React.ReactNode }) {
   // open while it runs; the handler's own toggle wins afterwards
   const [toggled, setToggled] = useState<boolean | null>(null);
   const open = toggled ?? (startOpen || b.status === "running");
@@ -222,6 +222,7 @@ function NodeTask({ runId, b, startOpen, plain }: { runId: string; b: NodeBlockD
           )}
         </TaskContent>
       </Task>
+      {children}
     </li>
   );
 }
@@ -233,9 +234,24 @@ export function WorkLog({ runId, events, state, live, bare, startOpen }: {
   const blocks = nodeBlocks(events, state);
   if (blocks.length === 0) return <p className="text-sm text-muted-foreground">No plan recorded yet.</p>;
   const done = blocks.filter((b) => DONE.has(b.status)).length;
+  const ids = new Set(blocks.map((block) => block.nodeId));
+  const parents = new Map<string, string>();
+  for (const edge of state.edges) {
+    if ((edge.kind === "handoff" || edge.kind === "follow_up") && ids.has(edge.from) && !parents.has(edge.to)) {
+      parents.set(edge.to, edge.from);
+    }
+  }
+  const branch = (b: NodeBlockData): React.ReactNode => {
+    const children = blocks.filter((child) => parents.get(child.nodeId) === b.nodeId);
+    return (
+      <NodeTask key={b.nodeId} runId={runId} b={b} startOpen={startOpen && blocks.length === 1} plain={bare}>
+        {children.length > 0 && <ol className="ml-4 border-l pl-2" aria-label="Delegated specialist work">{children.map(branch)}</ol>}
+      </NodeTask>
+    );
+  };
   const list = (
     <ol className="worklog flex flex-col gap-1" aria-label="Specialist work">
-      {blocks.map((b) => <NodeTask key={b.nodeId} runId={runId} b={b} startOpen={startOpen && blocks.length === 1} plain={bare} />)}
+      {blocks.filter((b) => !parents.has(b.nodeId)).map(branch)}
     </ol>
   );
   if (bare) return list;

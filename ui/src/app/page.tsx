@@ -17,6 +17,7 @@ import { Suggestion, Suggestions } from "@/components/ai-elements/suggestion";
 import { AgentActivity } from "@/components/ask/AgentActivity";
 import { Composer, routeTitle } from "@/components/ask/Composer";
 import { EvidencePane, type EvidenceTarget } from "@/components/ask/EvidencePane";
+import { buildReport } from "@/lib/report-download";
 import { MarkdownMessage } from "@/components/ask/MarkdownMessage";
 import { ErrorNotice, Loading } from "@/components/Notices";
 import { StatusChip } from "@/components/StatusChip";
@@ -449,6 +450,27 @@ function ThreadView({ thread, artifacts, documents, onContinue, sending, onOpenE
   const addRun = useThreads((s) => s.addRun);
   const update = useThreads((s) => s.update);
   const remember = useEventStore((s) => s.remember);
+  const [reportBody, setReportBody] = useState<HTMLDivElement | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState(false);
+  const download = async () => {
+    if (!reportBody || exporting) return;
+    setExporting(true);
+    setExportError(false);
+    try {
+      const report = await buildReport(reportBody, thread.prompt, thread.createdAt, thread.artifacts ?? [], documents ?? []);
+      const url = URL.createObjectURL(report);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "amber-assessment.html";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch {
+      setExportError(true);
+    } finally {
+      setExporting(false);
+    }
+  };
   const inFlight = thread.state === "sending";
   const index = useRunIndexWatch(inFlight && !thread.chatMode);
   const candidates = inFlight && !thread.chatMode
@@ -503,13 +525,17 @@ function ThreadView({ thread, artifacts, documents, onContinue, sending, onOpenE
         )}
         {thread.chatMode && thread.replyText && (
           <MessageContent className="w-full max-w-full">
-            <MarkdownMessage
+            <div ref={setReportBody}><MarkdownMessage
               text={thread.replyText}
               streaming={inFlight}
               artifacts={artifacts}
               documents={documents}
               onOpenEvidence={(t) => onInspectDoc(t.document_id, t.page)}
-            />
+            /></div>
+            {thread.state === "answered" && <button type="button" className="btn" disabled={exporting} onClick={() => void download()}>
+              {exporting ? "Preparing report?" : "Download report"}
+            </button>}
+            {exportError && <p role="alert">The report could not be downloaded.</p>}
           </MessageContent>
         )}
         {thread.chatMode && thread.artifacts && thread.artifacts.length > 0 && (

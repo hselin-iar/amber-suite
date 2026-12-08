@@ -140,6 +140,7 @@ class Gate:
     source_node: str
     handoff: HandoffRequest
     verdict: Literal["released", "denied"] | None = None
+    release_at: float | None = None
 
 
 @dataclass
@@ -192,6 +193,9 @@ class LiveRun:
     @property
     def paused(self) -> bool:
         return not self.resumed.is_set()
+
+
+HANDOFF_REVIEW_SECONDS = 5
 
 
 def gate_needed(live: LiveRun, decision: SameRun | FollowUp) -> bool:
@@ -263,7 +267,12 @@ class Scheduler:
                             live.notes.errors.append(refused)
                             continue
                         running[node.node_id] = asyncio.create_task(self._run_node(live, node))
-                if not running and not live.paused:
+                deadlines = [
+                    gate.release_at
+                    for gate in live.gates.values()
+                    if gate.verdict is None and gate.release_at is not None
+                ]
+                if not running and not live.paused and not deadlines:
                     if await self._schedule_review(live):
                         continue
                     break
@@ -271,7 +280,14 @@ class Scheduler:
                 waiters: set[asyncio.Future[Any]] = set(running.values())
                 wake = asyncio.ensure_future(live.wake.wait())
                 waiters.add(wake)
-                done, _ = await asyncio.wait(waiters, return_when=asyncio.FIRST_COMPLETED)
+                delay = (
+                    max(0.0, min(deadlines) - asyncio.get_running_loop().time())
+                    if deadlines and not live.paused
+                    else None
+                )
+                done, _ = await asyncio.wait(
+                    waiters, timeout=delay, return_when=asyncio.FIRST_COMPLETED
+                )
                 if wake not in done:
                     wake.cancel()
                 for node_id, task in list(running.items()):
@@ -798,7 +814,19 @@ class Scheduler:
             "mode": handoff.mode,
         }
         edge_id = "E-" + digest26([source.node_id, decision.handoff_id])
-        emitter.emit("handoff.requested", payload, edge_id=edge_id)
+        timely = (
+            live.turn_budget is not None
+            and isinstance(decision, (SameRun, FollowUp))
+            and (not isinstance(decision, SameRun) or self._fits_size(live, decision))
+            and decision.handoff_id not in live.memory.verdicts
+        )
+        emitter.emit(
+            "handoff.requested",
+            {**payload, "handoff_id": decision.handoff_id, "review_seconds": HANDOFF_REVIEW_SECONDS}
+            if timely
+            else payload,
+            edge_id=edge_id,
+        )
         if isinstance(decision, Dropped):
             entry.state = "dropped"
             live.notes.checks.append(
@@ -823,7 +851,9 @@ class Scheduler:
             return
         gate = Gate(decision.handoff_id, decision, source.node_id, handoff)
         verdict = live.memory.verdicts.get(decision.handoff_id)
-        if verdict is None and not gate_needed(live, decision):
+        if timely:
+            gate.release_at = asyncio.get_running_loop().time() + HANDOFF_REVIEW_SECONDS
+        if verdict is None and not timely and not gate_needed(live, decision):
             verdict = "released"
         gate.verdict = verdict
         live.gates[decision.handoff_id] = gate
@@ -841,7 +871,11 @@ class Scheduler:
     # --- gates ---------------------------------------------------------------------------------
 
     def _release_gates(self, live: LiveRun) -> None:
+        now = asyncio.get_running_loop().time()
         for gate in list(live.gates.values()):
+            if gate.verdict is None and gate.release_at is not None and now >= gate.release_at:
+                gate.verdict = "released"
+                live.memory.verdicts[gate.handoff_id] = "released"
             if gate.verdict is None:
                 continue
             del live.gates[gate.handoff_id]
