@@ -720,12 +720,31 @@ async def test_the_model_sees_the_table_and_published_lead_times_are_searched(
             row = {
                 "title": "SYN lead time notice",
                 "url": "https://syn-maker.example.com/lead",
-                "snippet": "Company news. Current lead time is 14-16 weeks for new units.",
+                "snippet": (
+                    "New units use FR-3 natural ester, copper windings, and meet DOE 10 CFR 431. "
+                    "Current lead time is 14-16 weeks for those units."
+                ),
             }
             return httpx.Response(200, json={"results": [row]})
         body = json.loads(request.content.decode("utf-8"))
         if body.get("stream"):
             planner.append(json.dumps(body.get("messages")))
+        elif "Check hard requirements" in json.dumps(body.get("messages")):
+            values = [
+                {
+                    "parameter": parameter,
+                    "value": value,
+                    "quote": quote,
+                    "matches_requirement": "yes",
+                }
+                for parameter, value, quote in (
+                    ("insulating fluid", "FR-3 natural ester", "use FR-3 natural ester"),
+                    ("winding material", "copper", "copper windings"),
+                    ("standard DOE 10 CFR 431", "DOE 10 CFR 431", "meet DOE 10 CFR 431"),
+                )
+            ]
+            screened = {"candidates": [{"result": 1, "values": values}]}
+            return _completion(str(body["model"]), json.dumps(screened))
         return _handler(request)
 
     client, wiring, _coord = await _make_app(tmp_path, with_search)
