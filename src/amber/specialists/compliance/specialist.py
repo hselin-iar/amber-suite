@@ -412,6 +412,14 @@ class ComplianceRulePack:
             errors=[],
             findings_present=bool(outcome.findings),
         )
+        if (
+            ctx.tool == "compliance.check_submittal"
+            and decided == "complete"
+            and reads_whole_documents(ctx, run_state)
+            and run_state.verdicts
+            and all(verdict.verdict == "cannot_assess" for verdict in run_state.verdicts.values())
+        ):
+            decided = "partial"
         if decided in ("partial", "needs_human", "blocked", "abstained"):
             outcome.status = decided
         return outcome
@@ -868,8 +876,6 @@ class ComplianceSpecialist(BaseSpecialist):
                 if ver is None:
                     continue
                 run_state.verdicts[ver.pair_key] = ver
-                if ver.verdict in ("cannot_assess", "missing_evidence", "conflicting_evidence"):
-                    run_state.unchecked_requirement_ids.add(req.requirement_id)
                 vtype = VERDICT_TO_TYPE[ver.verdict]
                 gov_claim = (
                     run_state.claims.get(ver.governing_claim_id) if ver.governing_claim_id else None
@@ -1028,10 +1034,15 @@ class ComplianceSpecialist(BaseSpecialist):
             open_review = sum(1 for f in outcome.findings if f.severity == "review")
             sub_ev_ids = sorted({eid for f in outcome.findings for eid in f.evidence_ids})
             sub_id = str(run_state.task.get("submittal_id") or "")
+            unassessed = run_state.unchecked_requirement_ids | {
+                verdict.requirement_id
+                for verdict in run_state.verdicts.values()
+                if verdict.verdict in ("cannot_assess", "missing_evidence", "conflicting_evidence")
+            }
             assessed = {
                 verdict.requirement_id for verdict in run_state.verdicts.values()
-            } - run_state.unchecked_requirement_ids
-            unchecked = len(run_state.unchecked_requirement_ids)
+            } - unassessed
+            unchecked = len(unassessed)
             summary_payload = (
                 PAYLOAD_BY_TYPE["submittal_summary"]
                 .model_validate(
