@@ -6,6 +6,7 @@ from __future__ import annotations
 import asyncio
 import io
 import json
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, cast
 
@@ -1608,7 +1609,11 @@ async def test_the_answering_model_reads_the_text_of_every_attached_document(
 @pytest.mark.asyncio
 @pytest.mark.parametrize(("enabled", "expected_runs"), [(False, 2), (True, 1)])
 async def test_dependency_planning_coalesces_concurrent_equivalent_calls(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, enabled: bool, expected_runs: int
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    enabled: bool,
+    expected_runs: int,
+    record_property: Callable[[str, object], None],
 ) -> None:
     original_profile = _ChatTestWiring.profile
 
@@ -1635,5 +1640,8 @@ async def test_dependency_planning_coalesces_concurrent_equivalent_calls(
         )
         started = {p["run_id"] for event, p in frames if event == "chat.run"}
         assert len(started) == expected_runs, frames
+        record_property("specialist_runs", len(started))
+        record_property("duplicate_runs", len(started) - 1)
+        record_property("model_transport_requests", len(script.requests))
     finally:
         await _close(client, wiring)

@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
@@ -133,7 +134,9 @@ async def test_bl_ho_2_resolves_only_linked_delivery_evidence(
 
 
 @pytest.mark.asyncio
-async def test_release_three_bid_delivery_handoffs_runs_real_quote_checks_once() -> None:
+async def test_release_three_bid_delivery_handoffs_runs_real_quote_checks_once(
+    record_property: Callable[[str, object], None],
+) -> None:
     cases = [
         ("D-Q1", 12, "from order", "PO_PLACED", "2030-12-31"),
         ("D-Q2", 18, "after approved drawings", "SUBMITTAL_APPROVED", "2020-01-01"),
@@ -143,6 +146,7 @@ async def test_release_three_bid_delivery_handoffs_runs_real_quote_checks_once()
         doc: (
             SCOPE_A,
             f"Delivery in {weeks} weeks {phrase} to site.\nQuantity: 1\nTerms: DAP"
+            "\nDelivery in 30 weeks from order to site for a different option."
             + (f"\nValid until: {validity}" if validity else ""),
         )
         for doc, weeks, phrase, _, validity in cases
@@ -188,6 +192,14 @@ async def test_release_three_bid_delivery_handoffs_runs_real_quote_checks_once()
                 )
             }
         )
+    record_property(
+        "handoff_bytes_without_context",
+        sum(len(handoff.model_dump_json(exclude={"context"}).encode()) for handoff in handoffs),
+    )
+    record_property(
+        "handoff_bytes_with_context",
+        sum(len(handoff.model_dump_json().encode()) for handoff in handoffs),
+    )
     reader.get.side_effect = findings.__getitem__
     reader.evidence.side_effect = by_id.__getitem__
     checked: list[str] = []
