@@ -22,7 +22,7 @@ vi.mock("@/lib/api", async (original) => ({
     if (f.name === "bad.pdf") throw new Error("Internal Server Error");
     return { document_id: "DOC-GOOD", title: f.name, pages: 1, source: "upload", original: true };
   }),
-  useServedRoutes: () => ({ data: { routes: [{ kind: "suite", path: "/suite/assess_package", specialist: null, name: "suite.assess_package", summary: null }] } }),
+  useServedRoutes: () => ({ data: { routes: [{ kind: "suite", path: "/suite/assess_package", specialist: null, name: "suite.assess_package", summary: null }, { kind: "specialist", path: "/lead_time/assess", specialist: "lead_time", name: "lead_time.assess", summary: null }] } }),
   useDocuments: () => ({ data: { documents: [] } }),
   useProfile: () => ({ data: { id: "cloud" } }),
   useRunIndex: () => ({}),
@@ -44,7 +44,7 @@ vi.mock("./_ask/TurnAsks", async () => {
         <>
         <button
           type="button"
-          onClick={() => continueWith({ run_id: runIds[0]!, reason_code: "EVIDENCE_INSUFFICIENT", question }, { note: "use 42 weeks" })}
+          onClick={() => continueWith({ run_id: runIds[0]!, reason_code: "EVIDENCE_INSUFFICIENT", from_role: "lead_time", question }, { note: "use 42 weeks" })}
         >
           answer the question
         </button>
@@ -169,6 +169,7 @@ describe("Ask page", () => {
       prompt: 'My answer to "No document gives a lead time. Can you get one?": use 42 weeks',
       document_ids: ["DOC-GOOD"],
       reviewed_document_ids: ["DOC-GOOD"],
+      specialist: "lead_time",
       history: [{ role: "user", content: "check this" }, { role: "assistant", content: "answer 1" }],
     });
     // what was being typed stays in the box

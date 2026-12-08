@@ -7,6 +7,7 @@ import { chatOf, useThreads } from "./threads";
 interface Asked {
   run_id: string;
   reason_code: string;
+  from_role?: string | null;
   question?: string | null;
   needed?: string | null;
 }
@@ -29,6 +30,7 @@ export function continueWith(item: Asked, answer: Record<string, unknown>): bool
   if (!turn) return false;
   queueAnswer({
     chatId: chatOf(turn),
+    specialist: item.from_role ?? null,
     text: answerMessage(item.question ?? item.needed ?? item.reason_code, answer),
     // a file given as an answer joins the conversation's documents
     documentIds: Object.values(answer).flat().filter((v): v is string => typeof v === "string" && v.startsWith("DOC-")),

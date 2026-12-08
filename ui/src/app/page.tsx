@@ -159,7 +159,7 @@ function Ask() {
     document.getElementById("ask-input")?.focus();
   };
 
-  const send = async (opts?: { recall?: Thread; answer?: { text: string; documentIds: string[] } }) => {
+  const send = async (opts?: { recall?: Thread; answer?: { text: string; documentIds: string[]; specialist?: string | null } }) => {
     const recall = opts?.recall;
     // an answer goes on by itself: what is in the composer is neither sent nor cleared
     const answer = opts?.answer;
@@ -238,7 +238,7 @@ function Ask() {
           ]);
         let done: string | null = null;
         await streamChat(
-          { prompt: t.prompt, document_ids: t.contextDocumentIds ?? t.documentIds, history, reviewed_document_ids: reviewed, mode: "agentic", size: t.size, specialist: answer ? null : agent },
+          { prompt: t.prompt, document_ids: t.contextDocumentIds ?? t.documentIds, history, reviewed_document_ids: reviewed, mode: "agentic", size: t.size, specialist: answer ? answer.specialist ?? null : agent },
           {
             onStatus: (ev) =>
               update(t.id, (cur) => {
@@ -320,7 +320,10 @@ function Ask() {
     if (!chatId || running || sending || !profile.data || !answers.some((a) => a.chatId === chatId)) return;
     const mine = takeAnswers(chatId);
     const given = { text: mine.map((a) => a.text).join("\n"), documentIds: mine.flatMap((a) => a.documentIds) };
-    queueMicrotask(() => void send({ answer: given }));
+    const specialist = mine[0]?.specialist;
+    const target = specialist && mine.every((a) => a.specialist === specialist)
+      && routes?.some((candidate) => candidate.specialist === specialist) ? specialist : null;
+    queueMicrotask(() => void send({ answer: { ...given, specialist: target } }));
     // `send` is rebuilt every render; only a new answer or the end of a reply starts one
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [answers, chatId, running, sending, profile.data]);

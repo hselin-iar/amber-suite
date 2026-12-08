@@ -18,6 +18,7 @@ export interface InboxItem {
   run_id: string;
   reason_code: string;
   owner_role: string;
+  from_role?: string | null;
   blocking: boolean;
   deadline: string | null;
   question?: string | null;

@@ -113,6 +113,7 @@ export function settleReloaded(t: Thread): Thread {
 /** An answer to a specialist's question, waiting to be sent as its conversation's next message. */
 export interface PendingAnswer {
   chatId: string;
+  specialist?: string | null;
   text: string;
   documentIds: string[];
 }
