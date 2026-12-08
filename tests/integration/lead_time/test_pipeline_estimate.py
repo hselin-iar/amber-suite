@@ -300,6 +300,7 @@ async def test_estimate_pools_verified_reference_ranges(
 async def test_quote_only_estimate_requires_configured_spread(
     signed_spread: bool, mode: Literal["pipeline", "agentic"]
 ) -> None:
+    documents = [DOC_A] if signed_spread else [DOC_A, DOC_B, "D-C"]
     task = {
         "items": [
             {
@@ -308,15 +309,12 @@ async def test_quote_only_estimate_requires_configured_spread(
                 "equipment_subclass": "generator_diesel",
                 "rating": {"value": 2000, "unit": "kW"},
                 "quantity": 1,
-                "quote_refs": [{"document_id": DOC_A}],
+                "quote_refs": [{"document_id": doc_id} for doc_id in documents],
             }
         ],
         "ship_to_region": {"country": "US", "postal_code": "20101"},
         "accept_default_milestones": True,
     }
-    documents = [DOC_A, DOC_B, "D-C"]
-    if not signed_spread:
-        task["items"][0]["quote_refs"] = [{"document_id": doc_id} for doc_id in documents]
     harness = make_context(task)
     validity = harness.clock.now().date().isoformat()
     harness = make_context(
@@ -342,9 +340,7 @@ async def test_quote_only_estimate_requires_configured_spread(
         specialist_id="lead_time_prediction",
         tool="lead_time.estimate_lead_time",
         rulepack=rulepack,
-        request=harness.ctx.request.model_copy(
-            update={"document_ids": [DOC_A] if signed_spread else documents}
-        ),
+        request=harness.ctx.request.model_copy(update={"document_ids": documents}),
     )
     result = await LeadTimeSpecialist().run(ctx.tool, ctx.request, ctx)
     assert not result.errors
