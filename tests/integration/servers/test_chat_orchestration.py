@@ -1308,6 +1308,31 @@ async def test_identical_specialist_request_in_one_turn_reuses_the_result(tmp_pa
         await _close(client, wiring)
 
 
+@pytest.mark.asyncio
+async def test_a_chosen_agent_is_the_only_specialist_that_runs(tmp_path: Path) -> None:
+    script = _Script([("run_specialist", {"target": "spec_submittal_compliance"})])
+    client, wiring, _ = await _make_app(tmp_path, script)
+    try:
+        spec = await _upload(client, "spec.pdf", [*_SPEC, "Rated voltage shall be 480 V."])
+        sheet = await _upload(client, "datasheet.pdf", [*_SHEET, "Rated voltage: 480 V"])
+        # compliance would run on these documents, but another agent was chosen
+        frames = await _chat(client, document_ids=[sheet, spec], specialist="bid_leveling")
+        assert [p for ev, p in frames if ev == "chat.run"] == []
+        (refused,) = _tools(frames, "run_specialist")
+        assert "the user chose bid_leveling" in refused["detail"]
+        frames = await _chat(
+            client, document_ids=[sheet, spec], specialist="spec_submittal_compliance"
+        )
+        ran = {p["specialist"] for ev, p in frames if ev == "chat.run" and "specialist" in p}
+        assert ran == {"spec_submittal_compliance"}
+        bad = await client.post(
+            "/v1/chat", json={"prompt": "Check", "specialist": "nope"}, headers=_auth()
+        )
+        assert bad.status_code == 400
+    finally:
+        await _close(client, wiring)
+
+
 @pytest.mark.parametrize("provider", ["", "openai"])
 def test_openai_override_needs_the_explicit_provider_and_same_model_is_same_family(
     monkeypatch: pytest.MonkeyPatch, provider: str

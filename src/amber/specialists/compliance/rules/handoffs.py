@@ -195,7 +195,7 @@ def plan(
             handoffs.append(
                 build_sc_ho2(
                     item_id=run_state.item_id,
-                    equipment_class=run_state.equipment_class or "generator_diesel",
+                    equipment_class=run_state.equipment_class or "other",
                     requirement_set_id=run_state.requirement_set_id,
                     unmet_requirement_ids=unmet_req_ids,
                     origin_finding_ids=origin_fids,

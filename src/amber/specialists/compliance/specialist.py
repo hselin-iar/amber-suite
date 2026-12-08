@@ -531,7 +531,7 @@ class ComplianceSpecialist(BaseSpecialist):
         rp_hash = _file_sha256(RULEPACK_PATH)
         raw_eq = getattr(task, "equipment_class", None)
         eq_class: EquipmentClass = cast(
-            EquipmentClass, str(raw_eq) if raw_eq is not None else "generator_diesel"
+            EquipmentClass, str(raw_eq) if raw_eq is not None else "other"
         )
         raw_item = getattr(task, "item_id", None)
         item_id: str | None = str(raw_item) if raw_item is not None else None
@@ -1134,7 +1134,7 @@ class ComplianceSpecialist(BaseSpecialist):
             precedence_hash=run_state.precedence_hash or "unset",
             dictionary_version=run_state.dictionary_version or "dict-v1",
             rule_pack_version=run_state.rule_pack_version or "rp-v1",
-            equipment_class=run_state.equipment_class or "generator_diesel",
+            equipment_class=run_state.equipment_class or "other",
             item_id=run_state.item_id,
             freshness="fresh",
             created_at=ctx.clock.now(),

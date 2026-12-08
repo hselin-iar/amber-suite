@@ -7,16 +7,27 @@ import base64
 import json
 import re
 from collections.abc import AsyncIterator, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, cast
 
 from amber.core.contract.envelope import Access, Envelope, Request
 from amber.core.contract.finding import Finding
 from amber.core.contract.ids import canonical_json, digest26
 from amber.core.contract.registries import DataClass, RoleAlias
-from amber.core.coordinator.checks import drop_unsupported_durations, find_flags, report
+from amber.core.coordinator.checks import (
+    comparison_table,
+    drop_unsupported_durations,
+    find_flags,
+    report,
+)
 from amber.core.coordinator.facts import Document, DocumentFacts, Fact, read_facts
-from amber.core.coordinator.leads import Leads, find_leads, vendor_queries
+from amber.core.coordinator.leads import (
+    Leads,
+    find_lead_times,
+    find_leads,
+    lead_time_query,
+    vendor_queries,
+)
 from amber.core.events.emit import Emitter
 from amber.core.llm.errors import ModelUnavailable
 from amber.core.llm.gateway import LLMGateway, StreamChunk
@@ -334,7 +345,8 @@ _TOOLS: list[dict[str, Any]] = [
                     "rating_value": {"type": "number", "exclusiveMinimum": 0},
                     "rating_unit": {
                         "type": "string",
-                        "enum": ["kVA", "MVA", "kW", "MW", "ton_refrigeration", "A"],
+                        "maxLength": 20,
+                        "description": "The unit as the documents write it.",
                     },
                     "quantity": {"type": "integer", "minimum": 1},
                     "region": {
@@ -475,6 +487,9 @@ _ROUTE_MAP: dict[str, tuple[str | None, str, str]] = {
     ),
 }
 
+# what a user may name as the one specialist of a turn
+CHAT_SPECIALISTS = frozenset(spec for spec, _tool, _path in _ROUTE_MAP.values() if spec)
+
 _VALID_EQ_CLASSES = frozenset(
     {
         "generator_diesel",
@@ -535,13 +550,29 @@ _CLASS_KEYWORDS: dict[str, str] = {
 
 
 def _equipment_class(
-    raw: Any, specs: Sequence[str], others: Sequence[str], texts: Mapping[str, str]
+    raw: Any, specs: Sequence[str], others: Sequence[str], texts: Mapping[str, str], named: str = ""
 ) -> str | None:
-    """The caller's class, else the one class the documents' text names (spec first)."""
+    """The caller's class. Else, when the specification says what is bought, the modelled class
+    that name belongs to, or `other`: equipment merely mentioned in the text does not count.
+    Else the one class the documents' text names (spec first)."""
     val = str(raw or "").strip().lower().replace("-", "_").replace(" ", "_")
     val = _EQ_ALIASES.get(val, val)
     if val in _VALID_EQ_CLASSES:
         return val
+    if named:
+        found = [c for c, pat in _CLASS_KEYWORDS.items() if re.search(pat, named, re.I)]
+        if len(found) == 1:
+            return found[0]
+        # The title block may give the subtype a short name leaves out ("switchgear").
+        head = "\n".join(texts.get(d, "") for d in specs)[:300]
+        wanted = {w.removesuffix("s") for w in re.findall(r"[a-z]+", named.casefold())}
+        found = [
+            c
+            for c, pat in _CLASS_KEYWORDS.items()
+            if (m := re.search(pat, head, re.I))
+            and wanted & {w.removesuffix("s") for w in re.findall(r"[a-z]+", m[0].casefold())}
+        ]
+        return found[0] if len(found) == 1 else "other"
     for group in (specs, others):
         text = "\n".join(texts.get(d, "") for d in group)
         # The title block decides when the body also names neighbouring equipment.
@@ -676,7 +707,10 @@ def _default_task_for(
             raise MissingInputs(missing)
         return task, project_id
 
-    eq_class = _equipment_class(args.get("equipment_class"), specs, [*submittals, *quotes], texts)
+    named = str(args.get("equipment_name") or "").strip()
+    eq_class = _equipment_class(
+        args.get("equipment_class"), specs, [*submittals, *quotes], texts, named
+    )
     sections = _sections(args.get("spec_section"), specs, texts)
     section = sections[0] if len(sections) == 1 else None
     quantity = int(args["quantity"]) if args.get("quantity") else None
@@ -816,7 +850,7 @@ def _default_task_for(
         if not (eq_class or section):
             missing.append("equipment class or specification section")
         need(region, "search region")
-        what = eq_class or f"section {section}"
+        what = (named if eq_class == "other" else eq_class) or f"section {section}"
         wanted: dict[str, Any] = {
             "kind": "PRODUCT_CLASS",
             "scope_summary": str(args.get("note") or f"{what} supply")[:300],
@@ -886,8 +920,11 @@ async def stream_chat(
     actor: str = "amber",
     mode: str = "agentic",
     size: str = "medium",
+    specialist: str | None = None,
 ) -> AsyncIterator[str]:
-    """Run one conversational Amber turn, yielding SSE strings."""
+    """Run one conversational Amber turn, yielding SSE strings.
+
+    `specialist`, when the user chose one, is the only specialist the turn runs."""
     _ = mode
     size_key = size.strip().lower() if size else "medium"
     profile = _SIZE_PROFILES.get(size_key, _SIZE_PROFILES["medium"])
@@ -900,7 +937,8 @@ async def stream_chat(
             await queue.put(_sse("chat.done", {"status": "error"}))
             return
 
-        chat_id = "CHAT-" + digest26([actor, prompt, list(document_ids), len(history), size_key])
+        seed = [actor, prompt, list(document_ids), len(history), size_key]
+        chat_id = "CHAT-" + digest26([*seed, specialist] if specialist else seed)
         emitter = Emitter.for_run(
             coordinator.log,
             run_id=chat_id,
@@ -1011,6 +1049,9 @@ async def stream_chat(
             mapped = _ROUTE_MAP.get(target)
             if mapped is None:
                 return {"error": f"Unknown target {target!r}"}
+            if specialist and target != specialist:
+                note = f"Not run: the user chose {specialist}, so no other specialist runs."
+                return {"status": "not_run", "note": note}
             spec_id, tool_name, path = mapped
             if (earlier := preflight_done.get(target)) is not None:
                 note = (
@@ -1390,6 +1431,14 @@ async def stream_chat(
                 )
             except Exception as exc:
                 found = Leads(queries, error=f"{type(exc).__name__}")
+            asked_time = lead_time_query(queries)
+            try:
+                times = await find_lead_times(
+                    asked_time, lambda q, n: llm.search_leads(q, ctx=ctx, max_results=n)
+                )
+                found = replace(found, lead_query=asked_time, lead_times=times)
+            except Exception:  # no claim either way is made about a search that did not run
+                pass
             detail = "\n".join(
                 [f"- {v.name}: {v.url}" for v in found.vendors]
                 or [f"- {title}: {url}" for title, url in found.pages]
@@ -1514,6 +1563,8 @@ async def stream_chat(
                 "vendor_discovery": bool(specs),
                 "schedule_delivery_risk": bool(schedules),
             }
+            if specialist:
+                candidates = {specialist: True}
             doc_texts = {d: coordinator.document_text(d) for d in attached}
             ready: list[tuple[str, list[str]]] = []
             for target, relevant in candidates.items():
@@ -1559,7 +1610,8 @@ async def stream_chat(
         flags = find_flags(facts, texts, today)
         runtime = llm.runtime(RoleAlias.MID)
         leads: Leads | None = None
-        if attached and not follow_up and llm.can_search_leads:
+        wants_leads = specialist in (None, "vendor_discovery", "lead_time_prediction")
+        if wants_leads and attached and not follow_up and llm.can_search_leads:
             leads = await _search_vendors()
 
         def _cite(fact: Fact) -> str:
@@ -1634,6 +1686,11 @@ async def stream_chat(
             user_header += f"\n\n{label}\n" + json.dumps(attached_meta, indent=2)
         if withheld_note:
             user_header += "\n\n" + withheld_note
+        if specialist:
+            user_header += (
+                f"\n\nThe user chose the {specialist} specialist. Run no other specialist and "
+                "answer about its work."
+            )
         checklist = _requirement_checklist(
             {
                 did: coordinator.document_text(did)
@@ -1650,6 +1707,12 @@ async def stream_chat(
             )
         if not_run:
             user_header += "\n\nNot run, no document states a needed value: " + ", ".join(not_run)
+        if table := comparison_table(facts):
+            user_header += (
+                "\n\nCode's comparison table, appended after your answer. Your verdict must agree "
+                "with it: do not call a mismatch what it marks meets, or the reverse. A value "
+                "inside a stated maximum or minimum meets it.\n" + table
+            )
         if facts.specs or facts.offers:
             user_header += (
                 f"\n\nToday is {today}. Values read from the documents: "

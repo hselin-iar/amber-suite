@@ -528,7 +528,7 @@ def code_build_finalize(ctx: RunContext, unit_state: UnitState) -> list[str]:
     """Build-phase finalizer: extract (pipeline) or reconcile (agentic) requirements."""
     run_state: RunState = unit_state.data
     entries = _load_dict()
-    eq_class: EquipmentClass = run_state.equipment_class or "generator_diesel"
+    eq_class: EquipmentClass = run_state.equipment_class or "other"
     if ctx.mode == "pipeline" and not run_state.requirements:
         for doc_id in _doc_ids_for_build(run_state):
             if ctx.docs.document(doc_id).scope_id not in ctx.scope_ids:
@@ -587,7 +587,7 @@ def code_claims_finalize(ctx: RunContext, unit_state: UnitState) -> list[str]:
     """Claims-phase deterministic finalizer: extract (pipeline) or reconcile (agentic) claims."""
     run_state: RunState = unit_state.data
     entries = _load_dict()
-    eq_class: EquipmentClass = run_state.equipment_class or "generator_diesel"
+    eq_class: EquipmentClass = run_state.equipment_class or "other"
     if ctx.mode == "pipeline":
         for doc_id in _doc_ids_for_claims(run_state, ctx, unit_id=unit_state.unit_id):
             for page_no in range(1, ctx.docs.page_count(doc_id) + 1):
@@ -626,9 +626,7 @@ def reads_whole_documents(ctx: RunContext, run_state: RunState) -> bool:
     `extract.py` reads the documents, one question a step, with no open tool loop."""
     return ctx.mode == "agentic" and (
         bool(ctx.profile.flags.get("read_documents"))
-        or not extract.dictionary_covers(
-            run_state.equipment_class or "generator_diesel", _load_dict()
-        )
+        or not extract.dictionary_covers(run_state.equipment_class or "other", _load_dict())
     )
 
 

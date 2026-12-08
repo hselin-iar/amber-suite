@@ -399,7 +399,7 @@ class RecordRequirementTool(Tool[RecordRequirementArgs, RecordRequirementResult]
                 )
             )
 
-        eq_class: EquipmentClass = self._state.equipment_class or "generator_diesel"
+        eq_class: EquipmentClass = self._state.equipment_class or "other"
         matches = [e for e in self._entries if e.parameter == draft.parameter]
         if not matches:
             matches = dictionary.lookup(draft.term, eq_class, self._entries)
