@@ -41,6 +41,18 @@ export function distinctSources(evidence: Evidence[]): Evidence[] {
   return [...by.values()];
 }
 
+function anomalyPlaces(rows: FindingRow[]): string {
+  const locations = rows.flatMap((row) => {
+    const payload = (row.finding.payload ?? {}) as P;
+    const doc = text(payload.document_id);
+    const page = Number(payload.page);
+    if (doc && Number.isInteger(page) && page > 0) return [`${doc}, page ${page}`];
+    return distinctSources(row.evidence).flatMap((source) =>
+      source.document_id && source.locator ? [`${source.document_id}, page ${source.locator.page}`] : []);
+  });
+  return locations.length === 0 ? "" : ` in ${[...new Set(locations)].join("; ")}`;
+}
+
 function places(rows: FindingRow[]): string | null {
   const pages = new Set<string>();
   const docs = new Set<string>();
@@ -106,10 +118,10 @@ function describeGroup(type: string, rows: FindingRow[]): { title: string; infer
   if (type === "suspicious_hidden_text") {
     const KINDS: Record<string, string> = { tiny_font: "tiny type", near_white: "near-white type", off_page: "text placed off the page", zero_opacity: "fully transparent text" };
     const kinds = [...new Set(payloads.flatMap((p) => (text(p.kind) ? [KINDS[String(p.kind)] ?? words(String(p.kind))] : [])))];
-    return { title: "Hidden text", inference: `Text a reader would not see${kinds.length ? ` (${kinds.join(", ")})` : ""} was found${on}; check there before relying on the document.` };
+    return { title: "Hidden text", inference: `Text a reader would not see${kinds.length ? ` (${kinds.join(", ")})` : ""} was found${anomalyPlaces(rows)}. Review the cited pages before relying on the document.` };
   }
   if (type === "injection_text_quoted") {
-    return { title: "Instruction-like text", inference: `${plural(n, "passage")} that read like instructions to software ${n === 1 ? "was" : "were"} quoted${on}; treat ${n === 1 ? "it" : "them"} as document content only.` };
+    return { title: "Instruction-like text", inference: `${plural(n, "passage")} that read like instructions to software ${n === 1 ? "was" : "were"} quoted${anomalyPlaces(rows)}. Treat ${n === 1 ? "it" : "them"} as document content only.` };
   }
   if (type === "verdict_cannot_assess") {
     return { title: "Could not be checked", inference: n === 1 ? cannotAssess(payloads[0]!) : `${plural(n, "requirement")} could not be checked against the submittal${where ? ` (${where})` : ""}; each says why below.` };

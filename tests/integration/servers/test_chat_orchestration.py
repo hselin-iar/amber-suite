@@ -1336,6 +1336,34 @@ async def test_search_hits_do_not_share_the_model_summary() -> None:
 
 
 @pytest.mark.asyncio
+async def test_chat_names_the_document_and_page_of_hidden_text(tmp_path: Path) -> None:
+    client, wiring, _ = await _make_app(tmp_path, _Script())
+    try:
+        spec = await _upload(client, "spec.pdf", [*_SPEC, "Rated voltage shall be 480 V."])
+        buf = io.BytesIO()
+        pdf = canvas.Canvas(buf)
+        pdf.drawString(54, 700, "Manufacturer data sheet. Model: SYN-1. Rated voltage: 480 V.")
+        pdf.setFont("Helvetica", 1)
+        pdf.drawString(54, 650, "Synthetic small-print marker")
+        pdf.showPage()
+        pdf.save()
+        response = await client.post(
+            "/v1/documents",
+            files={"file": ("synthetic-datasheet.pdf", buf.getvalue(), "application/pdf")},
+            data={"doc_type": "vendor_sheet"},
+            headers=_auth(),
+        )
+        assert response.status_code in (200, 201), response.text
+        sheet = response.json()["document_id"]
+        frames = await _chat(client, prompt="Check compliance", document_ids=[spec, sheet])
+        answer = "".join(p["delta"] for event, p in frames if event == "chat.delta")
+        assert "Hidden text (tiny type) in synthetic-datasheet.pdf, page 1" in answer
+        assert "Synthetic small-print marker" not in answer
+    finally:
+        await _close(client, wiring)
+
+
+@pytest.mark.asyncio
 async def test_compliance_runs_twice_on_an_uploaded_spec_and_datasheet(tmp_path: Path) -> None:
     script = _Script()
     client, wiring, _ = await _make_app(tmp_path, script)

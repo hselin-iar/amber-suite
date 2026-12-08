@@ -133,6 +133,28 @@ def _readable_statements(findings: Sequence[Finding]) -> dict[str, str]:
     }
 
 
+def _anomaly_location(finding: Finding, titles: Mapping[str, str]) -> str | None:
+    document_id = finding.payload.get("document_id")
+    page = finding.payload.get("page")
+    if not isinstance(document_id, str) or not isinstance(page, int) or page < 1:
+        return None
+    if finding.type == "suspicious_hidden_text":
+        kind = {
+            "tiny_font": "tiny type",
+            "near_white": "near-white type",
+            "off_page": "off-page text",
+            "zero_opacity": "transparent text",
+        }.get(str(finding.payload.get("kind")))
+        label = f"Hidden text ({kind})" if kind else "Hidden text"
+    elif finding.type == "injection_text_quoted":
+        label = "Instruction-like text"
+    else:
+        return None
+    filename = " ".join(titles.get(document_id, document_id).split())
+    filename = re.sub(r"([\\`*_[\]<>])", r"\\\1", filename)
+    return f"{label} in {filename}, page {page}."
+
+
 def _sse(event: str, payload: Mapping[str, Any]) -> str:
     return f"event: {event}\ndata: {json.dumps(payload, separators=(',', ':'))}\n\n"
 
@@ -1057,6 +1079,7 @@ async def stream_chat(
         result_ids: list[str] = []
         collected_findings: list[str] = []
         collected_gaps: list[str] = []
+        anomaly_locations: set[str] = set()
         collected_finding_ids: list[str] = []
         reviewer_called = False
         crop_count = 0
@@ -1214,6 +1237,11 @@ async def stream_chat(
             )
             ev_by_id = {e.evidence_id: e for e in env.evidence}
             said = _readable_statements(env.findings)
+            titles = _titles()
+            for finding in env.findings:
+                if location := _anomaly_location(finding, titles):
+                    said[finding.finding_id] = location
+                    anomaly_locations.add(location)
             cropped_artifacts: list[dict[str, Any]] = []
             for f in env.findings:
                 if crop_count >= profile.max_crops or len(cropped_artifacts) >= profile.max_crops:
@@ -1732,7 +1760,13 @@ async def stream_chat(
                 evidence = [*texts.values(), *(f.text for f in flags), prompt, *time_left]
                 evidence += [str(t.get("content") or "") for t in history]
                 answer = drop_unsupported_durations(answer, evidence)
-            full = "\n\n".join(part for part in (answer.strip(), appendix.strip()) if part)
+            anomalies = ""
+            if anomaly_locations:
+                bullets = "\n".join(f"- {location}" for location in sorted(anomaly_locations))
+                anomalies = f"### Document anomalies\n\n{bullets}"
+            full = "\n\n".join(
+                part for part in (answer.strip(), anomalies, appendix.strip()) if part
+            )
             if full:
                 await queue.put(_sse("chat.delta", {"delta": full}))
 
