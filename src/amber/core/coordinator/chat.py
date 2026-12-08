@@ -1091,7 +1091,7 @@ async def stream_chat(
             collected_findings.append("\n".join(lines)[:12000])
 
         def _specialist_docs(target: str, docs: Sequence[str]) -> list[str]:
-            excluded = (
+            excluded: set[str] = (
                 facts.visual_only
                 if target in ("spec_submittal_compliance", "bid_leveling")
                 else set()
