@@ -11,11 +11,13 @@ import { asksSomething, NeedsYouInbox } from "@/components/NeedsYouInbox";
 import type { Envelope } from "@/contract";
 import { continueWith } from "@/lib/answers";
 import { continueChatHandoff, postControl, uploadDocument, useResults, useRunResultIds } from "@/lib/api";
+import { prioritizeChatItems } from "@/lib/needs-you";
 import { fold } from "@/lib/reducer";
 import { inboxItemsOf, resultIdsOf } from "@/lib/run-data";
 import { resumeRun, useRunStreams } from "@/lib/sse";
 
 const POLICY = "POLICY_DECISION_NEEDED";
+const VISIBLE_ACTIONS = 5;
 type Verdict = "released" | "denied";
 
 interface Props {
@@ -38,11 +40,14 @@ function Asks({ runIds, resultIds, verdicts, onVerdict, onContinued }: Props) {
     .map((r) => r.data)
     .filter((x): x is Envelope => x !== undefined);
 
-  const items = runIds.flatMap((id) => {
+  const items = prioritizeChatItems(runIds.flatMap((id) => {
     const own = streams[id]?.events ?? [];
     return inboxItemsOf(id, own, fold(own, { runId: id }), envelopes)
       .filter((i) => i.reason_code !== POLICY && asksSomething(i));
-  });
+  }), envelopes);
+  const open = items.filter((item) => item.state === "open");
+  const visible = open.slice(0, VISIBLE_ACTIONS);
+  const other = items.filter((item) => !visible.includes(item));
   const gateRun = new Map<string, string>();
   const gates: GateView[] = envelopes.flatMap((env) =>
     env.open_items
@@ -73,6 +78,21 @@ function Asks({ runIds, resultIds, verdicts, onVerdict, onContinued }: Props) {
     return verdict && already ? { state: "applied", reason: null } : res;
   };
 
+  const inbox = (shown: typeof items) => (
+    <NeedsYouInbox
+      continues
+      items={shown}
+      onUpload={(file) => uploadDocument(file)}
+      itemLink={(item) => <ItemContext runId={item.run_id} findingIds={item.finding_ids} envelopes={envelopes} showRun={false} />}
+      onAnswer={async (item, answer) => {
+        const res = await postControl({ command: "answer_open_item", run_id: item.run_id, args: { open_item_id: item.open_item_id, answer } });
+        resumeRun(item.run_id);
+        if (res.state === "applied") continueWith(item, answer);
+        return res;
+      }}
+    />
+  );
+
   return (
     <details className="group/asks w-full rounded-lg border bg-card/50">
       <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm">
@@ -85,19 +105,12 @@ function Asks({ runIds, resultIds, verdicts, onVerdict, onContinued }: Props) {
       </summary>
       <section className="flex flex-col gap-3 border-t p-3" aria-label="Needs you">
         {gates.length > 0 && <Gates gates={gates} onVerdict={decide} />}
-        {items.length > 0 && (
-          <NeedsYouInbox
-            continues
-            items={items}
-            onUpload={(file) => uploadDocument(file)}
-            itemLink={(item) => <ItemContext runId={item.run_id} findingIds={item.finding_ids} envelopes={envelopes} showRun={false} />}
-            onAnswer={async (item, answer) => {
-              const res = await postControl({ command: "answer_open_item", run_id: item.run_id, args: { open_item_id: item.open_item_id, answer } });
-              resumeRun(item.run_id);
-              if (res.state === "applied") continueWith(item, answer);
-              return res;
-            }}
-          />
+        {visible.length > 0 && inbox(visible)}
+        {other.length > 0 && (
+          <details>
+            <summary className="cursor-pointer text-sm">More items ({other.length})</summary>
+            {inbox(other)}
+          </details>
         )}
       </section>
     </details>

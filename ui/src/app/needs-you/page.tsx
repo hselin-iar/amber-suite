@@ -10,6 +10,7 @@ import { SitRep, type SitCell } from "@/components/Intel";
 import { asksSomething, countdown, NeedsYouInbox } from "@/components/NeedsYouInbox";
 import { Loading } from "@/components/Notices";
 import { postControl, uploadDocument, useResults, useRunResultIds } from "@/lib/api";
+import { prioritizeChatItems } from "@/lib/needs-you";
 import { fold } from "@/lib/reducer";
 import { inboxItemsOf, resultIdsOf } from "@/lib/run-data";
 import { resumeRun, useEventStore, useRunStreams } from "@/lib/sse";
@@ -30,11 +31,16 @@ function NeedsYou() {
   const held = useRunResultIds(recent);
   const results = useResults([...new Set([...resultIdsOf(allEvents), ...held])]);
   const envelopes = results.map((r) => r.data).filter((x): x is Envelope => x !== undefined);
-  const items = recent.flatMap((id) => {
+  const allItems = recent.flatMap((id) => {
     const events = streams[id]?.events ?? [];
     return inboxItemsOf(id, events, fold(events, { runId: id }), envelopes).filter(asksSomething);
   });
-  const openItems = items.filter((i) => i.state === "open");
+  const selected = params.get("item");
+  const queue = prioritizeChatItems(allItems, envelopes);
+  const linked = selected && allItems.find((item) => item.open_item_id === selected);
+  const items = linked && !queue.some((item) => item.open_item_id === selected)
+    ? [...queue, linked] : queue;
+  const openItems = queue.filter((i) => i.state === "open");
   const open = openItems.length;
   const blocking = openItems.filter((i) => i.blocking).length;
   const overdue = openItems.filter((i) => countdown(i.deadline, new Date()).late).length;
@@ -52,8 +58,7 @@ function NeedsYou() {
         <div>
           <h1>Needs you</h1>
           <p className="sub">
-            Where a specialist was not sure enough to answer, it stopped and asked. Grouped by owner role, soonest deadline
-            first. Each answer is recorded by the coordinator as a HumanDecision.
+            Where a specialist was not sure enough to answer, it stopped and asked. Grouped by owner role, with blockers and earlier deadlines first. Each answer is recorded by the coordinator as a HumanDecision.
           </p>
         </div>
       </header>
