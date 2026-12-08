@@ -110,14 +110,15 @@ async def test_upload_image_render_crop_and_open_item_control(tmp_path: Path) ->
             "deployment_profile_id": "cloud",
             "mode": "OFFLINE_SNAPSHOT",
             "task": {
-                "items": [{"item_id": "ITM-1", "equipment_class": "ats", "quantity": 1}],
-                "ship_to_region": {"iso_3166_2": "US-TX", "country": "US"},
+                "item": {"item_id": "ITM-1", "equipment_class": "ats", "quantity": 1},
+                "quote_ref": {"document_id": did},
+                "accept_default_milestones": True,
             },
             "options": {"response_format": "concise", "size_hint": "small"},
         }
         started = await client.post(
             "/v1/runs/start",
-            json={"path": "/lead_time_prediction/estimate_lead_time", "body": req},
+            json={"path": "/lead_time_prediction/check_quote", "body": req},
             headers=_auth(),
         )
         assert started.status_code == 202, started.text
@@ -145,6 +146,7 @@ async def test_upload_image_render_crop_and_open_item_control(tmp_path: Path) ->
             if known:
                 break
             await asyncio.sleep(0.02)
+        assert known, "The quote check should ask for an evidenced delivery duration."
         blanks: list[dict[str, Any]] = [{}, {"value": "   "}, {"value": None, "note": []}]
         for blank in blanks:
             refused = await client.post(
