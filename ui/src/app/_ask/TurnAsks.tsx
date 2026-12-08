@@ -43,7 +43,9 @@ function Asks({ runIds, resultIds, verdicts, onVerdict, onContinued }: Props) {
   const items = prioritizeChatItems(runIds.flatMap((id) => {
     const own = streams[id]?.events ?? [];
     return inboxItemsOf(id, own, fold(own, { runId: id }), envelopes)
-      .filter((i) => i.reason_code !== POLICY && asksSomething(i));
+      .filter((i) =>
+        i.reason_code !== POLICY && asksSomething(i)
+        && (i.state !== "open" || (i.answer_schema !== null && typeof i.answer_schema === "object")));
   }), envelopes);
   const open = items.filter((item) => item.state === "open");
   const visible = open.slice(0, VISIBLE_ACTIONS);
