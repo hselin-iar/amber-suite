@@ -35,7 +35,8 @@ from amber.core.contract.tasks.lead_time import (
     RowDrop,
     subject_ids_for,
 )
-from amber.core.specialist import RunContext
+from amber.core.specialist import FindingEvidenceReader, RunContext
+from amber.core.store import ScopeViolation
 from amber.core.tools import BudgetExhausted, Tool, ToolArgsInvalid, ToolSet
 from amber.specialists.lead_time.adapters.sources_registry import SourceRegistryEntry
 from amber.specialists.lead_time.config import ClockPhrase, ClockPhraseTable, LeadTimeConfig
@@ -238,6 +239,26 @@ async def _model_quote_candidate(
     return page, line, match
 
 
+def _quote_document(ctx: RunContext, task: CheckQuoteTask) -> str | None:
+    if task.quote_ref.document_id is not None:
+        return task.quote_ref.document_id
+    reader = ctx.findings
+    finding_id = task.quote_ref.finding_id
+    claim = task.item.bid_delivery_claim
+    if finding_id is None or claim is None or not isinstance(reader, FindingEvidenceReader):
+        return None
+    try:
+        finding = reader.get(finding_id)
+        if finding.type != "delivery_claim" or claim.evidence_id not in finding.evidence_ids:
+            return None
+        evidence = reader.evidence(claim.evidence_id)
+    except (KeyError, ScopeViolation):
+        return None
+    if evidence.verified and evidence.locator is not None:
+        return evidence.document_id
+    return None
+
+
 async def _read_document_quote(
     ctx: RunContext,
     state: UnitState,
@@ -245,7 +266,7 @@ async def _read_document_quote(
     clocks: ClockPhraseTable,
 ) -> DocumentQuote | None:
     item_id = task.item.item_id
-    document_id = task.quote_ref.document_id
+    document_id = _quote_document(ctx, task)
     if document_id is None or document_id not in ctx.request.document_ids:
         _question(state, item_id, OpenItemReason.DOCUMENT_MISSING, "Provide the quote document.")
         return None
@@ -400,11 +421,19 @@ async def _check_document_quote(ctx: RunContext, state: UnitState) -> None:
     payload_json = payload.model_dump(mode="json")
     subject = {"ids": subject_ids_for("quote_check", payload_json, payload.milestone_pair)}
     evidence_ids = quote.evidence_ids
+    statement = f"The quote states {payload.lead_time_value} {payload.lead_time_unit}."
+    if payload.clock_start_event != "UNKNOWN":
+        clock_label = payload.clock_start_event.lower().replace("_", " ")
+        if payload.clock_start_event == "SUBMITTAL_APPROVED":
+            clock_label = "submittal sign-off"
+        statement += f" Delivery clock starts at {clock_label}."
+    if payload.valid_until is not None:
+        statement += f" Valid through {payload.valid_until.isoformat()}."
     finding = Finding(
         finding_id=finding_id("lead_time.quote_check", subject, evidence_ids),
         subject_key=subject_key(SUBJECT_FAMILY["quote_check"], subject),
         type="lead_time.quote_check",
-        statement="The quote states a delivery duration.",
+        statement=statement,
         severity="review",
         confidence=Confidence(
             band="low",
