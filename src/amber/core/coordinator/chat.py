@@ -26,6 +26,7 @@ from amber.core.coordinator.leads import (
     Leads,
     find_lead_times,
     find_leads,
+    hard_requirements,
     lead_time_query,
     vendor_queries,
 )
@@ -1516,6 +1517,7 @@ async def stream_chat(
                 "args": {"queries": list(queries)},
             }
             await queue.put(_sse("chat.tool", running))
+            requirements = hard_requirements(facts)
             known = [f.value for s in facts.specs for f in s.manufacturers]
             known += [o.company.value for o in facts.offers if o.company]
             try:
@@ -1524,13 +1526,17 @@ async def stream_chat(
                     lambda q, n: llm.search_leads(q, ctx=ctx, max_results=n),
                     _chat_json,
                     known,
+                    requirements,
                 )
             except Exception as exc:
                 found = Leads(queries, error=f"{type(exc).__name__}")
             asked_time = lead_time_query(queries)
             try:
                 times = await find_lead_times(
-                    asked_time, lambda q, n: llm.search_leads(q, ctx=ctx, max_results=n)
+                    asked_time,
+                    lambda q, n: llm.search_leads(q, ctx=ctx, max_results=n),
+                    _chat_json,
+                    requirements,
                 )
                 found = replace(found, lead_query=asked_time, lead_times=times)
             except Exception:  # no claim either way is made about a search that did not run
@@ -1538,7 +1544,7 @@ async def stream_chat(
             detail = "\n".join(
                 [f"- {v.name}: {v.url}" for v in found.vendors]
                 or [f"- {title}: {url}" for title, url in found.pages]
-                or [str(found.error)]
+                or [found.error or "No search result supported every stated requirement."]
             )
             allowed_urls.update(url.rstrip("/") for _title, url in found.pages)
             collected_findings.append(f"[web vendor leads, unchecked]\n{detail[:6000]}")
@@ -1548,7 +1554,7 @@ async def stream_chat(
                     {
                         "tool": "search_web",
                         "call_id": "preflight-search",
-                        "status": "done" if found.pages else "error",
+                        "status": "error" if found.error else "done",
                         "summary": f"{len(found.vendors)} companies, {len(found.pages)} pages",
                         "detail": detail,
                     },

@@ -81,6 +81,7 @@ class _OfferRead(BaseModel):
 
 
 class _AskedRead(BaseModel):
+    requirements: list[_Requirement] = Field(default_factory=list[_Requirement])
     quantity: _Said = Field(default_factory=_Said)
     rating: _Said = Field(default_factory=_Said)
     ship_to: _ShipTo = Field(default_factory=_ShipTo)
@@ -156,6 +157,7 @@ class Asked:
     quantity: Fact | None = None
     rating: Fact | None = None
     ship_to: Fact | None = None
+    requirements: dict[str, Fact] = field(default_factory=dict[str, Fact])
 
 
 # Words that may qualify "capacity", "rating", "size" or "output" when it means the goods' size.
@@ -581,7 +583,9 @@ _ASKED_ASK = (
     "need. `quantity`: how many units, `value` in digits. `rating`: the size of the goods, with "
     "its unit. `ship_to`: ISO state and country codes of the place the goods must be delivered "
     "to. Leave a field empty when the buyer did not say it. If something is said twice, the "
-    "later statement counts."
+    "later statement counts. In `requirements`, list mandatory technical values the buyer "
+    "typed, using the corresponding specification parameter name when one is listed below. "
+    "Otherwise use a short plain parameter name. Leave out preferences and document values."
 )
 _NUMBER_WORDS = (
     *("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"),
@@ -592,6 +596,9 @@ _NUMBER_WORDS = (
 
 def _asked_from(doc: Document, read: _AskedRead) -> Asked:
     asked = Asked(rating=_fact(doc, read.rating))
+    for item in read.requirements:
+        if item.parameter.strip() and (fact := _fact(doc, item)):
+            asked.requirements[item.parameter.strip().casefold()] = fact
     said, count = read.quantity, read.quantity.value.strip()
     if count.isdigit() and (found := _fact(doc, said, value="stated")):
         written = set(re.findall(r"(?<![\w.])(\d+)(?=\s?x\b|(?![\w.]))", found.quote))
@@ -642,17 +649,19 @@ async def read_facts(
             return doc, None
 
     typed = Document("your question", "question", "your question", (question,))
-    asking = [read(typed, _ASKED_ASK, _AskedRead)] if question.strip() else []
     for doc, got in await asyncio.gather(
-        *asking,
         *(read(d, _SPEC_ASK, _SpecRead) for d in readable if d.doc_type in spec_types),
     ):
-        if isinstance(got, _AskedRead):
-            facts.asked = _asked_from(doc, got)
         if isinstance(got, _SpecRead):
             others = "\n".join(p for d in readable if d is not doc for p in d.pages)
             facts.specs.append(_spec_from(doc, got, others))
     names = sorted({name for s in facts.specs for name in s.requirements})
+    if question.strip():
+        _, got = await read(
+            typed, _ASKED_ASK + "\nSpecification parameter names: " + ", ".join(names), _AskedRead
+        )
+        if isinstance(got, _AskedRead):
+            facts.asked = _asked_from(typed, got)
     ask = (
         _OFFER_ASK
         + "\nSpecification parameters:\n"
