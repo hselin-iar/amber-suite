@@ -51,7 +51,8 @@ def answer_error(schema: dict[str, Any], answer: dict[str, Any]) -> str | None:
     if not schema.get("properties"):
         return None  # Legacy free-text and inferred questions.
     error = next(
-        Draft202012Validator(schema, format_checker=FormatChecker()).iter_errors(answer),  # pyright: ignore[reportUnknownMemberType] None
+        Draft202012Validator(schema, format_checker=FormatChecker()).iter_errors(answer),  # pyright: ignore[reportUnknownMemberType]
+        None,
     )
     if error is None:
         return None

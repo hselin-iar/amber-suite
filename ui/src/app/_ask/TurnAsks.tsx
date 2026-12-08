@@ -82,7 +82,7 @@ function Asks({ runIds, resultIds, verdicts, onVerdict, onContinued }: Props) {
     const verdict = res.state === "applied"
       ? (command === "approve_handoff" ? "released" : "denied")
       : already?.[1] as Verdict | undefined;
-    if (verdict === "released" && (res.detail.live === false || already)) {
+    if (verdict === "released" && !timed.some((gate) => gate.handoffId === hid) && (res.detail.live === false || already)) {
       const result = await continueChatHandoff(hid);
       onContinued(
         result,
