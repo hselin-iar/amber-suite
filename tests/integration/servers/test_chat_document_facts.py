@@ -35,7 +35,7 @@ from amber.core.coordinator.facts import (
     Spec,
     read_facts,
 )
-from amber.core.coordinator.leads import vendor_queries
+from amber.core.coordinator.leads import hard_requirements, vendor_queries
 from amber.core.llm import gemini_search
 from tests.integration.servers.test_chat_orchestration import (
     _auth,  # pyright: ignore[reportPrivateUsage]
@@ -323,6 +323,34 @@ async def test_any_product_is_searched_in_the_words_its_specification_uses(
     assert vendor_queries(facts, {})[0] == f"{sent} manufacturer"
 
 
+@pytest.mark.asyncio
+async def test_buyer_hard_requirements_override_matching_spec_parameters() -> None:
+    doc = Document("D1", "spec", "spec", ("Voltage is 208 V. Frequency is 60 Hz.",))
+
+    async def chat(messages: list[dict[str, Any]], model: type[Any]) -> Any:
+        if "This is not a document" in messages[-1]["content"]:
+            assert "Specification parameter names: frequency, voltage" in messages[-1]["content"]
+            return model.model_validate(
+                {
+                    "requirements": [_said("480 V", "We need 480 V.", parameter="voltage")],
+                }
+            )
+        return model.model_validate(
+            {
+                "requirements": [
+                    _said("208 V", "Voltage is 208 V.", parameter="voltage"),
+                    _said("60 Hz", "Frequency is 60 Hz.", parameter="frequency"),
+                ],
+            }
+        )
+
+    requirements = hard_requirements(await read_facts([doc], chat, question="We need 480 V."))
+    assert {name: fact.value for name, fact in requirements.items()} == {
+        "voltage": "480 V",
+        "frequency": "60 Hz",
+    }
+
+
 def test_search_adds_the_rating_and_the_state_to_the_words() -> None:
     spec = Spec("D1", "s", search_terms="traction elevator")
     queries = vendor_queries(
@@ -349,10 +377,56 @@ async def test_a_web_search_lists_only_companies_written_in_a_result(
             row = {
                 "title": "SYN-Delta Transformers | pad mount",
                 "url": "https://syn-delta.example.com/pad",
-                "snippet": "SYN-Delta Transformers builds natural ester units.",
+                "snippet": (
+                    "SYN-Delta Transformers: 1500 kVA, FR-3 natural ester, copper, DOE 10 CFR 431. "
+                    "Delivery in 4 weeks."
+                ),
             }
-            return httpx.Response(200, json={"results": [row]})
+            mismatch = {
+                "title": "SYN-Incompatible Transformers",
+                "url": "https://incompatible.example.com/item",
+                "snippet": (
+                    "SYN-Incompatible Transformers: 1000 kVA, FR-3 natural ester, copper, "
+                    "DOE 10 CFR 431. Delivery in 6 weeks."
+                ),
+            }
+            missing = {
+                "title": "SYN-Unspecified Transformers",
+                "url": "https://unspecified.example.com/item",
+                "snippet": "SYN-Unspecified: 1500 kVA and copper. Delivery in 8 weeks.",
+            }
+            return httpx.Response(200, json={"results": [row, mismatch, missing]})
         body = json.loads(request.content.decode("utf-8"))
+        if "This is not a document" in json.dumps(body.get("messages")):
+            return _completion(
+                str(body["model"]),
+                json.dumps({"rating": _said("1500 kVA", "We need 1500 kVA.")}),
+            )
+        if "Check hard requirements" in json.dumps(body.get("messages")):
+            offered = [
+                ("capacity", "1500 kVA"),
+                ("insulating fluid", "FR-3 natural ester"),
+                ("winding material", "copper"),
+                ("standard DOE 10 CFR 431", "DOE 10 CFR 431"),
+            ]
+
+            def matches(pairs: list[tuple[str, str]]) -> list[dict[str, str]]:
+                return [
+                    {
+                        "parameter": parameter,
+                        "value": value,
+                        "quote": value,
+                        "matches_requirement": "yes",
+                    }
+                    for parameter, value in pairs
+                ]
+
+            screened = [
+                {"result": 1, "values": matches(offered)},
+                {"result": 2, "values": matches([("capacity", "1000 kVA"), *offered[1:]])},
+                {"result": 3, "values": matches(offered)},
+            ]
+            return _completion(str(body["model"]), json.dumps({"candidates": screened}))
         if "public web search results" in json.dumps(body.get("messages")):
             names = [
                 {"name": "SYN-Delta Transformers", "result": 1},
@@ -373,7 +447,11 @@ async def test_a_web_search_lists_only_companies_written_in_a_result(
             ids.append(up.json()["document_id"])
         resp = await client.post(
             "/v1/chat",
-            json={"prompt": "Who else sells this?", "document_ids": ids, "size": "small"},
+            json={
+                "prompt": "We need 1500 kVA. Who else sells this?",
+                "document_ids": ids,
+                "size": "small",
+            },
             headers=_auth(),
         )
         answer = "".join(p["delta"] for ev, p in _sse_frames(resp.text) if ev == "chat.delta")
@@ -381,6 +459,11 @@ async def test_a_web_search_lists_only_companies_written_in_a_result(
         assert "(https://syn-delta.example.com/pad)" in answer
         assert "SYN-Invented Power" not in answer
         assert "not checked" in answer
+        assert "Delivery in 4 weeks" in answer
+        assert "incompatible.example.com" not in answer
+        assert "unspecified.example.com" not in answer
+        assert "Delivery in 6 weeks" not in answer
+        assert "Delivery in 8 weeks" not in answer
         assert len(asked) == 3  # two for makers, one for published lead times
         assert not [q for q in asked if "SYN-" in q or "$" in q]
     finally:
@@ -637,12 +720,31 @@ async def test_the_model_sees_the_table_and_published_lead_times_are_searched(
             row = {
                 "title": "SYN lead time notice",
                 "url": "https://syn-maker.example.com/lead",
-                "snippet": "Company news. Current lead time is 14-16 weeks for new units.",
+                "snippet": (
+                    "New units use FR-3 natural ester, copper windings, and meet DOE 10 CFR 431. "
+                    "Current lead time is 14-16 weeks for those units."
+                ),
             }
             return httpx.Response(200, json={"results": [row]})
         body = json.loads(request.content.decode("utf-8"))
         if body.get("stream"):
             planner.append(json.dumps(body.get("messages")))
+        elif "Check hard requirements" in json.dumps(body.get("messages")):
+            values = [
+                {
+                    "parameter": parameter,
+                    "value": value,
+                    "quote": quote,
+                    "matches_requirement": "yes",
+                }
+                for parameter, value, quote in (
+                    ("insulating fluid", "FR-3 natural ester", "use FR-3 natural ester"),
+                    ("winding material", "copper", "copper windings"),
+                    ("standard DOE 10 CFR 431", "DOE 10 CFR 431", "meet DOE 10 CFR 431"),
+                )
+            ]
+            screened = {"candidates": [{"result": 1, "values": values}]}
+            return _completion(str(body["model"]), json.dumps(screened))
         return _handler(request)
 
     client, wiring, _coord = await _make_app(tmp_path, with_search)

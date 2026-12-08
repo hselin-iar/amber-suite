@@ -385,8 +385,10 @@ def _web(leads: Leads | None) -> list[str]:
     elif leads.pages:
         lines.append("- The web search returned these pages; no further company name was read:")
         lines += [f"  - {_link(title, url)}" for title, url in leads.pages]
-    else:
+    elif leads.error:
         lines.append(f"- The web search did not work: {leads.error}.")
+    else:
+        lines.append("- The search found no result that supported every stated requirement.")
     lines.append(f"- Searched for: {searched}. Nothing else from your documents was sent.")
     return lines
 
@@ -438,6 +440,8 @@ def _sources(facts: DocumentFacts, titles: Mapping[str, str]) -> list[str]:
             used.append("lead-time statement")
         if offer.rating:
             used.append(f"size {_clean(offer.rating.value)}")
+        if offer.document_id in facts.visual_only:
+            used.insert(0, "read from the image; no searchable text for text-based checks")
         lines.append(
             f"- {_clean(offer.title)}: "
             + (", ".join(used) or "nothing in it answers a specification requirement")

@@ -544,6 +544,23 @@ function ThreadView({ thread, artifacts, documents, onContinue, sending, onOpenE
           <TurnAsks
             runIds={thread.runIds}
             resultIds={thread.resultIds}
+            onContinued={(result, earlierFindingIds) => {
+              addRun(thread.id, result.run.run_id);
+              remember(result.run.run_id);
+              update(thread.id, (cur) => {
+                if (cur.resultIds.includes(result.result_id)) return {};
+                const seen = new Set([...earlierFindingIds, ...(cur.handoffFindingIds ?? [])]);
+                const findings = result.findings.filter((f) => !seen.has(f.finding_id));
+                const text = findings.length > 0
+                  ? findings.map((f) => `- ${f.statement}`).join("\n")
+                  : result.errors.map((error) => error.message).join("\n") || result.summary;
+                return {
+                  resultIds: [...cur.resultIds, result.result_id],
+                  handoffFindingIds: [...(cur.handoffFindingIds ?? []), ...findings.map((f) => f.finding_id)],
+                  replyText: `${cur.replyText ?? ""}\n\n### Handoff results\n\n${text}`,
+                };
+              });
+            }}
             verdicts={thread.verdicts}
             onVerdict={(hid, v) => update(thread.id, (cur) => ({ verdicts: { ...cur.verdicts, [hid]: v } }))}
           />

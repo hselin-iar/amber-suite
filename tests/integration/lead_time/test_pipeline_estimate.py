@@ -2,7 +2,7 @@ from collections.abc import AsyncIterator
 from dataclasses import replace
 from io import BytesIO
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 from unittest.mock import Mock
 from urllib.parse import urlsplit
 
@@ -294,8 +294,13 @@ async def test_estimate_pools_verified_reference_ranges(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("signed_spread", [True, False])
-async def test_quote_only_estimate_requires_configured_spread(signed_spread: bool) -> None:
+@pytest.mark.parametrize(
+    ("signed_spread", "mode"), [(True, "pipeline"), (False, "pipeline"), (False, "agentic")]
+)
+async def test_quote_only_estimate_requires_configured_spread(
+    signed_spread: bool, mode: Literal["pipeline", "agentic"]
+) -> None:
+    documents = [DOC_A] if signed_spread else [DOC_A, DOC_B, "D-C"]
     task = {
         "items": [
             {
@@ -304,7 +309,7 @@ async def test_quote_only_estimate_requires_configured_spread(signed_spread: boo
                 "equipment_subclass": "generator_diesel",
                 "rating": {"value": 2000, "unit": "kW"},
                 "quantity": 1,
-                "quote_refs": [{"document_id": DOC_A}],
+                "quote_refs": [{"document_id": doc_id} for doc_id in documents],
             }
         ],
         "ship_to_region": {"country": "US", "postal_code": "20101"},
@@ -321,7 +326,9 @@ async def test_quote_only_estimate_requires_configured_spread(signed_spread: boo
                     "Delivery in 12 weeks from order to site.\n"
                     f"Valid until: {validity}\nQuantity: 1\nTerms: DAP"
                 ),
-            )
+            ),
+            DOC_B: (SCOPE_A, "Estimated delivery in 16 weeks from order to site."),
+            "D-C": (SCOPE_A, "Estimated delivery in 20 weeks from order to site."),
         },
     )
     rulepack = RulePackView.load(Path("config/rulepacks/lead_time.yaml"))
@@ -329,10 +336,11 @@ async def test_quote_only_estimate_requires_configured_spread(signed_spread: boo
         rulepack = replace(rulepack, values={**rulepack.values, "quote_slip_default": 0.15})
     ctx = replace(
         harness.ctx,
+        mode=mode,
         specialist_id="lead_time_prediction",
         tool="lead_time.estimate_lead_time",
         rulepack=rulepack,
-        request=harness.ctx.request.model_copy(update={"document_ids": [DOC_A]}),
+        request=harness.ctx.request.model_copy(update={"document_ids": documents}),
     )
     result = await LeadTimeSpecialist().run(ctx.tool, ctx.request, ctx)
     assert not result.errors
@@ -343,8 +351,13 @@ async def test_quote_only_estimate_requires_configured_spread(signed_spread: boo
         assert result.evidence
         assert all(item.verified for item in result.evidence)
     else:
-        assert result.status == "needs_human"
+        assert result.status == "abstained"
+        assert "Lead-time estimate skipped" in result.summary
+        assert not result.checks_run
         assert not result.findings
+        assert not result.open_items
+        assert not result.handoff_requests
+        assert not result.evidence
 
 
 @pytest.mark.asyncio

@@ -5,6 +5,8 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any, ClassVar, cast
 
+from pydantic import TypeAdapter
+
 from amber.core.agent import AgentSpec, CoreOutcome, PipelineSpec, register_agent_spec
 from amber.core.contract import (
     Envelope,
@@ -18,6 +20,7 @@ from amber.core.contract import (
 from amber.core.contract.tasks.lead_time import (
     CheckQuoteTask,
     EstimateLeadTimeTask,
+    Rank,
     RefreshEvidenceTask,
 )
 from amber.core.specialist import (
@@ -41,6 +44,7 @@ from amber.specialists.lead_time.pipeline import (
     EstimateState,
     QuoteCheckState,
     RefreshState,
+    active_snapshot,
 )
 from amber.specialists.lead_time.prompts import LT_PROMPTS
 from amber.specialists.lead_time.tools import build_default_toolset
@@ -251,7 +255,26 @@ class LeadTimeSpecialist(BaseSpecialist):
         if isinstance(task, CheckQuoteTask):
             return QuoteCheckState(task, config.clock_phrases)
         if isinstance(task, EstimateLeadTimeTask):
-            return EstimateState(task, config, load_sources_registry(root / "sources.yaml"))
+            slip = TypeAdapter(Decimal | None).validate_python(ctx.rulepack["quote_slip_default"])
+            ranks = (
+                TypeAdapter(dict[Rank, float] | None).validate_python(ctx.rulepack["rank_weights"])
+                or {}
+            )
+            if slip is None and not (ranks and active_snapshot(ctx)):
+                return self._envelope(
+                    ctx,
+                    CoreOutcome(
+                        mode=ctx.mode,
+                        status="abstained",
+                        summary=(
+                            "Lead-time estimate skipped because there is no configured quote "
+                            "spread or active reference snapshot with configured weights."
+                        ),
+                    ),
+                )
+            return EstimateState(
+                task, config, load_sources_registry(root / "sources.yaml"), slip, ranks
+            )
         if isinstance(task, RefreshEvidenceTask):
             if ctx.request.mode == "ONLINE":
                 return self._envelope(

@@ -491,6 +491,25 @@ class Coordinator:
     def live(self, run_id: str) -> LiveRun | None:
         return self._runs.get(run_id)
 
+    async def continue_handoff(self, handoff_id: str, *, actor: str, access: Access) -> Envelope:
+        """Replay the root request after an operator releases a finished run's gate."""
+        gate_run = self._gate_run(handoff_id)
+        if gate_run is None:
+            raise KeyError(handoff_id)
+        root = gate_run
+        while root.parent_run_id is not None:
+            root = self._runs[root.parent_run_id]
+        if root.request.caller != actor or root.access != access:
+            raise ResultAccessDenied(
+                "Continuing a handoff requires the original caller and access."
+            )
+        if not gate_run.finished or gate_run.memory.verdicts.get(handoff_id) != "released":
+            raise ValueError("The finished run must have a released handoff.")
+        if root.entry_route is None:
+            raise KeyError(handoff_id)
+        tool, specialist = root.entry_route
+        return await self.run(root.request, access=access, tool=tool, specialist=specialist)
+
     # --- running -------------------------------------------------------------------------------
 
     async def run(
@@ -533,6 +552,9 @@ class Coordinator:
             size=size,
             memory=memory,
             run_id="RUN-" + digest26([request.request_id, "coordinator", memory.calls]),
+        )
+        live.entry_route = (
+            (entry_tool, entry_specialist) if template is None else (template.name, None)
         )
         errors: list[ErrorItem] = []
         if request.deployment_profile_id != profile.id:

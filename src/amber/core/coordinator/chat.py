@@ -26,6 +26,7 @@ from amber.core.coordinator.leads import (
     Leads,
     find_lead_times,
     find_leads,
+    hard_requirements,
     lead_time_query,
     vendor_queries,
 )
@@ -1114,6 +1115,14 @@ async def stream_chat(
                 lines.append(f"- Error {err.get('code')}: {err.get('message')}")
             collected_findings.append("\n".join(lines)[:12000])
 
+        def _specialist_docs(target: str, docs: Sequence[str]) -> list[str]:
+            excluded: set[str] = (
+                facts.visual_only
+                if target in ("spec_submittal_compliance", "bid_leveling")
+                else set()
+            )
+            return [did for did in docs if did not in excluded and did in docs_by_id]
+
         async def _execute_specialist(
             target: str, spec_docs: Sequence[str], call_args: Mapping[str, Any], key_seed: str
         ) -> dict[str, Any]:
@@ -1136,14 +1145,16 @@ async def stream_chat(
                     "read from the documents, so it was not run again. This is that run's result."
                 )
                 return {**earlier, "note": note}
-            spec_docs = [d for d in spec_docs if d in docs_by_id]
+            spec_docs = _specialist_docs(target, spec_docs)
             proj_id = _project_of(spec_docs, docs_by_id)
 
-            preset = coordinator.preset_for_docs(list(dict.fromkeys([*attached, *spec_docs])), path)
-            if preset is not None and not set(preset.get("document_ids") or ()) & set(withheld):
+            eligible = _specialist_docs(target, [*attached, *spec_docs])
+            preset = coordinator.preset_for_docs(list(dict.fromkeys(eligible)), path)
+            if preset is not None and set(preset.get("document_ids") or ()) <= set(eligible):
                 body = json.loads(json.dumps(preset))
                 req_id = "REQ-" + digest26([chat_id, key_seed, target, sorted(spec_docs)])
                 body["request_id"] = req_id
+                body["caller"] = actor
                 body["correlation_id"] = "COR-" + req_id[4:]
                 req = Request.model_validate({**body, "access": access.model_dump(mode="json")})
             else:
@@ -1534,6 +1545,7 @@ async def stream_chat(
                 "args": {"queries": list(queries)},
             }
             await queue.put(_sse("chat.tool", running))
+            requirements = hard_requirements(facts)
             known = [f.value for s in facts.specs for f in s.manufacturers]
             known += [o.company.value for o in facts.offers if o.company]
             try:
@@ -1542,13 +1554,17 @@ async def stream_chat(
                     lambda q, n: llm.search_leads(q, ctx=ctx, max_results=n),
                     _chat_json,
                     known,
+                    requirements,
                 )
             except Exception as exc:
                 found = Leads(queries, error=f"{type(exc).__name__}")
             asked_time = lead_time_query(queries)
             try:
                 times = await find_lead_times(
-                    asked_time, lambda q, n: llm.search_leads(q, ctx=ctx, max_results=n)
+                    asked_time,
+                    lambda q, n: llm.search_leads(q, ctx=ctx, max_results=n),
+                    _chat_json,
+                    requirements,
                 )
                 found = replace(found, lead_query=asked_time, lead_times=times)
             except Exception:  # no claim either way is made about a search that did not run
@@ -1556,7 +1572,7 @@ async def stream_chat(
             detail = "\n".join(
                 [f"- {v.name}: {v.url}" for v in found.vendors]
                 or [f"- {title}: {url}" for title, url in found.pages]
-                or [str(found.error)]
+                or [found.error or "No search result supported every stated requirement."]
             )
             allowed_urls.update(url.rstrip("/") for _title, url in found.pages)
             collected_findings.append(f"[web vendor leads, unchecked]\n{detail[:6000]}")
@@ -1566,7 +1582,7 @@ async def stream_chat(
                     {
                         "tool": "search_web",
                         "call_id": "preflight-search",
-                        "status": "done" if found.pages else "error",
+                        "status": "error" if found.error else "done",
                         "summary": f"{len(found.vendors)} companies, {len(found.pages)} pages",
                         "detail": detail,
                     },
@@ -1692,7 +1708,10 @@ async def stream_chat(
                     if target == "spec_submittal_compliance"
                     else list(attached)
                 )
-                preset = coordinator.preset_for_docs(attached, _ROUTE_MAP[target][2])
+                docs = _specialist_docs(target, docs)
+                preset = coordinator.preset_for_docs(
+                    _specialist_docs(target, attached), _ROUTE_MAP[target][2]
+                )
                 if preset is None:
                     try:
                         _default_task_for(
@@ -1840,6 +1859,13 @@ async def stream_chat(
             words := _documents_text({d: texts.get(d, "") for d in attached}, _titles())
         ):
             user_header += "\n\n" + words
+        if facts.visual_only:
+            visual_names = ", ".join(_titles().get(did, did) for did in sorted(facts.visual_only))
+            user_header += (
+                "\n\nThe following documents were read visually and have no searchable text: "
+                f"{visual_names}. Distinguish an unavailable text-based check from an "
+                "unreadable document."
+            )
         if preflight_notes:
             user_header += (
                 "\n\nAlready run for you (use these results; do not call them again):\n"
