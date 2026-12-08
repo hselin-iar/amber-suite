@@ -465,7 +465,13 @@ class Coordinator:
         }
 
     async def start_run(
-        self, request: Request, *, access: Access, tool: str, specialist: str | None = None
+        self,
+        request: Request,
+        *,
+        access: Access,
+        tool: str,
+        specialist: str | None = None,
+        turn_budget: BudgetHandle | None = None,
     ) -> tuple[str, asyncio.Task[Envelope]]:
         """Launch `run(...)` asynchronously and return `(run_id, task)` as soon as it starts."""
         template = PLAN_TEMPLATES.get(tool) if specialist is None else None
@@ -475,7 +481,9 @@ class Coordinator:
         next_calls = (memory.calls + 1) if memory is not None else 1
         expected_run_id = "RUN-" + digest26([request.request_id, "coordinator", next_calls])
         task = asyncio.create_task(
-            self.run(request, access=access, tool=tool, specialist=specialist)
+            self.run(
+                request, access=access, tool=tool, specialist=specialist, turn_budget=turn_budget
+            )
         )
         self._bg_tasks.add(task)
         task.add_done_callback(self._bg_tasks.discard)
@@ -518,7 +526,13 @@ class Coordinator:
     # --- running -------------------------------------------------------------------------------
 
     async def run(
-        self, request: Request, *, access: Access, tool: str, specialist: str | None = None
+        self,
+        request: Request,
+        *,
+        access: Access,
+        tool: str,
+        specialist: str | None = None,
+        turn_budget: BudgetHandle | None = None,
     ) -> Envelope:
         """Run one tool (`specialist` given) or a plan template (`suite.assess_package`).
         `access` comes from the server's auth; whatever the caller put in `request.access` is
@@ -534,7 +548,7 @@ class Coordinator:
         # One call per request_id at a time: a retry waits and then replays from the ledger.
         async with self._locks.setdefault(request.request_id, asyncio.Lock()):
             return await self._run_locked(
-                request, access, template, entry_specialist, entry_tool, entry
+                request, access, template, entry_specialist, entry_tool, entry, turn_budget
             )
 
     async def _run_locked(
@@ -545,6 +559,7 @@ class Coordinator:
         entry_specialist: SpecialistId,
         entry_tool: str,
         entry: ToolEntry | None,
+        turn_budget: BudgetHandle | None,
     ) -> Envelope:
         memory = self._memory.setdefault(request.request_id, RequestMemory())
         memory.calls += 1
@@ -557,6 +572,7 @@ class Coordinator:
             size=size,
             memory=memory,
             run_id="RUN-" + digest26([request.request_id, "coordinator", memory.calls]),
+            turn_budget=turn_budget,
         )
         live.entry_route = (
             (entry_tool, entry_specialist) if template is None else (template.name, None)
@@ -634,6 +650,7 @@ class Coordinator:
             parent_run_id=parent.run_id,
             follow_up_parent=source,
             root_request_id=parent.root_request_id,
+            turn_budget=parent.turn_budget,
         )
         live.plan = _single(ref.specialist, ref.tool, child_request.task)
         # A child starts later than its parent was admitted: admit it like a top-level run.
@@ -657,6 +674,7 @@ class Coordinator:
         parent_run_id: str | None = None,
         follow_up_parent: SpecialistId | None = None,
         root_request_id: str | None = None,
+        turn_budget: BudgetHandle | None = None,
     ) -> LiveRun:
         try:
             scopes = sorted(self.wiring.scopes(request, access))
@@ -684,6 +702,7 @@ class Coordinator:
             parent_run_id=parent_run_id,
             follow_up_parent=follow_up_parent,
             root_request_id=root_request_id or request.request_id,
+            turn_budget=turn_budget,
         )
         self._runs[run_id] = live
         return live

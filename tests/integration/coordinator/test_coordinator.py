@@ -13,6 +13,7 @@ from collections import Counter
 
 import pytest
 
+from amber.core.agent.budget import Budget, BudgetHandle
 from amber.core.contract.envelope import Access, Envelope
 from amber.core.coordinator import ControlCommand, Coordinator
 from amber.core.events import MemoryEventLog
@@ -69,6 +70,30 @@ def test_a_direct_tool_call_runs_one_node_and_streams_events() -> None:
     assert node["status"] == "complete"
     assert node["steps_finished"] == 4  # list, read, cite, claim
     assert coord.result(env.result_id) == env
+
+
+def test_specialist_runs_charge_one_shared_turn_budget() -> None:
+    async def exercise() -> None:
+        bid = toy("bid_leveling")
+        wiring = ToyWiring()
+        coord, _ = coordinator(bid, wiring=wiring)
+        budget = BudgetHandle(
+            Budget(tools=6, tokens=10_000, cost=None, wall_ms=10_000), clock=wiring.clock
+        )
+        for request_id in ("REQ-ONE", "REQ-TWO"):
+            env = await coord.run(
+                request(request_id=request_id),
+                access=OPERATOR,
+                tool=tool_of("bid_leveling"),
+                specialist="bid_leveling",
+                turn_budget=budget,
+            )
+            assert env.status == "complete"
+        assert len(bid.contexts) == 2
+        assert budget.used().tools == 6
+        assert budget.exhausted
+
+    asyncio.run(exercise())
 
 
 def test_cancelled_start_does_not_leave_a_background_run(monkeypatch: pytest.MonkeyPatch) -> None:

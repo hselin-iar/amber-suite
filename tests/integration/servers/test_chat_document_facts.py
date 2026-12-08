@@ -227,16 +227,21 @@ def test_only_time_periods_the_documents_state_survive() -> None:
 
 
 @pytest.mark.asyncio
-async def test_a_pdf_web_source_is_read_as_text(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("source_only", [False, True])
+async def test_a_pdf_web_source_is_read_as_text(
+    monkeypatch: pytest.MonkeyPatch, source_only: bool
+) -> None:
     async def public(_host: str, _port: int) -> list[str]:
         return ["93.184.215.14"]
 
     monkeypatch.setattr(gemini_search, "_resolve_host", public)
     pdf = _pdf_bytes(["SYN datasheet", "Rated 1500 kVA, mineral oil"])
     asked: list[str] = []
+    fetched: list[str] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.host == "oem.example.com":
+            fetched.append(str(request.url))
             return httpx.Response(200, headers={"content-type": "application/pdf"}, content=pdf)
         asked.append(request.content.decode("utf-8"))
         return _completion("m", "1500 kVA")
@@ -250,10 +255,18 @@ async def test_a_pdf_web_source_is_read_as_text(monkeypatch: pytest.MonkeyPatch)
         .profiles["cloud"][RoleAlias.MID]
         .model_copy(update={"provider": "byok:openai", "api_key_env": "AMBER_ALPHA_KEY"})
     )
-    out = await client.read_urls(entry, ["https://oem.example.com/x.pdf"], "rating?", environ=ENV)
+    out = await client.read_urls(
+        entry, ["https://oem.example.com/x.pdf"], "rating?", environ=ENV, source_only=source_only
+    )
     (source,) = out.sources
     assert "Rated 1500 kVA, mineral oil" in source.text
-    assert "Rated 1500 kVA" in asked[0]
+    assert fetched == ["https://oem.example.com/x.pdf"]
+    if source_only:
+        assert not asked
+        assert out.tokens_in == out.tokens_out == 0
+    else:
+        assert len(asked) == 1
+        assert "Rated 1500 kVA" in asked[0]
 
 
 @pytest.mark.asyncio

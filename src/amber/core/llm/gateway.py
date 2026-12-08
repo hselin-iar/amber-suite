@@ -779,6 +779,7 @@ class LLMGateway:
         *,
         ctx: LlmCallContext,
         purpose: str = "llm.chat",
+        source_only: bool = False,
     ) -> WebSearchOutcome:
         """Inspect URLs via Gemini native `url_context` tool."""
         entry = self._usable(role)
@@ -790,8 +791,10 @@ class LLMGateway:
                 environ=self._environ,
                 caller=ctx.specialist_id,
                 purpose=purpose,
+                source_only=source_only,
             )
-        self._used(ctx, entry)
+        if not source_only:
+            self._used(ctx, entry)
         return outcome
 
     # --- check (CR-DOC3-reviewer_challenger-01) -------------------------------------------------

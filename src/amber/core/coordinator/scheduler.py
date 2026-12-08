@@ -184,6 +184,7 @@ class LiveRun:
     status: Status | None = None
     started_at: datetime | None = None
     entry_route: tuple[str, SpecialistId | None] | None = None
+    turn_budget: BudgetHandle | None = None
 
     def __post_init__(self) -> None:
         self.resumed.set()
@@ -470,7 +471,7 @@ class Scheduler:
                 profile=live.profile,
                 run_id=run_id,
                 events=events,
-                budget=BudgetHandle(live.caps, clock=self._wiring.clock),
+                budget=BudgetHandle(live.caps, clock=self._wiring.clock, parent=live.turn_budget),
                 follow_up_parent=None,
                 depth=0,
             )
@@ -689,7 +690,9 @@ class Scheduler:
         def changed(handle: BudgetHandle) -> None:
             node_emitter.emit("budget.changed", {"budget_remaining": _remaining(handle)})
 
-        budget = BudgetHandle(live.caps, clock=self._wiring.clock, on_change=changed)
+        budget = BudgetHandle(
+            live.caps, clock=self._wiring.clock, parent=live.turn_budget, on_change=changed
+        )
         live.budgets[node.node_id] = budget
         agent_emitter = node_emitter.child(node_id=node.node_id, actor="agent", span=run_id)
         events: EventHandle = RunEvents(agent_emitter.context, agent_emitter.writer())
