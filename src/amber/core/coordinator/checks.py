@@ -454,9 +454,31 @@ _SENTENCE_END = re.compile(r"(?<=;)\s+|(?<=[.!?])\s+(?=[A-Z(\[*\u201c\"])")
 _MARKER = re.compile(r"^\s*(?:(?:[-*+]|\d+\.|#{1,6}|>)\s+)?")
 
 
+_ISO_DATE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
+_HEADING = re.compile(r"^\s*#{1,6}\s")
+_RULE = re.compile(r"^\s*(?:-{3,}|\*{3,})?\s*$")  # a blank line or a horizontal rule
+
+
+def time_until(texts: Sequence[str], today: date) -> list[str]:
+    """How far off each later date in `texts` is, counted here so an answer may say it."""
+    found: set[date] = set()
+    for text in texts:
+        for match in _ISO_DATE.findall(text):
+            try:
+                found.add(date.fromisoformat(match))
+            except ValueError:
+                continue
+    ahead = sorted(d for d in found if d > today)[:4]
+    return [
+        f"{d} is {(d - today).days} days (about {(d - today).days // 7} weeks) from today."
+        for d in ahead
+    ]
+
+
 def drop_unsupported_durations(answer: str, evidence: Sequence[str]) -> str:
     """Take out every statement of a time period that none of `evidence` states. A whole sentence
-    goes (a table cell reads "not stated"), so no placeholder or broken phrase is left."""
+    goes (a table cell reads "not stated"), so no placeholder or broken phrase is left. Only where
+    that would leave a section with nothing in it are its lines kept, with the period blanked."""
     known = {p for text in evidence for m in _DURATION.finditer(text) for p in _periods(m)}
 
     def supported(text: str) -> bool:
@@ -468,17 +490,36 @@ def drop_unsupported_durations(answer: str, evidence: Sequence[str]) -> str:
     # How long ago something expired is arithmetic nobody asked for: drop the words, keep the
     # sentence ("roughly 9 months expired" reads "expired").
     answer = _ELAPSED.sub(keep, answer)
-    lines: list[str] = []
-    for line in answer.split("\n"):
+
+    def trimmed(line: str) -> str | None:
         if supported(line):
-            lines.append(line)
-        elif line.lstrip().startswith("|"):
+            return line
+        if line.lstrip().startswith("|"):
             cells = line.split("|")
-            lines.append("|".join(c if supported(c) else " not stated " for c in cells))
-        else:
-            marker = _MARKER.match(line)
-            head = marker.group(0) if marker else ""
-            pieces = _SENTENCE_END.split(line[len(head) :])
-            if rest := " ".join(p for p in pieces if supported(p)).rstrip("; "):
-                lines.append(head + rest)
+            return "|".join(c if supported(c) else " not stated " for c in cells)
+        marker = _MARKER.match(line)
+        head = marker.group(0) if marker else ""
+        pieces = _SENTENCE_END.split(line[len(head) :])
+        rest = " ".join(p for p in pieces if supported(p)).rstrip("; ")
+        # a cut through bold text would leave its stars behind
+        return head + rest if rest and rest.count("**") % 2 == 0 else None
+
+    def blank(found: re.Match[str]) -> str:
+        return found.group(0) if supported(found.group(0)) else "[period not in the documents]"
+
+    sections: list[list[str]] = [[]]
+    for line in answer.split("\n"):
+        if _HEADING.match(line):
+            sections.append([])
+        sections[-1].append(line)
+    lines: list[str] = []
+    for section in sections:
+        kept = [(line, trimmed(line)) for line in section]
+        said = [new for old, new in kept if not (_HEADING.match(old) or _RULE.match(old))]
+        emptied = bool(said) and all(new is None for new in said)
+        for old, new in kept:
+            if new is not None:
+                lines.append(new)
+            elif emptied:
+                lines.append(_DURATION.sub(blank, old))
     return "\n".join(lines)

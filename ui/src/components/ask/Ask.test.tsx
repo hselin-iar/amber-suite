@@ -87,6 +87,17 @@ describe("Composer", () => {
     expect(onUploadFiles.mock.calls).toEqual([[[file]], [[file]]]);
   });
 
+  it("uploads dropped schedule files, which browsers give an XML type or none", () => {
+    const onUploadFiles = vi.fn();
+    composer({ onUploadFiles });
+    const files = [
+      new File(["x"], "Plan.XML", { type: "text/xml" }),
+      new File(["x"], "plan.xer", { type: "" }),
+    ];
+    fireEvent.drop(screen.getByRole("textbox", { name: "Ask the specialists" }), { dataTransfer: { types: ["Files"], files } });
+    expect(onUploadFiles.mock.calls).toEqual([[files]]);
+  });
+
   it("cannot send while an upload is in progress", async () => {
     const p = composer({ onUploadFiles: vi.fn(), uploading: true });
     expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();

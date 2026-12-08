@@ -20,7 +20,7 @@ from amber.core.coordinator.chat import (
     _default_task_for,  # pyright: ignore[reportPrivateUsage]
     stream_chat,
 )
-from amber.core.coordinator.checks import drop_unsupported_durations, find_flags
+from amber.core.coordinator.checks import drop_unsupported_durations, find_flags, time_until
 from amber.core.coordinator.facts import (
     Document,
     DocumentFacts,
@@ -676,3 +676,23 @@ def test_a_boiler_rated_in_mbh_can_be_levelled() -> None:
     )
     assert task["item"]["rating"] == {"value": 2000, "unit": "MBH"}
     assert LevelBidsTask.model_validate(task).item.rating.unit == "MBH"
+
+
+def test_dropping_a_period_never_leaves_a_heading_with_nothing_under_it() -> None:
+    answer = (
+        "### Verdict\n\n**No.** Neither fits: only 9 weeks remain.\n\n"
+        "### Reasons\n\n**Too late; only 9 weeks remain.**\n\n---\n\n### Next\n- Ask again."
+    )
+    kept = drop_unsupported_durations(answer, [])
+    assert "### Verdict\n\n**No.** Neither fits: only [period not in the documents]" in kept
+    assert "### Reasons\n\n**Too late; only [period not in the documents] remain.**" in kept
+    assert "9 weeks" not in kept
+
+
+def test_the_time_left_to_a_stated_date_is_counted_by_code() -> None:
+    lines = time_until(
+        ["Required on site by 2027-02-11. Issued 2026-11-01. Ref 2026-13-45."], date(2026, 12, 8)
+    )
+    assert lines == ["2027-02-11 is 65 days (about 9 weeks) from today."]
+    said = drop_unsupported_durations("Only 9 weeks remain.", lines)
+    assert said == "Only 9 weeks remain."
