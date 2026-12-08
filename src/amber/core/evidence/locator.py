@@ -7,6 +7,7 @@ text than asked for, never text that is not on the page.
 
 from __future__ import annotations
 
+import unicodedata
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import Literal
@@ -18,6 +19,7 @@ __all__ = [
     "LocatorError",
     "Resolved",
     "bbox_union",
+    "find_quote",
     "resolve",
     "span_to_tokens",
     "token_in_bbox",
@@ -184,3 +186,47 @@ def resolve(page: PageData, loc: Locator, tables: Sequence[TableData] = ()) -> R
             raise LocatorError(f"no text under bbox {loc.bbox} on page {loc.page}")
         return Resolved(text=" ".join(t.text for t in toks), tokens=toks)
     raise LocatorError("locator names no table, char_span or bbox")
+
+
+_DASHES = dict.fromkeys(map(ord, "\u2010\u2011\u2012\u2013\u2014\u2015\u2212"), "-")
+
+
+def _fold(text: str) -> tuple[str, list[int]]:
+    """`text` reduced to what a quote must share with a page, with the offset each kept character
+    came from: no spacing, brackets, dot leaders or thousands commas; one kind of dash."""
+    out: list[str] = []
+    at: list[int] = []
+    for i, raw in enumerate(text):
+        before, after = text[i - 1 : i], text[i + 1 : i + 2]
+        for char in unicodedata.normalize("NFKC", raw).casefold().translate(_DASHES):
+            if char == ".":
+                keep = after.isdigit() and before not in (".", "\u2026")  # a decimal point
+            elif char == "-":
+                keep = not (before.isalpha() and after.isalpha())  # "Lead-time"
+            else:
+                keep = char.isalnum() or char in "%+/$&#<>=\u00b1\u00b0"
+            if keep:
+                out.append(char)
+                at.append(i)
+    return "".join(out), at
+
+
+def _joins(text: str, i: int, step: int) -> bool:
+    """Whether the character at `i` continues the word or number next to it."""
+    char = text[i : i + 1] if i >= 0 else ""
+    beyond = text[i + step : i + step + 1] if i + step >= 0 else ""
+    return char.isalnum() or (char in (".", ",") and beyond.isdigit())
+
+
+def find_quote(text: str, quote: str) -> tuple[int, int] | None:
+    """The span of `text` that says `quote`, however each was spaced or punctuated. Whole words and
+    numbers only: "500 kW" is not inside "2500 kW" or "1,500 kW"."""
+    haystack, at = _fold(text)
+    needle, _ = _fold(quote)
+    start = haystack.find(needle) if needle else -1
+    while start >= 0:
+        first, last = at[start], at[start + len(needle) - 1]
+        if not _joins(text, first - 1, -1) and not _joins(text, last + 1, 1):
+            return first, last + 1
+        start = haystack.find(needle, start + 1)
+    return None

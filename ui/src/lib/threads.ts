@@ -109,8 +109,19 @@ export function settleReloaded(t: Thread): Thread {
   return { ...t, state: "failed", error: "The page was reloaded before the answer arrived.", toolCalls: stopRunning(t.toolCalls) };
 }
 
+/** An answer to a specialist's question, waiting to be sent as its conversation's next message. */
+export interface PendingAnswer {
+  chatId: string;
+  text: string;
+  documentIds: string[];
+}
+
 interface ThreadStore {
   threads: Thread[];
+  answers: PendingAnswer[];
+  queueAnswer: (a: PendingAnswer) => void;
+  /** removes and returns one conversation's waiting answers */
+  takeAnswers: (chatId: string) => PendingAnswer[];
   add: (t: Thread) => void;
   update: (id: string, patch: Partial<Thread> | ((t: Thread) => Partial<Thread>)) => void;
   addRun: (id: string, runId: string) => void;
@@ -123,8 +134,15 @@ const MAX = 80;
 
 export const useThreads = create<ThreadStore>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       threads: [],
+      answers: [],
+      queueAnswer: (a) => set((s) => ({ answers: [...s.answers, a] })),
+      takeAnswers: (chatId) => {
+        const mine = get().answers.filter((a) => a.chatId === chatId);
+        set((s) => ({ answers: s.answers.filter((a) => !mine.includes(a)) }));
+        return mine;
+      },
       add: (t) => set((s) => ({ threads: [t, ...s.threads.filter((x) => x.id !== t.id)].slice(0, MAX) })),
       update: (id, patch) =>
         set((s) => ({
@@ -141,8 +159,8 @@ export const useThreads = create<ThreadStore>()(
       name: "amber-console.threads",
       storage: createJSONStorage(() => localStorage),
       merge: (persisted, current) => {
-        const saved = (persisted as Partial<ThreadStore> | undefined)?.threads ?? [];
-        return { ...current, threads: saved.map(settleReloaded) };
+        const saved = persisted as Partial<ThreadStore> | undefined;
+        return { ...current, threads: (saved?.threads ?? []).map(settleReloaded), answers: saved?.answers ?? [] };
       },
     },
   ),

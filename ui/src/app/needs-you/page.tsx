@@ -3,7 +3,9 @@
 import { useSearchParams } from "next/navigation";
 import { Suspense, useMemo } from "react";
 import type { Envelope } from "@/contract";
+import { ContinueAnswers } from "@/components/ContinueAnswers";
 import { ItemContext } from "@/components/ItemContext";
+import { continueWith } from "@/lib/answers";
 import { SitRep, type SitCell } from "@/components/Intel";
 import { asksSomething, countdown, NeedsYouInbox } from "@/components/NeedsYouInbox";
 import { Loading } from "@/components/Notices";
@@ -56,6 +58,7 @@ function NeedsYou() {
         </div>
       </header>
       <SitRep label="Needs you situation" cells={cells} />
+      <ContinueAnswers />
       <NeedsYouInbox
         items={items}
         onUpload={(file) => uploadDocument(file)}
@@ -68,6 +71,7 @@ function NeedsYou() {
             args: { open_item_id: item.open_item_id, answer },
           });
           resumeRun(item.run_id);
+          if (res.state === "applied") continueWith(item, answer);
           return res;
         }}
       />
