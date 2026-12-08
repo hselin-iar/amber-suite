@@ -2,7 +2,7 @@ import type { InboxItem } from "@/components/NeedsYouInbox";
 import type { Envelope, Finding } from "@/contract";
 
 const termScope = (finding: Finding, requestId: string | undefined) => {
-  const { bidder_id: bidder, taxonomy_code: code, polarity } = finding.payload;
+  const { bidder_id: bidder, taxonomy_code: code, polarity } = finding.payload ?? {};
   return typeof bidder === "string" && typeof code === "string" && typeof polarity === "string"
     ? { key: JSON.stringify([requestId, bidder, code]), polarity } : null;
 };

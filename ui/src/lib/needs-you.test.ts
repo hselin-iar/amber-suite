@@ -35,7 +35,7 @@ it("keeps distinct uncovered subjects and lets an answered copy clear its duplic
     item("OI-ANSWERED", { state: "answered" }),
     item("OI-OTHER", { finding_ids: ["F-C"] }),
   ];
-  const findings = [term("F-A", "included"), term("F-C", "included", "BID-2")];
+  const findings = [term("F-A", "included"), { ...proto, finding_id: "F-C", payload: undefined }];
   expect(prioritizeChatItems(items, [{ ...reviewEnvelope(), findings }])
     .map((entry) => entry.open_item_id)).toEqual(["OI-OTHER", "OI-ANSWERED"]);
 });
