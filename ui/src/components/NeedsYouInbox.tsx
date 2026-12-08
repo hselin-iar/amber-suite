@@ -84,8 +84,9 @@ function isEmptyAnswer(v: unknown): boolean {
   return false;
 }
 
-function byDeadline(a: InboxItem, b: InboxItem): number {
-  if (a.deadline === b.deadline) return Number(b.blocking) - Number(a.blocking);
+function byImpact(a: InboxItem, b: InboxItem): number {
+  if (a.blocking !== b.blocking) return Number(b.blocking) - Number(a.blocking);
+  if (a.deadline === b.deadline) return 0;
   if (a.deadline === null) return 1;
   if (b.deadline === null) return -1;
   return a.deadline < b.deadline ? -1 : 1;
@@ -105,7 +106,7 @@ export function NeedsYouInbox({ items: all, onAnswer, onUpload, itemLink, now, i
   const open = items.filter((i) => i.state === "open");
   const closed = items.filter((i) => i.state !== "open");
   const groups = new Map<string, InboxItem[]>();
-  for (const item of [...open].sort(byDeadline)) {
+  for (const item of [...open].sort(byImpact)) {
     const list = groups.get(item.owner_role) ?? [];
     list.push(item);
     groups.set(item.owner_role, list);
