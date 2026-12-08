@@ -1791,6 +1791,13 @@ async def stream_chat(
             words := _documents_text({d: texts.get(d, "") for d in attached}, _titles())
         ):
             user_header += "\n\n" + words
+        if facts.visual_only:
+            visual_names = ", ".join(_titles().get(did, did) for did in sorted(facts.visual_only))
+            user_header += (
+                "\n\nThe following documents were read visually and have no searchable text: "
+                f"{visual_names}. Distinguish an unavailable text-based check from an "
+                "unreadable document."
+            )
         if preflight_notes:
             user_header += (
                 "\n\nAlready run for you (use these results; do not call them again):\n"
