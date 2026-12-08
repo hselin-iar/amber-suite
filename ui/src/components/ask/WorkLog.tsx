@@ -138,10 +138,10 @@ export function nodeBlocks(events: readonly RunEvent[], state: RunState): NodeBl
 
 const DONE = new Set(["complete", "partial", "abstained", "needs_human", "blocked", "error"]);
 
-function NodeTask({ runId, b }: { runId: string; b: NodeBlockData }) {
+function NodeTask({ runId, b, startOpen, plain }: { runId: string; b: NodeBlockData; startOpen?: boolean; plain?: boolean }) {
   // open while it runs; the handler's own toggle wins afterwards
   const [toggled, setToggled] = useState<boolean | null>(null);
-  const open = toggled ?? b.status === "running";
+  const open = toggled ?? (startOpen || b.status === "running");
   const every = b.events.filter((e) => SHOWN[e.kind] && !(e.kind === "step.finished" && isNodeStep(e)));
   // index of the first rendered row; null follows the newest ROWS
   const [from, setFrom] = useState<number | null>(null);
@@ -188,7 +188,7 @@ function NodeTask({ runId, b }: { runId: string; b: NodeBlockData }) {
               style={{ color: `var(--${tone === "stale" ? "warn" : tone})` }}
             />
             <span className="font-medium">{specialistLabel(b.specialist)}</span>
-            <span aria-hidden="true" className="size-1.5 rounded-full" style={{ background: `var(--paint-${specialistPaint(b.specialist)})` }} />
+            {!plain && <span aria-hidden="true" className="size-1.5 rounded-full" style={{ background: `var(--paint-${specialistPaint(b.specialist)})` }} />}
             {b.tool && <span className="hidden truncate text-xs text-muted-foreground sm:inline">{toolShort(b.tool).replace(/_/g, " ")}</span>}
             <span className="sr-only">{b.status}</span>
             <span className="ml-auto truncate text-xs text-muted-foreground">{parts.join(" · ")}</span>
@@ -226,14 +226,16 @@ function NodeTask({ runId, b }: { runId: string; b: NodeBlockData }) {
   );
 }
 
-/** `bare` is the list of tasks alone, for use inside another fold. */
-export function WorkLog({ runId, events, state, live, bare }: { runId: string; events: readonly RunEvent[]; state: RunState; live?: boolean; bare?: boolean }) {
+/** `bare` is the list of tasks alone, for use inside another fold; `startOpen` unfolds a lone task. */
+export function WorkLog({ runId, events, state, live, bare, startOpen }: {
+  runId: string; events: readonly RunEvent[]; state: RunState; live?: boolean; bare?: boolean; startOpen?: boolean;
+}) {
   const blocks = nodeBlocks(events, state);
   if (blocks.length === 0) return <p className="text-sm text-muted-foreground">No plan recorded yet.</p>;
   const done = blocks.filter((b) => DONE.has(b.status)).length;
   const list = (
     <ol className="worklog flex flex-col gap-1" aria-label="Specialist work">
-      {blocks.map((b) => <NodeTask key={b.nodeId} runId={runId} b={b} />)}
+      {blocks.map((b) => <NodeTask key={b.nodeId} runId={runId} b={b} startOpen={startOpen && blocks.length === 1} plain={bare} />)}
     </ol>
   );
   if (bare) return list;

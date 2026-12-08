@@ -71,6 +71,11 @@ export function routeTitle(r: ServedRoute): string {
   return r.kind === "suite" ? `Full plan: ${toolShort(r.name).replace(/_/g, " ")}` : specialistLabel(r.specialist);
 }
 
+/** What the menu offers: each plan, and each agent once. The agent picks its own tool. */
+export function agentChoices(routes: readonly ServedRoute[]): ServedRoute[] {
+  return routes.filter((r, i) => r.kind === "suite" || routes.findIndex((o) => o.specialist === r.specialist) === i);
+}
+
 const AUTO = "__auto";
 
 export function Composer(p: ComposerProps) {
@@ -130,7 +135,7 @@ export function Composer(p: ComposerProps) {
             onChange={(e) => p.onChange(e.target.value)}
             placeholder={
               p.liveChat
-                ? "Describe the engineering or procurement check, attach specs or nameplate photos…"
+                ? "Check a spec, quote or schedule…"
                 : "Ask about this package, for example: level the bids and flag anything that needs me"
             }
           />
@@ -187,7 +192,7 @@ export function Composer(p: ComposerProps) {
                   className="rounded-xl"
                 >
                   <Upload className="size-4" aria-hidden="true" />
-                  <span className="max-sm:sr-only">{p.uploading ? "Uploading…" : "Upload PDF / photo"}</span>
+                  <span className="max-sm:sr-only">{p.uploading ? "Uploading…" : "Upload"}</span>
                 </PromptInputButton>
               </>
             )}
@@ -200,18 +205,18 @@ export function Composer(p: ComposerProps) {
                   <PromptInputSelectContent>
                     <PromptInputSelectItem value={AUTO}>
                       {p.liveChat
-                        ? "Full orchestrator (default)"
+                        ? "All agents"
                         : p.outcome?.ok
                           ? `Auto: ${routeTitle(p.outcome.choice.route)}`
                           : "Auto"}
                     </PromptInputSelectItem>
-                    {p.routes.map((r) => (
+                    {agentChoices(p.routes).map((r) => (
                       <PromptInputSelectItem key={r.path} value={r.path}>{routeTitle(r)}</PromptInputSelectItem>
                     ))}
                   </PromptInputSelectContent>
                 </PromptInputSelect>
                 <PromptInputSelect value={p.size} onValueChange={(v) => p.onSize(v as Size)}>
-                  <PromptInputSelectTrigger id="ask-size" aria-label="Size" size="sm" data-value={p.size}>
+                  <PromptInputSelectTrigger id="ask-size" aria-label="Size" size="sm" className="rounded-xl" data-value={p.size}>
                     <PromptInputSelectValue />
                   </PromptInputSelectTrigger>
                   <PromptInputSelectContent>

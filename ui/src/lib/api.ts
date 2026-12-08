@@ -413,6 +413,8 @@ export async function streamChat(
     reviewed_document_ids?: string[];
     mode?: "agentic" | "pipeline";
     size?: "small" | "medium" | "large";
+    /** the one specialist the user chose; the orchestrator runs no other */
+    specialist?: string | null;
   },
   handlers: ChatStreamHandlers,
   signal?: AbortSignal,

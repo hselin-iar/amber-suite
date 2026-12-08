@@ -74,7 +74,7 @@ export function StatusChip({ status, label }: { status: string; label?: string }
   const [tone, Icon, word] = STATUS[status] ?? (["quiet", CircleDot, status] as const);
   return (
     <span className="chip" data-tone={tone} data-status={status}>
-      <Icon size={13} strokeWidth={2.25} aria-hidden="true" />
+      <Icon size={13} strokeWidth={2.25} aria-hidden="true" className={status === "running" ? "animate-spin" : undefined} />
       {label ?? word}
     </span>
   );

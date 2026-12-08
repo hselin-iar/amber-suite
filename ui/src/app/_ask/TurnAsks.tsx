@@ -68,7 +68,7 @@ function Asks({ runIds, resultIds, verdicts, onVerdict }: Props) {
   return (
     <details className="group/asks w-full rounded-lg border bg-card/50">
       <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm">
-        <Hand className="size-4 text-warn" aria-hidden="true" />
+        <Hand className="size-4 text-muted-foreground" aria-hidden="true" />
         <span className="font-medium">Needs you</span>
         <span className="text-xs text-muted-foreground">
           {waiting} waiting
