@@ -440,6 +440,8 @@ def _sources(facts: DocumentFacts, titles: Mapping[str, str]) -> list[str]:
             used.append("lead-time statement")
         if offer.rating:
             used.append(f"size {_clean(offer.rating.value)}")
+        if offer.document_id in facts.visual_only:
+            used.insert(0, "read from the image; no searchable text for text-based checks")
         lines.append(
             f"- {_clean(offer.title)}: "
             + (", ".join(used) or "nothing in it answers a specification requirement")

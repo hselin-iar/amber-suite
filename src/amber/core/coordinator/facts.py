@@ -181,6 +181,7 @@ class DocumentFacts:
     offers: list[Offer] = field(default_factory=list[Offer])
     unread: dict[str, str] = field(default_factory=dict[str, str])  # document id -> why
     asked: Asked = field(default_factory=Asked)
+    visual_only: set[str] = field(default_factory=set[str])
 
     def task_args(self, document_ids: Sequence[str]) -> dict[str, Any]:
         """The values specialists take, from these documents only. Absent when not stated."""
@@ -678,7 +679,14 @@ async def read_facts(
         *(read(d, ask, _OfferRead) for d in readable if d.doc_type not in spec_types)
     ):
         if isinstance(got, _OfferRead):
-            facts.offers.append(_offer_from(doc, got))
+            offer = _offer_from(doc, got)
+            if doc.image_png is not None and not any(page.strip() for page in doc.pages):
+                if offer.values or offer.rating or offer.company or offer.maker:
+                    facts.visual_only.add(doc.document_id)
+                else:
+                    facts.unread[doc.document_id] = "no usable fields were read from the image"
+                    continue
+            facts.offers.append(offer)
     required = {name: f for s in reversed(facts.specs) for name, f in s.requirements.items()}
     for offer in facts.offers:
         for name, (fact, said) in offer.values.items():
