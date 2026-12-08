@@ -145,6 +145,41 @@ def test_follow_up_child_run_and_depth_two_refused() -> None:
 # --- gates, deny, re-call -------------------------------------------------------------------------
 
 
+def test_continue_released_chat_handoffs_reuses_the_original_request() -> None:
+    lt = toy("lead_time_prediction")
+    bl = toy(
+        "bid_leveling",
+        handoffs=[
+            handoff("lead_time_prediction", reason="BL-HO-2", label=label)
+            for label in ("quote-a", "quote-b", "quote-c")
+        ],
+    )
+    coord, _ = coordinator(bl, lt)
+    result = run(coord, "bid_leveling", size_hint="large")
+    gates = [item.needed.rsplit(" ", 1)[-1] for item in result.open_items]
+    assert len(gates) == 3
+    assert not lt.contexts
+    for gate in gates:
+        verdict = asyncio.run(
+            coord.control(
+                ControlCommand(
+                    command_id=f"C-{gate}", command="approve_handoff", args={"handoff_id": gate}
+                ),
+                actor="amber",
+                roles=OP,
+            )
+        )
+        assert verdict.state == "applied"
+        assert verdict.detail["live"] is False
+        result = asyncio.run(coord.continue_handoff(gate, actor="amber", access=OPERATOR))
+    assert result.request_id == "REQ-1"
+    assert result.status == "complete"
+    assert len(lt.contexts) == 3
+    assert len(bl.contexts) == 1
+    asyncio.run(coord.continue_handoff(gates[-1], actor="amber", access=OPERATOR))
+    assert len(lt.contexts) == 3
+
+
 def test_deny_handoff_stops_it() -> None:
     lt = toy("lead_time_prediction")
     bl = toy("bid_leveling", handoffs=[handoff("lead_time_prediction", reason="BL-HO-2")])

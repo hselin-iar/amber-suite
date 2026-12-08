@@ -1120,6 +1120,7 @@ async def stream_chat(
                 body = json.loads(json.dumps(preset))
                 req_id = "REQ-" + digest26([chat_id, key_seed, target, sorted(spec_docs)])
                 body["request_id"] = req_id
+                body["caller"] = actor
                 body["correlation_id"] = "COR-" + req_id[4:]
                 req = Request.model_validate({**body, "access": access.model_dump(mode="json")})
             else:

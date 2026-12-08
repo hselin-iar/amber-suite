@@ -30,6 +30,7 @@ export interface Thread {
   error: string | null;
   /** handoff gate verdicts the coordinator applied for this thread (by handoff id) */
   verdicts: Record<string, "released" | "denied">;
+  handoffFindingIds?: string[];
   /** Live AI orchestrator state (`POST /v1/chat`) */
   chatMode?: boolean;
   statusText?: string;

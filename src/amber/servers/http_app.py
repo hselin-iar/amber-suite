@@ -392,6 +392,23 @@ def create_app(
             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
         )
 
+    @app.post("/v1/chat/handoffs/{handoff_id}/continue", include_in_schema=False)
+    async def continue_chat_handoff(
+        handoff_id: str, who: Annotated[Principal, Depends(principal)]
+    ) -> Envelope:
+        who.require(ROLE_CALLER)
+        who.require(ROLE_OPERATOR)
+        try:
+            return await coordinator.continue_handoff(
+                handoff_id, actor=who.caller, access=access_for(who)
+            )
+        except ResultAccessDenied as exc:
+            raise ApiError(403, str(ErrorCode.POLICY_BLOCKED), str(exc)) from exc
+        except KeyError as exc:
+            raise ApiError(404, "NOT_FOUND", "No resumable handoff was found.") from exc
+        except ValueError as exc:
+            raise ApiError(409, "HANDOFF_NOT_RELEASED", str(exc)) from exc
+
     @app.post("/v1/runs/start", include_in_schema=False)
     async def start_run_route(
         http: HttpRequest, who: Annotated[Principal, Depends(principal)]
