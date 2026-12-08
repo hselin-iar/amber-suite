@@ -123,6 +123,8 @@ class EstimateState:
     task: EstimateLeadTimeTask
     config: LeadTimeConfig
     sources: tuple[SourceRegistryEntry, ...]
+    quote_slip: Decimal | None
+    rank_weights: dict[Rank, float]
 
 
 @dataclass(frozen=True)
@@ -619,7 +621,7 @@ async def _estimate_item(
     durations: list[NormalizedRange] = []
     extended = False
     excluded_count = 0
-    if rank_weights and _active_snapshot(ctx):
+    if rank_weights and active_snapshot(ctx):
         captured, _, _ = await _collect_snapshot_rows(
             ctx, state, str(key), data.sources, data.config.clock_phrases
         )
@@ -892,22 +894,8 @@ async def _estimate_documents(ctx: RunContext, state: UnitState) -> None:
     data = state.data
     if not isinstance(data, EstimateState):
         raise TypeError("Lead-time estimate state is missing")
-    slip = TypeAdapter(Decimal | None).validate_python(ctx.rulepack["quote_slip_default"])
-    ranks = (
-        TypeAdapter(dict[Rank, float] | None).validate_python(ctx.rulepack["rank_weights"]) or {}
-    )
     for item in data.task.items:
-        if slip is None and not (ranks and _active_snapshot(ctx)):
-            _question(
-                state,
-                item.item_id,
-                OpenItemReason.EVIDENCE_INSUFFICIENT,
-                "No document gives enough to estimate a lead time. Can you get a written, dated "
-                "delivery commitment from a supplier for this item?"
-                + _stated_delivery(ctx, list(ctx.request.document_ids)),
-            )
-        else:
-            await _estimate_item(ctx, state, data, item, slip, ranks)
+        await _estimate_item(ctx, state, data, item, data.quote_slip, data.rank_weights)
 
 
 ESTIMATE_PIPELINE = PipelineSpec(steps=(Step("estimate_lead_time", _estimate_documents),))
@@ -961,7 +949,7 @@ def _snapshot_proposals(
     return rows
 
 
-def _active_snapshot(ctx: RunContext) -> bool:
+def active_snapshot(ctx: RunContext) -> bool:
     return (
         ctx.request.mode == "OFFLINE_SNAPSHOT"
         and ctx.request.snapshot_id is not None
