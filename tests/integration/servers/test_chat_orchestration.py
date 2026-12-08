@@ -1364,6 +1364,51 @@ async def test_chat_names_the_document_and_page_of_hidden_text(tmp_path: Path) -
 
 
 @pytest.mark.asyncio
+async def test_chat_marks_a_wholly_unassessed_submittal_incomplete(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from amber.specialists.compliance import extract
+
+    def profile(_wiring: _ChatTestWiring, _profile_id: str) -> ProfileView:
+        return toy_profile().model_copy(
+            update={"id": "cloud", "flags": {"eval_mode": "pipeline", "read_documents": True}}
+        )
+
+    async def extract_rows(
+        _ctx: Any, _state: Any, prompt: str, body: dict[str, Any], model: type[Any]
+    ) -> Any:
+        if prompt == "list_requirements":
+            row = next(row for row in body["lines"] if "must be bronze" in row["text"])
+            return model.model_validate(
+                {"requirements": [{"line": row["line"], "attribute": "liner", "value": "bronze"}]}
+            )
+        return model.model_validate({"offers": []})
+
+    monkeypatch.setattr(_ChatTestWiring, "profile", profile)
+    monkeypatch.setattr(extract, "_ask", extract_rows)
+    client, wiring, coordinator = await _make_app(tmp_path, _Script())
+    try:
+        spec = await _upload(client, "spec.pdf", [*_SPEC, "The liner must be bronze."])
+        sheet = await _upload(client, "datasheet.pdf", [*_SHEET, "Liner: bronze"])
+        frames = await _chat(client, prompt="Check compliance", document_ids=[spec, sheet])
+        answer = "".join(p["delta"] for event, p in frames if event == "chat.delta")
+        assert answer.startswith("### Assessment incomplete")
+        assert "0 requirements assessed, 1 unassessed" in answer
+        (result_id,) = [
+            p["result_id"] for event, p in frames if event == "chat.run" and "result_id" in p
+        ]
+        result = coordinator.result(result_id)
+        assert result is not None
+        assert result.status == "partial"
+        (summary,) = [finding for finding in result.findings if finding.type == "submittal_summary"]
+        assert summary.severity == "review"
+        assert summary.payload["requirements_checked"] == 0
+        assert summary.payload["requirements_unchecked"] == 1
+    finally:
+        await _close(client, wiring)
+
+
+@pytest.mark.asyncio
 async def test_compliance_runs_twice_on_an_uploaded_spec_and_datasheet(tmp_path: Path) -> None:
     script = _Script()
     client, wiring, _ = await _make_app(tmp_path, script)

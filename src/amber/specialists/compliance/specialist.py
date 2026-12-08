@@ -868,6 +868,8 @@ class ComplianceSpecialist(BaseSpecialist):
                 if ver is None:
                     continue
                 run_state.verdicts[ver.pair_key] = ver
+                if ver.verdict in ("cannot_assess", "missing_evidence", "conflicting_evidence"):
+                    run_state.unchecked_requirement_ids.add(req.requirement_id)
                 vtype = VERDICT_TO_TYPE[ver.verdict]
                 gov_claim = (
                     run_state.claims.get(ver.governing_claim_id) if ver.governing_claim_id else None
@@ -1026,6 +1028,10 @@ class ComplianceSpecialist(BaseSpecialist):
             open_review = sum(1 for f in outcome.findings if f.severity == "review")
             sub_ev_ids = sorted({eid for f in outcome.findings for eid in f.evidence_ids})
             sub_id = str(run_state.task.get("submittal_id") or "")
+            assessed = {
+                verdict.requirement_id for verdict in run_state.verdicts.values()
+            } - run_state.unchecked_requirement_ids
+            unchecked = len(run_state.unchecked_requirement_ids)
             summary_payload = (
                 PAYLOAD_BY_TYPE["submittal_summary"]
                 .model_validate(
@@ -1039,8 +1045,8 @@ class ComplianceSpecialist(BaseSpecialist):
                         "review_due_date": run_state.task.get("review_due_date"),
                         "long_lead": bool(run_state.task.get("long_lead")),
                         "result_id": ctx.run_id,
-                        "requirements_checked": len(run_state.verdicts),
-                        "requirements_unchecked": len(run_state.unchecked_requirement_ids),
+                        "requirements_checked": len(assessed),
+                        "requirements_unchecked": unchecked,
                     }
                 )
                 .model_dump(mode="json")
@@ -1054,10 +1060,12 @@ class ComplianceSpecialist(BaseSpecialist):
                         subject_key=subject_key(sum_fam, sum_sids),
                         type="submittal_summary",
                         statement=(
-                            f"Submittal {sub_id or ctx.run_id}: checked {len(run_state.verdicts)} "
-                            f"requirement(s). Nothing is approved."
+                            f"Submittal {sub_id or ctx.run_id}: {len(assessed)} assessed, "
+                            f"{unchecked} unassessed."
                         ),
-                        severity="review" if (open_blocking or open_review) else "info",
+                        severity="review"
+                        if (unchecked or open_blocking or open_review)
+                        else "info",
                         values=[],
                         confidence=Confidence(
                             band="low",
