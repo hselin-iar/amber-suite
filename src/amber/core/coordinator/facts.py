@@ -48,6 +48,8 @@ class _SpecRead(BaseModel):
     equipment: _Said = Field(default_factory=_Said)
     requirements: list[_Requirement] = Field(default_factory=list[_Requirement])
     manufacturers: list[_Said] = Field(default_factory=list[_Said])
+    standards: list[_Said] = Field(default_factory=list[_Said])
+    search_terms: str = ""
     quantity: _Said = Field(default_factory=_Said)
     ship_to: _ShipTo = Field(default_factory=_ShipTo)
 
@@ -95,6 +97,8 @@ class Spec:
     manufacturers: list[Fact] = field(default_factory=list[Fact])
     quantity: Fact | None = None
     ship_to: Fact | None = None
+    standards: list[Fact] = field(default_factory=list[Fact])
+    search_terms: str = ""  # generic product words, the only document words sent to a web search
 
 
 @dataclass
@@ -142,11 +146,37 @@ class DocumentFacts:
         out: dict[str, Any] = {}
 
         equipment = next((s.equipment.value for s in specs if s.equipment), "")
+        if equipment:
+            out["equipment_name"] = equipment
         if cls := _equipment_class(equipment):
             out["equipment_class"] = cls
-        rating = next(
-            (r for f in _ratings(specs, offers) if (r := _rating_of(f.value))),
-            None,
+        rating = (
+            next(
+                (
+                    r
+                    for f in (f for s in specs for f in s.requirements.values())
+                    if (r := _rating_of(f.value))
+                ),
+                None,
+            )
+            or next(
+                (
+                    r
+                    for o in offers
+                    if o.rating
+                    and (r := _rating_of(o.rating.value, _SIZE_UNITS) or _any_size(o.rating.value))
+                ),
+                None,
+            )
+            or next(
+                (
+                    r
+                    for s in specs
+                    for name, f in s.requirements.items()
+                    if "capacity" in name and (r := _any_size(f.value))
+                ),
+                None,
+            )
         )
         if rating:
             out["rating_value"], out["rating_unit"] = rating
@@ -178,23 +208,71 @@ class DocumentFacts:
         return out
 
 
-def _ratings(specs: Sequence[Spec], offers: Sequence[Offer]) -> list[Fact]:
-    found = [f for s in specs for f in s.requirements.values()]
-    return found + [o.rating for o in offers if o.rating]
+# Units named the one way the specialists compare them. A specification's other requirements
+# also carry numbers (a pressure, a breaker), so only electrical power is taken from any of
+# them; every other unit is read from a stated size or capacity.
+_POWER_UNITS = (("kVA", r"(?i:kva)"), ("MVA", r"(?i:mva)"), ("kW", r"(?i:kw)"), ("MW", r"(?i:mw)"))
+_SIZE_UNITS = (
+    *_POWER_UNITS,
+    ("ton_refrigeration", r"(?i:tons? of refrigeration|refrigeration tons?)|TR\b|RT\b"),
+    ("A", r"A\b|(?i:amps?|amperes?)"),
+)
 
 
-_RATING_RE = re.compile(r"(\d[\d,]*(?:\.\d+)?)\s*(kVA|MVA|kW|MW)\b", re.IGNORECASE)
-_UNITS = {"kva": "kVA", "mva": "MVA", "kw": "kW", "mw": "MW"}
-
-
-def _rating_of(text: str) -> tuple[float, str] | None:
+def _rating_of(
+    text: str, units: Sequence[tuple[str, str]] = _POWER_UNITS
+) -> tuple[float, str] | None:
     """One stated size. A range ("750 kVA to 7,000 kVA") is not a rating."""
-    found = _RATING_RE.findall(text)
+    found = [
+        (m.group(1), unit)
+        for unit, written in units
+        for m in re.finditer(rf"(\d[\d,]*(?:\.\d+)?)\s*(?:{written})(?![A-Za-z])", text)
+    ]
     if len({n for n, _ in found}) != 1:
         return None
     number, unit = found[0]
     value = float(number.replace(",", ""))
-    return (int(value) if value.is_integer() else value), _UNITS[unit.lower()]
+    return (int(value) if value.is_integer() else value), unit
+
+
+# Words that can follow a number without being its unit.
+_NOT_UNITS = frozenset(
+    {"million", "thousand", "billion", "phase", "ph", "pole", "wire"}
+    | {"unit", "units", "each", "x", "to", "and", "or", "pc", "pcs"}
+)
+_NUMBER = r"(?<![A-Za-z\d.,])(\d[\d,]*(?:\.\d+)?)"  # not the 3 of "m3/h"
+
+
+def _any_size(text: str) -> tuple[float, str] | None:
+    """The one size written in `text`, in whatever unit it is written in."""
+    numbers = re.findall(_NUMBER, text)
+    found = re.search(_NUMBER + r"\s*([A-Za-z°][A-Za-z0-9/.·°²³]*)", text)
+    if len(numbers) != 1 or found is None:
+        return None
+    unit = found[2].rstrip(".")
+    value = float(found[1].replace(",", ""))
+    if unit.casefold() in _NOT_UNITS or len(unit) > 20 or value <= 0:
+        return None
+    return (int(value) if value.is_integer() else value), unit
+
+
+def search_words(phrase: str, text: str, names: Sequence[str]) -> str:
+    """The words of `phrase` that may go to a public web search: ones the specification itself
+    writes as ordinary lower-case words, or short all-capital terms (UPS, TPO, FR-3). Project,
+    place and company names are capitalised wherever they appear; prices are not words."""
+    ordinary = set(re.findall(r"(?<![\w-])[a-z][a-z-]*(?![\w-])", text))
+    named = {w for n in names for w in re.findall(r"[a-z0-9]+", n.casefold())}
+    kept: list[str] = []
+    for raw in phrase.split():
+        word = raw.strip(".,;:()")
+        folded = word.casefold()
+        if folded in named:
+            continue
+        if folded in ordinary or folded.removesuffix("s") in ordinary or f"{folded}s" in ordinary:
+            kept.append(folded)
+        elif re.fullmatch(r"[A-Z]{2,4}(?:-?\d)?", word) and word in text:
+            kept.append(word)
+    return " ".join(list(dict.fromkeys(kept))[:8])
 
 
 def _equipment_class(equipment: str) -> str | None:
@@ -386,6 +464,12 @@ def _spec_from(doc: Document, read: _SpecRead) -> Spec:
         if fact := _fact(doc, item):
             spec.requirements.setdefault(item.parameter.strip().casefold(), fact)
     spec.manufacturers = [f for m in read.manufacturers if (f := _fact(doc, m))]
+    spec.standards = [f for m in read.standards if (f := _fact(doc, m))]
+    spec.search_terms = search_words(
+        read.search_terms.strip() or (spec.equipment.value if spec.equipment else ""),
+        "\n".join(doc.pages),
+        [f.value for f in spec.manufacturers],
+    )
     spec.quantity = _fact(doc, read.quantity)
     spec.ship_to = _ship_to(doc, read.ship_to) or _written_ship_to(doc)
     return spec
@@ -434,18 +518,24 @@ _RULES = (
 )
 _SPEC_ASK = (
     "This is the project specification. `equipment`: what is being bought, in a few words, with "
-    "its construction (for example pad-mounted liquid-filled transformer). `requirements`: one "
-    "entry per technical requirement, `parameter` a short plain name (insulating fluid, winding "
-    "material, temperature rise, primary voltage, impedance, switch, fusing, condition new or "
-    "rebuilt, kVA rating, and so on), `value` what is required. Include a rating only if the "
-    "specification itself states it. `manufacturers`: each maker the specification lists. "
+    "its construction or type. `requirements`: one entry per technical requirement, "
+    "`parameter` a short plain name (capacity, material, operating limit, electrical supply, "
+    "condition new or rebuilt, and so on), `value` what is required. Include a rating only if "
+    "the specification itself states it, name the one for the size of the goods `capacity`, "
+    "and keep words like maximum or minimum in `value`. "
+    "`manufacturers`: each maker the specification lists, `value` the company name only, not "
+    "its series or model. `standards`: each code, standard, certification or regulation the "
+    "goods must meet, `value` its short designation exactly as written. `search_terms`: the "
+    "product as a maker's catalogue would name it, in at most eight lower-case words (keep "
+    "acronyms capital), with no company, project, place, person, price or model number. "
     "`ship_to`: ISO state and country codes of the delivery place."
 )
 _OFFER_ASK = (
     "This describes something offered: a quote, datasheet, nameplate or web page. `company`: who "
     "makes or quotes it. `values`: for each specification parameter listed below that this "
     "document says something about, use that exact `parameter` name, the offered value, and "
-    "whether it meets the requirement. `rating`: the size of the offered unit. `quantity`: the "
+    "whether it meets the requirement (a value inside a stated maximum or minimum meets it). "
+    "`rating`: the size of the offered unit. `quantity`: the "
     "quantity quoted. `plural_references`: places that refer to the quoted goods in the plural, "
     "`value` being the plural word. `currency`: ISO code. `quote_date`: value as YYYY-MM-DD. "
     "`validity`: every statement of how long the price holds, each separately. `tax`: every "

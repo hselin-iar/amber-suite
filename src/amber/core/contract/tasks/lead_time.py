@@ -18,6 +18,7 @@ from amber.core.contract.shared_types import (
     ClockStart,
     EquipmentClass,
     MilestoneEvent,
+    RatingUnit,
     Region,
     pair_is_ordered,
 )
@@ -77,7 +78,6 @@ EquipmentSubclass = Literal[
     "other",
 ]
 
-RatingUnit = Literal["kVA", "MVA", "kW", "MW", "ton_refrigeration", "A"]
 Construction = Literal["standard", "custom", "unknown"]
 Origin = Literal["domestic", "import", "unknown"]
 Testing = Literal["none", "factory_standard", "witness_fat", "unknown"]

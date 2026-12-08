@@ -577,6 +577,10 @@ export const PromptInput = ({
           const prefix = pattern.slice(0, -1);
           return f.type.startsWith(prefix);
         }
+        // Amber console: ".xer" style patterns match the name, as the native file input does
+        if (pattern.startsWith(".")) {
+          return f.name.toLowerCase().endsWith(pattern);
+        }
         return f.type === pattern;
       });
     },

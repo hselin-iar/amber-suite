@@ -22,30 +22,6 @@ from amber.core.llm import WebSearchOutcome
 MAX_LEADS = 8
 _RESULTS_PER_QUERY = 8
 
-_EQUIPMENT = (
-    ("transfer switch", r"transfer switch"),
-    ("transformer", r"transformer"),
-    ("generator", r"generator|genset"),
-    ("switchgear", r"switchgear"),
-    ("switchboard", r"switchboard"),
-    ("panelboard", r"panelboard"),
-    ("UPS", r"\bups\b|uninterruptible"),
-    ("chiller", r"chiller"),
-)
-_QUALIFIERS = (
-    ("pad-mounted", r"pad[- ]?mount"),
-    ("substation", r"substation"),
-    ("dry-type", r"dry[- ]type"),
-    ("liquid-filled", r"liquid|oil[- ](?:filled|immersed)"),
-    ("diesel", r"diesel"),
-    ("natural gas", r"natural gas"),
-    ("medium voltage", r"medium[- ]voltage"),
-    ("low voltage", r"low[- ]voltage"),
-)
-_FLUIDS = (
-    ("FR3 natural ester", r"fr[- ]?3\b|natural ester"),
-    ("mineral oil", r"mineral oil"),
-)
 _RATING = re.compile(r"^\d+(?:\.\d+)?$")
 
 
@@ -62,6 +38,8 @@ class Leads:
     vendors: tuple[Lead, ...] = ()
     pages: tuple[tuple[str, str], ...] = ()  # (title, url) of what the search returned
     error: str | None = None
+    lead_query: str = ""
+    lead_times: tuple[Lead, ...] = ()  # `name` is the sentence that states a time
 
 
 class _Named(BaseModel):
@@ -77,22 +55,16 @@ Search = Callable[[str, int], Awaitable[WebSearchOutcome]]
 Extract = Callable[[list[dict[str, Any]], type[Any]], Awaitable[Any]]
 
 
-def _words(table: Sequence[tuple[str, str]], text: str) -> list[str]:
-    return [word for word, pattern in table if re.search(pattern, text, re.IGNORECASE)]
-
-
 def vendor_queries(facts: DocumentFacts, args: dict[str, Any]) -> tuple[str, ...]:
-    """At most two searches, or none when the specification names no equipment on the list."""
-    spec_text = " ".join(
-        f.value for s in facts.specs for f in (s.equipment, *s.requirements.values()) if f
-    )
-    named = _words(_EQUIPMENT, " ".join(s.equipment.value for s in facts.specs if s.equipment))
-    if not named:
+    """At most two searches, or none when no specification gives words that may be sent."""
+    terms = next((s.search_terms for s in facts.specs if s.search_terms), "")
+    quoting = {w for o in facts.offers if o.company for w in o.company.value.casefold().split()}
+    parts = [w for w in terms.split() if w.casefold() not in quoting]
+    if not parts:
         return ()
-    parts = [*_words(_QUALIFIERS, spec_text), named[0], *_words(_FLUIDS, spec_text)[:1]]
     value, unit = str(args.get("rating_value") or ""), str(args.get("rating_unit") or "")
-    if _RATING.match(value) and unit in ("kVA", "MVA", "kW", "MW"):
-        parts.append(f"{value} {unit}")
+    if _RATING.match(value) and unit:
+        parts.append(f"{value} {unit.replace('ton_refrigeration', 'ton refrigeration')}")
     base = " ".join(parts)
     region: dict[str, str] = args.get("region") or {}
     state = US_STATES.get(str(region.get("iso_3166_2") or "").removeprefix("US-"))
@@ -100,6 +72,29 @@ def vendor_queries(facts: DocumentFacts, args: dict[str, Any]) -> tuple[str, ...
         f"{base} manufacturer",
         f"{base} supplier {state}" if state else f"{base} supplier",
     )
+
+
+def lead_time_query(queries: Sequence[str]) -> str:
+    """The same fixed words, asked about delivery."""
+    return f"{queries[0].removesuffix(' manufacturer')} lead time"
+
+
+_STATED_TIME = re.compile(r"\d+\s*(?:(?:-|\u2013|to)\s*\d+\s*)?\+?\s*(?:weeks?|months?)\b", re.I)
+_DELIVERY = re.compile(r"lead[- ]?time|ship|deliver", re.IGNORECASE)
+
+
+async def find_lead_times(query: str, search: Search) -> tuple[Lead, ...]:
+    """Sentences of public pages that state a delivery time, one a page, quoted as written."""
+    out = await search(query, _RESULTS_PER_QUERY)
+    if out.error and not out.sources:  # a failed search must not read as "nothing is published"
+        raise RuntimeError(out.error)
+    found: list[Lead] = []
+    for source in out.sources:
+        for sentence in re.split(r"(?<=[.!?])\s+|\n", source.snippet or ""):
+            if _STATED_TIME.search(sentence) and _DELIVERY.search(sentence):
+                found.append(Lead(" ".join(sentence.split())[:220], source.title, source.url))
+                break
+    return tuple(found[:3])
 
 
 def _plain(text: str) -> str:

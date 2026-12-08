@@ -178,7 +178,7 @@ ExposureBasis  = Literal["computed", "capped", "class_default", "proxy_series_hu
 CurrencyCode   = Annotated[str, Field(pattern=r"^[A-Z]{3}$")]
 YearMonth      = Annotated[str, Field(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")]
 OwnerEstimateClass = Literal["class_1", "class_2", "class_3", "class_4", "class_5", "unknown"]
-RatingUnit     = Literal["kVA", "MVA", "kW", "MW", "ton_refrigeration", "A"]   # the same six members as lead_time's and schedule_risk's RatingUnit (chiller and CRAH items need ton_refrigeration; cross-check 28 Nov)
+RatingUnit     = str   # any written unit, at most 20 characters (R12, DOC3-overall §3.16)
 BenchmarkKind  = Literal["estimate", "peer_mean", "peer_median", "peer_geomean"]
 ScreenId       = Literal["PS-WB-ABS", "PS-WB-REL", "PS-LINE-LOW", "PS-LINE-HIGH", "PS-UNBAL"]
 ValidityDayBasis = Literal["calendar", "business", "unstated"]
@@ -631,7 +631,7 @@ BL fills: `candidate_document_ids` (that bidder's datasheet and certificate docu
 **BL-HO-2 → `lead_time_prediction` · `lead_time.check_quote`** (receiver model `CheckQuoteTask`, Track C, `tasks/lead_time.py`; DOC3-lead_time §P.2.2 exists). One per bidder with a `delivery_claim`. Receiver models restated (names exact):
 
 ```python
-class Rating(StrictModel): value: Decimal = Field(gt=0); unit: Literal["kVA","MVA","kW","MW","ton_refrigeration","A"]
+class Rating(StrictModel): value: Decimal = Field(gt=0); unit: RatingUnit
 class RefById(StrictModel): document_id: str | None = None; finding_id: str | None = None      # exactly one
 class BidDeliveryClaim(StrictModel):
     delivery_weeks_low: Decimal = Field(ge=0); delivery_weeks_high: Decimal = Field(ge=0)

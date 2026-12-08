@@ -41,7 +41,7 @@ import { routable, routePrompt, sizeOf, type Size } from "@/lib/ask-router";
 import type { ServedRoute } from "@/lib/served-routes";
 import { useEventStore, useRunStream } from "@/lib/sse";
 import { applyToolEvent, askBody, chatOf, chatsOf, endChat, newId, useThreads, type Thread } from "@/lib/threads";
-import { RunDetail } from "./_ask/RunDetail";
+import { AgentRun } from "./_ask/AgentRun";
 import { RunTurn } from "./_ask/RunTurn";
 import { TurnAsks } from "./_ask/TurnAsks";
 
@@ -56,12 +56,12 @@ export default function AskPage() {
   );
 }
 
-/** Prompts that show what the stand-in can route on the demo API; each is routed live, not assumed. */
+/** Starters: a short label, and the request it puts in the box. Each is routed live, not assumed. */
 const SUGGESTIONS = [
-  "Level the bids on this package and flag anything that needs a person",
-  "Run a full award-readiness assessment of the package",
-  "Quick lead time check on the generator",
-  "What is the delivery risk against the need-by dates?",
+  { label: "Level the bids", prompt: "Level the bids on this package and flag anything that needs a person" },
+  { label: "Award readiness", prompt: "Run a full award-readiness assessment of the package" },
+  { label: "Lead time", prompt: "Quick lead time check on this equipment" },
+  { label: "Delivery risk", prompt: "What is the delivery risk against the need-by dates?" },
 ];
 
 function Ask() {
@@ -106,6 +106,9 @@ function Ask() {
   const outcome = useMemo(() => (routes && text.trim() ? routePrompt(text, routes) : null), [routes, text]);
   const route = routeOverride ? (routes?.find((r) => r.path === routeOverride) ?? null) : outcome?.ok ? outcome.choice.route : null;
   const size: Size = sizeOverride ?? (outcome?.ok ? outcome.choice.size : sizeOf(text));
+  // a chosen agent goes to the orchestrator, limited to that agent; a chosen plan is called directly
+  const agent = routeOverride && route?.kind === "tool" ? route.specialist : null;
+  const plan = routeOverride && route?.kind === "suite";
   const documents = docs.data?.documents ?? null;
   const documentsNote = docs.error instanceof RouteNotServed
     ? "This API serves no document list, so nothing can be attached; the request names no documents."
@@ -115,7 +118,7 @@ function Ask() {
   const blocked = uploading ? "Waiting for the upload to finish."
     : !text.trim() ? "Write a request first."
     : !liveChat && !route ? "Pick a route: the stand-in found none for these words."
-    : routeOverride && documents && attached.length === 0 ? "Attach at least one document from this package."
+    : plan && documents && attached.length === 0 ? "Attach at least one document from this package."
     : !profile.data ? "Waiting for the active profile." : null;
   const noRoute = !liveChat && text.trim() && routes && !route;
 
@@ -159,7 +162,7 @@ function Ask() {
     if (!recall && !liveChat && !route) return;
     const index = await getJson<{ runs: { run_id: string }[] }>("/runs").catch(() => ({ runs: [] }));
     const before = index.runs.map((r) => r.run_id);
-    const useChatStream = !recall && routeOverride === null && liveChat;
+    const useChatStream = !recall && !plan && liveChat;
     // what the conversation above already holds
     const prior = turns;
     const held = [...new Set(prior.flatMap((x) => x.contextDocumentIds ?? x.documentIds))];
@@ -226,7 +229,7 @@ function Ask() {
           ]);
         let done: string | null = null;
         await streamChat(
-          { prompt: t.prompt, document_ids: t.contextDocumentIds ?? t.documentIds, history, reviewed_document_ids: reviewed, mode: "agentic", size: t.size },
+          { prompt: t.prompt, document_ids: t.contextDocumentIds ?? t.documentIds, history, reviewed_document_ids: reviewed, mode: "agentic", size: t.size, specialist: agent },
           {
             onStatus: (ev) =>
               update(t.id, (cur) => {
@@ -340,13 +343,8 @@ function Ask() {
 
   if (!latest && !recordedRun) {
     return (
-      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center gap-8 px-4 py-12">
-        <div className="flex flex-col gap-1.5 text-center">
-          <h1 className="text-3xl font-semibold tracking-tight text-foreground">What should Amber review?</h1>
-          <p className="text-sm text-muted-foreground">
-            Attach submittals, specs, quotes, or field photos to run coordinated checks with cited evidence.
-          </p>
-        </div>
+      <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center gap-7 px-4 py-12">
+        <h1 className="text-center text-[1.75rem] font-medium tracking-tight text-foreground">What should Amber review?</h1>
         <div className="flex flex-col gap-3">
           {composer}
           {routeNotes}
@@ -475,7 +473,7 @@ function ThreadView({ thread, artifacts, documents, onContinue, sending, onOpenE
             startedAt={Date.parse(thread.createdAt)}
             endedAt={thread.endedAt}
             runs={thread.runIds.map((runId) => ({ runId, specialist: thread.runSpecialists?.[runId] }))}
-            renderRun={(runId) => <RunDetail runId={runId} resultIds={thread.resultIds} onOpenEvidence={onOpenEvidence} />}
+            renderAgent={(runId, face) => <AgentRun runId={runId} face={face} resultIds={thread.resultIds} onOpenEvidence={onOpenEvidence} />}
           />
         )}
         {thread.chatMode && !thread.replyText && inFlight && (thread.sections?.length ?? 0) > 0 && (
@@ -584,47 +582,51 @@ function Home({ threads, onPick, onForget, routes }: {
   const index = useRunIndex();
   const mine = new Set(threads.flatMap((t) => t.runIds));
   const others = (index.data?.runs ?? []).map((r) => r.run_id).filter((id) => !mine.has(id)).reverse().slice(0, 6);
-  const recent = chats.slice(0, 5);
+  const recent = chats.slice(0, 3);
   return (
-    <div className="flex flex-col gap-8">
-      <section aria-label="Suggested requests" className="flex flex-col gap-2">
-        <Suggestions className="w-full flex-wrap">
-          {SUGGESTIONS.map((s) => {
-            const o = routes ? routePrompt(s, routes) : null;
+    <div className="flex flex-col gap-12">
+      <section aria-label="Suggested requests" className="-mt-3">
+        <Suggestions className="w-full flex-wrap justify-center">
+          {SUGGESTIONS.map(({ label, prompt }) => {
+            const o = routes ? routePrompt(prompt, routes) : null;
             return (
               <Suggestion
-                key={s}
-                suggestion={s}
+                key={label}
+                suggestion={prompt}
                 disabled={o !== null && !o.ok}
-                title={o === null ? undefined : o.ok ? `${routeTitle(o.choice.route)} · ${o.choice.size}` : "Not available on this API"}
+                title={o !== null && !o.ok ? "Not available on this API" : prompt}
                 onClick={(v) => { onPick(v); document.getElementById("ask-input")?.focus(); }}
-                className="h-auto max-w-full py-1.5 font-normal whitespace-normal text-left"
-              />
+                className="px-3.5 font-normal text-muted-foreground hover:text-foreground"
+              >
+                {label}
+              </Suggestion>
             );
           })}
         </Suggestions>
       </section>
 
       {recent.length > 0 && (
-        <section aria-labelledby="threads-h" className="flex flex-col gap-2">
-          <h2 id="threads-h" className="text-sm font-medium text-muted-foreground">Recent</h2>
-          <ul className="history flex flex-col divide-y border-y">
+        <section aria-labelledby="threads-h" className="flex flex-col gap-1">
+          <h2 id="threads-h" className="text-xs font-medium text-muted-foreground">Recent</h2>
+          <ul className="history -mx-2 flex flex-col">
             {recent.map(({ id, turns }) => {
               const first = turns[0]!;
               const t = turns[turns.length - 1]!;
               const last = t.runIds[t.runIds.length - 1];
-              const st = last ? stateOf.get(last) : undefined;
               return (
-                <li key={id} className="flex items-center gap-3 px-3 py-2.5">
-                  <Link href={`/?t=${id}`} className="min-w-0 flex-1">
-                    <span className="block truncate text-sm">{first.prompt}</span>
-                    <span className="block truncate text-xs text-muted-foreground">
-                      {routeTitle({ kind: t.path.startsWith("/suite/") ? "suite" : "tool", path: t.path, specialist: t.path.split("/")[1] ?? null, name: t.routeName, summary: null })} · {new Date(t.createdAt).toLocaleString()}
-                    </span>
-                  </Link>
-                  {t.state === "incomplete" ? <StatusChip status="partial" label="incomplete" />
-                    : st && !(t.chatMode && t.state === "failed") ? <StatusChip status={st.paused ? "paused" : st.status} /> : <StatusChip status={t.state === "failed" ? "error" : "pending"} label={t.state === "failed" ? "failed" : t.state} />}
-                  <Button variant="ghost" size="icon" className="size-7" onClick={() => onForget(id)} aria-label={`Remove "${first.prompt.slice(0, 40)}" from this desk`}>
+                <li key={id} className="group flex items-center gap-3 rounded-lg px-2 py-1 hover:bg-accent/60">
+                  <Link href={`/?t=${id}`} className="min-w-0 flex-1 truncate py-1 text-sm">{first.prompt}</Link>
+                  <ThreadMark thread={t} run={last ? stateOf.get(last) : undefined} />
+                  <time dateTime={t.createdAt} title={new Date(t.createdAt).toLocaleString()} className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                    {new Date(t.createdAt).toLocaleDateString(undefined, { day: "numeric", month: "short" })}
+                  </time>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="size-7 text-muted-foreground [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus-visible:opacity-100"
+                    onClick={() => onForget(id)}
+                    aria-label={`Remove "${first.prompt.slice(0, 40)}" from this desk`}
+                  >
                     <Trash2 className="size-4" aria-hidden="true" />
                   </Button>
                 </li>
@@ -635,15 +637,30 @@ function Home({ threads, onPick, onForget, routes }: {
       )}
 
       {others.length > 0 && (
-        <section aria-labelledby="recorded-h" className="flex flex-col gap-2">
-          <h2 id="recorded-h" className="flex items-center gap-1.5 text-sm font-medium text-muted-foreground"><History className="size-4" aria-hidden="true" /> Runs recorded on this server</h2>
-          <ul className="history history-runs flex flex-wrap gap-2">
+        <details className="group/runs text-xs text-muted-foreground">
+          <summary className="flex w-fit cursor-pointer list-none items-center gap-1.5 hover:text-foreground">
+            <History className="size-3.5" aria-hidden="true" /> Runs recorded on this server ({others.length})
+            <ChevronRight className="size-3.5 group-open/runs:rotate-90" aria-hidden="true" />
+          </summary>
+          <ul className="history history-runs mt-2 flex flex-wrap gap-2">
             {others.map((id) => (
-              <li key={id}><Link href={`/?run=${encodeURIComponent(id)}`} className="inline-flex rounded-md border px-2 py-1 font-mono text-xs text-muted-foreground hover:bg-accent hover:text-foreground">{id}</Link></li>
+              <li key={id}><Link href={`/?run=${encodeURIComponent(id)}`} className="inline-flex rounded-md border px-2 py-1 font-mono hover:bg-accent hover:text-foreground">{id}</Link></li>
             ))}
           </ul>
-        </section>
+        </details>
       )}
     </div>
   );
+}
+
+/** Only what is not the ordinary case: a finished, answered thread carries no badge. */
+function ThreadMark({ thread, run }: { thread: Thread; run?: { status: string; paused?: boolean } }) {
+  if (thread.state === "incomplete") return <StatusChip status="partial" label="incomplete" />;
+  if (thread.chatMode && thread.state === "failed") return <StatusChip status="error" label="failed" />;
+  if (run) {
+    const status = run.paused ? "paused" : run.status;
+    return status === "complete" ? null : <StatusChip status={status} />;
+  }
+  if (thread.state === "failed") return <StatusChip status="error" label="failed" />;
+  return thread.state === "sending" ? <StatusChip status="running" /> : null;
 }

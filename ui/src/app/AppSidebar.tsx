@@ -20,7 +20,6 @@ import { usePathname, useSearchParams } from "next/navigation";
 import {
   Sidebar,
   SidebarContent,
-  SidebarFooter,
   SidebarGroup,
   SidebarGroupContent,
   SidebarGroupLabel,
@@ -61,9 +60,8 @@ export function AppSidebar() {
   return (
     <Sidebar collapsible="icon" aria-label="Console">
       <SidebarHeader>
-        <div className="flex h-8 items-center gap-2 px-1.5 group-data-[collapsible=icon]:px-0">
-          <span aria-hidden="true" className="grid size-6 shrink-0 place-items-center rounded-md bg-primary text-xs font-bold text-primary-foreground">A</span>
-          <span className="truncate text-sm font-semibold group-data-[collapsible=icon]:hidden">Amber</span>
+        <div className="flex h-8 items-center px-1.5 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0">
+          <span role="img" aria-label="Kaya AI" className="kaya-logo" />
         </div>
         <SidebarMenu>
           <SidebarMenuItem>
@@ -121,9 +119,6 @@ export function AppSidebar() {
           </SidebarGroupContent>
         </SidebarGroup>
       </SidebarContent>
-      <SidebarFooter className="group-data-[collapsible=icon]:hidden">
-        <p className="px-2 text-xs text-muted-foreground"><kbd className="font-mono">⌘K</kbd> to jump anywhere</p>
-      </SidebarFooter>
       <SidebarRail />
     </Sidebar>
   );

@@ -14,9 +14,21 @@ import pytest
 
 from amber.core.contract.envelope import Access
 from amber.core.contract.registries import RoleAlias
-from amber.core.coordinator.chat import stream_chat
-from amber.core.coordinator.checks import drop_unsupported_durations
-from amber.core.coordinator.facts import Document, DocumentFacts, Fact, Spec, read_facts
+from amber.core.contract.tasks.bid_leveling import LevelBidsTask
+from amber.core.coordinator.chat import (
+    MissingInputs,
+    _default_task_for,  # pyright: ignore[reportPrivateUsage]
+    stream_chat,
+)
+from amber.core.coordinator.checks import drop_unsupported_durations, find_flags, time_until
+from amber.core.coordinator.facts import (
+    Document,
+    DocumentFacts,
+    Fact,
+    Offer,
+    Spec,
+    read_facts,
+)
 from amber.core.coordinator.leads import vendor_queries
 from amber.core.llm import gemini_search
 from tests.integration.servers.test_chat_orchestration import (
@@ -33,6 +45,7 @@ SPEC = [
     "Insulating fluid shall be FR-3 natural ester.",
     "Windings shall be copper.",
     "Acceptable manufacturers: SYN-Alpha Electric.",
+    "Furnish a pad-mounted liquid-filled transformer filled with natural ester to DOE 10 CFR 431.",
 ]
 QUOTE = [
     "QUOTATION SYN-10 from SYN-Beta Power",
@@ -60,6 +73,8 @@ SPEC_READ = {
         _said("2500 kVA", "a quote that is not in the document", parameter="kVA rating"),
     ],
     "manufacturers": [_said("SYN-Alpha Electric", SPEC[4])],
+    "standards": [_said("DOE 10 CFR 431", SPEC[5])],
+    "search_terms": "pad-mounted liquid-filled transformer natural ester",
 }
 QUOTE_READ = {
     "company": _said("SYN-Beta Power", QUOTE[0]),
@@ -155,7 +170,7 @@ async def test_documents_are_read_checked_and_drive_the_specialists(tmp_path: Pa
         assert "two different validity periods" in answer
         assert "refers to “Transformers”" in answer
         assert "contradicts itself on tax" in answer
-        assert "DOE efficiency" in answer
+        assert "DOE 10 CFR 431" in answer  # required, and no offer mentions it
         assert "does not state the kVA rating" in answer
         assert "2500 kVA" not in answer  # its quote is not in the specification
         assert "cost or lead-time effect" in answer
@@ -201,7 +216,7 @@ def test_only_time_periods_the_documents_state_survive() -> None:
     assert "3-4 business days" in kept
     assert "(30) days" in kept
     assert "90" not in kept
-    assert "[time not stated in any document]" in kept
+    assert "time not stated" not in kept
 
 
 @pytest.mark.asyncio
@@ -267,19 +282,51 @@ async def test_a_model_outage_keeps_the_checks_done_in_code(tmp_path: Path) -> N
         wiring._store.close()  # pyright: ignore[reportPrivateUsage]
 
 
-def test_search_words_come_from_a_fixed_list() -> None:
-    spec = Spec(
-        "D1",
-        "spec.pdf",
-        equipment=Fact("SYN-Hospital pad-mounted liquid-filled transformer", "D1", 1, "q"),
-        requirements={"fluid": Fact("FR-3 natural ester at $90,000", "D1", 1, "q")},
-    )
+async def _spec_facts(lines: list[str], read: dict[str, Any]) -> DocumentFacts:
+    async def chat(messages: list[dict[str, Any]], model: type[Any]) -> Any:
+        return model.model_validate(read)
+
+    return await read_facts([Document("D1", "spec", "spec.pdf", ("\n".join(lines),))], chat)
+
+
+@pytest.mark.parametrize(
+    ("lines", "asked", "sent"),
+    [
+        (
+            ["SYN-Hospital FIRE PUMP", "Furnish one electric fire pump, 1500 gpm, $90,000."],
+            "SYN-Hospital electric fire pump 1500 $90,000 Springfield",
+            "electric fire pump",
+        ),
+        (
+            ["Passenger elevators", "Each passenger elevator shall be a traction elevator."],
+            "traction passenger elevator",
+            "traction passenger elevator",
+        ),
+        (
+            ["Roofing at SYN-Tower", "Install a TPO roofing membrane."],
+            "TPO roofing membrane for SYN-Tower",
+            "TPO roofing membrane",
+        ),
+    ],
+)
+@pytest.mark.asyncio
+async def test_any_product_is_searched_in_the_words_its_specification_uses(
+    lines: list[str], asked: str, sent: str
+) -> None:
+    facts = await _spec_facts(lines, {"search_terms": asked})
+    assert vendor_queries(facts, {})[0] == f"{sent} manufacturer"
+
+
+def test_search_adds_the_rating_and_the_state_to_the_words() -> None:
+    spec = Spec("D1", "s", search_terms="traction elevator")
     queries = vendor_queries(
         DocumentFacts(specs=[spec]),
-        {"rating_value": 1500, "rating_unit": "kVA", "region": {"iso_3166_2": "US-OH"}},
+        {"rating_value": 75, "rating_unit": "kW", "region": {"iso_3166_2": "US-OH"}},
     )
-    base = "pad-mounted liquid-filled transformer FR3 natural ester 1500 kVA"
-    assert queries == (f"{base} manufacturer", f"{base} supplier Ohio")
+    assert queries == (
+        "traction elevator 75 kW manufacturer",
+        "traction elevator 75 kW supplier Ohio",
+    )
 
 
 @pytest.mark.asyncio
@@ -328,7 +375,7 @@ async def test_a_web_search_lists_only_companies_written_in_a_result(
         assert "(https://syn-delta.example.com/pad)" in answer
         assert "SYN-Invented Power" not in answer
         assert "not checked" in answer
-        assert len(asked) == 2
+        assert len(asked) == 3  # two for makers, one for published lead times
         assert not [q for q in asked if "SYN-" in q or "$" in q]
     finally:
         await client.aclose()
@@ -342,8 +389,7 @@ def test_elapsed_time_is_dropped_without_breaking_the_sentence() -> None:
         "10 months ago. Ready in 6 weeks."
     )
     assert drop_unsupported_durations(answer, []) == (
-        "The quote is dated 2026-02-12, making it expired. It expired. "
-        "Ready in [time not stated in any document]."
+        "The quote is dated 2026-02-12, making it expired. It expired."
     )
 
 
@@ -449,3 +495,204 @@ async def test_closing_the_stream_stops_the_specialist_runs(tmp_path: Path) -> N
         await client.aclose()
         await wiring._store.stop()  # pyright: ignore[reportPrivateUsage]
         wiring._store.close()  # pyright: ignore[reportPrivateUsage]
+
+
+def test_an_unstated_period_never_leaves_a_placeholder_behind() -> None:
+    answer = (
+        "- The quote is old. Today is nearly 3 months later. Ask for a new one.\n"
+        "- Delivery takes 12 weeks.\n"
+        "| item | 8 weeks | meets |"
+    )
+    assert drop_unsupported_durations(answer, []) == (
+        "- The quote is old. Ask for a new one.\n| item | not stated | meets |"
+    )
+
+
+def test_equipment_outside_the_modelled_classes_is_other_not_missing() -> None:
+    docs = {
+        "S": {"document_id": "S", "doc_type": "spec", "project_id": "P", "scope_id": "A"},
+        "V": {"document_id": "V", "doc_type": "vendor_sheet", "project_id": "P", "scope_id": "A"},
+    }
+    texts = {"S": "Section 23 52 16\nCondensing boilers", "V": "SYN boiler submittal"}
+    args = {"equipment_name": "condensing boilers"}
+    task, _ = _default_task_for(
+        "spec_submittal_compliance", ["S", "V"], args, docs, doc_texts=texts
+    )
+    assert task["equipment_class"] == "other"
+    with pytest.raises(MissingInputs):  # nothing names the equipment: still not guessed
+        _default_task_for("spec_submittal_compliance", ["S", "V"], {}, docs, doc_texts=texts)
+
+
+def test_neighbouring_equipment_in_the_text_does_not_reclassify_what_is_bought() -> None:
+    docs = {
+        "S": {"document_id": "S", "doc_type": "spec", "project_id": "P", "scope_id": "A"},
+        "V": {"document_id": "V", "doc_type": "vendor_sheet", "project_id": "P", "scope_id": "A"},
+    }
+    texts = {"S": "Section 23 52 16\n" + "x" * 400 + "\nInterlock with the chiller.", "V": "SYN"}
+    for named, expected in (("condensing boiler", "other"), ("diesel fire pump", "other")):
+        task, _ = _default_task_for(
+            "spec_submittal_compliance",
+            ["S", "V"],
+            {"equipment_name": named},
+            docs,
+            doc_texts=texts,
+        )
+        assert task["equipment_class"] == expected
+    texts["S"] = "SECTION 26 23 00\nLow-voltage switchgear"
+    task, _ = _default_task_for(
+        "spec_submittal_compliance",
+        ["S", "V"],
+        {"equipment_name": "switchgear"},
+        docs,
+        doc_texts=texts,
+    )
+    assert task["equipment_class"] == "switchgear_lv"
+
+
+def test_required_standards_and_sizes_are_checked_for_any_equipment() -> None:
+    spec = Spec(
+        "S",
+        "spec.pdf",
+        equipment=Fact("electric fire pump", "S", 1, "q"),
+        standards=[Fact("NFPA 20", "S", 1, "q"), Fact("UL 448", "S", 1, "q")],
+    )
+    offer = Offer("Q", "quote", "quote.pdf", rating=Fact("1500 gpm", "Q", 1, "q"))
+    texts = {"S": "Furnish a fire pump.", "Q": "Listed to UL-448. 1500 gpm."}
+    found = [f.text for f in find_flags(DocumentFacts([spec], [offer]), texts, date(2026, 1, 1))]
+    (standards,) = [t for t in found if "standards" in t]
+    assert "NFPA 20" in standards
+    assert "UL 448" not in standards
+    assert [t for t in found if "does not state the gpm" in t]
+
+
+def test_nothing_is_assumed_about_a_transformer_the_specification_does_not_say() -> None:
+    spec = Spec("S", "spec.pdf", equipment=Fact("pad-mounted transformer", "S", 1, "q"))
+    facts = DocumentFacts([spec], [Offer("Q", "quote", "quote.pdf")])
+    found = find_flags(facts, {"S": "x", "Q": "a transformer"}, date(2026, 1, 1))
+    assert not [f for f in found if "DOE" in f.text]
+
+
+@pytest.mark.parametrize(
+    ("said", "rating"),
+    [
+        ("500 tons of refrigeration", (500, "ton_refrigeration")),
+        ("4,000 A main breaker", (4000, "A")),
+        ("5 ton hoist", (5, "ton")),  # a lifting ton is not a ton of refrigeration
+        ("2,000 MBH input", (2000, "MBH")),
+        ("1500 gpm", (1500, "gpm")),
+        ("1.5 MMBtu/h", (1.5, "MMBtu/h")),
+        ("750 to 2,000 gpm", None),
+        ("2 million BTU", None),
+        ("3 phase", None),
+    ],
+)
+@pytest.mark.asyncio
+async def test_an_offered_size_is_read_in_every_unit_a_specialist_takes(
+    said: str, rating: tuple[float, str] | None
+) -> None:
+    async def chat(messages: list[dict[str, Any]], model: type[Any]) -> Any:
+        if "rating" not in model.model_fields:
+            return model.model_validate({})
+        return model.model_validate({"rating": {"value": said, "page": 1, "quote": said}})
+
+    facts = await read_facts([Document("Q", "quote", "quote.pdf", (said,))], chat)
+    args = facts.task_args(["Q"])
+    assert (
+        (args["rating_value"], args["rating_unit"]) if "rating_unit" in args else None
+    ) == rating
+
+
+def test_offers_from_no_listed_maker_name_who_to_ask_next() -> None:
+    spec = Spec("S", "spec.pdf", manufacturers=[Fact("SYN-Aer International", "S", 1, "q")])
+    offer = Offer("Q", "quote", "quote.pdf")
+    texts = {"S": "x", "Q": "SYN-Other boiler offered"}
+    found = [f.text for f in find_flags(DocumentFacts([spec], [offer]), texts, date(2026, 1, 1))]
+    (flag,) = [t for t in found if "maker the specification lists" in t]
+    assert "Ask SYN-Aer International for" in flag
+    texts["Q"] = "Quoting a SYN-Aer unit"
+    again = find_flags(DocumentFacts([spec], [offer]), texts, date(2026, 1, 1))
+    assert not [f for f in again if "maker the specification lists" in f.text]
+
+
+@pytest.mark.asyncio
+async def test_the_model_sees_the_table_and_published_lead_times_are_searched(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setitem(ENV, "TINYFISH_API_KEY", "syn-search-key")
+    asked: list[str] = []
+    planner: list[str] = []
+
+    def with_search(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "api.search.tinyfish.ai":
+            query = request.url.params["query"]
+            asked.append(query)
+            row = {
+                "title": "SYN lead time notice",
+                "url": "https://syn-maker.example.com/lead",
+                "snippet": "Company news. Current lead time is 14-16 weeks for new units.",
+            }
+            return httpx.Response(200, json={"results": [row]})
+        body = json.loads(request.content.decode("utf-8"))
+        if body.get("stream"):
+            planner.append(json.dumps(body.get("messages")))
+        return _handler(request)
+
+    client, wiring, _coord = await _make_app(tmp_path, with_search)
+    try:
+        ids = await _upload(client)
+        resp = await client.post(
+            "/v1/chat",
+            json={"prompt": "Which offer?", "document_ids": ids, "size": "small"},
+            headers=_auth(),
+        )
+        answer = "".join(p["delta"] for ev, p in _sse_frames(resp.text) if ev == "chat.delta")
+        assert [q for q in asked if q.endswith("lead time")]
+        assert "14-16 weeks" in answer
+        assert "not a quote for your order" in answer
+        assert "| insulating fluid |" in planner[0]
+        assert "Your verdict must agree" in planner[0]
+    finally:
+        await client.aclose()
+        await wiring._store.stop()  # pyright: ignore[reportPrivateUsage]
+        wiring._store.close()  # pyright: ignore[reportPrivateUsage]
+
+
+def test_a_boiler_rated_in_mbh_can_be_levelled() -> None:
+    docs = {
+        "S": {"document_id": "S", "doc_type": "spec", "project_id": "P", "scope_id": "P"},
+        "Q": {"document_id": "Q", "doc_type": "quote", "project_id": "P", "scope_id": "B"},
+    }
+    args = {
+        "equipment_name": "condensing boiler",
+        "rating_value": 2000,
+        "rating_unit": "MBH",
+        "quantity": 3,
+        "region": {"country": "US", "iso_3166_2": "US-TX"},
+        "bid_date": "2026-01-05",
+        "currency": "USD",
+    }
+    task, _ = _default_task_for(
+        "bid_leveling", ["S", "Q"], args, docs, doc_texts={"S": "SECTION 23 52 16", "Q": "x"}
+    )
+    assert task["item"]["rating"] == {"value": 2000, "unit": "MBH"}
+    assert LevelBidsTask.model_validate(task).item.rating.unit == "MBH"
+
+
+def test_dropping_a_period_never_leaves_a_heading_with_nothing_under_it() -> None:
+    answer = (
+        "### Verdict\n\n**No.** Neither fits: only 9 weeks remain.\n\n"
+        "### Reasons\n\n**Too late; only 9 weeks remain.**\n\n---\n\n### Next\n- Ask again."
+    )
+    kept = drop_unsupported_durations(answer, [])
+    assert "### Verdict\n\n**No.** Neither fits: only [period not in the documents]" in kept
+    assert "### Reasons\n\n**Too late; only [period not in the documents] remain.**" in kept
+    assert "9 weeks" not in kept
+
+
+def test_the_time_left_to_a_stated_date_is_counted_by_code() -> None:
+    lines = time_until(
+        ["Required on site by 2027-02-11. Issued 2026-11-01. Ref 2026-13-45."], date(2026, 12, 8)
+    )
+    assert lines == ["2027-02-11 is 65 days (about 9 weeks) from today."]
+    said = drop_unsupported_durations("Only 9 weeks remain.", lines)
+    assert said == "Only 9 weeks remain."

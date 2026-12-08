@@ -166,7 +166,8 @@ def _stated_delivery(ctx: RunContext, document_ids: list[str]) -> str:
     found: list[str] = []
     for document_id in document_ids:
         record = ctx.docs.document(document_id)
-        if record.scope_id not in ctx.scope_ids:
+        # a schedule or other non-paged file has no printed lines to quote
+        if record.scope_id not in ctx.scope_ids or record.page_count is None:
             continue
         for page in range(1, ctx.docs.page_count(document_id) + 1):
             for line in ctx.docs.page(document_id, page).text.splitlines():

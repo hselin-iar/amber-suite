@@ -700,7 +700,7 @@ export interface DeliveryItem {
  * via the `definition` "ItemRating".
  */
 export interface ItemRating {
-  unit: "kVA" | "MVA" | "kW" | "MW" | "ton_refrigeration" | "A";
+  unit: string;
   value: number | string;
 }
 /**
@@ -3433,7 +3433,7 @@ export interface RefById {
  * via the `definition` "Rating".
  */
 export interface Rating {
-  unit: "kVA" | "MVA" | "kW" | "MW" | "ton_refrigeration" | "A";
+  unit: string;
   value: number | string;
 }
 /**
@@ -7956,7 +7956,7 @@ export interface ItemSpec {
  * via the `definition` "RatingSpec".
  */
 export interface RatingSpec {
-  unit: "kVA" | "MVA" | "kW" | "MW" | "ton_refrigeration" | "A";
+  unit: string;
   value: number | string;
 }
 /**

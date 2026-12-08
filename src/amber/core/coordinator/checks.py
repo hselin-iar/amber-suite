@@ -12,7 +12,7 @@ from datetime import date
 from amber.core.coordinator.facts import DocumentFacts, Fact, Offer
 from amber.core.coordinator.leads import Leads
 
-__all__ = ["Flag", "drop_unsupported_durations", "find_flags", "report"]
+__all__ = ["Flag", "comparison_table", "drop_unsupported_durations", "find_flags", "report"]
 
 _QUOTE_TYPES = ("quote", "bid")
 _KINDS = {
@@ -67,11 +67,67 @@ def _differences(facts: DocumentFacts) -> dict[str, tuple[Fact, list[tuple[Offer
     return out
 
 
+def _no_listed_maker(facts: DocumentFacts, texts: Mapping[str, str]) -> Flag | None:
+    """Offers exist and none of them mentions a maker the specification lists."""
+    listed = [f for s in facts.specs for f in s.manufacturers]
+    if not listed or not facts.offers:
+        return None
+    offered = " ".join(
+        f"{texts.get(o.document_id, '')} {o.company.value if o.company else ''}"
+        for o in facts.offers
+    ).casefold()
+    for maker in listed:
+        words = re.findall(r"[\w-]{4,}", maker.value.casefold())
+        if words and words[0] in offered:
+            return None
+    names = "; ".join(dict.fromkeys(_clean(f.value) for f in listed))
+    return Flag(
+        "No offer in your documents is from a maker the specification lists. Ask "
+        f"{names} for quotes, or confirm in writing that another make is allowed.",
+        (listed[0],),
+    )
+
+
+# Units a size is quoted in, whatever the equipment; one family per line.
+_SIZE_FAMILIES = (
+    ("kVA", "MVA"),
+    ("kW", "MW"),
+    ("MBH", "MMBH", "MMBtu", "Btu/h", "BTUH"),
+    ("hp",),
+    ("gpm",),
+    ("cfm",),
+    ("tons?",),
+)
+_OFFER_PAPERS = frozenset({"quote", "bid", "submittal", "vendor_sheet", "datasheet"})
+
+
+def _squash(text: str) -> str:
+    return re.sub(r"[^0-9a-z]+", "", text.casefold())
+
+
+def _unmentioned_standards(facts: DocumentFacts, texts: Mapping[str, str]) -> Flag | None:
+    """Standards the specification requires that no offer document names."""
+    offered = _squash(
+        " ".join(texts.get(o.document_id, "") for o in facts.offers if o.doc_type in _OFFER_PAPERS)
+    )
+    if not offered:
+        return None
+    missing = [
+        f for s in facts.specs for f in s.standards if (w := _squash(f.value)) and w not in offered
+    ]
+    if not missing:
+        return None
+    names = list(dict.fromkeys(_clean(f.value) for f in missing))
+    more = f" and {len(names) - 8} more" if len(names) > 8 else ""
+    return Flag(
+        "No offer document mentions these standards or codes the specification requires: "
+        f"{'; '.join(names[:8])}{more}. Ask each bidder to confirm them in writing.",
+        tuple(missing[:8]),
+    )
+
+
 def find_flags(facts: DocumentFacts, texts: Mapping[str, str], today: date) -> list[Flag]:
     flags: list[Flag] = []
-    transformer = any(
-        s.equipment and "transformer" in s.equipment.value.casefold() for s in facts.specs
-    )
     for offer in facts.offers:
         if offer.doc_type not in _QUOTE_TYPES:
             continue
@@ -127,24 +183,18 @@ def find_flags(facts: DocumentFacts, texts: Mapping[str, str], today: date) -> l
                     (exempt[0], added[0]),
                 )
             )
-        text = texts.get(offer.document_id, "")
-        if transformer and not re.search(r"\bDOE\b|10\s*CFR|efficien", text, re.IGNORECASE):
-            flags.append(
-                Flag(
-                    f"The {name} does not address DOE efficiency compliance: nothing in "
-                    f"{_clean(offer.title)} mentions DOE, 10 CFR or efficiency."
-                )
-            )
 
     for spec in facts.specs:
         text = texts.get(spec.document_id, "")
-        for units, label in ((("kVA", "MVA"), "kVA"), (("kW", "MW"), "kW")):
-            if re.search(rf"\d\s*(?:{'|'.join(units)})\b", text, re.IGNORECASE):
+        for units in _SIZE_FAMILIES:
+            any_of = rf"(?:{'|'.join(units)})(?![A-Za-z])"
+            if re.search(rf"\d\s*{any_of}", text, re.IGNORECASE):
                 continue
+            label = units[0].removesuffix("s?")
             offered = [
                 (o, o.rating)
                 for o in facts.offers
-                if o.rating and re.search(rf"(?:{'|'.join(units)})\b", o.rating.value, re.I)
+                if o.rating and re.search(rf"\d\s*{any_of}", o.rating.value, re.IGNORECASE)
             ]
             if offered:
                 shown = ", ".join(f"{_clean(r.value)} ({_label(o)})" for o, r in offered)
@@ -156,6 +206,11 @@ def find_flags(facts: DocumentFacts, texts: Mapping[str, str], today: date) -> l
                         tuple(r for _, r in offered),
                     )
                 )
+
+    if unlisted := _no_listed_maker(facts, texts):
+        flags.append(unlisted)
+    if silent := _unmentioned_standards(facts, texts):
+        flags.append(silent)
 
     if changes := _differences(facts):
         listed = "; ".join(
@@ -174,7 +229,7 @@ def find_flags(facts: DocumentFacts, texts: Mapping[str, str], today: date) -> l
     return flags
 
 
-def _table(facts: DocumentFacts) -> str:
+def comparison_table(facts: DocumentFacts) -> str:
     if not facts.specs or not facts.offers:
         return ""
     offers = facts.offers[:_MAX_COLUMNS]
@@ -182,7 +237,7 @@ def _table(facts: DocumentFacts) -> str:
     lines = ["| " + " | ".join(head) + " |", "|" + " --- |" * len(head)]
     spec = facts.specs[0]
     rows: list[list[str]] = []
-    stated = any(re.search(r"rating|kva|\bkw\b", n) for n in spec.requirements)
+    stated = any(re.search(r"rating|capacity|\bsize\b|kva|\bkw\b", n) for n in spec.requirements)
     if not stated and any(o.rating for o in offers):
         cells = [
             f"{_clean(o.rating.value)} (p.{o.rating.page})" if o.rating else "not stated"
@@ -251,13 +306,24 @@ def _link(title: str, url: str) -> str:
     return f"[{_clean(words[:90]) or url}]({url.replace(' ', '%20').replace(')', '%29')})"
 
 
+def _published_lead_times(leads: Leads | None) -> list[str]:
+    if leads is None or not leads.lead_query:
+        return []
+    if not leads.lead_times:
+        return [f"- A web search for “{leads.lead_query}” found no page stating a time."]
+    return [
+        "- Published on the web, not checked and not a quote for your order:",
+        *(f"  - “{_clean(t.name)}” {_link(t.title, t.url)}" for t in leads.lead_times),
+    ]
+
+
 def _web(leads: Leads | None) -> list[str]:
     if leads is None:
         return ["- Amber did not look for further vendors: no web search is set up."]
     if not leads.queries:
         return [
-            "- Amber did not search the web: the specification names no equipment it can search "
-            "for."
+            "- Amber ran no vendor search: no specification gave plain product words that could "
+            "be sent to one."
         ]
     searched = "; ".join(f"“{q}”" for q in leads.queries)
     lines: list[str] = []
@@ -343,7 +409,7 @@ def report(
             return ""
         return "### Sources used\n" + "\n".join(_sources(facts, titles))
     parts: list[str] = []
-    if table := _table(facts):
+    if table := comparison_table(facts):
         parts.append("### Specification against what is offered\n" + table)
     if flags:
         rows: list[str] = []
@@ -353,7 +419,8 @@ def report(
             marks = " ".join(dict.fromkeys(m for f in flag.sources[:3] if (m := cite(f))))
             rows.append(f"- {flag.text}" + (f" ({where})" if where else "") + f" {marks}".rstrip())
         parts.append("### Checks on the documents\n" + "\n".join(rows))
-    parts.append("### Lead time\n" + "\n".join(_lead_time(facts, today)))
+    published = [] if documents_only else _published_lead_times(leads)
+    parts.append("### Lead time\n" + "\n".join([*_lead_time(facts, today), *published]))
     if documents_only:
         return "\n\n".join(parts)
     if vendors := _vendors(facts, leads):
@@ -382,18 +449,77 @@ def _periods(match: re.Match[str]) -> set[tuple[str, str]]:
     return {(n, unit) for n in match.group(1, 2) if n}
 
 
+# a sentence ends here; "approx. 6" and "p. 2" are not ends
+_SENTENCE_END = re.compile(r"(?<=;)\s+|(?<=[.!?])\s+(?=[A-Z(\[*\u201c\"])")
+_MARKER = re.compile(r"^\s*(?:(?:[-*+]|\d+\.|#{1,6}|>)\s+)?")
+
+
+_ISO_DATE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
+_HEADING = re.compile(r"^\s*#{1,6}\s")
+_RULE = re.compile(r"^\s*(?:-{3,}|\*{3,})?\s*$")  # a blank line or a horizontal rule
+
+
+def time_until(texts: Sequence[str], today: date) -> list[str]:
+    """How far off each later date in `texts` is, counted here so an answer may say it."""
+    found: set[date] = set()
+    for text in texts:
+        for match in _ISO_DATE.findall(text):
+            try:
+                found.add(date.fromisoformat(match))
+            except ValueError:
+                continue
+    ahead = sorted(d for d in found if d > today)[:4]
+    return [
+        f"{d} is {(d - today).days} days (about {(d - today).days // 7} weeks) from today."
+        for d in ahead
+    ]
+
+
 def drop_unsupported_durations(answer: str, evidence: Sequence[str]) -> str:
-    """Replace every time period that none of `evidence` states."""
+    """Take out every statement of a time period that none of `evidence` states. A whole sentence
+    goes (a table cell reads "not stated"), so no placeholder or broken phrase is left. Only where
+    that would leave a section with nothing in it are its lines kept, with the period blanked."""
     known = {p for text in evidence for m in _DURATION.finditer(text) for p in _periods(m)}
 
+    def supported(text: str) -> bool:
+        return all(_periods(m) <= known for m in _DURATION.finditer(text))
+
     def keep(found: re.Match[str]) -> str:
-        period = _DURATION.search(found.group(0))
-        return found.group(0) if period and _periods(period) <= known else ""
+        return found.group(0) if supported(found.group(0)) else ""
 
     # How long ago something expired is arithmetic nobody asked for: drop the words, keep the
     # sentence ("roughly 9 months expired" reads "expired").
     answer = _ELAPSED.sub(keep, answer)
-    return _DURATION.sub(
-        lambda m: m.group(0) if _periods(m) <= known else "[time not stated in any document]",
-        answer,
-    )
+
+    def trimmed(line: str) -> str | None:
+        if supported(line):
+            return line
+        if line.lstrip().startswith("|"):
+            cells = line.split("|")
+            return "|".join(c if supported(c) else " not stated " for c in cells)
+        marker = _MARKER.match(line)
+        head = marker.group(0) if marker else ""
+        pieces = _SENTENCE_END.split(line[len(head) :])
+        rest = " ".join(p for p in pieces if supported(p)).rstrip("; ")
+        # a cut through bold text would leave its stars behind
+        return head + rest if rest and rest.count("**") % 2 == 0 else None
+
+    def blank(found: re.Match[str]) -> str:
+        return found.group(0) if supported(found.group(0)) else "[period not in the documents]"
+
+    sections: list[list[str]] = [[]]
+    for line in answer.split("\n"):
+        if _HEADING.match(line):
+            sections.append([])
+        sections[-1].append(line)
+    lines: list[str] = []
+    for section in sections:
+        kept = [(line, trimmed(line)) for line in section]
+        said = [new for old, new in kept if not (_HEADING.match(old) or _RULE.match(old))]
+        emptied = bool(said) and all(new is None for new in said)
+        for old, new in kept:
+            if new is not None:
+                lines.append(new)
+            elif emptied:
+                lines.append(_DURATION.sub(blank, old))
+    return "\n".join(lines)

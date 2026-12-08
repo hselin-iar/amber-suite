@@ -2,14 +2,14 @@
 
 from hashlib import sha256
 from pathlib import Path
-from typing import cast
+from typing import Literal, cast
 
 import yaml
 from pydantic import Field
 
 from amber.core.contract import ClockStart, StrictModel
 from amber.core.contract.tasks.deployment import ProfileView
-from amber.core.contract.tasks.lead_time import EquipmentSubclass, PoolMethod, RatingUnit
+from amber.core.contract.tasks.lead_time import EquipmentSubclass, PoolMethod
 
 _RULES = "rulepacks/lead_time.yaml"
 _CLOCKS = "lead_time/clock_phrases.yaml"
@@ -42,8 +42,12 @@ class SizeBand(StrictModel):
     basis: str = Field(min_length=1)
 
 
+# The units a size band may be written in: a typo in the config must not pass as a new unit.
+BandUnit = Literal["kVA", "MVA", "kW", "MW", "ton_refrigeration", "A"]
+
+
 class SizeBandSet(StrictModel):
-    unit: RatingUnit | None = None
+    unit: BandUnit | None = None
     voltage: bool = False
     bands: tuple[SizeBand, ...] = ()
 

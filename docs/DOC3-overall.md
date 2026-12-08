@@ -838,5 +838,6 @@ Integration rulings made while DOC3 was written. Each specialist DOC3 states whi
 | R9 | 28 Nov | Optional `pre_validate(raw_task, ctx)` hook returning an `Envelope` or `None` on `BaseSpecialist`; not on the Protocol | §3.6 |
 | R10 | 28 Nov | `RunContext` gains `follow_up_parent` and `depth` (coordinator-written); `request.caller` equals the parent specialist id on follow-up runs. `DOMAIN_EVENTS` keys are short names; the registry adds the `domain.<specialist_id>.` prefix | §3.6, L-9 |
 | R11 | 28 Nov | The reviewer's consistency check CC-09 aligns compliance verdicts with bid_leveling line mappings through the compliance result's `caller_finding_ids`, not through a `requirement_set_id` on bid_leveling's `line_mapping` | DOC3-reviewer_challenger §P.3.3 |
+| R12 | 8 Dec | `RatingUnit` is any written unit (letters, digits, `/ . - _ · ° ² ³ %`, at most 20 characters), no longer six electrical and cooling units. Additive: every earlier value stays valid. Code converts only the units it knows (kW↔MW, kVA↔MVA); a size band with another unit needs a rating, and the product discovery hint is omitted for a unit it cannot map | L-2, `shared_types.py` |
 
 R5 is amended by R10 (two attributes added). Anything else added to `RunContext` still needs the §3.13 change process.

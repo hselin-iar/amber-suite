@@ -1,12 +1,15 @@
 "use client";
 /**
  * Everything Amber does for one turn, folded into one line between the request and the answer.
- * Closed it says what is happening now and for how long; opened it lists the steps; a step opens
- * to what it found, and a specialist step opens further to its recorded run. Display only.
+ * Closed it says what is happening now and for how long; opened it is a tree: Amber's steps are the
+ * trunk, what each step did branches off it, and agents sent out together hang from the same branch.
+ * A tool call is a one-line leaf; a specialist or sub-agent is a card of its own (AgentCard).
+ * Display only.
  */
-import { AlertCircle, Bot, Check, ChevronRight, Cpu, Crop, FileSearch, Globe, Loader2 } from "lucide-react";
+import { AlertCircle, Check, ChevronRight, Crop, FileSearch, Globe, Loader2 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Shimmer } from "@/components/ai-elements/shimmer";
+import { AgentCard } from "@/components/ask/AgentCard";
 import { MarkdownMessage } from "@/components/ask/MarkdownMessage";
 import type { ChatToolEvent } from "@/lib/api";
 import { specialistLabel } from "@/lib/specialists";
@@ -14,6 +17,17 @@ import { specialistLabel } from "@/lib/specialists";
 export interface ActivityRun {
   runId: string;
   specialist?: string;
+}
+
+/** What the log knows of an agent before its run is read. */
+export interface AgentFace {
+  name: string;
+  specialist: string | null;
+  running: boolean;
+  failed: boolean;
+  time: string;
+  /** what it handed back to Amber */
+  report: string;
 }
 
 interface AgentActivityProps {
@@ -29,8 +43,8 @@ interface AgentActivityProps {
   startedAt?: number;
   endedAt?: number;
   runs?: ActivityRun[];
-  /** the inside of a specialist's recorded run; mounted when its step is opened */
-  renderRun?: (runId: string) => ReactNode;
+  /** a specialist's card, from its recorded run; mounted once the log has been opened */
+  renderAgent?: (runId: string, face: AgentFace) => ReactNode;
 }
 
 export function clock(ms: number): string {
@@ -78,7 +92,10 @@ interface Row {
   key: string;
   name: string;
   calls: ChatToolEvent[];
+  /** a spawned sub-agent */
   agent: boolean;
+  /** the specialist or sub-agent role; null for a plain tool call */
+  specialist: string | null;
   runId: string | null;
   startedAt?: number;
 }
@@ -102,12 +119,18 @@ function rowsOf(calls: ChatToolEvent[], runs: ActivityRun[]): Row[] {
         : (NAMED[tc.tool] ?? tc.tool.replace(/_/g, " "));
     const last = rows[rows.length - 1];
     if (GROUPED[tc.tool] && last?.calls[0]?.tool === tc.tool) last.calls.push(tc);
-    else rows.push({ key: tc.call_id ?? `${tc.tool}-${i}`, name, calls: [tc], agent, runId, startedAt: tc.startedAt });
+    else {
+      const specialist = agent ? tc.tool.slice(6) : spec;
+      rows.push({ key: tc.call_id ?? `${tc.tool}-${i}`, name, calls: [tc], agent, specialist, runId, startedAt: tc.startedAt });
+    }
   }
   // a run no call names (older turns) still has a place to be opened
   for (const r of runs) {
     if (!rows.some((row) => row.runId === r.runId) && !claimed.has(r.runId)) {
-      rows.push({ key: r.runId, name: specialistLabel(r.specialist ?? "specialist run"), calls: [], agent: false, runId: r.runId });
+      rows.push({
+        key: r.runId, name: specialistLabel(r.specialist ?? "specialist run"), calls: [], agent: false,
+        specialist: r.specialist ?? null, runId: r.runId,
+      });
     }
   }
   return rows;
@@ -129,26 +152,85 @@ function rowMs(row: Row, now: number): number | null {
 function RowIcon({ row }: { row: Row }) {
   const status = statusOf(row);
   const tool = row.calls[0]?.tool ?? "";
-  if (status === "running") return <Loader2 className="size-3.5 shrink-0 animate-spin text-primary" aria-hidden="true" />;
+  if (status === "running") return <Loader2 className="size-3.5 shrink-0 animate-spin text-foreground" aria-hidden="true" />;
   if (status === "error") return <AlertCircle className="size-3.5 shrink-0 text-destructive" aria-hidden="true" />;
-  const Icon = row.agent ? Bot : tool === "crop_evidence_image" ? Crop : tool === "search_web" || tool === "read_web_urls" ? Globe
-    : tool === "inspect_document_page" ? FileSearch : row.runId ? Cpu : Check;
+  const Icon = tool === "crop_evidence_image" ? Crop : tool === "search_web" || tool === "read_web_urls" ? Globe
+    : tool === "inspect_document_page" ? FileSearch : Check;
   return <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />;
 }
 
-function StepRow({ row, now, renderRun }: { row: Row; now: number; renderRun?: (runId: string) => ReactNode }) {
-  const [open, setOpen] = useState(false);
+const outputOf = (row: Row) => row.calls.map((c) => c.detail ?? "").filter(Boolean).join("\n\n");
+
+function Output({ name, text }: { name: string; text: string }) {
+  return (
+    <div
+      role="region"
+      aria-label={`${name} output`}
+      tabIndex={0}
+      className="max-h-72 overflow-y-auto pr-2 leading-relaxed break-words text-muted-foreground"
+    >
+      <MarkdownMessage text={text} />
+    </div>
+  );
+}
+
+/** A specialist or sub-agent: its own card, never a tool line. */
+function AgentRow({ row, now, seen, renderAgent }: { row: Row; now: number; seen: boolean; renderAgent?: AgentActivityProps["renderAgent"] }) {
   const status = statusOf(row);
   const ms = rowMs(row, now);
-  const details = row.calls.map((c) => c.detail ?? "").filter(Boolean).join("\n\n");
+  const face: AgentFace = {
+    name: row.name,
+    specialist: row.specialist,
+    running: status === "running",
+    failed: status === "error",
+    time: ms === null ? "" : clock(ms),
+    report: outputOf(row),
+  };
+  if (seen && row.runId && renderAgent) return <>{renderAgent(row.runId, face)}</>;
+  const args = row.calls[0]?.args ?? {};
+  const task = row.agent && typeof args.task === "string" ? args.task : "";
+  const documents = row.agent && Array.isArray(args.document_ids) ? args.document_ids.length : 0;
   const model = row.calls.find((c) => c.model_id)?.model_id;
-  const expandable = Boolean(details || (row.runId && renderRun));
+  const line = task
+    || (face.running ? "working" : face.failed ? "stopped with an error" : "finished");
+  return (
+    <AgentCard
+      name={row.name}
+      specialist={row.specialist}
+      kind={row.agent ? "Sub-agent" : "Specialist agent"}
+      running={face.running}
+      status={face.running ? "running" : face.failed ? "error" : "done"}
+      time={face.time}
+      line={line}
+    >
+      {(task || documents > 0 || model) && (
+        <div className="flex flex-col gap-1">
+          {task && <p className="max-w-[70ch] text-[13px] leading-relaxed text-foreground">{task}</p>}
+          <p className="flex flex-wrap gap-x-3 text-muted-foreground">
+            <span>Own context</span>
+            {documents > 0 && <span>{documents} document{documents === 1 ? "" : "s"} handed to it</span>}
+            {model && <span>{model}</span>}
+          </p>
+        </div>
+      )}
+      {face.report
+        ? <Output name={row.name} text={face.report} />
+        : <p className="text-muted-foreground">{face.running ? "Nothing handed back yet." : "It handed nothing back."}</p>}
+    </AgentCard>
+  );
+}
+
+function StepRow({ row, now }: { row: Row; now: number }) {
+  const status = statusOf(row);
+  const ms = rowMs(row, now);
+  const details = outputOf(row);
+  const model = row.calls.find((c) => c.model_id)?.model_id;
+  const expandable = Boolean(details);
   const head = (
     <>
       <RowIcon row={row} />
       <span className="min-w-0 truncate first-letter:uppercase">{row.name}</span>
       {row.calls.length > 1 && <span className="text-muted-foreground">×{row.calls.length}</span>}
-      {row.agent && <span className="text-[10px] text-muted-foreground">sub-agent</span>}
       <span className="sr-only">{status}</span>
       {status === "error" && <span className="text-[10px] text-destructive" aria-hidden="true">failed</span>}
       <span className="ml-auto shrink-0 pl-2 font-mono text-[11px] tabular-nums text-muted-foreground">{ms === null ? "" : clock(ms)}</span>
@@ -157,21 +239,11 @@ function StepRow({ row, now, renderRun }: { row: Row; now: number; renderRun?: (
   );
   if (!expandable) return <div className="flex items-center gap-2 py-1">{head}</div>;
   return (
-    <details className="group/row" onToggle={(e) => setOpen(e.currentTarget.open)}>
+    <details className="group/row">
       <summary className="flex cursor-pointer list-none items-center gap-2 py-1 hover:text-foreground">{head}</summary>
-      <div className="mb-2 ml-1.5 flex flex-col gap-2 border-l border-border/70 pl-3">
+      <div className="mb-2 flex flex-col gap-2 rounded-lg border bg-card/50 p-3">
         {model && <p className="font-mono text-[10px] text-muted-foreground">{model}</p>}
-        {details && (
-          <div
-            role="region"
-            aria-label={`${row.name} output`}
-            tabIndex={0}
-            className="max-h-72 overflow-y-auto pr-2 leading-relaxed break-words text-muted-foreground"
-          >
-            <MarkdownMessage text={details} />
-          </div>
-        )}
-        {open && row.runId && renderRun?.(row.runId)}
+        <Output name={row.name} text={details} />
       </div>
     </details>
   );
@@ -180,6 +252,8 @@ function StepRow({ row, now, renderRun }: { row: Row; now: number; renderRun?: (
 export function AgentActivity(p: AgentActivityProps) {
   const { inFlight, unfinished, statusText, statusHistory = [], thoughtText, toolCalls = [], runs = [] } = p;
   const now = useNow(inFlight);
+  // agent cards read their runs only once someone has opened the log
+  const [seen, setSeen] = useState(false);
   const rows = rowsOf(toolCalls, runs);
   if (!inFlight && !statusText && statusHistory.length === 0 && !thoughtText && rows.length === 0) return null;
 
@@ -209,13 +283,24 @@ export function AgentActivity(p: AgentActivityProps) {
         ...(unfinished && total ? [total] : []),
       ].join(" · ");
 
+  const leaf = (row: Row) => {
+    const agent = Boolean(row.specialist || row.runId);
+    return (
+      <li key={row.key} className="tree-node" data-agent={agent || undefined} data-live={statusOf(row) === "running" || undefined}>
+        {agent
+          ? <AgentRow row={row} now={now} seen={seen} renderAgent={p.renderAgent} />
+          : <StepRow row={row} now={now} />}
+      </li>
+    );
+  };
+
   return (
-    <details className="group/work text-xs">
+    <details className="activity group/work text-xs" onToggle={(e) => { if (e.currentTarget.open) setSeen(true); }}>
       <summary className="flex cursor-pointer list-none items-center gap-2 py-1 text-muted-foreground hover:text-foreground">
         {inFlight ? (
-          <Loader2 className="size-3.5 shrink-0 animate-spin text-primary" aria-hidden="true" />
+          <Loader2 className="size-3.5 shrink-0 animate-spin text-foreground" aria-hidden="true" />
         ) : unfinished ? (
-          <AlertCircle className="size-3.5 shrink-0 text-warn" aria-hidden="true" />
+          <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
         ) : (
           <Check className="size-3.5 shrink-0" aria-hidden="true" />
         )}
@@ -227,31 +312,32 @@ export function AgentActivity(p: AgentActivityProps) {
         {inFlight && total && <span className="shrink-0 font-mono text-[11px] tabular-nums">{total}</span>}
         <ChevronRight className="size-3.5 shrink-0 transition-transform group-open/work:rotate-90" aria-hidden="true" />
       </summary>
-      <div className="mt-1 ml-1.5 flex flex-col gap-1 border-l border-border/70 pl-3" aria-label="Amber tool activity">
-        {phases.map((ph, i) => (
-          <div key={i}>
-            <div className="flex items-center gap-2 py-0.5 text-muted-foreground">
-              <span className="size-1.5 shrink-0 rounded-full bg-primary/60" aria-hidden="true" />
-              <span className="min-w-0 truncate">{phaseLabel(ph.message)}</span>
-              {ph.at !== undefined && ph.until !== undefined && (
-                <span className="ml-auto shrink-0 pr-5 font-mono text-[11px] tabular-nums">{clock(ph.until - ph.at)}</span>
-              )}
-            </div>
-            {ph.rows.length > 0 && (
-              <div className="pl-3.5">
-                {ph.rows.map((row) => <StepRow key={row.key} row={row} now={now} renderRun={p.renderRun} />)}
+      <ul className="tree" aria-label="Amber tool activity">
+        {phases.map((ph, i) => {
+          const live = inFlight && i === phases.length - 1;
+          return (
+            <li key={i} className="tree-node" data-live={live || undefined}>
+              <div className="flex items-center gap-2 py-1 text-muted-foreground">
+                <span className="tree-dot" data-live={live || undefined} aria-hidden="true" />
+                <span className="min-w-0 truncate">{phaseLabel(ph.message)}</span>
+                {ph.at !== undefined && ph.until !== undefined && (
+                  <span className="ml-auto shrink-0 pr-5 font-mono text-[11px] tabular-nums">{clock(ph.until - ph.at)}</span>
+                )}
               </div>
-            )}
-          </div>
-        ))}
-        {loose.map((row) => <StepRow key={row.key} row={row} now={now} renderRun={p.renderRun} />)}
+              {ph.rows.length > 0 && <ul className="tree">{ph.rows.map(leaf)}</ul>}
+            </li>
+          );
+        })}
+        {loose.map(leaf)}
         {thoughtText && (
-          <details>
-            <summary className="cursor-pointer list-none py-1 text-muted-foreground hover:text-foreground">Reasoning</summary>
-            <p className="max-h-72 overflow-y-auto whitespace-pre-wrap pr-2 leading-relaxed text-muted-foreground">{thoughtText}</p>
-          </details>
+          <li className="tree-node">
+            <details>
+              <summary className="cursor-pointer list-none py-1 text-muted-foreground hover:text-foreground">Reasoning</summary>
+              <p className="max-h-72 overflow-y-auto whitespace-pre-wrap pr-2 leading-relaxed text-muted-foreground">{thoughtText}</p>
+            </details>
+          </li>
         )}
-      </div>
+      </ul>
     </details>
   );
 }

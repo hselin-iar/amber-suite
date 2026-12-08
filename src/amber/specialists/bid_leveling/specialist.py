@@ -938,9 +938,7 @@ class BidLevelingSpecialist(BaseSpecialist):
                 ):
                     exp_band = None
                     if trm.taxonomy_code == "C-ESC" and isinstance(trm.fields, EscFields):
-                        eq_cls = (
-                            session.item.equipment_class if session.item else "generator_diesel"
-                        )
+                        eq_cls = session.item.equipment_class if session.item else "other"
                         choice = select_series(
                             trm.fields,
                             eq_cls,

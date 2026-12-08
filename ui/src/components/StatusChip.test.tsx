@@ -16,4 +16,9 @@ describe("StatusChip", () => {
   it("hatches stale", () => {
     expect(statusTone("stale")).toBe("stale");
   });
+  it("spins its icon only while running", () => {
+    const icon = (status: string) => render(<StatusChip status={status} />).container.querySelector("svg")!;
+    expect(icon("running")).toHaveClass("animate-spin");
+    expect(icon("complete")).not.toHaveClass("animate-spin");
+  });
 });

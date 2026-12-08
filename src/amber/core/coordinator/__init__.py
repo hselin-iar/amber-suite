@@ -10,13 +10,14 @@ from amber.core.coordinator.api import (
     UploadRejected,
 )
 from amber.core.coordinator.assemble import STATUS_PRECEDENCE, package_status
-from amber.core.coordinator.chat import stream_chat
+from amber.core.coordinator.chat import CHAT_SPECIALISTS, stream_chat
 from amber.core.coordinator.controls import ControlCommand, ControlResult
 from amber.core.coordinator.handoffs import LEAF_SPECIALISTS
 from amber.core.coordinator.plans import PLAN_TEMPLATES, CycleRejected, Plan
 from amber.core.coordinator.sizing import size
 
 __all__ = [
+    "CHAT_SPECIALISTS",
     "LEAF_SPECIALISTS",
     "PLAN_TEMPLATES",
     "STATUS_PRECEDENCE",

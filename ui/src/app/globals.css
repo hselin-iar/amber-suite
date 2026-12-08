@@ -372,6 +372,224 @@
   [data-paint="pink"] { --c: var(--paint-pink); }
   [data-paint="yellow"] { --c: var(--paint-yellow); }
 
+  /*
+   * The working log is a tree: Amber's steps on the trunk, their work branching off it. It is drawn in
+   * graphite: inside it the warning tone is plain ink (icon and word still say it), red is failure.
+   */
+  .activity {
+    --warn: var(--foreground);
+    --warn-soft: var(--quiet-soft);
+  }
+  .tree {
+    --stem: oklch(1 0 0 / 16%);
+    --x: 7px;
+    @apply m-0 list-none p-0;
+  }
+  .tree .tree {
+    --x: 3px;
+  }
+  .tree-node {
+    --joint: 13px;
+    @apply relative pl-6;
+  }
+  .tree .tree .tree-node {
+    @apply pl-5;
+  }
+  .tree-node[data-agent] {
+    --joint: 30px;
+  }
+  /* the elbow into a node, and the stem carrying on to its next sibling */
+  .tree > .tree-node::before {
+    content: "";
+    position: absolute;
+    left: var(--x);
+    top: 0;
+    width: 12px;
+    height: var(--joint);
+    border-left: 1px solid var(--stem);
+    border-bottom: 1px solid var(--stem);
+    border-bottom-left-radius: 10px;
+  }
+  .tree > .tree-node:not(:last-child)::after {
+    content: "";
+    position: absolute;
+    left: var(--x);
+    top: 0;
+    bottom: 0;
+    border-left: 1px solid var(--stem);
+  }
+  .tree > .tree-node[data-live]::before {
+    border-color: oklch(1 0 0 / 48%);
+  }
+  .tree-dot {
+    @apply size-[7px] shrink-0 rounded-full;
+    border: 1.5px solid var(--muted-foreground);
+  }
+  .tree-dot[data-live] {
+    @apply motion-safe:animate-pulse;
+    border-color: var(--foreground);
+    background: var(--foreground);
+  }
+
+  /* an agent: a workspace of its own, where a tool call is one plain line */
+  .agent {
+    @apply my-1 overflow-hidden rounded-xl border text-xs;
+    container-type: inline-size;
+    background: oklch(1 0 0 / 2.5%);
+    border-color: var(--border);
+  }
+  .agent[open] {
+    @apply mb-2;
+    background: var(--card);
+    border-color: var(--rule-strong);
+  }
+  .agent-face {
+    @apply flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5;
+  }
+  .agent-face:hover {
+    background: oklch(1 0 0 / 3.5%);
+  }
+  .agent-face:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
+  }
+  .agent-sigil {
+    @apply relative grid size-8 shrink-0 place-items-center rounded-lg border;
+    background: linear-gradient(oklch(1 0 0 / 9%), oklch(1 0 0 / 3%));
+    border-color: oklch(1 0 0 / 10%);
+    color: var(--foreground);
+  }
+  .agent[data-running] .agent-sigil::after {
+    content: "";
+    @apply absolute inset-0 rounded-lg border motion-safe:animate-ping;
+    border-color: oklch(1 0 0 / 45%);
+  }
+  .agent[open] .agent-chevron {
+    transform: rotate(90deg);
+  }
+  .agent-chevron {
+    transition: transform 160ms;
+  }
+  .agent-state .chip {
+    background: transparent;
+    padding-inline: 0;
+    color: var(--muted-foreground);
+  }
+  .agent-state .chip[data-tone="warn"] {
+    color: var(--foreground);
+  }
+  .agent-state .chip[data-tone="bad"] {
+    color: var(--bad);
+  }
+  .agent-wave {
+    @apply relative block h-5 w-24 shrink-0;
+  }
+  .agent-wave span {
+    @apply absolute bottom-0 w-0.5 rounded-full;
+    height: 35%;
+    background: oklch(1 0 0 / 24%);
+  }
+  .agent-wave span[data-lane="model"] {
+    height: 100%;
+    background: oklch(1 0 0 / 34%);
+  }
+  .agent-wave span[data-lane="tools"] {
+    height: 70%;
+    background: oklch(1 0 0 / 44%);
+  }
+  .agent-wave span[data-lane="found"] {
+    height: 85%;
+    background: oklch(1 0 0 / 78%);
+  }
+  .agent-wave span[data-tone="bad"] {
+    background: var(--bad);
+  }
+  .agent[open] .agent-wave {
+    @apply invisible;
+  }
+  .agent-line {
+    @apply block truncate;
+  }
+  /* narrow: the name keeps the row; status and time sit under it */
+  @container (max-width: 30rem) {
+    .agent-wave {
+      @apply hidden;
+    }
+    .agent-state {
+      @apply basis-full pl-11;
+    }
+    .agent-line {
+      @apply whitespace-normal;
+    }
+  }
+  .agent-world {
+    @apply flex flex-col gap-3 border-t p-3;
+    border-color: var(--border);
+  }
+  .agent-lanes {
+    @apply flex flex-col gap-1;
+  }
+  .agent-lane {
+    @apply grid grid-cols-[4.5rem_minmax(0,1fr)] items-center gap-2 text-[11px] text-muted-foreground;
+  }
+  .agent-lane[data-empty] {
+    @apply opacity-60;
+  }
+  .agent-track {
+    @apply relative block h-4;
+    background: linear-gradient(var(--border), var(--border)) left center / 100% 1px no-repeat;
+    animation: agent-draw 560ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  .agent-axis {
+    @apply ml-[5rem] flex justify-between text-[10px] tabular-nums text-muted-foreground;
+  }
+  /* marks: a call is as long as it took; a check is a dot; a finding is a diamond */
+  .agent-mark {
+    @apply absolute top-0 h-full rounded-[2px];
+    min-width: 3px;
+    max-width: 100%;
+    background: color-mix(in oklab, var(--foreground) 45%, transparent);
+    translate: min(0px, calc(100% - 3px)) 0;
+  }
+  .agent-track .agent-mark {
+    @apply top-1/2 h-2.5 -translate-y-1/2;
+  }
+  .agent-mark[data-lane="model"] {
+    background: color-mix(in oklab, var(--foreground) 24%, transparent);
+  }
+  .agent-track .agent-mark[data-lane="checks"],
+  .agent-track .agent-mark[data-lane="found"] {
+    @apply size-2 -translate-x-1/2;
+    min-width: 0;
+    width: 0.5rem !important;
+  }
+  .agent-track .agent-mark[data-lane="checks"] {
+    @apply rounded-full;
+  }
+  .agent-track .agent-mark[data-lane="found"] {
+    @apply rotate-45;
+    background: var(--foreground);
+  }
+  /* failed: a red diamond. Waiting for a person: a hollow one. */
+  .agent-track .agent-mark[data-tone] {
+    @apply rotate-45 rounded-[1px];
+  }
+  .agent-track .agent-mark[data-tone="bad"] {
+    background: var(--bad);
+  }
+  .agent-track .agent-mark[data-tone="warn"] {
+    background: transparent;
+    border: 1.5px solid var(--foreground);
+  }
+  a.agent-mark:hover {
+    outline: 2px solid var(--foreground);
+    outline-offset: 1px;
+  }
+  @keyframes agent-draw {
+    from { clip-path: inset(0 100% 0 0); }
+    to { clip-path: inset(0 0 0 0); }
+  }
+
   .live-dot {
     @apply ml-2 inline-block size-2 rounded-full bg-primary align-middle motion-safe:animate-pulse;
   }
@@ -947,3 +1165,7 @@
     @apply tabular-nums underline-offset-2 hover:underline;
   }
 }
+
+/* Kaya AI wordmark: the artwork is a mask, so it takes the theme's text colour. */
+.kaya-logo { flex-shrink: 0; width: 86px; height: 24px; background-color: currentColor; mask: url("./kaya-ai.png") center / contain no-repeat; }
+[data-collapsible="icon"] .kaya-logo { width: 32px; height: 9px; }
