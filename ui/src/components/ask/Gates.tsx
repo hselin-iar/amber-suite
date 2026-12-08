@@ -7,7 +7,7 @@
  * not repeated), which the handler starts.
  */
 import { ArrowRightLeft, CirclePlay, ShieldCheck, ShieldX } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Confirmation,
   ConfirmationAccepted,
@@ -23,6 +23,12 @@ import { StatusChip } from "../StatusChip";
 
 export interface GateView {
   handoffId: string;
+  timed?: boolean;
+  deadlineAt?: string | null;
+  reviewSeconds?: number;
+  decisionSource?: "operator" | "automatic" | string | null;
+  sourceSpecialist?: string | null;
+  targetSpecialist?: string | null;
   /** the open item's question as the coordinator wrote it */
   question: string;
   verdict: "released" | "denied" | null;
@@ -43,9 +49,42 @@ function askWords(question: string): string | null {
   return m ? `${specialistLabel(m[1]!)} wants to bring in ${specialistLabel(m[2]!)}` : null;
 }
 
+function useNow(active: boolean): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!active) return;
+    const timer = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(timer);
+  }, [active]);
+  return now;
+}
+
+function CountdownNote({ gate, now }: { gate: GateView; now: number }) {
+  if (!gate.timed) {
+    return (
+      <p className="text-xs text-muted-foreground">
+        Release lets the second specialist run with what the first one found. Deny keeps the run to what it has.
+      </p>
+    );
+  }
+  const parsed = gate.deadlineAt ? Date.parse(gate.deadlineAt) : NaN;
+  const secondsLeft = Number.isFinite(parsed)
+    ? Math.max(0, Math.ceil((parsed - now) / 1000))
+    : (gate.reviewSeconds ?? 5);
+  return (
+    <p className="text-xs text-muted-foreground" role="timer" aria-live="polite">
+      {secondsLeft > 0
+        ? `Auto-approving in ${secondsLeft}s unless you deny it.`
+        : "Five-second window elapsed — coordinator auto-approving…"}
+    </p>
+  );
+}
+
 export function Gates({ gates, onVerdict, onContinue, continuing, requestId }: GatesProps) {
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState<Record<string, string>>({});
+  const hasTimedPending = gates.some((g) => g.timed && g.verdict === null);
+  const now = useNow(hasTimedPending);
   const decided = gates.every((g) => g.verdict !== null);
   const send = async (g: GateView, cmd: "approve_handoff" | "deny_handoff") => {
     setBusy(`${g.handoffId}:${cmd}`);
@@ -78,16 +117,29 @@ export function Gates({ gates, onVerdict, onContinue, continuing, requestId }: G
             <h4 className="text-sm font-medium">
               {g.verdict === "released" ? "Handoff released" : g.verdict === "denied" ? "Handoff denied" : askWords(g.question) ?? "A specialist wants to bring in another"}
             </h4>
-            <StatusChip status={g.verdict ?? "requested"} label={g.verdict === null ? "waiting for you" : undefined} />
+            <StatusChip
+              status={g.verdict ?? "requested"}
+              label={
+                g.verdict === null
+                  ? (g.timed ? "5s review" : "waiting for you")
+                  : g.decisionSource === "automatic"
+                    ? "auto-approved"
+                    : undefined
+              }
+            />
           </div>
           <ConfirmationTitle className="font-mono text-xs leading-relaxed text-muted-foreground">
             <span className="sr-only">As the coordinator recorded it: </span>{g.question}
           </ConfirmationTitle>
           <ConfirmationRequest>
-            <p className="text-xs text-muted-foreground">Release lets the second specialist run with what the first one found. Deny keeps the run to what it has.</p>
+            <CountdownNote gate={g} now={now} />
           </ConfirmationRequest>
           <ConfirmationAccepted>
-            <p className="text-xs text-muted-foreground" role="status">{note[g.handoffId] ?? "Release recorded by the coordinator."}</p>
+            <p className="text-xs text-muted-foreground" role="status">
+              {g.decisionSource === "automatic"
+                ? "Automatically approved after 5s review window."
+                : note[g.handoffId] ?? (g.timed ? "Approved by operator." : "Release recorded by the coordinator.")}
+            </p>
           </ConfirmationAccepted>
           <ConfirmationRejected>
             <p className="text-xs text-muted-foreground" role="status">{note[g.handoffId] ?? "Deny recorded by the coordinator."}</p>
@@ -100,7 +152,7 @@ export function Gates({ gates, onVerdict, onContinue, continuing, requestId }: G
             </ConfirmationAction>
             <ConfirmationAction disabled={busy !== null}
               aria-busy={busy === `${g.handoffId}:approve_handoff`} onClick={() => void send(g, "approve_handoff")}>
-              <ShieldCheck className="size-4" aria-hidden="true" /> Release
+              <ShieldCheck className="size-4" aria-hidden="true" /> {g.timed ? "Approve" : "Release"}
             </ConfirmationAction>
           </ConfirmationActions>
           <span className="sr-only">gate {g.handoffId}</span>

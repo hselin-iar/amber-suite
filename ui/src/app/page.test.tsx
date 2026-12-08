@@ -22,7 +22,7 @@ vi.mock("@/lib/api", async (original) => ({
     if (f.name === "bad.pdf") throw new Error("Internal Server Error");
     return { document_id: "DOC-GOOD", title: f.name, pages: 1, source: "upload", original: true };
   }),
-  useServedRoutes: () => ({ data: { routes: [{ kind: "suite", path: "/suite/assess_package", specialist: null, name: "suite.assess_package", summary: null }] } }),
+  useServedRoutes: () => ({ data: { routes: [{ kind: "suite", path: "/suite/assess_package", specialist: null, name: "suite.assess_package", summary: null }, { kind: "specialist", path: "/lead_time/assess", specialist: "lead_time", name: "lead_time.assess", summary: null }] } }),
   useDocuments: () => ({ data: { documents: [] } }),
   useProfile: () => ({ data: { id: "cloud" } }),
   useRunIndex: () => ({}),
@@ -44,7 +44,7 @@ vi.mock("./_ask/TurnAsks", async () => {
         <>
         <button
           type="button"
-          onClick={() => continueWith({ run_id: runIds[0]!, reason_code: "EVIDENCE_INSUFFICIENT", question }, { note: "use 42 weeks" })}
+          onClick={() => continueWith({ run_id: runIds[0]!, reason_code: "EVIDENCE_INSUFFICIENT", from_role: "lead_time", question }, { note: "use 42 weeks" })}
         >
           answer the question
         </button>
@@ -169,9 +169,87 @@ describe("Ask page", () => {
       prompt: 'My answer to "No document gives a lead time. Can you get one?": use 42 weeks',
       document_ids: ["DOC-GOOD"],
       reviewed_document_ids: ["DOC-GOOD"],
+      specialist: "lead_time",
       history: [{ role: "user", content: "check this" }, { role: "assistant", content: "answer 1" }],
     });
     // what was being typed stays in the box
     expect(screen.getByRole("textbox", { name: "Ask the specialists" })).toHaveValue("half a thought");
+  });
+
+  it("falls back to coordinator when queued answers come from mixed specialists", async () => {
+    const asked: Parameters<typeof streamChat>[0][] = [];
+    vi.mocked(streamChat).mockImplementation(async (req, h: ChatStreamHandlers) => {
+      asked.push(req);
+      h.onRun?.({ run_id: "RUN-1" });
+      h.onDelta?.(`answer ${asked.length}`);
+      h.onDone?.({ status: "ok" });
+    });
+    render(<AskPage />);
+    await userEvent.upload(screen.getByLabelText("Upload file input"), new File(["x"], "good.pdf", { type: "application/pdf" }));
+    await userEvent.type(screen.getByRole("textbox", { name: "Ask the specialists" }), "check this{Enter}");
+    await waitFor(() => expect(asked).toHaveLength(1));
+
+    const { continueWith } = await import("@/lib/answers");
+    continueWith({ run_id: "RUN-1", reason_code: "EVIDENCE_INSUFFICIENT", from_role: "lead_time", question: "Lead time?" }, { note: "42 weeks" });
+    continueWith({ run_id: "RUN-1", reason_code: "PLUG_BASIS_NEEDED", from_role: "bid_leveling", question: "Plug basis?" }, { amount: 100, currency: "USD" });
+
+    await waitFor(() => expect(asked).toHaveLength(2));
+    expect(asked[1]).toMatchObject({
+      specialist: null,
+      document_ids: ["DOC-GOOD"],
+      reviewed_document_ids: ["DOC-GOOD"],
+    });
+  });
+
+  it("shows Download report only when finished and includes earlier-turn artifacts cleanly", async () => {
+    let finishTurn1 = () => {};
+    let turn = 0;
+    const png = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII="), (c) => c.charCodeAt(0));
+    const fetcher = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(png, { headers: { "content-type": "image/png" } }));
+    const downloadedBlobs: Blob[] = [];
+    const origCreate = URL.createObjectURL;
+    const origRevoke = URL.revokeObjectURL;
+    URL.createObjectURL = vi.fn((blob: Blob) => {
+      downloadedBlobs.push(blob);
+      return "blob:report";
+    });
+    URL.revokeObjectURL = vi.fn();
+    vi.mocked(streamChat).mockImplementation(async (_req, h: ChatStreamHandlers) => {
+      turn += 1;
+      if (turn === 1) {
+        h.onArtifact?.({ artifact_id: "ART-TURN1", document_id: "DOC-GOOD", url: "/api/v1/artifacts/ART-TURN1", page: 1, caption: "Turn 1 crop" });
+        h.onDelta?.("Turn 1 summary [[ART-TURN1]]");
+        await new Promise<void>((r) => { finishTurn1 = r; });
+        h.onDone?.({ status: "ok" });
+      } else {
+        h.onDelta?.("Turn 2 follow-up [[ART-TURN1]]");
+        h.onDone?.({ status: "ok" });
+      }
+    });
+    try {
+      render(<AskPage />);
+      await userEvent.type(screen.getByRole("textbox", { name: "Ask the specialists" }), "check this{Enter}");
+      await waitFor(() => expect(screen.getByText(/Turn 1 summary/)).toBeInTheDocument());
+      expect(screen.queryByRole("button", { name: "Download report" })).not.toBeInTheDocument();
+      finishTurn1();
+      expect(await screen.findByRole("button", { name: "Download report" })).toBeInTheDocument();
+
+      await userEvent.type(screen.getByRole("textbox", { name: "Ask the specialists" }), "summarize crop{Enter}");
+      await waitFor(() => expect(screen.getAllByRole("button", { name: "Download report" })).toHaveLength(2));
+      const buttons = screen.getAllByRole("button", { name: "Download report" });
+      await userEvent.click(buttons[1]!);
+      await waitFor(() => expect(downloadedBlobs).toHaveLength(1));
+      const text = await new Promise<string>((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.readAsText(downloadedBlobs[0]!);
+      });
+      expect(text).toContain("data:image/png;base64,");
+      expect(text).toContain("Amber Assessment Report");
+    } finally {
+      fetcher.mockRestore();
+      URL.createObjectURL = origCreate;
+      URL.revokeObjectURL = origRevoke;
+    }
   });
 });

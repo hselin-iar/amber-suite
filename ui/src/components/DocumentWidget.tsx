@@ -40,6 +40,7 @@ export function DocumentWidget({ id, value, onChange, disabled, registry, name }
         disabled={disabled || busy}
         onChange={(e) => {
           const picked = e.target.files?.[0];
+          e.currentTarget.value = "";
           if (picked) void pick(picked);
         }}
       />

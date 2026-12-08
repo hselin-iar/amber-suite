@@ -158,4 +158,53 @@ describe("NeedsYouInbox empty answers", () => {
     render(<NeedsYouInbox now={NOW} onAnswer={vi.fn()} items={[item({ question: null, finding_ids: [] })]} />);
     expect(screen.getByText("Nothing needs you.")).toBeInTheDocument();
   });
+
+  it("submits numeric amount with currency and unit, and rejects invalid ISO currency", async () => {
+    const schema = {
+      type: "object",
+      properties: {
+        amount: { type: "number", minimum: 0, title: "Amount" },
+        currency: { type: "string", pattern: "^[A-Z]{3}$", title: "Currency (ISO code)" },
+        unit: { type: "string", minLength: 1, title: "Unit (optional)" },
+      },
+      required: ["amount", "currency"],
+      additionalProperties: false,
+    };
+    const { onAnswer } = open({ reason_code: "PLUG_BASIS_NEEDED", answer_schema: schema });
+    fireEvent.change(screen.getByLabelText(/Amount/), { target: { value: "1250.5" } });
+    fireEvent.change(screen.getByLabelText(/Currency/), { target: { value: "usd" } });
+    await userEvent.click(screen.getByRole("button", { name: "Send answer" }));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(onAnswer).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText(/Currency/), { target: { value: "USD" } });
+    fireEvent.change(screen.getByLabelText(/Unit/), { target: { value: "lot" } });
+    await userEvent.click(screen.getByRole("button", { name: "Send answer" }));
+    await waitFor(() => expect(onAnswer).toHaveBeenCalledWith(expect.anything(), { amount: 1250.5, currency: "USD", unit: "lot" }));
+  });
+
+  it("renders pipe-union choices and dates and allows upload retry after failure", async () => {
+    const onUpload = vi.fn()
+      .mockRejectedValueOnce(new Error("Upload timed out"))
+      .mockResolvedValueOnce({ document_id: "DOC-RETRY" });
+    const { onAnswer } = open({
+      reason_code: "VALUE_CONFLICT",
+      answer_schema: { source_of_truth: "schedule|po_log|supplied", date: "date", document_id: "string" },
+    }, onUpload);
+    expect(screen.getByLabelText(/Date/)).toHaveAttribute("type", "date");
+    const fileInput = screen.getByLabelText(/Document/) as HTMLInputElement;
+    await userEvent.upload(fileInput, new File(["bad"], "quote.pdf", { type: "application/pdf" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Not uploaded: Upload timed out");
+    await userEvent.upload(fileInput, new File(["ok"], "quote.pdf", { type: "application/pdf" }));
+    expect(await screen.findByText("Uploaded: quote.pdf")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/Source of truth/), { target: { value: "1" } });
+    fireEvent.change(screen.getByLabelText(/Date/), { target: { value: "2026-07-01" } });
+    await userEvent.click(screen.getByRole("button", { name: "Send answer" }));
+    await waitFor(() => expect(onAnswer).toHaveBeenCalledWith(expect.anything(), {
+      source_of_truth: "po_log",
+      date: "2026-07-01",
+      document_id: "DOC-RETRY",
+    }));
+  });
 });

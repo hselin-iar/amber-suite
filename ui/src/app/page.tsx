@@ -11,12 +11,14 @@ import { ChevronRight, FileText, History, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
+import type { Envelope } from "@/contract";
 import { Conversation, ConversationContent, ConversationScrollButton } from "@/components/ai-elements/conversation";
 import { Message, MessageContent } from "@/components/ai-elements/message";
 import { Suggestion, Suggestions } from "@/components/ai-elements/suggestion";
 import { AgentActivity } from "@/components/ask/AgentActivity";
 import { Composer, routeTitle } from "@/components/ask/Composer";
 import { EvidencePane, type EvidenceTarget } from "@/components/ask/EvidencePane";
+import { buildReport } from "@/lib/report-download";
 import { MarkdownMessage } from "@/components/ask/MarkdownMessage";
 import { ErrorNotice, Loading } from "@/components/Notices";
 import { StatusChip } from "@/components/StatusChip";
@@ -24,6 +26,7 @@ import { Button } from "@/components/ui/button";
 import {
   ApiError,
   getJson,
+  postControl,
   postRun,
   RouteNotServed,
   startRunAsync,
@@ -39,7 +42,7 @@ import {
 } from "@/lib/api";
 import { routable, routePrompt, sizeOf, type Size } from "@/lib/ask-router";
 import type { ServedRoute } from "@/lib/served-routes";
-import { useEventStore, useRunStream } from "@/lib/sse";
+import { resumeRun, useEventStore, useRunStream, useRunStreams } from "@/lib/sse";
 import { applyToolEvent, askBody, chatOf, chatsOf, endChat, newId, useThreads, type Thread } from "@/lib/threads";
 import { AgentRun } from "./_ask/AgentRun";
 import { RunTurn } from "./_ask/RunTurn";
@@ -158,7 +161,7 @@ function Ask() {
     document.getElementById("ask-input")?.focus();
   };
 
-  const send = async (opts?: { recall?: Thread; answer?: { text: string; documentIds: string[] } }) => {
+  const send = async (opts?: { recall?: Thread; answer?: { text: string; documentIds: string[]; specialist?: string | null } }) => {
     const recall = opts?.recall;
     // an answer goes on by itself: what is in the composer is neither sent nor cleared
     const answer = opts?.answer;
@@ -190,6 +193,7 @@ function Ask() {
         contextDocumentIds: [...held, ...added],
         statusLog: [],
         runSpecialists: {},
+        runParents: {},
         sections: [],
         prompt,
         createdAt: new Date().toISOString(),
@@ -237,7 +241,7 @@ function Ask() {
           ]);
         let done: string | null = null;
         await streamChat(
-          { prompt: t.prompt, document_ids: t.contextDocumentIds ?? t.documentIds, history, reviewed_document_ids: reviewed, mode: "agentic", size: t.size, specialist: answer ? null : agent },
+          { prompt: t.prompt, document_ids: t.contextDocumentIds ?? t.documentIds, history, reviewed_document_ids: reviewed, mode: "agentic", size: t.size, specialist: answer ? answer.specialist ?? null : agent },
           {
             onStatus: (ev) =>
               update(t.id, (cur) => {
@@ -261,7 +265,14 @@ function Ask() {
               if (ev.run_id) {
                 addRun(t.id, ev.run_id);
                 remember(ev.run_id);
-                if (ev.specialist) update(t.id, (cur) => ({ runSpecialists: { ...cur.runSpecialists, [ev.run_id]: ev.specialist! } }));
+                if (ev.specialist || ev.parent_run_id || ev.parent_node_id) {
+                  update(t.id, (cur) => ({
+                    runSpecialists: ev.specialist ? { ...cur.runSpecialists, [ev.run_id]: ev.specialist } : cur.runSpecialists,
+                    runParents: (ev.parent_run_id || ev.parent_node_id)
+                      ? { ...cur.runParents, [ev.run_id]: { parentRunId: ev.parent_run_id, parentNodeId: ev.parent_node_id } }
+                      : cur.runParents,
+                  }));
+                }
               }
               if (ev.result_id) {
                 update(t.id, (cur) => ({
@@ -319,7 +330,10 @@ function Ask() {
     if (!chatId || running || sending || !profile.data || !answers.some((a) => a.chatId === chatId)) return;
     const mine = takeAnswers(chatId);
     const given = { text: mine.map((a) => a.text).join("\n"), documentIds: mine.flatMap((a) => a.documentIds) };
-    queueMicrotask(() => void send({ answer: given }));
+    const specialist = mine[0]?.specialist;
+    const target = specialist && mine.every((a) => a.specialist === specialist)
+      && routes?.some((candidate) => candidate.specialist === specialist) ? specialist : null;
+    queueMicrotask(() => void send({ answer: { ...given, specialist: target } }));
     // `send` is rebuilt every render; only a new answer or the end of a reply starts one
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [answers, chatId, running, sending, profile.data]);
@@ -449,6 +463,57 @@ function ThreadView({ thread, artifacts, documents, onContinue, sending, onOpenE
   const addRun = useThreads((s) => s.addRun);
   const update = useThreads((s) => s.update);
   const remember = useEventStore((s) => s.remember);
+  const qc = useQueryClient();
+  const [reportBody, setReportBody] = useState<HTMLDivElement | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState(false);
+  const download = async () => {
+    if (!reportBody || exporting) return;
+    setExporting(true);
+    setExportError(false);
+    try {
+      const envelopes = thread.resultIds
+        .map((id) => qc.getQueryData?.<Envelope>(["result", id]))
+        .filter((env): env is Envelope => Boolean(env));
+      const reportDocs = thread.contextDocumentIds?.length
+        ? (documents ?? []).filter((d) => thread.contextDocumentIds!.includes(d.document_id))
+        : (documents ?? []);
+      const effort = thread.size === "large" ? "Thorough" : thread.size === "small" ? "Quick" : "Standard";
+      const report = await buildReport(reportBody, thread.prompt, thread.createdAt, artifacts, reportDocs, {
+        envelopes,
+        effort,
+        runId: thread.runIds[0],
+        allowedDocumentIds: reportDocs.map((d) => d.document_id),
+      });
+      const url = URL.createObjectURL(report);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "amber-assessment.html";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch {
+      setExportError(true);
+    } finally {
+      setExporting(false);
+    }
+  };
+  const streams = useRunStreams(thread.chatMode ? thread.runIds : []);
+  const decideTimedGate = async (
+    hid: string,
+    command: "approve_handoff" | "deny_handoff",
+    runId: string,
+  ): Promise<{ state: string; reason: string | null }> => {
+    const res = await postControl({ command, run_id: runId, args: { handoff_id: hid } });
+    const already = /already (released|denied)/.exec(res.reason ?? "");
+    const verdict = res.state === "applied"
+      ? (command === "approve_handoff" ? "released" : "denied")
+      : (already?.[1] as "released" | "denied" | undefined);
+    if (verdict) {
+      update(thread.id, (cur) => ({ verdicts: { ...cur.verdicts, [hid]: verdict } }));
+    }
+    resumeRun(runId);
+    return verdict && already ? { state: "applied", reason: null } : res;
+  };
   const inFlight = thread.state === "sending";
   const index = useRunIndexWatch(inFlight && !thread.chatMode);
   const candidates = inFlight && !thread.chatMode
@@ -491,7 +556,15 @@ function ThreadView({ thread, artifacts, documents, onContinue, sending, onOpenE
             toolCalls={thread.toolCalls}
             startedAt={Date.parse(thread.createdAt)}
             endedAt={thread.endedAt}
-            runs={thread.runIds.map((runId) => ({ runId, specialist: thread.runSpecialists?.[runId] }))}
+            runs={thread.runIds.map((runId) => ({
+              runId,
+              specialist: thread.runSpecialists?.[runId],
+              parentRunId: thread.runParents?.[runId]?.parentRunId,
+              parentNodeId: thread.runParents?.[runId]?.parentNodeId,
+            }))}
+            streams={streams}
+            verdicts={thread.verdicts}
+            onGateVerdict={decideTimedGate}
             renderAgent={(runId, face) => <AgentRun runId={runId} face={face} resultIds={thread.resultIds} onOpenEvidence={onOpenEvidence} />}
           />
         )}
@@ -503,13 +576,17 @@ function ThreadView({ thread, artifacts, documents, onContinue, sending, onOpenE
         )}
         {thread.chatMode && thread.replyText && (
           <MessageContent className="w-full max-w-full">
-            <MarkdownMessage
+            <div ref={setReportBody}><MarkdownMessage
               text={thread.replyText}
               streaming={inFlight}
               artifacts={artifacts}
               documents={documents}
               onOpenEvidence={(t) => onInspectDoc(t.document_id, t.page)}
-            />
+            /></div>
+            {thread.state === "answered" && <button type="button" className="btn" disabled={exporting} onClick={() => void download()}>
+              {exporting ? "Preparing report…" : "Download report"}
+            </button>}
+            {exportError && <p role="alert">The report could not be downloaded.</p>}
           </MessageContent>
         )}
         {thread.chatMode && thread.artifacts && thread.artifacts.length > 0 && (
@@ -542,6 +619,7 @@ function ThreadView({ thread, artifacts, documents, onContinue, sending, onOpenE
         )}
         {thread.chatMode && (
           <TurnAsks
+            showTimed={false}
             runIds={thread.runIds}
             resultIds={thread.resultIds}
             onContinued={(result, earlierFindingIds, earlierOpenItemIds) => {

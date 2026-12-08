@@ -43,6 +43,7 @@ from amber.core.specialist import (
     ToolEntry,
     register_specialist,
 )
+from amber.core.specialist_answers import answer_schema as typed_answer_schema
 from amber.core.store import (
     CompanyRepo,
     DecisionRepo,
@@ -1633,7 +1634,7 @@ class BidLevelingSpecialist(BaseSpecialist):
                         needed=_in_words(str(oi_raw["question"]), names),
                         from_role=self.id,
                         question=_in_words(str(oi_raw["question"]), names),
-                        answer_schema={"note": "string"},
+                        answer_schema=typed_answer_schema(rc),
                         blocking=bool(oi_raw["blocking"]),
                         deadline=None,
                         finding_ids=[str(oi_raw["finding_id"])] if oi_raw.get("finding_id") else [],
@@ -1693,7 +1694,7 @@ class BidLevelingSpecialist(BaseSpecialist):
                     needed=_in_words(str(oi_raw["question"]), names),
                     from_role=self.id,
                     question=_in_words(str(oi_raw["question"]), names),
-                    answer_schema={"note": "string"},
+                    answer_schema=typed_answer_schema(rc),
                     blocking=bool(oi_raw["blocking"]),
                     deadline=None,
                     finding_ids=[str(oi_raw["finding_id"])] if oi_raw.get("finding_id") else [],

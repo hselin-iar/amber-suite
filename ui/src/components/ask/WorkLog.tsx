@@ -74,6 +74,14 @@ function rowText(e: RunEvent): string {
     const checks = Object.entries((p.checks ?? {}) as P);
     return checks.length === 0 ? `claim ${String(p.finding_id ?? p.claim_id)} · no check recorded` : describe(e);
   }
+  if (e.kind.startsWith("handoff.")) {
+    const base = describe(e) || e.kind;
+    const src = p.decision_source;
+    if (e.kind === "handoff.scheduled" && src === "automatic") return `${base} · auto-approved`;
+    if (e.kind === "handoff.scheduled" && src === "operator") return `${base} · approved`;
+    if (e.kind === "handoff.denied") return `${base} · denied`;
+    return base;
+  }
   return describe(e) || e.kind;
 }
 
@@ -138,7 +146,7 @@ export function nodeBlocks(events: readonly RunEvent[], state: RunState): NodeBl
 
 const DONE = new Set(["complete", "partial", "abstained", "needs_human", "blocked", "error"]);
 
-function NodeTask({ runId, b, startOpen, plain }: { runId: string; b: NodeBlockData; startOpen?: boolean; plain?: boolean }) {
+function NodeTask({ runId, b, startOpen, plain, children }: { runId: string; b: NodeBlockData; startOpen?: boolean; plain?: boolean; children?: React.ReactNode }) {
   // open while it runs; the handler's own toggle wins afterwards
   const [toggled, setToggled] = useState<boolean | null>(null);
   const open = toggled ?? (startOpen || b.status === "running");
@@ -222,20 +230,73 @@ function NodeTask({ runId, b, startOpen, plain }: { runId: string; b: NodeBlockD
           )}
         </TaskContent>
       </Task>
+      {children}
     </li>
   );
 }
 
+export interface ChildRunWork {
+  runId: string;
+  parentNodeId?: string | null;
+  events: readonly RunEvent[];
+  state: RunState;
+}
+
 /** `bare` is the list of tasks alone, for use inside another fold; `startOpen` unfolds a lone task. */
-export function WorkLog({ runId, events, state, live, bare, startOpen }: {
-  runId: string; events: readonly RunEvent[]; state: RunState; live?: boolean; bare?: boolean; startOpen?: boolean;
+export function WorkLog({ runId, events, state, live, bare, startOpen, childRuns = [] }: {
+  runId: string; events: readonly RunEvent[]; state: RunState; live?: boolean; bare?: boolean; startOpen?: boolean; childRuns?: readonly ChildRunWork[];
 }) {
   const blocks = nodeBlocks(events, state);
   if (blocks.length === 0) return <p className="text-sm text-muted-foreground">No plan recorded yet.</p>;
   const done = blocks.filter((b) => DONE.has(b.status)).length;
+  const ids = new Set(blocks.map((block) => block.nodeId));
+  const parents = new Map<string, string>();
+  for (const edge of state.edges) {
+    if ((edge.kind === "handoff" || edge.kind === "follow_up") && ids.has(edge.from) && !parents.has(edge.to)) {
+      parents.set(edge.to, edge.from);
+    }
+  }
+  const deniedByParent = new Map<string, RunEvent[]>();
+  for (const e of events) {
+    if (e.kind === "handoff.denied" && e.node_id && ids.has(e.node_id)) {
+      const list = deniedByParent.get(e.node_id) ?? [];
+      list.push(e);
+      deniedByParent.set(e.node_id, list);
+    }
+  }
+  const branch = (b: NodeBlockData): React.ReactNode => {
+    const children = blocks.filter((child) => parents.get(child.nodeId) === b.nodeId);
+    const denied = deniedByParent.get(b.nodeId) ?? [];
+    const nestedRuns = childRuns.filter((cr) => cr.parentNodeId === b.nodeId);
+    const hasChildren = children.length > 0 || denied.length > 0 || nestedRuns.length > 0;
+    return (
+      <NodeTask key={b.nodeId} runId={runId} b={b} startOpen={startOpen && blocks.length === 1} plain={bare}>
+        {hasChildren && (
+          <ol className="ml-4 border-l pl-2" aria-label="Delegated specialist work">
+            {children.map(branch)}
+            {denied.map((d) => {
+              const p = d.payload as P;
+              return (
+                <li key={`denied-${d.seq}`} className="wl-node wl-denied py-1 text-xs text-muted-foreground" data-status="denied">
+                  <span className="font-medium text-foreground/80">{specialistLabel(String(p.target_specialist ?? "specialist"))}</span>
+                  {p.tool ? <span className="ml-1.5">{toolShort(String(p.tool)).replace(/_/g, " ")}</span> : null}
+                  <span className="ml-2">· Denied</span>
+                </li>
+              );
+            })}
+            {nestedRuns.map((cr) => (
+              <li key={cr.runId} className="wl-node wl-child-run py-1">
+                <WorkLog bare runId={cr.runId} events={cr.events} state={cr.state} childRuns={childRuns} />
+              </li>
+            ))}
+          </ol>
+        )}
+      </NodeTask>
+    );
+  };
   const list = (
     <ol className="worklog flex flex-col gap-1" aria-label="Specialist work">
-      {blocks.map((b) => <NodeTask key={b.nodeId} runId={runId} b={b} startOpen={startOpen && blocks.length === 1} plain={bare} />)}
+      {blocks.filter((b) => !parents.has(b.nodeId)).map(branch)}
     </ol>
   );
   if (bare) return list;

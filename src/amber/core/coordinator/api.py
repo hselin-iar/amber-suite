@@ -24,7 +24,7 @@ from typing import Any, Literal, Protocol, cast
 from amber.core.agent.budget import BudgetHandle, budget_for
 from amber.core.agent.loop import pause_run as pause_agent_units
 from amber.core.agent.loop import resume_run as resume_agent_units
-from amber.core.contract.base import SpecialistId, TaskSize
+from amber.core.contract.base import SCHEMA_VERSION, SpecialistId, TaskSize
 from amber.core.contract.decisions import HumanDecision
 from amber.core.contract.envelope import Access, Envelope, ErrorItem, Request, SpecialistRef
 from amber.core.contract.events import BudgetRemaining
@@ -76,6 +76,7 @@ from amber.core.specialist import (
     RunContext,
     ToolEntry,
 )
+from amber.core.specialist_answers import answer_error
 from amber.core.wiring import RunEvents, UploadRejected
 
 __all__ = [
@@ -286,6 +287,44 @@ class Coordinator:
         live = self._runs.get(run_id)
         return [env.result_id for env in live.envelopes.values()] if live else []
 
+    def run_meta(self, run_id: str) -> dict[str, Any]:
+        live = self._runs.get(run_id)
+        if live is None:
+            return {"parent_run_id": None, "parent_node_id": None}
+        return {
+            "parent_run_id": live.parent_run_id,
+            "parent_node_id": live.parent_node_id,
+        }
+
+    def descendant_run_info(self, root_run_id: str) -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = []
+        queue = [root_run_id]
+        seen = {root_run_id}
+        while queue:
+            cur = queue.pop(0)
+            live = self._runs.get(cur)
+            if live is None:
+                continue
+            for cid in live.child_coordinator_runs:
+                if cid in seen:
+                    continue
+                seen.add(cid)
+                child = self._runs.get(cid)
+                if child is None:
+                    continue
+                tool_name, spec_id = child.entry_route or ("", None)
+                out.append(
+                    {
+                        "run_id": cid,
+                        "parent_run_id": child.parent_run_id,
+                        "parent_node_id": child.parent_node_id,
+                        "specialist": spec_id,
+                        "tool": tool_name,
+                    }
+                )
+                queue.append(cid)
+        return out
+
     def llm_gateway(self) -> Any:
         return getattr(self.wiring, "llm", None)
 
@@ -382,13 +421,40 @@ class Coordinator:
         fn = getattr(self.wiring, "list_project_finding_ids", None)
         return list(cast(Sequence[str], fn(project_id, limit=limit))) if callable(fn) else []
 
-    def save_artifact(self, data: bytes, *, media_type: str = "image/png") -> str | None:
+    def save_artifact(
+        self,
+        data: bytes,
+        *,
+        media_type: str = "image/png",
+        document_id: str | None = None,
+        project_id: str | None = None,
+        run_id: str | None = None,
+        price_sensitive: bool = False,
+    ) -> str | None:
         fn = getattr(self.wiring, "save_artifact", None)
-        return str(fn(data, media_type=media_type)) if callable(fn) else None
+        if not callable(fn):
+            return None
+        try:
+            return str(
+                fn(
+                    data,
+                    media_type=media_type,
+                    document_id=document_id,
+                    project_id=project_id,
+                    run_id=run_id,
+                    price_sensitive=price_sensitive,
+                )
+            )
+        except TypeError:
+            return str(fn(data, media_type=media_type))
 
     def read_artifact(self, artifact_id: str) -> tuple[bytes, str] | None:
         fn = getattr(self.wiring, "read_artifact", None)
         return cast(tuple[bytes, str] | None, fn(artifact_id)) if callable(fn) else None
+
+    def artifact_meta(self, artifact_id: str) -> dict[str, Any] | None:
+        fn = getattr(self.wiring, "artifact_meta", None)
+        return cast(dict[str, Any] | None, fn(artifact_id)) if callable(fn) else None
 
     async def answer_open_item(
         self,
@@ -398,6 +464,7 @@ class Coordinator:
         open_item_id: str,
         answer: Mapping[str, Any],
         actor: str,
+        access: Access | None = None,
     ) -> dict[str, Any]:
         """Record a human answer for an `OpenItem` onto the run's event stream. A stand-in: it
         records the answer and recomputes nothing."""
@@ -421,6 +488,85 @@ class Coordinator:
                 "command": "answer_open_item",
                 "state": "rejected",
                 "reason": f"run {run_id!r} has no open item {open_item_id!r}",
+                "detail": {},
+            }
+        item = next(
+            (
+                item
+                for env in self._results.values()
+                if env.run.run_id == run_id
+                for item in env.open_items
+                if item.open_item_id == open_item_id
+            ),
+            None,
+        )
+        schema: Any = (
+            item.answer_schema
+            if item is not None
+            else next(
+                (
+                    event.payload.get("answer_schema")
+                    for event in reversed(events)
+                    if event.kind == "open_item.created"
+                    and event.payload.get("open_item_id") == open_item_id
+                ),
+                None,
+            )
+        )
+        reason = (
+            answer_error(cast(dict[str, Any], schema), dict(answer))
+            if isinstance(schema, dict)
+            else None
+        )
+        document_ids = {
+            value
+            for key, value in answer.items()
+            if (key == "document_id" or key.endswith("_document_id")) and isinstance(value, str)
+        }
+        if document_ids:
+            if live is not None:
+                scopes: frozenset[str] = self.wiring.scopes(live.request, live.access)
+                price_view_ok = live.access.price_view and (
+                    access.price_view if access is not None else True
+                )
+            elif events:
+                eff_access = access or Access(roles=["operator"], price_view=False)
+                req = Request(
+                    schema_version=SCHEMA_VERSION,
+                    request_id=events[0].request_id,
+                    correlation_id=events[0].correlation_id,
+                    caller=actor,
+                    project_id=events[0].scope_id,
+                    package_id=events[0].scope_id,
+                    jurisdiction_profile_id="generic",
+                    deployment_profile_id=self._active_profile,
+                    task={},
+                )
+                scopes = self.wiring.scopes(req, eff_access)
+                price_view_ok = eff_access.price_view
+            else:
+                scopes = frozenset()
+                price_view_ok = False
+            allowed = {
+                doc["document_id"]
+                for doc in self.list_documents()
+                if (doc.get("scope_id") in scopes or doc.get("project_id") in scopes)
+                and (
+                    price_view_ok
+                    or str(doc.get("doc_type") or "").lower()
+                    not in {"bid", "quote", "priced_bid", "pricing"}
+                )
+            }
+            if not document_ids <= allowed:
+                reason = "Choose a document available within this run's scope."
+        if self.state(run_id)["open_items"].get(open_item_id, {}).get("state") == "answered":
+            reason = "This item already has a recorded answer."
+        if reason:
+            return {
+                "command_id": command_id,
+                "command": "answer_open_item",
+                "state": "rejected",
+                "reason": reason,
                 "detail": {},
             }
         decision_id = "DEC-" + digest26([command_id, run_id, open_item_id])
@@ -648,11 +794,14 @@ class Coordinator:
             run_id="RUN-" + digest26([child_request.request_id, "coordinator", memory.calls]),
             depth=1,
             parent_run_id=parent.run_id,
+            parent_node_id=node.node_id,
             follow_up_parent=source,
             root_request_id=parent.root_request_id,
             turn_budget=parent.turn_budget,
         )
+        live.entry_route = (ref.tool, ref.specialist)
         live.plan = _single(ref.specialist, ref.tool, child_request.task)
+        parent.child_coordinator_runs.append(live.run_id)
         # A child starts later than its parent was admitted: admit it like a top-level run.
         refused = self._hooks.admit_run(
             child_request, live.profile, live.run_id, entry_specialist=ref.specialist
@@ -672,6 +821,7 @@ class Coordinator:
         run_id: str,
         depth: int = 0,
         parent_run_id: str | None = None,
+        parent_node_id: str | None = None,
         follow_up_parent: SpecialistId | None = None,
         root_request_id: str | None = None,
         turn_budget: BudgetHandle | None = None,
@@ -700,6 +850,7 @@ class Coordinator:
             memory=memory,
             depth=depth,
             parent_run_id=parent_run_id,
+            parent_node_id=parent_node_id,
             follow_up_parent=follow_up_parent,
             root_request_id=root_request_id or request.request_id,
             turn_budget=turn_budget,
@@ -722,6 +873,11 @@ class Coordinator:
                     "deployment_profile_id": live.profile.id,
                     "profile_hash": live.profile.hash,
                     "mode": mode,
+                    **(
+                        {"parent_node_id": live.parent_node_id}
+                        if live.parent_node_id is not None
+                        else {}
+                    ),
                 },
             )
             self._hooks.run_started(
@@ -1005,12 +1161,31 @@ class Coordinator:
         for live in self._runs.values():
             gate = live.gates.get(hid)
             if gate is not None and not live.finished:
+                if (
+                    gate.verdict is None
+                    and gate.release_at is not None
+                    and asyncio.get_running_loop().time() >= gate.release_at
+                ):
+                    gate.verdict = "released"
+                    gate.decision_source = "automatic"
+                    live.memory.verdicts[hid] = "released"
+                    live.memory.verdict_sources[hid] = "automatic"
+                    live.wake.set()
                 if gate.verdict is not None:
-                    raise ControlRejected(f"handoff {hid} is already {gate.verdict}")
+                    src = gate.decision_source or live.memory.verdict_sources.get(hid)
+                    suffix = f" ({src})" if src else ""
+                    raise ControlRejected(f"handoff {hid} is already {gate.verdict}{suffix}")
                 gate.verdict = verdict
+                gate.decision_source = "operator"
                 live.memory.verdicts[hid] = verdict
+                live.memory.verdict_sources[hid] = "operator"
                 live.wake.set()
-                return {"handoff_id": hid, "verdict": verdict, "live": True}
+                return {
+                    "handoff_id": hid,
+                    "verdict": verdict,
+                    "decision_source": "operator",
+                    "live": True,
+                }
         owner = self._gate_owner.get(hid)
         if owner is None:
             raise ControlRejected(f"no pending handoff {hid!r}")
@@ -1018,7 +1193,14 @@ class Coordinator:
         if hid in memory.verdicts:
             raise ControlRejected(f"handoff {hid} is already {memory.verdicts[hid]}")
         memory.verdicts[hid] = verdict
-        return {"handoff_id": hid, "verdict": verdict, "live": False, "request_id": owner}
+        memory.verdict_sources[hid] = "operator"
+        return {
+            "handoff_id": hid,
+            "verdict": verdict,
+            "decision_source": "operator",
+            "live": False,
+            "request_id": owner,
+        }
 
     async def _switch_profile(self, args: Mapping[str, Any], actor: str) -> dict[str, Any]:
         """The deployment may take the switch over (e.g. a host restart): its refusal rejects,

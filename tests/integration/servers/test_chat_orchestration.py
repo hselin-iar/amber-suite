@@ -1645,3 +1645,104 @@ async def test_dependency_planning_coalesces_concurrent_equivalent_calls(
         record_property("model_transport_requests", len(script.requests))
     finally:
         await _close(client, wiring)
+
+
+@pytest.mark.asyncio
+async def test_artifacts_enforce_price_view_and_project_and_run_scopes(tmp_path: Path) -> None:
+    script = _Script()
+    client, wiring, coord = await _make_app(tmp_path, script, price_view=False)
+    try:
+        quote_png = _png_bytes(80, 40)
+        spec_png = _png_bytes(60, 40)
+        quote_aid = coord.save_artifact(
+            quote_png,
+            media_type="image/png",
+            document_id="DOC-Q",
+            project_id="PRJ-ALPHA",
+            run_id="CHAT-ALPHA",
+            price_sensitive=True,
+        )
+        spec_aid = coord.save_artifact(
+            spec_png,
+            media_type="image/png",
+            document_id="DOC-S",
+            project_id="PRJ-ALPHA",
+            run_id="CHAT-ALPHA",
+            price_sensitive=False,
+        )
+        assert quote_aid
+        assert spec_aid
+
+        no_price = await client.get(f"/v1/artifacts/{quote_aid}", headers=_auth())
+        assert no_price.status_code == 403
+
+        wrong_proj = await client.get(
+            f"/v1/artifacts/{spec_aid}?project_id=PRJ-BETA", headers=_auth()
+        )
+        assert wrong_proj.status_code == 403
+
+        wrong_run = await client.get(f"/v1/artifacts/{spec_aid}?run_id=CHAT-BETA", headers=_auth())
+        assert wrong_run.status_code == 403
+
+        allowed = await client.get(
+            f"/v1/artifacts/{spec_aid}?project_id=PRJ-ALPHA&run_id=CHAT-ALPHA",
+            headers=_auth(),
+        )
+        assert allowed.status_code == 200
+        assert allowed.content == spec_png
+    finally:
+        await _close(client, wiring)
+
+
+@pytest.mark.asyncio
+async def test_effort_shared_budget_counts_spawn_agent_and_preserves_findings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from amber.core.specialist import BudgetCaps
+
+    original_profile = _ChatTestWiring.profile
+
+    def profile(wiring: _ChatTestWiring, profile_id: str) -> ProfileView:
+        original = original_profile(wiring, profile_id)
+        return original.model_copy(
+            update={
+                "max_budgets": {
+                    **original.max_budgets,
+                    "small": BudgetCaps(tools=1, tokens=200_000, wall_ms=900_000),
+                    "large": BudgetCaps(tools=40, tokens=1_000_000, wall_ms=900_000),
+                }
+            }
+        )
+
+    monkeypatch.setattr(_ChatTestWiring, "profile", profile)
+    script = _Script()
+    client, wiring, _ = await _make_app(tmp_path, script)
+    try:
+        spec = await _upload(client, "spec.pdf", _SPEC)
+        script.turns = [
+            [
+                (
+                    "spawn_agent",
+                    {"role": "spec_reader", "task": "Read rated power", "document_ids": [spec]},
+                ),
+            ],
+            [
+                (
+                    "spawn_agent",
+                    {"role": "sheet_reader", "task": "Read sheet power", "document_ids": [spec]},
+                ),
+            ],
+        ]
+        # Quick (small) tools=1: first spawn_agent charges tools=1, second hits exhaustion cleanly.
+        frames = await _chat(client, prompt="Compare wattage", document_ids=[spec], size="small")
+        done = [p for ev, p in frames if ev == "chat.done"]
+        assert len(done) == 1
+        spec_tools = _tools(frames, "agent:spec_reader")
+        sheet_tools = _tools(frames, "agent:sheet_reader")
+        assert len(spec_tools) == 1
+        assert spec_tools[0]["status"] == "done"
+        assert len(sheet_tools) == 1
+        assert sheet_tools[0]["status"] == "error"
+        assert "exhausted" in sheet_tools[0]["detail"].lower()
+    finally:
+        await _close(client, wiring)

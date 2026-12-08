@@ -345,6 +345,7 @@ def create_app(
             open_item_id=str(args.get("open_item_id") or ""),
             answer=dict(args.get("answer") or {}),
             actor=who.actor,
+            access=access_for(who),
         )
         return JSONResponse(out)
 
@@ -437,7 +438,11 @@ def create_app(
         who.require(ROLE_VIEWER)
         return {
             "runs": [
-                {"run_id": rid, "result_ids": coordinator.result_ids(rid)}
+                {
+                    "run_id": rid,
+                    "result_ids": coordinator.result_ids(rid),
+                    **coordinator.run_meta(rid),
+                }
                 for rid in coordinator.list_runs()
             ]
         }
@@ -537,9 +542,32 @@ def create_app(
 
     @app.get("/v1/artifacts/{artifact_id}", include_in_schema=False)
     async def artifact_route(
-        artifact_id: str, who: Annotated[Principal, Depends(principal)]
+        artifact_id: str,
+        who: Annotated[Principal, Depends(principal)],
+        project_id: Annotated[str | None, Query()] = None,
+        run_id: Annotated[str | None, Query()] = None,
     ) -> Response:
         who.require(ROLE_VIEWER)
+        meta = coordinator.artifact_meta(artifact_id)
+        if meta is not None:
+            if meta.get("price_sensitive") and not who.price_view:
+                raise ApiError(
+                    403, str(ErrorCode.POLICY_BLOCKED), f"{artifact_id} withheld: no price access"
+                )
+            for did in meta.get("document_ids") or ():
+                require_price_view_for_quotes(str(did), who)
+            proj_ids = meta.get("project_ids") or ()
+            if project_id and proj_ids and project_id not in proj_ids:
+                raise ApiError(
+                    403,
+                    str(ErrorCode.POLICY_BLOCKED),
+                    f"{artifact_id} withheld: wrong project scope",
+                )
+            run_ids = meta.get("run_ids") or ()
+            if run_id and run_ids and run_id not in run_ids:
+                raise ApiError(
+                    403, str(ErrorCode.POLICY_BLOCKED), f"{artifact_id} withheld: wrong run scope"
+                )
         found = coordinator.read_artifact(artifact_id)
         if found is None:
             raise ApiError(404, "NOT_FOUND", artifact_id)

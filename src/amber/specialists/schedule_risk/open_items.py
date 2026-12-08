@@ -9,6 +9,7 @@ from typing import Any, cast
 from amber.core.contract.envelope import OpenItem
 from amber.core.contract.ids import digest26
 from amber.core.contract.registries import TolerantOpenItemReason
+from amber.core.specialist_answers import answer_schema as typed_answer_schema
 
 __all__ = ["build_open_item", "open_item_from_rule"]
 
@@ -77,17 +78,22 @@ def open_item_from_rule(
             "calendar": "CALENDAR_DAYS|WORKING_DAYS",
             "rationale": "string",
         },
-        "VALUE_CONFLICT": {"source_of_truth": "schedule|po_log|supplied", "date": "string"},
-        "MITIGATION_DECISION_NEEDED": {"choice": "string"},
+        "VALUE_CONFLICT": {"source_of_truth": "schedule|po_log|supplied", "date": "date"},
+        "MITIGATION_DECISION_NEEDED": {
+            "choice": "accept_mitigation|revise_schedule|escalate",
+            "note": "string",
+        },
         "COMPLIANCE_PENDING": {"submittal_id": "string", "note": "string"},
         "MILESTONE_PAIR_NEEDED": {"clock_start": "string"},
         "SCHEDULE_FIX_REQUIRED": {"fix_note": "string"},
         "DOCUMENT_MISSING": {"schedule_document_id": "string"},
         "DOCUMENT_STALE": {"schedule_document_id": "string"},
-        "EXPIRY_BEFORE_MILESTONE": {"renewed_valid_until": "string"},
+        "EXPIRY_BEFORE_MILESTONE": {"renewed_valid_until": "date"},
         "EVIDENCE_INSUFFICIENT": {"value": "string"},
     }
-    schema = raw.get("answer_schema") or default_schemas.get(reason_code, {"note": "string"})
+    schema = raw.get("answer_schema") or default_schemas.get(
+        reason_code, typed_answer_schema(reason_code)
+    )
     deadline_raw = raw.get("deadline")
     deadline = (
         deadline_raw

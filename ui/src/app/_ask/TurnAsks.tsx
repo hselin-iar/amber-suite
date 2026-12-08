@@ -11,6 +11,7 @@ import { asksSomething, NeedsYouInbox } from "@/components/NeedsYouInbox";
 import type { Envelope } from "@/contract";
 import { continueWith } from "@/lib/answers";
 import { continueChatHandoff, postControl, uploadDocument, useResults, useRunResultIds } from "@/lib/api";
+import { extractTimedGates } from "@/lib/handoffs";
 import { prioritizeChatItems } from "@/lib/needs-you";
 import { fold } from "@/lib/reducer";
 import { inboxItemsOf, resultIdsOf } from "@/lib/run-data";
@@ -26,13 +27,14 @@ interface Props {
   verdicts: Record<string, Verdict>;
   onVerdict: (handoffId: string, verdict: Verdict) => void;
   onContinued: (result: Envelope, earlierFindingIds: Set<string>, earlierOpenItemIds: Set<string>) => void;
+  showTimed?: boolean;
 }
 
-export function TurnAsks(p: Props) {
-  return p.runIds.length === 0 ? null : <Asks {...p} />;
+export function TurnAsks({ showTimed = true, ...rest }: Props) {
+  return rest.runIds.length === 0 ? null : <Asks showTimed={showTimed} {...rest} />;
 }
 
-function Asks({ runIds, resultIds, verdicts, onVerdict, onContinued }: Props) {
+function Asks({ runIds, resultIds, verdicts, onVerdict, onContinued, showTimed = true }: Props) {
   const streams = useRunStreams(runIds);
   const events = useMemo(() => Object.values(streams).flatMap((s) => s.events), [streams]);
   const held = useRunResultIds(runIds);
@@ -61,8 +63,13 @@ function Asks({ runIds, resultIds, verdicts, onVerdict, onContinued }: Props) {
         return [{ handoffId: hid, question: o.question, verdict: verdicts[hid] ?? null }];
       }),
   );
+  const { timed, runByHandoff } = showTimed ? extractTimedGates(events, verdicts) : { timed: [], runByHandoff: new Map<string, string>() };
+  const activeTimed = timed.filter((g) => g.verdict === null);
+  for (const [hid, rid] of runByHandoff) {
+    if (!gateRun.has(hid)) gateRun.set(hid, rid);
+  }
   const waiting = items.filter((i) => i.state === "open").length + gates.filter((g) => g.verdict === null).length;
-  if (items.length + gates.length === 0) return null;
+  if (items.length + gates.length + activeTimed.length === 0) return null;
 
   const decide = async (hid: string, command: "approve_handoff" | "deny_handoff") => {
     const runId = gateRun.get(hid)!;
@@ -71,7 +78,7 @@ function Asks({ runIds, resultIds, verdicts, onVerdict, onContinued }: Props) {
     const verdict = res.state === "applied"
       ? (command === "approve_handoff" ? "released" : "denied")
       : already?.[1] as Verdict | undefined;
-    if (verdict === "released" && (res.detail.live === false || already)) {
+    if (verdict === "released" && !activeTimed.some((gate) => gate.handoffId === hid) && (res.detail.live === false || already)) {
       const result = await continueChatHandoff(hid);
       onContinued(
         result,
@@ -100,7 +107,9 @@ function Asks({ runIds, resultIds, verdicts, onVerdict, onContinued }: Props) {
   );
 
   return (
-    <details className="group/asks w-full rounded-lg border bg-card/50">
+    <>
+    {showTimed && activeTimed.length > 0 && <div aria-label="Pending handoffs"><Gates gates={activeTimed} onVerdict={decide} /></div>}
+    {(items.length > 0 || gates.length > 0) && <details className="group/asks w-full rounded-lg border bg-card/50">
       <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm">
         <Hand className="size-4 text-muted-foreground" aria-hidden="true" />
         <span className="font-medium">Needs you</span>
@@ -119,6 +128,7 @@ function Asks({ runIds, resultIds, verdicts, onVerdict, onContinued }: Props) {
           </details>
         )}
       </section>
-    </details>
+    </details>}
+    </>
   );
 }

@@ -107,6 +107,10 @@ export function streamUrl(runId: string, afterSeq: number): string {
 function open(runId: string): EventSource {
   const store = useEventStore.getState();
   const after = store.runs[runId]?.lastSeq ?? 0;
+  if (typeof EventSource === "undefined") {
+    store.setConnection(runId, "closed");
+    return { readyState: 2, close() {} } as unknown as EventSource;
+  }
   store.setConnection(runId, "connecting");
   const source = new EventSource(streamUrl(runId, after));
   const onFrame = (msg: MessageEvent<string>) => {
@@ -145,8 +149,9 @@ function open(runId: string): EventSource {
 
 /** Subscribe to a run's stream (ref-counted). Returns the unsubscribe function. */
 export function connectRun(runId: string): () => void {
+  const closedState = typeof EventSource === "undefined" ? 2 : EventSource.CLOSED;
   let conn = conns.get(runId);
-  if (conn === undefined || conn.source.readyState === EventSource.CLOSED) {
+  if (conn === undefined || conn.source.readyState === closedState) {
     conn = { source: open(runId), refs: conn?.refs ?? 0 };
     conns.set(runId, conn);
   }
@@ -169,7 +174,8 @@ export function connectRun(runId: string): () => void {
 export function resumeRun(runId: string): void {
   const conn = conns.get(runId);
   if (conn === undefined) return;
-  if (conn.source.readyState !== EventSource.CLOSED) return;
+  const closedState = typeof EventSource === "undefined" ? 2 : EventSource.CLOSED;
+  if (conn.source.readyState !== closedState) return;
   conn.source = open(runId);
 }
 

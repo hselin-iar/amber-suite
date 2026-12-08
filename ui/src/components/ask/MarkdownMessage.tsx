@@ -64,6 +64,9 @@ function CitationChip({
       <HoverCardTrigger asChild>
         <button
           type="button"
+          data-cite-art={matchedArt?.artifact_id}
+          data-cite-doc={docId}
+          data-cite-page={docId ? String(page) : undefined}
           className="mx-0.5 inline-flex cursor-pointer items-center gap-1 rounded-full border border-primary/35 bg-primary/10 px-2 py-0.5 align-baseline font-mono text-[11px] font-medium text-primary transition-colors hover:bg-primary/20 focus:outline-none focus:ring-1 focus:ring-primary"
           onClick={() => {
             if (docId && onOpenEvidence) onOpenEvidence({ document_id: docId, page });

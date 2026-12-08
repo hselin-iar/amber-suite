@@ -46,6 +46,8 @@ export interface Thread {
   statusLog?: { message: string; at: number }[];
   /** the specialist runs this turn started, in order */
   runSpecialists?: Record<string, string>;
+  /** parent run / node ids for child specialist runs */
+  runParents?: Record<string, { parentRunId?: string; parentNodeId?: string }>;
   /** parts of the answer received before the whole answer */
   sections?: { id: string; markdown: string }[];
   endedAt?: number;
@@ -113,6 +115,7 @@ export function settleReloaded(t: Thread): Thread {
 /** An answer to a specialist's question, waiting to be sent as its conversation's next message. */
 export interface PendingAnswer {
   chatId: string;
+  specialist?: string | null;
   text: string;
   documentIds: string[];
 }
