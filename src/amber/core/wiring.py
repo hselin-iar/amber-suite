@@ -703,6 +703,7 @@ class ProductionRunWiring:
         self._document_reader_cls = _upload_aware_reader()
         self._scope_table = st.scope
         self._artifacts: dict[str, tuple[bytes, str]] = {}
+        self._artifact_meta: dict[str, dict[str, Any]] = {}
 
         models = _models_for_runtime(config_dir, runtime, self._profile_id)
         self._llm = build_llm_gateway(
@@ -1017,13 +1018,50 @@ class ProductionRunWiring:
             ).fetchall()
         return [str(r[0]) for r in rows]
 
-    def save_artifact(self, data: bytes, *, media_type: str = "image/png") -> str:
+    def save_artifact(
+        self,
+        data: bytes,
+        *,
+        media_type: str = "image/png",
+        document_id: str | None = None,
+        project_id: str | None = None,
+        run_id: str | None = None,
+        price_sensitive: bool = False,
+    ) -> str:
         aid = "ART-" + digest26({"sha256": hashlib.sha256(data).hexdigest(), "mt": media_type})
         self._artifacts[aid] = (data, media_type)
+        meta = self._artifact_meta.setdefault(
+            aid,
+            {
+                "document_ids": set(),
+                "project_ids": set(),
+                "run_ids": set(),
+                "price_sensitive": False,
+            },
+        )
+        if document_id:
+            meta["document_ids"].add(document_id)
+        if project_id:
+            meta["project_ids"].add(project_id)
+        if run_id:
+            meta["run_ids"].add(run_id)
+        if price_sensitive:
+            meta["price_sensitive"] = True
         return aid
 
     def read_artifact(self, artifact_id: str) -> tuple[bytes, str] | None:
         return self._artifacts.get(artifact_id)
+
+    def artifact_meta(self, artifact_id: str) -> dict[str, Any] | None:
+        meta = self._artifact_meta.get(artifact_id)
+        if meta is None:
+            return None
+        return {
+            "document_ids": frozenset(meta["document_ids"]),
+            "project_ids": frozenset(meta["project_ids"]),
+            "run_ids": frozenset(meta["run_ids"]),
+            "price_sensitive": bool(meta["price_sensitive"]),
+        }
 
     def profile(self, profile_id: str) -> ProfileView:
         if self._runtime is not None and profile_id == self._runtime.profile.file.profile_id:

@@ -19,6 +19,7 @@ export interface InboxItem {
   reason_code: string;
   owner_role: string;
   from_role?: string | null;
+  specialist?: string | null;
   blocking: boolean;
   deadline: string | null;
   question?: string | null;

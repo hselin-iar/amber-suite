@@ -227,7 +227,7 @@ def _open_item(source: Source, handoff: HandoffRequest, hid: str, needed: str) -
             f"{source.specialist} asked {handoff.target_specialist} ({handoff.tool}, "
             f"{handoff.reason_code}); the coordinator could not schedule it: {needed}"
         ),
-        answer_schema={"type": "object"},
+        answer_schema={"note": "string"},
         blocking=False,
         deadline=None,
         finding_ids=list(handoff.finding_ids),

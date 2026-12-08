@@ -39,6 +39,9 @@ export interface HandoffState {
   mode: string;
   from_node: string | null;
   state: string;
+  handoff_id?: string;
+  decision_source?: string;
+  deadline_at?: string;
 }
 
 export interface OpenItemState {
@@ -210,6 +213,11 @@ function apply(state: RunState, e: RunEvent): void {
       state.handoffs[key] = entry;
     }
     entry.state = kind.slice("handoff.".length);
+    for (const extraKey of ["handoff_id", "decision_source", "deadline_at"] as const) {
+      if (extraKey in p && typeof p[extraKey] === "string") {
+        entry[extraKey] = p[extraKey];
+      }
+    }
   } else if (kind === "open_item.created") {
     state.open_items[str(p.open_item_id)] = {
       reason_code: str(p.reason_code),

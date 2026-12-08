@@ -1047,10 +1047,18 @@ async def stream_chat(
         def reserve_dispatch() -> bool:
             return not turn_budget.exhausted and asyncio.get_running_loop().time() < deadline
 
+        def _llm_budget_ok() -> bool:
+            left = turn_budget.remaining()
+            if asyncio.get_running_loop().time() >= deadline:
+                return False
+            if left.tokens == 0 or left.wall_ms == 0:
+                return False
+            return not (left.cost is not None and left.cost == 0)
+
         async def _turn_chat(
             role: RoleAlias, messages: Sequence[Mapping[str, Any]], **kwargs: Any
         ) -> ChatResult:
-            if not reserve_dispatch():
+            if not _llm_budget_ok():
                 raise BudgetExhausted("The chat turn budget is exhausted.")
             async with asyncio.timeout_at(deadline):
                 result = await llm.chat(role, messages, **kwargs)
@@ -1110,6 +1118,19 @@ async def stream_chat(
             if did not in docs_by_id:
                 return f"Document {did!r} is not one of this chat's documents."
             return None
+
+        def _save_doc_artifact(did: str, png: bytes) -> str | None:
+            meta = cast(Mapping[str, Any], docs_by_id.get(did) or {})
+            is_price = str(meta.get("doc_type") or "").lower() in _QUOTE_DOC_TYPES
+            proj = str(meta.get("project_id") or meta.get("scope_id") or "PRJ-DEMO")
+            return coordinator.save_artifact(
+                png,
+                media_type="image/png",
+                document_id=did,
+                project_id=proj,
+                run_id=chat_id,
+                price_sensitive=is_price,
+            )
 
         run_ids: list[str] = []
         result_ids: list[str] = []
@@ -1291,19 +1312,41 @@ async def stream_chat(
             await queue.put(
                 _sse(
                     "chat.run",
-                    {"run_id": rid, "specialist": spec_id or "suite", "tool": tool_name},
+                    {
+                        "run_id": rid,
+                        "parent_run_id": chat_id,
+                        "specialist": spec_id or "suite",
+                        "tool": tool_name,
+                    },
                 )
             )
+            seen_children: set[str] = set()
+            last_keepalive = asyncio.get_running_loop().time()
+
+            async def _flush_children() -> None:
+                for child in coordinator.descendant_run_info(rid):
+                    cid = str(child["run_id"])
+                    if cid in seen_children:
+                        continue
+                    seen_children.add(cid)
+                    run_ids.append(cid)
+                    await queue.put(_sse("chat.run", child))
+
             try:
                 while not task_handle.done():
-                    await asyncio.wait({task_handle}, timeout=5.0)
+                    await asyncio.wait({task_handle}, timeout=0.25)
+                    await _flush_children()
                     if not task_handle.done():
-                        await queue.put(": keepalive\n\n")
+                        now_loop = asyncio.get_running_loop().time()
+                        if now_loop - last_keepalive >= 5.0:
+                            last_keepalive = now_loop
+                            await queue.put(": keepalive\n\n")
             except asyncio.CancelledError:
                 # The caller stopped this turn, so the specialist run stops with it.
                 task_handle.cancel()
                 raise
             env: Envelope = await task_handle
+            await _flush_children()
             result_ids.append(env.result_id)
             _record_finding_ids(env)
             consequential_findings.update(
@@ -1355,8 +1398,8 @@ async def stream_chat(
                         continue
                     crop_pg, crop_bbox = resolved
                     png = coordinator.document_page_png(ev.document_id, crop_pg, bbox=crop_bbox)
-                    if png:
-                        aid = coordinator.save_artifact(png, media_type="image/png")
+                    if png and ev.document_id:
+                        aid = _save_doc_artifact(ev.document_id, png)
                         if aid:
                             crop_count += 1
                             item = {
@@ -1870,7 +1913,7 @@ async def stream_chat(
                 return ""
             page, bbox, _matched, _source = hit
             png = coordinator.document_page_png(fact.document_id, page, bbox=bbox)
-            aid = coordinator.save_artifact(png, media_type="image/png") if png else None
+            aid = _save_doc_artifact(fact.document_id, png) if png else None
             if not aid:
                 return ""
             queue.put_nowait(
@@ -2022,7 +2065,7 @@ async def stream_chat(
                             "image_url": {"url": f"data:image/png;base64,{b64}"},
                         }
                     )
-                    aid = coordinator.save_artifact(png, media_type="image/png")
+                    aid = _save_doc_artifact(did, png)
                     if aid:
                         await queue.put(
                             _sse(
@@ -2230,6 +2273,9 @@ async def stream_chat(
                 tool_out: dict[str, Any]
                 try:
                     if call_name == "spawn_agent":
+                        if not reserve_dispatch():
+                            raise BudgetExhausted("The turn's dispatch budget is exhausted.")
+                        turn_budget.charge(tools=1)
                         role = str(args.get("role") or "worker")
                         mrole_str = str(args.get("model_role") or "mid")
                         if "challenger" in role.lower() or mrole_str == "reviewer":
@@ -2319,7 +2365,7 @@ async def stream_chat(
                             local_images.append(
                                 (f"data:image/png;base64,{b64}", f"Visual p.{pg} {did} ({reason})")
                             )
-                            aid = coordinator.save_artifact(png, media_type="image/png")
+                            aid = _save_doc_artifact(did, png)
                             if aid:
                                 await queue.put(
                                     _sse(
@@ -2404,7 +2450,7 @@ async def stream_chat(
                         if png is None:
                             tool_out = {"error": error or f"Could not render {did!r} page {pg}"}
                         else:
-                            aid = coordinator.save_artifact(png, media_type="image/png")
+                            aid = _save_doc_artifact(did, png)
                             caption = str(args.get("caption") or f"{did} p.{pg}")
                             if label:
                                 caption = f"{label}: {caption}"

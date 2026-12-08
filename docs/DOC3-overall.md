@@ -437,10 +437,10 @@ MODULE STRUCTURE:
 
 **Status precedence when assembling:** error > blocked > needs_human > partial > abstained > complete. A package is `complete` only if every node is.
 
-**Follow-up runs:**
-- A child run gets a new correlation_id plus `parent_run_id`, at depth 1.
-- A follow-up requested from inside a follow-up becomes an open item (`EVIDENCE_INSUFFICIENT` / the specialist's code).
-- Operator gating comes from the profile: `handoff_gate: auto|operator`, default operator for Large runs and for every follow-up.
+**Follow-up runs & shared effort budgets:**
+- A child run gets a new correlation_id plus `parent_run_id` and `parent_node_id`, at depth 1.
+- A follow-up requested from inside a follow-up becomes an open item (`EVIDENCE_INSUFFICIENT` / the specialist's code: depth 2 is refused per R10), and `LEAF_SPECIALISTS` drops reviewer handoffs. Shared effort `turn_budget` runs preserve `MAX_SPECIALISTS`, depth-1, leaf, egress, and access limits while counting nested/spawned calls against the shared budget; budget exhaustion preserves completed findings and skips remaining unstarted branches cleanly (`BUDGET_EXHAUSTED`, package `partial`).
+- Operator gating comes from the profile: `handoff_gate: auto|operator`, default operator for Large runs and for every follow-up; shared-budget chat runs use a five-second timed review window (`HANDOFF_REVIEW_SECONDS = 5`) resolved atomically as `operator` or `automatic` on timeout.
 
 **Controls:** each control is idempotent by `command_id` and authorised by the caller's role. `switch_profile` affects new runs only. `pause` sets a flag checked between steps. `set_budget` is capped at the profile maximum.
 
@@ -844,5 +844,6 @@ Integration rulings made while DOC3 was written. Each specialist DOC3 states whi
 | R10 | 28 Nov | `RunContext` gains `follow_up_parent` and `depth` (coordinator-written); `request.caller` equals the parent specialist id on follow-up runs. `DOMAIN_EVENTS` keys are short names; the registry adds the `domain.<specialist_id>.` prefix | §3.6, L-9 |
 | R11 | 28 Nov | The reviewer's consistency check CC-09 aligns compliance verdicts with bid_leveling line mappings through the compliance result's `caller_finding_ids`, not through a `requirement_set_id` on bid_leveling's `line_mapping` | DOC3-reviewer_challenger §P.3.3 |
 | R12 | 8 Dec | `RatingUnit` is any written unit (letters, digits, `/ . - _ · ° ² ³ %`, at most 20 characters), no longer six electrical and cooling units. Additive: every earlier value stays valid. Code converts only the units it knows (kW↔MW, kVA↔MVA); a size band with another unit needs a rating, and the product discovery hint is omitted for a unit it cannot map | L-2, `shared_types.py` |
+| R13 | 8 Dec | Shared effort `turn_budget` runs preserve `MAX_SPECIALISTS`, depth-1 follow-up refusal (R10), leaf restrictions (`LEAF_SPECIALISTS`), egress, access, and `price_view` gates while counting nested/spawned calls against the shared budget (`BUDGET_EXHAUSTED` preserves completed findings as `partial`). Eligible handoffs open an atomic 5-second coordinator review window recording `decision_source: "operator" | "automatic"` and emitting `parent_run_id` / `parent_node_id` for the activity tree | §3.8, DOC2-overall §2.4 & §2.14 |
 
 R5 is amended by R10 (two attributes added). Anything else added to `RunContext` still needs the §3.13 change process.

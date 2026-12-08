@@ -366,7 +366,7 @@ export interface ChatStreamHandlers {
   onDelta?: (delta: string) => void;
   onThought?: (delta: string) => void;
   onTool?: (ev: ChatToolEvent) => void;
-  onRun?: (ev: { run_id: string; result_id?: string; status?: string; specialist?: string }) => void;
+  onRun?: (ev: { run_id: string; parent_run_id?: string; parent_node_id?: string; result_id?: string; status?: string; specialist?: string; tool?: string }) => void;
   onArtifact?: (art: ChatArtifact) => void;
   /** a part of the answer that is ready before the whole answer is */
   onSection?: (ev: { id: string; markdown: string }) => void;

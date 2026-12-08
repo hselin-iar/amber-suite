@@ -111,6 +111,8 @@ def assemble_package(
         statuses.append("error" if any(not _policy(e) for e in notes.errors) else "blocked")
     if notes.pending_gates or any(o.blocking for o in notes.open_items):
         statuses.append("needs_human")
+    if any(c.check_id == "BUDGET_EXHAUSTED" for c in notes.checks):
+        statuses.append("partial")
     status = package_status(statuses or ["error"])
     findings = _unique((f for e in envelopes for f in e.findings), lambda f: f.finding_id)
     evidence = _unique((v for e in envelopes for v in e.evidence), lambda v: v.evidence_id)

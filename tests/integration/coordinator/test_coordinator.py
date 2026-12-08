@@ -10,12 +10,12 @@ from __future__ import annotations
 
 import asyncio
 from collections import Counter
-from typing import Literal
+from typing import Any, Literal
 
 import pytest
 
 from amber.core.agent.budget import Budget, BudgetHandle
-from amber.core.contract.envelope import Access, Envelope
+from amber.core.contract.envelope import Access, Envelope, Request
 from amber.core.coordinator import ControlCommand, Coordinator
 from amber.core.events import MemoryEventLog
 from tests.integration.coordinator.harness import (
@@ -301,6 +301,15 @@ def test_timed_chat_handoff_decision_is_applied_once(
         assert duplicate.state == "rejected"
         assert len(lt.contexts) == (0 if command == "deny_handoff" and not expired else 1)
         assert len(bl.contexts) == 1
+        scheduled = [e for e in log.list(rid) if e.kind == "handoff.scheduled"]
+        denied = [e for e in log.list(rid) if e.kind == "handoff.denied"]
+        if command == "deny_handoff" and not expired:
+            assert len(denied) == 1
+            assert denied[0].payload.get("decision_source") == "operator"
+        else:
+            assert len(scheduled) == 1
+            expected_src = "automatic" if (command is None or expired) else "operator"
+            assert scheduled[0].payload.get("decision_source") == expected_src
 
     asyncio.run(exercise())
 
@@ -663,3 +672,203 @@ def test_a_price_view_result_is_refused_to_a_reader_without_it() -> None:
     assert coord.result(env.result_id, priced) == env
     with pytest.raises(ResultAccessDenied):
         coord.result(env.result_id, Access(roles=["viewer"], price_view=False))
+
+
+def test_budgeted_run_preserves_size_depth_leaf_and_preserves_findings_on_exhaustion(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from amber.core.coordinator import scheduler
+
+    monkeypatch.setattr(scheduler, "HANDOFF_REVIEW_SECONDS", 0)
+
+    async def scenario() -> None:
+        # Depth-1 nested follow-up + parent_run_id/parent_node_id tracking + depth-2 refused
+        lt = toy("lead_time_prediction")
+        pd = toy(
+            "product_discovery",
+            handoffs=[handoff("lead_time_prediction", mode="follow_up", reason="PD-HO-1")],
+        )
+        comp = toy(
+            "spec_submittal_compliance",
+            handoffs=[handoff("product_discovery", mode="follow_up", reason="SC-HO-1")],
+        )
+        wiring = ToyWiring()
+        coord, log = coordinator(comp, pd, lt, wiring=wiring)
+        shared_budget = BudgetHandle(Budget(50, 20_000, None, 30_000), clock=wiring.clock)
+        rid, task = await coord.start_run(
+            request(size_hint="large"),
+            access=OPERATOR,
+            tool=tool_of("spec_submittal_compliance"),
+            specialist="spec_submittal_compliance",
+            turn_budget=shared_budget,
+        )
+        env = await asyncio.wait_for(task, timeout=3)
+        assert len(comp.contexts) == 1
+        assert len(pd.contexts) == 1
+        assert len(lt.contexts) == 0  # R10 depth 2 refused even with shared turn_budget
+        assert any("depth 2" in o.needed for o in env.open_items)
+        assert env.status == "complete"
+        children = coord.descendant_run_info(rid)
+        assert len(children) == 1
+        assert children[0]["parent_run_id"] == rid
+        assert children[0]["parent_node_id"]
+        # Re-calling same request id replays completed nodes without duplicate specialist runs
+        _, replay_task = await coord.start_run(
+            request(size_hint="large"),
+            access=OPERATOR,
+            tool=tool_of("spec_submittal_compliance"),
+            specialist="spec_submittal_compliance",
+            turn_budget=shared_budget,
+        )
+        replay_env = await asyncio.wait_for(replay_task, timeout=2)
+        assert replay_env.status == "complete"
+        assert len(comp.contexts) == 1
+        assert len(pd.contexts) == 1
+        assert len(lt.contexts) == 0
+        assert log.list(rid)[0].run_id == rid
+
+        # Small effort preserves MAX_SPECIALISTS["small"] == 1
+        lt_small = toy("lead_time_prediction")
+        bl_small = toy("bid_leveling", handoffs=[handoff("lead_time_prediction", reason="BL-HO-2")])
+        coord_small, _ = coordinator(bl_small, lt_small, wiring=wiring)
+        env_small = await coord_small.run(
+            request(request_id="REQ-SMALL-LIMIT", size_hint="small"),
+            access=OPERATOR,
+            tool=tool_of("bid_leveling"),
+            specialist="bid_leveling",
+            turn_budget=BudgetHandle(Budget(20, 10_000, None, 30_000), clock=wiring.clock),
+        )
+        assert len(bl_small.contexts) == 1
+        assert len(lt_small.contexts) == 0
+        assert env_small.open_items
+
+        # Budget exhaustion preserves partial status and emits BUDGET_EXHAUSTED
+        lt2 = toy("lead_time_prediction")
+        bl2 = toy("bid_leveling", handoffs=[handoff("lead_time_prediction", reason="BL-HO-2")])
+        coord2, _ = coordinator(bl2, lt2, wiring=wiring)
+        tight_budget = BudgetHandle(Budget(1, 1000, None, 30_000), clock=wiring.clock)
+        tight_budget.charge(tools=1)
+        env2 = await coord2.run(
+            request(request_id="REQ-EXHAUST", size_hint="small"),
+            access=OPERATOR,
+            tool=tool_of("bid_leveling"),
+            specialist="bid_leveling",
+            turn_budget=tight_budget,
+        )
+        assert env2.status == "partial"
+        assert len(bl2.contexts) == 0  # node never started when already exhausted
+        assert any(c.check_id == "BUDGET_EXHAUSTED" for c in env2.checks_run)
+
+    asyncio.run(scenario())
+
+
+def test_answer_open_item_on_persisted_run_checks_scope_and_price_view() -> None:
+    import hashlib
+
+    from amber.core.contract.events import RunEvent
+    from amber.core.contract.ids import canonical_json
+
+    class _ScopedWiring(ToyWiring):
+        def list_documents(self) -> list[dict[str, Any]]:
+            return [
+                {
+                    "document_id": "DOC-SPEC",
+                    "doc_type": "spec",
+                    "scope_id": "PRJ-1",
+                    "project_id": "PRJ-1",
+                },
+                {
+                    "document_id": "DOC-BID",
+                    "doc_type": "quote",
+                    "scope_id": "PRJ-1",
+                    "project_id": "PRJ-1",
+                },
+                {
+                    "document_id": "DOC-OTHER",
+                    "doc_type": "spec",
+                    "scope_id": "PRJ-2",
+                    "project_id": "PRJ-2",
+                },
+            ]
+
+        def scopes(self, request: Request, access: Access) -> frozenset[str]:
+            _ = access
+            return frozenset({request.project_id})
+
+    async def scenario() -> None:
+        wiring = _ScopedWiring()
+        coord, log = coordinator(toy("bid_leveling"), wiring=wiring)
+        req = request(request_id="REQ-PERSIST").model_copy(update={"project_id": "PRJ-1"})
+        env = await coord.run(
+            req,
+            access=Access(roles=["operator"], price_view=False),
+            tool=tool_of("bid_leveling"),
+            specialist="bid_leveling",
+        )
+
+        # Simulate restart / persisted log only (not in active self._runs)
+        coord._runs.clear()  # pyright: ignore[reportPrivateUsage]
+        coord._results.clear()  # pyright: ignore[reportPrivateUsage]
+        rid = env.run.run_id
+        payload: dict[str, Any] = {
+            "open_item_id": "OI-PERSIST-1",
+            "reason_code": "DOCUMENT_MISSING",
+            "deadline": None,
+            "answer_schema": {"document_id": {"type": "string", "minLength": 1}},
+            "owner_role": "operator",
+            "blocking": True,
+            "finding_ids": [],
+        }
+        ev = RunEvent(
+            event_id="EV-PERSIST-1",
+            seq=len(log.list(rid)) + 1,
+            run_id=rid,
+            request_id=req.request_id,
+            correlation_id=req.correlation_id,
+            parent_run_id=None,
+            span_id="SP-1",
+            parent_span_id=None,
+            node_id=None,
+            edge_id=None,
+            specialist=None,
+            step_id=None,
+            ts=wiring.clock.now(),
+            kind="open_item.created",
+            payload=payload,
+            payload_hash=hashlib.sha256(canonical_json(payload).encode()).hexdigest(),
+            actor="agent",
+            scope_id="PRJ-1",
+        )
+        log.events[rid].append(ev)
+
+        wrong_proj = await coord.answer_open_item(
+            command_id="C-WRONG-PROJ",
+            run_id=rid,
+            open_item_id="OI-PERSIST-1",
+            answer={"document_id": "DOC-OTHER"},
+            actor="human:op",
+            access=Access(roles=["operator"], price_view=True),
+        )
+        assert wrong_proj["state"] == "rejected"
+
+        no_price = await coord.answer_open_item(
+            command_id="C-NO-PRICE",
+            run_id=rid,
+            open_item_id="OI-PERSIST-1",
+            answer={"document_id": "DOC-BID"},
+            actor="human:op",
+            access=Access(roles=["operator"], price_view=False),
+        )
+        assert no_price["state"] == "rejected"
+
+        allowed = await coord.answer_open_item(
+            command_id="C-ALLOWED",
+            run_id=rid,
+            open_item_id="OI-PERSIST-1",
+            answer={"document_id": "DOC-SPEC"},
+            actor="human:op",
+            access=Access(roles=["operator"], price_view=False),
+        )
+        assert allowed["state"] == "applied"
+
+    asyncio.run(scenario())

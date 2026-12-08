@@ -141,6 +141,9 @@ def _apply(state: dict[str, Any], e: RunEvent) -> None:
             },
         )
         entry["state"] = kind.removeprefix("handoff.")
+        for extra_key in ("handoff_id", "decision_source", "deadline_at"):
+            if extra_key in p:
+                entry[extra_key] = p[extra_key]
     elif kind == "open_item.created":
         state["open_items"][p["open_item_id"]] = {
             "reason_code": p["reason_code"],

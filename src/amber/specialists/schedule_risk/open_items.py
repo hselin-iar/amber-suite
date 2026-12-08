@@ -78,8 +78,11 @@ def open_item_from_rule(
             "calendar": "CALENDAR_DAYS|WORKING_DAYS",
             "rationale": "string",
         },
-        "VALUE_CONFLICT": {"source_of_truth": "schedule|po_log|supplied", "date": "string"},
-        "MITIGATION_DECISION_NEEDED": {"choice": "string"},
+        "VALUE_CONFLICT": {"source_of_truth": "schedule|po_log|supplied", "date": "date"},
+        "MITIGATION_DECISION_NEEDED": {
+            "choice": "accept_mitigation|revise_schedule|escalate",
+            "note": "string",
+        },
         "COMPLIANCE_PENDING": {"submittal_id": "string", "note": "string"},
         "MILESTONE_PAIR_NEEDED": {"clock_start": "string"},
         "SCHEDULE_FIX_REQUIRED": {"fix_note": "string"},

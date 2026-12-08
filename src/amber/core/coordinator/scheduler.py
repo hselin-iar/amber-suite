@@ -29,7 +29,7 @@ import asyncio
 import logging
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import TYPE_CHECKING, Any, Literal, Protocol, cast
 
@@ -91,6 +91,7 @@ from amber.core.errors import map_exception
 from amber.core.events.emit import Emitter
 from amber.core.events.reducer import NODE_STEP_PREFIX
 from amber.core.specialist import BaseSpecialist, EventHandle, ProfileView, RunContext
+from amber.core.specialist_answers import answer_schema as typed_answer_schema
 from amber.core.store import output_hash
 from amber.core.store.ledger import StepKey
 from amber.core.wiring import RulePackView, RunEvents
@@ -125,6 +126,8 @@ class RequestMemory:
     """node idempotency key -> envelope of the completed node."""
     verdicts: dict[str, Literal["released", "denied"]] = field(default_factory=lambda: {})
     """handoff id -> the operator's verdict."""
+    verdict_sources: dict[str, Literal["operator", "automatic"]] = field(default_factory=lambda: {})
+    """handoff id -> whether resolved by an operator or automatic timeout."""
     calls: int = 0
     effects_applied: set[str] = field(default_factory=lambda: set[str]())
     """Reviewer node ids whose review effects were written (a replay re-applies the others)."""
@@ -141,6 +144,8 @@ class Gate:
     handoff: HandoffRequest
     verdict: Literal["released", "denied"] | None = None
     release_at: float | None = None
+    deadline_iso: str | None = None
+    decision_source: Literal["operator", "automatic"] | None = None
 
 
 @dataclass
@@ -155,6 +160,7 @@ class LiveRun:
     memory: RequestMemory
     depth: int = 0
     parent_run_id: str | None = None
+    parent_node_id: str | None = None
     follow_up_parent: SpecialistId | None = None
     root_request_id: str = ""
     """The request the caller sent (a follow-up child's gates are resumed by re-calling it)."""
@@ -167,6 +173,7 @@ class LiveRun:
     envelopes: dict[str, Envelope] = field(default_factory=lambda: {})
     budgets: dict[str, BudgetHandle] = field(default_factory=lambda: {})
     node_runs: dict[str, str] = field(default_factory=lambda: {})
+    child_coordinator_runs: list[str] = field(default_factory=lambda: [])
     hook_runs: list[str] = field(default_factory=lambda: [])
     """Run ids of this run passed to `DeploymentHooks.run_started` (root, nodes, review rules)."""
     fact_runs: list[str] = field(default_factory=lambda: [])
@@ -313,6 +320,20 @@ class Scheduler:
         finally:
             for task in running.values():
                 task.cancel()
+        if live.turn_budget is not None and live.turn_budget.exhausted:
+            for nid, node in live.plan.nodes.items():
+                if nid not in live.started_nodes:
+                    live.notes.checks.append(
+                        CheckRun(
+                            check_id="BUDGET_EXHAUSTED",
+                            result="skipped",
+                            location=nid,
+                            message=(
+                                f"Shared effort budget exhausted before running "
+                                f"{node.specialist}.{node.tool}"
+                            ),
+                        )
+                    )
         self._readiness_rows(live)
         self._close_gates(live)
 
@@ -618,6 +639,8 @@ class Scheduler:
             )
 
     def _ready(self, live: LiveRun) -> list[Node]:
+        if live.turn_budget is not None and live.turn_budget.exhausted:
+            return []
         out: list[Node] = []
         for node in live.plan.order():
             if node.node_id in live.started_nodes:
@@ -767,7 +790,13 @@ class Scheduler:
             )
         for item in env.open_items:
             self._emit_open_item(emitter, item)
-        source = Source(live.run_id, node_id, node.specialist, live.depth, env.result_id)
+        source = Source(
+            live.run_id,
+            node_id,
+            node.specialist,
+            live.depth,
+            env.result_id,
+        )
         for handoff in env.handoff_requests:
             self._handoff(live, source, handoff, emitter)
 
@@ -807,22 +836,49 @@ class Scheduler:
                 caller_finding_ids=list(handoff.finding_ids),
             )
         )
-        payload = {
+        payload: dict[str, Any] = {
             "target_specialist": handoff.target_specialist,
             "tool": handoff.tool,
             "reason_code": handoff.reason_code,
             "mode": handoff.mode,
         }
         edge_id = "E-" + digest26([source.node_id, decision.handoff_id])
+        if live.turn_budget is not None and live.turn_budget.exhausted:
+            entry.state = "dropped"
+            live.notes.checks.append(
+                CheckRun(
+                    check_id="BUDGET_EXHAUSTED",
+                    result="skipped",
+                    location=decision.handoff_id,
+                    message=(
+                        f"Shared effort budget exhausted before handoff to "
+                        f"{handoff.target_specialist}.{handoff.tool}"
+                    ),
+                )
+            )
+            return
         timely = (
             live.turn_budget is not None
             and isinstance(decision, (SameRun, FollowUp))
             and (not isinstance(decision, SameRun) or self._fits_size(live, decision))
             and decision.handoff_id not in live.memory.verdicts
         )
+        deadline_iso: str | None = None
+        if timely:
+            deadline_iso = (
+                self._wiring.clock.now() + timedelta(seconds=HANDOFF_REVIEW_SECONDS)
+            ).isoformat()
         emitter.emit(
             "handoff.requested",
-            {**payload, "handoff_id": decision.handoff_id, "review_seconds": HANDOFF_REVIEW_SECONDS}
+            {
+                **payload,
+                "handoff_id": decision.handoff_id,
+                "source_specialist": source.specialist,
+                "parent_node_id": source.node_id,
+                "parent_run_id": live.run_id,
+                "review_seconds": HANDOFF_REVIEW_SECONDS,
+                "deadline_at": deadline_iso,
+            }
             if timely
             else payload,
             edge_id=edge_id,
@@ -849,12 +905,21 @@ class Scheduler:
             live.notes.open_items.append(item)
             self._emit_open_item(emitter, item)
             return
-        gate = Gate(decision.handoff_id, decision, source.node_id, handoff)
+        gate = Gate(
+            decision.handoff_id,
+            decision,
+            source.node_id,
+            handoff,
+            deadline_iso=deadline_iso,
+        )
         verdict = live.memory.verdicts.get(decision.handoff_id)
         if timely:
             gate.release_at = asyncio.get_running_loop().time() + HANDOFF_REVIEW_SECONDS
-        if verdict is None and not timely and not gate_needed(live, decision):
+        if verdict is not None:
+            gate.decision_source = live.memory.verdict_sources.get(decision.handoff_id, "operator")
+        elif not timely and not gate_needed(live, decision):
             verdict = "released"
+            gate.decision_source = "operator"
         gate.verdict = verdict
         live.gates[decision.handoff_id] = gate
         if verdict is None:
@@ -875,7 +940,9 @@ class Scheduler:
         for gate in list(live.gates.values()):
             if gate.verdict is None and gate.release_at is not None and now >= gate.release_at:
                 gate.verdict = "released"
+                gate.decision_source = "automatic"
                 live.memory.verdicts[gate.handoff_id] = "released"
+                live.memory.verdict_sources[gate.handoff_id] = "automatic"
             if gate.verdict is None:
                 continue
             del live.gates[gate.handoff_id]
@@ -885,12 +952,28 @@ class Scheduler:
         source_node = live.plan.nodes[gate.source_node]
         emitter = live.emitter.child(node_id=gate.source_node, specialist=source_node.specialist)
         entry = live.memory.ledger.get(gate.handoff_id)
-        payload = {
+        decision_source = gate.decision_source or live.memory.verdict_sources.get(
+            gate.handoff_id, "operator"
+        )
+        payload: dict[str, Any] = {
             "target_specialist": gate.handoff.target_specialist,
             "tool": gate.handoff.tool,
             "reason_code": gate.handoff.reason_code,
             "mode": gate.handoff.mode,
         }
+        if (
+            live.turn_budget is not None
+            or gate.deadline_iso is not None
+            or decision_source == "automatic"
+        ):
+            payload.update(
+                {
+                    "handoff_id": gate.handoff_id,
+                    "source_specialist": source_node.specialist,
+                    "parent_node_id": gate.source_node,
+                    "decision_source": decision_source,
+                }
+            )
         edge_id = "E-" + digest26([gate.source_node, gate.handoff_id])
         if gate.verdict == "denied":
             if entry is not None:
@@ -903,6 +986,21 @@ class Scheduler:
                     location=gate.handoff_id,
                     message=f"{ErrorCode.OPERATOR_DENIED}: operator denied "
                     f"{gate.handoff.target_specialist}.{gate.handoff.tool}",
+                )
+            )
+            return
+        if live.turn_budget is not None and live.turn_budget.exhausted:
+            if entry is not None:
+                entry.state = "dropped"
+            live.notes.checks.append(
+                CheckRun(
+                    check_id="BUDGET_EXHAUSTED",
+                    result="skipped",
+                    location=gate.handoff_id,
+                    message=(
+                        f"Shared effort budget exhausted before running "
+                        f"{gate.handoff.target_specialist}.{gate.handoff.tool}"
+                    ),
                 )
             )
             return
@@ -922,7 +1020,13 @@ class Scheduler:
         except CycleRejected as exc:
             if entry is not None:
                 entry.state = "open_item"
-            source = Source(live.run_id, gate.source_node, source_node.specialist, live.depth, "")
+            source = Source(
+                live.run_id,
+                gate.source_node,
+                source_node.specialist,
+                live.depth,
+                "",
+            )
             item = _open_item(live, source, gate.handoff, gate.handoff_id, str(exc))
             live.notes.open_items.append(item)
             live.notes.checks.append(
@@ -940,6 +1044,8 @@ class Scheduler:
         live.node_handoff[node.node_id] = gate.handoff_id
         if entry is not None:
             entry.state = "scheduled"
+        if "handoff_id" in payload:
+            payload["target_node_id"] = node.node_id
         emitter.emit("handoff.scheduled", payload, edge_id=edge_id)
         self.plan_event(live)
 
@@ -1000,7 +1106,7 @@ def _open_item(
             f"{source.specialist} asked {handoff.target_specialist} ({handoff.tool}); "
             f"not scheduled: {needed}"
         ),
-        answer_schema={"type": "object"},
+        answer_schema={"note": "string"},
         blocking=False,
         deadline=None,
         finding_ids=list(handoff.finding_ids),
@@ -1028,7 +1134,7 @@ def _not_reviewed(finding_id: str, hits: list[TriggerHit]) -> OpenItem:
         needed=f"A person to check {finding_id} against its evidence ({codes}).",
         from_role="coordinator",
         question="Not reviewed by the model (reviewer disabled): does this finding hold?",
-        answer_schema={"type": "object"},
+        answer_schema=typed_answer_schema("REVIEW_CHALLENGE"),
         blocking=False,
         deadline=None,
         finding_ids=[finding_id],

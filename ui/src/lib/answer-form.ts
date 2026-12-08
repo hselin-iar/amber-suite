@@ -33,6 +33,37 @@ const choice = (title: string, options: [string, string][]): Field => ({
 
 const NOTE: Field = { type: "string", title: "Note (optional)" };
 
+function formatChoice(value: string): string {
+  const s = value.replace(/_/g, " ");
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+function isShort(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  if (value in SHORT) return true;
+  return value.split("|").map((p) => p.trim()).filter(Boolean).length >= 2;
+}
+
+function expandShort(name: string, kind: string): Field {
+  if (kind in SHORT) {
+    if (kind === "string" && /(^|_)document_id$/.test(name)) {
+      return { type: "string", minLength: 1 };
+    }
+    return SHORT[kind]!;
+  }
+  const parts = kind.split("|").map((p) => p.trim()).filter(Boolean);
+  if (parts.length === 2 && parts.includes("null")) {
+    const base = parts.find((p) => p !== "null")!;
+    if (base === "date") return { anyOf: [{ type: "string", format: "date" }, { type: "null" }] };
+    if (base in SHORT) return { type: [base, "null"] };
+  }
+  return {
+    type: "string",
+    enum: parts,
+    oneOf: parts.map((v) => ({ const: v, title: formatChoice(v) })),
+  };
+}
+
 function words(name: string): string {
   const text = name.replace(/_id$/, "").replace(/_usd$/, " (USD)").replace(/_/g, " ");
   return text.charAt(0).toUpperCase() + text.slice(1);
@@ -44,7 +75,7 @@ function fromWords({ reason_code, question, needed }: Asked): Field {
   if (reason_code === "DOCUMENT_MISSING" || reason_code === "DOCUMENT_STALE" || WANTS_FILE.test(asked)) {
     return {
       type: "object",
-      properties: { document_id: { type: "string", title: "File" }, note: { type: "string", title: "Or answer in words" } },
+      properties: { document_id: { type: "string", minLength: 1, title: "File" }, note: { type: "string", title: "Or answer in words" } },
     };
   }
   const decide = /does (it|this finding) hold\?/i.test(asked)
@@ -60,8 +91,8 @@ function fromWords({ reason_code, question, needed }: Asked): Field {
 function toSchema(item: Asked): { schema: Field; inferred: boolean } {
   const s = item.answer_schema;
   const entries = Object.entries(s);
-  if (entries.length > 0 && entries.every(([, v]) => typeof v === "string" && v in SHORT)) {
-    const properties = Object.fromEntries(entries.map(([k, v]) => [k, SHORT[v as string]!]));
+  if (entries.length > 0 && entries.every(([, v]) => isShort(v))) {
+    const properties = Object.fromEntries(entries.map(([k, v]) => [k, expandShort(k, v as string)]));
     return { schema: { type: "object", properties }, inferred: false };
   }
   const named =
@@ -87,8 +118,12 @@ export function answerForm(item: Asked): { schema: RJSFSchema; uiSchema: UiSchem
       } else if (inferred && field.oneOf) {
         // two short choices made here; a sender's own list stays a menu
         uiSchema[name] = { "ui:widget": "radio" };
-      } else if (field.type === "string" && /note|resolution|answer|decision/.test(name)) {
+      } else if (!field.oneOf && !field.enum && field.type === "string" && /note|resolution|answer|decision/.test(name)) {
         uiSchema[name] = { "ui:widget": "textarea", "ui:options": { rows: 3 } };
+      } else if (name === "currency") {
+        uiSchema[name] = { "ui:placeholder": "USD" };
+      } else if (name === "unit") {
+        uiSchema[name] = { "ui:placeholder": "e.g. lot, kW, %" };
       }
       return [name, out];
     }),

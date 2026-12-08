@@ -302,7 +302,7 @@ Amber ──(MCP: <specialist>.<tool> or suite.assess_package)──► Coordina
 
 **Cycles are forbidden within one run** (e.g. lead_time feeds schedule_risk; schedule_risk never feeds back into lead_time). The coordinator rejects plans whose call graph has a cycle.
 
-**Task sizing** (selective orchestration, Sohan's sizing made code): Small (one specialist, no reviewer, cheapest routing), Medium (2–3 specialists, code checks only), Large (full chain, reviewer on triggers). Size is computed from the request type, the document count and the requested scenario count, not chosen by a model.
+**Task sizing & shared effort budgets** (selective orchestration, Sohan's sizing made code): Small (`Quick`: one specialist, no reviewer, cheapest routing), Medium (`Standard`: 2–3 specialists, code checks only), Large (`Thorough`: full chain, reviewer on triggers). Size is computed from the request type, the document count and the requested scenario count, not chosen by a model. Chat runs also bind each effort level (`small`, `medium`, `large`) to a shared `turn_budget` (`budget_for`) while preserving `MAX_SPECIALISTS`, depth, leaf, egress, and access limits.
 
 **Composite tool.** `suite.assess_package` runs a fixed call-plan template for the award-readiness question (DOC1 §1.4). Individual tools stay standalone.
 
@@ -710,7 +710,7 @@ Large payloads (page text, prompts, completions) are stored by reference in `Tra
 | `inject_revision` | Registers a new document version (demo of bet C). Runs the "what changed" diff | scope check |
 | `switch_profile` | Changes the deployment profile for **new** runs only. Never re-routes an in-flight run | confirm; `private` → `cloud` requires a typed confirmation |
 
-Chat runs with a shared effort budget open a five-second coordinator review window for eligible handoffs. Explicit approval or denial commits the decision during the window. At expiry the coordinator releases a pending handoff. Existing routing, depth, egress and access restrictions still apply. The plan's handoff and follow-up edges identify the activity branches.
+Chat runs with a shared effort `turn_budget` open a five-second server-authoritative coordinator review window for eligible handoffs inside the activity process. Explicit `approve_handoff` or `deny_handoff` commits atomically with `decision_source: "operator"` during the window; on expiry the coordinator automatically schedules the handoff with `decision_source: "automatic"`. Existing routing (`LEAF_SPECIALISTS`), `MAX_SPECIALISTS` sizing, depth (R10), egress, access, and `price_view` restrictions still apply. The plan's edges, `parent_run_id`, and `parent_node_id` identify parent-child activity branches.
 
 New error/reason codes: `OPERATOR_CANCELLED` and `OPERATOR_DENIED` (CR-overall-01, accepted by the integration owner).
 
