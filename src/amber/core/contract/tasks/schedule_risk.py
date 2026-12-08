@@ -28,6 +28,7 @@ from amber.core.contract.shared_types import (
     ClockStart,
     EquipmentClass,
     MilestoneEvent,
+    RatingUnit,
     Region,
 )
 from amber.core.contract.tasks.vendor_discovery import TradeCode
@@ -108,7 +109,6 @@ ScheduleFormat = Literal["XER", "MSPDI", "PMXML", "CSV", "MPP"]
 ReaderId = Literal["mpxj", "csv"]
 FinishPercentile = Literal["p50", "p80"]
 CheckResultCode = Literal["pass", "flag", "skipped"]
-RatingUnit = Literal["kVA", "MVA", "kW", "MW", "ton_refrigeration", "A"]
 ColumnBasis = Literal["percentile", "claim_range"]
 ForecastBasis = Literal["lead_time", "bid_claim", "po_log", "schedule_only", "human_range"]
 CommitmentStatus = Literal["prediction_not_commitment"]

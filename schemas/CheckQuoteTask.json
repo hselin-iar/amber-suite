@@ -404,14 +404,7 @@
       "additionalProperties": false,
       "properties": {
         "unit": {
-          "enum": [
-            "kVA",
-            "MVA",
-            "kW",
-            "MW",
-            "ton_refrigeration",
-            "A"
-          ],
+          "pattern": "^[A-Za-z°%][A-Za-z0-9 _/.·°²³%-]{0,19}$",
           "title": "Unit",
           "type": "string"
         },

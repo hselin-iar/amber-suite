@@ -8,7 +8,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
-from typing import Any, Literal, cast
+from typing import Any, cast
 
 from amber.core.contract import (
     FindingId,
@@ -27,6 +27,7 @@ from amber.core.contract.tasks.lead_time import (
     LeadTimeItem,
     Milestones,
     Rating,
+    RatingUnit,
     RefById,
 )
 from amber.core.contract.tasks.prequal import (
@@ -218,7 +219,7 @@ def build_bl_ho_2(
     item_id: str,
     equipment_class: EquipmentClass,
     rating_value: Decimal,
-    rating_unit: Literal["kVA", "MVA", "kW", "MW", "ton_refrigeration", "A"],
+    rating_unit: RatingUnit,
     quantity: int,
     spec_section: str,
     claim_finding_id: FindingId,

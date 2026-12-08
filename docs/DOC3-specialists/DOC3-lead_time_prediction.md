@@ -141,7 +141,7 @@ EquipmentSubclass = Literal[
     "generator_gas", "ups_static", "ups_modular", "ups_rotary", "ats", "busway",
     "chiller_air_cooled", "chiller_water_cooled", "crah", "other"]
 
-RatingUnit   = Literal["kVA", "MVA", "kW", "MW", "ton_refrigeration", "A"]
+RatingUnit   = str   # any written unit, at most 20 characters (R12, DOC3-overall §3.16)
 Construction = Literal["standard", "custom", "unknown"]
 Origin       = Literal["domestic", "import", "unknown"]
 Testing      = Literal["none", "factory_standard", "witness_fat", "unknown"]

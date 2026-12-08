@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from decimal import Decimal
-from typing import Final, Literal, get_args
+from typing import Annotated, Final, Literal, get_args
 
 from pydantic import Field, model_validator
 
@@ -19,9 +19,15 @@ __all__ = [
     "MilestoneEvent",
     "Money",
     "Quantity",
+    "RatingUnit",
     "Region",
     "pair_is_ordered",
 ]
+
+
+RatingUnit = Annotated[str, Field(pattern=r"^[A-Za-z°%][A-Za-z0-9 _/.·°²³%-]{0,19}$")]
+"""Any unit a size is quoted in (R12), held to the shape of a unit. Code converts only the
+units it knows and never guesses a factor."""
 
 
 class Region(StrictModel):

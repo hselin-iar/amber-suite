@@ -20,6 +20,7 @@ from amber.core.contract.shared_types import (
     BidClockPhrase,
     ClockStart,
     EquipmentClass,
+    RatingUnit,
     Region,
 )
 
@@ -178,7 +179,6 @@ ExposureBasis = Literal[
 CurrencyCode = Annotated[str, Field(pattern=r"^[A-Z]{3}$")]
 YearMonth = Annotated[str, Field(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")]
 OwnerEstimateClass = Literal["class_1", "class_2", "class_3", "class_4", "class_5", "unknown"]
-RatingUnit = Literal["kVA", "MVA", "kW", "MW", "ton_refrigeration", "A"]
 BenchmarkKind = Literal["estimate", "peer_mean", "peer_median", "peer_geomean"]
 ScreenId = Literal["PS-WB-ABS", "PS-WB-REL", "PS-LINE-LOW", "PS-LINE-HIGH", "PS-UNBAL"]
 ValidityDayBasis = Literal["calendar", "business", "unstated"]
