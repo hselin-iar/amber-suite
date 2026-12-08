@@ -186,6 +186,10 @@ export interface ControlResult {
   detail: Record<string, unknown>;
 }
 
+export function continueChatHandoff(handoffId: string): Promise<Envelope> {
+  return getJson<Envelope>(`/chat/handoffs/${enc(handoffId)}/continue`, { method: "POST" });
+}
+
 export function newCommandId(): string {
   const rand =
     typeof crypto !== "undefined" && "randomUUID" in crypto

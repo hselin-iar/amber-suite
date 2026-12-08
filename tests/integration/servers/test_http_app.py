@@ -166,6 +166,37 @@ def test_controls_need_the_operator_role() -> None:
     assert r.json()["state"] == "rejected"
 
 
+def test_chat_handoff_continuation_checks_release_and_caller() -> None:
+    coord, _ = build()
+    foreign = Principal(caller="another", roles=DEMO_PRINCIPAL.roles)
+    keys = ApiKeys.from_plain({**KEYS, "other-key": foreign})
+    with TestClient(create_app(coord, keys)) as c:
+        start = c.post("/v1/bid_leveling/level_bids", json=body(size_hint="large"), headers=auth())
+        assert start.status_code == 200
+        first = Envelope.model_validate(start.json())
+        item = next(item for item in first.open_items if "lead_time_prediction" in item.question)
+        gate = item.needed.rsplit(" ", 1)[-1]
+        path = f"/v1/chat/handoffs/{gate}/continue"
+        assert c.post(path, headers=auth(VIEWER_KEY)).status_code == 403
+        assert c.post(path, headers=auth()).status_code == 409
+        released = c.post(
+            "/v1/controls",
+            json={
+                "command_id": "RELEASE-LT",
+                "command": "approve_handoff",
+                "args": {"handoff_id": gate},
+            },
+            headers=auth(),
+        )
+        assert released.json()["state"] == "applied"
+        assert c.post(path, headers=auth("other-key")).status_code == 403
+        continued = c.post(path, headers=auth())
+        assert continued.status_code == 200
+        second = Envelope.model_validate(continued.json())
+        assert second.request_id == first.request_id
+        assert second.run.run_id != first.run.run_id
+
+
 def test_sse_stream_over_http_resumes_with_last_event_id() -> None:
     c = client()
     env = Envelope.model_validate(

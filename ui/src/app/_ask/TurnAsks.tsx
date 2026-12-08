@@ -10,7 +10,7 @@ import { ItemContext } from "@/components/ItemContext";
 import { asksSomething, NeedsYouInbox } from "@/components/NeedsYouInbox";
 import type { Envelope } from "@/contract";
 import { continueWith } from "@/lib/answers";
-import { postControl, uploadDocument, useResults, useRunResultIds } from "@/lib/api";
+import { continueChatHandoff, postControl, uploadDocument, useResults, useRunResultIds } from "@/lib/api";
 import { fold } from "@/lib/reducer";
 import { inboxItemsOf, resultIdsOf } from "@/lib/run-data";
 import { resumeRun, useRunStreams } from "@/lib/sse";
@@ -23,13 +23,14 @@ interface Props {
   resultIds: string[];
   verdicts: Record<string, Verdict>;
   onVerdict: (handoffId: string, verdict: Verdict) => void;
+  onContinued: (result: Envelope, earlierFindingIds: Set<string>) => void;
 }
 
 export function TurnAsks(p: Props) {
   return p.runIds.length === 0 ? null : <Asks {...p} />;
 }
 
-function Asks({ runIds, resultIds, verdicts, onVerdict }: Props) {
+function Asks({ runIds, resultIds, verdicts, onVerdict, onContinued }: Props) {
   const streams = useRunStreams(runIds);
   const events = useMemo(() => Object.values(streams).flatMap((s) => s.events), [streams]);
   const held = useRunResultIds(runIds);
@@ -60,10 +61,16 @@ function Asks({ runIds, resultIds, verdicts, onVerdict }: Props) {
     const runId = gateRun.get(hid)!;
     const res = await postControl({ command, run_id: runId, args: { handoff_id: hid } });
     const already = /already (released|denied)/.exec(res.reason ?? "");
-    if (res.state === "applied") onVerdict(hid, command === "approve_handoff" ? "released" : "denied");
-    else if (already) onVerdict(hid, already[1] as Verdict);
+    const verdict = res.state === "applied"
+      ? (command === "approve_handoff" ? "released" : "denied")
+      : already?.[1] as Verdict | undefined;
+    if (verdict === "released" && (res.detail.live === false || already)) {
+      const result = await continueChatHandoff(hid);
+      onContinued(result, new Set(envelopes.flatMap((env) => env.findings.map((f) => f.finding_id))));
+    }
+    if (verdict) onVerdict(hid, verdict);
     resumeRun(runId);
-    return res;
+    return verdict && already ? { state: "applied", reason: null } : res;
   };
 
   return (

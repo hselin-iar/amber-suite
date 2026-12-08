@@ -183,6 +183,7 @@ class LiveRun:
     finished: bool = False
     status: Status | None = None
     started_at: datetime | None = None
+    entry_route: tuple[str, SpecialistId | None] | None = None
 
     def __post_init__(self) -> None:
         self.resumed.set()
