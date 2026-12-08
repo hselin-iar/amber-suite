@@ -41,6 +41,8 @@ export interface NeedsYouInboxProps {
   /** Link to the run or finding behind an item. */
   itemLink?: (item: InboxItem) => React.ReactNode;
   now?: Date;
+  /** The answer is sent on as the next message of a conversation. */
+  continues?: boolean;
   /** Expand this item on mount (deep link `?item=`). */
   initialOpen?: string | null;
 }
@@ -89,7 +91,7 @@ function byDeadline(a: InboxItem, b: InboxItem): number {
   return a.deadline < b.deadline ? -1 : 1;
 }
 
-export function NeedsYouInbox({ items: all, onAnswer, onUpload, itemLink, now, initialOpen }: NeedsYouInboxProps) {
+export function NeedsYouInbox({ items: all, onAnswer, onUpload, itemLink, now, initialOpen, continues }: NeedsYouInboxProps) {
   const [openKey, setOpenKey] = useState<string | null>(() => {
     const linked = all.find((i) => i.open_item_id === initialOpen);
     return linked ? cardKey(linked) : null;
@@ -195,7 +197,9 @@ export function NeedsYouInbox({ items: all, onAnswer, onUpload, itemLink, now, i
                       {result?.state === "applied" ? (
                         <div className="notice" role="status">
                           <StatusChip status="answered" />{" "}
-                          {result.detail?.recomputed === false
+                          {continues
+                            ? "Answer recorded. Amber carries on with it below."
+                            : result.detail?.recomputed === false
                             ? "Answer recorded. Nothing is re-run automatically: to have a file checked, attach it to a new message."
                             : "Answer sent. The coordinator records the decision; dependent findings recompute and show up in the run."}
                         </div>

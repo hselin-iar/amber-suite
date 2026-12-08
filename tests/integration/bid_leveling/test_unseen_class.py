@@ -93,3 +93,15 @@ async def test_price_is_read_and_a_business_day_delivery_is_not_converted() -> N
     dumped = env.model_dump_json()
     assert "41000" in dumped
     assert not [f for f in env.findings if "delivery" in f.type or "week" in f.statement]
+
+
+@pytest.mark.asyncio
+async def test_a_damages_clause_found_only_by_the_model_does_not_end_the_run() -> None:
+    # code's own phrase list does not match this clause, so no structured fields exist for it
+    quote = QUOTE + "Seller will pay no charges for late shipment\n"
+    env = await _run(
+        quote,
+        {"terms": [{"clause": n, "code": "C-LD", "polarity": "excluded"} for n in range(1, 9)]},
+    )
+    assert env.status != "error", env.errors
+    assert any("C-LD" in f.model_dump_json() for f in env.findings)

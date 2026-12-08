@@ -101,6 +101,8 @@ function Ask() {
   const uploading = uploads > 0;
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [evidence, setEvidence] = useState<EvidenceTarget | null>(null);
+  const answers = useThreads((s) => s.answers);
+  const takeAnswers = useThreads((s) => s.takeAnswers);
 
   const liveChat = Boolean(routes && routes.length > 0);
   const outcome = useMemo(() => (routes && text.trim() ? routePrompt(text, routes) : null), [routes, text]);
@@ -156,13 +158,17 @@ function Ask() {
     document.getElementById("ask-input")?.focus();
   };
 
-  const send = async (opts?: { recall?: Thread }) => {
+  const send = async (opts?: { recall?: Thread; answer?: { text: string; documentIds: string[] } }) => {
     const recall = opts?.recall;
-    if (!recall && (blocked || uploading)) return;
+    // an answer goes on by itself: what is in the composer is neither sent nor cleared
+    const answer = opts?.answer;
+    if (!recall && !answer && (blocked || uploading)) return;
     if (!recall && !liveChat && !route) return;
+    const prompt = answer?.text ?? text.trim();
+    const files = answer?.documentIds ?? attached;
     const index = await getJson<{ runs: { run_id: string }[] }>("/runs").catch(() => ({ runs: [] }));
     const before = index.runs.map((r) => r.run_id);
-    const useChatStream = !recall && !plan && liveChat;
+    const useChatStream = !recall && (Boolean(answer) || !plan) && liveChat;
     // what the conversation above already holds
     const prior = turns;
     const held = [...new Set(prior.flatMap((x) => x.contextDocumentIds ?? x.documentIds))];
@@ -177,7 +183,7 @@ function Ask() {
       const requestId = newId("REQ");
       const targetRoute = route ?? routes![0]!;
       const id = newId("THR");
-      const added = attached.filter((d) => !held.includes(d));
+      const added = files.filter((d) => !held.includes(d));
       t = {
         id,
         chatId: chatId ?? id,
@@ -185,13 +191,13 @@ function Ask() {
         statusLog: [],
         runSpecialists: {},
         sections: [],
-        prompt: text.trim(),
+        prompt,
         createdAt: new Date().toISOString(),
         path: useChatStream ? "/chat" : targetRoute.path,
         routeName: useChatStream ? "amber.chat" : targetRoute.name,
-        size,
-        documentIds: useChatStream ? added : attached,
-        body: askBody({ requestId, prompt: text, documentIds: attached, size, profileId: profile.data!.id }),
+        size: answer ? latest!.size : size,
+        documentIds: useChatStream ? added : files,
+        body: askBody({ requestId, prompt, documentIds: files, size, profileId: profile.data!.id }),
         requestId,
         before,
         runIds: [],
@@ -209,10 +215,12 @@ function Ask() {
       };
       add(t);
       router.push(`/?t=${t.chatId}`);
-      setText("");
-      setAttached([]);
-      setRouteOverride(null);
-      setSizeOverride(null);
+      if (!answer) {
+        setText("");
+        setAttached([]);
+        setRouteOverride(null);
+        setSizeOverride(null);
+      }
     }
     const abort = new AbortController();
     // a chat turn has its own stop button; only a route call blocks the composer
@@ -229,7 +237,7 @@ function Ask() {
           ]);
         let done: string | null = null;
         await streamChat(
-          { prompt: t.prompt, document_ids: t.contextDocumentIds ?? t.documentIds, history, reviewed_document_ids: reviewed, mode: "agentic", size: t.size, specialist: agent },
+          { prompt: t.prompt, document_ids: t.contextDocumentIds ?? t.documentIds, history, reviewed_document_ids: reviewed, mode: "agentic", size: t.size, specialist: answer ? null : agent },
           {
             onStatus: (ev) =>
               update(t.id, (cur) => {
@@ -304,6 +312,17 @@ function Ask() {
       setSending(false);
     }
   };
+
+  // Answered questions go on as the next message; those given while a reply is being written
+  // go together, once it has ended.
+  useEffect(() => {
+    if (!chatId || running || sending || !profile.data || !answers.some((a) => a.chatId === chatId)) return;
+    const mine = takeAnswers(chatId);
+    const given = { text: mine.map((a) => a.text).join("\n"), documentIds: mine.flatMap((a) => a.documentIds) };
+    queueMicrotask(() => void send({ answer: given }));
+    // `send` is rebuilt every render; only a new answer or the end of a reply starts one
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [answers, chatId, running, sending, profile.data]);
 
   const composer = (
     <Composer

@@ -88,10 +88,17 @@ _MODEL_DELIVERY = re.compile(
     r"(?:\s+from (?:order|po) to site)?\.?\s*$",
     re.IGNORECASE,
 )
+_FIGURE = (  # "36 -40", "20+", "6 \u2013 8", "10 to 12"
+    r"\d+\+?(?:\s*(?:-|\u2013|\u2014|to)\s*\d+\+?)?\s*(?:business\s+|working\s+|calendar\s+)?"
+)
+_LEAD_TIME = r"lead[\s\-\u2010\u2011]*times?"
 _STATED = re.compile(
-    r"(?=.*\b(?:lead\s*time|deliver\w*|ship\w*)\b)"
-    r".*\d+(?:\s*(?:-|\u2013|to)\s*\d+)?\s*(?:business\s+|working\s+|calendar\s+)?"
-    r"(?:days?|weeks?|months?)\b",
+    r"^(?!.*\b(?:warrant\w*|claims?)\b)(?:"
+    # weeks, on any line about delivering, shipping, building or submitting
+    rf"(?=.*\b(?:{_LEAD_TIME}|deliver\w*|ship\w*|build|manufactur\w*|submittals?|ARO)\b)"
+    rf".*{_FIGURE}(?:weeks?|wks?)\b"
+    # days and months also write payment and storage periods: only after a delivery label
+    rf"|.*\b(?:{_LEAD_TIME}|delivery|ships?\s+in)\b[^.;]{{0,30}}?{_FIGURE}(?:days?|months?)\b)",
     re.IGNORECASE,
 )
 _QUOTE_UNIT = TypeAdapter(QuoteUnit)
@@ -169,13 +176,16 @@ def _stated_delivery(ctx: RunContext, document_ids: list[str]) -> str:
         # a schedule or other non-paged file has no printed lines to quote
         if record.scope_id not in ctx.scope_ids or record.page_count is None:
             continue
-        for page in range(1, ctx.docs.page_count(document_id) + 1):
-            for line in ctx.docs.page(document_id, page).text.splitlines():
-                if _STATED.match(line) and not PRICE_TEXT.search(line):
-                    found.append(f'"{line.strip()}" ({record.version or document_id} p.{page})')
+        own = [
+            f'"{line.strip()}" ({record.version or document_id} p.{page})'
+            for page in range(1, ctx.docs.page_count(document_id) + 1)
+            for line in ctx.docs.page(document_id, page).text.splitlines()
+            if _STATED.match(line) and not PRICE_TEXT.search(line)
+        ]
+        found += own[:2]  # a few per document, so one long quote cannot hide the others
     if not found:
         return ""
-    return " The documents state, not converted into an estimate: " + "; ".join(found[:3]) + "."
+    return " The documents state, not converted into an estimate: " + "; ".join(found[:8]) + "."
 
 
 def _clock_words(text: str, rules: tuple[ClockPhrase, ...]) -> str | None:

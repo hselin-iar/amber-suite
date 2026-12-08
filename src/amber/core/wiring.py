@@ -887,13 +887,12 @@ class ProductionRunWiring:
         Returns `(matched_page, bbox, matched_text, source)` where `bbox` is in the coordinate
         frame expected by `crop_region` (PDF points for PDFs, pixels for images).
         """
-        from amber.core.evidence.locator import bbox_union, span_to_tokens
+        from amber.core.evidence.locator import bbox_union, find_quote, span_to_tokens
         from amber.core.ingest import is_image, parse_page
         from amber.core.ingest.ocr import ocr_words
         from amber.core.ingest.render import render_page
 
-        q = re.sub(r"\s+", " ", query).strip()
-        if not q:
+        if not query.strip():
             return None
         try:
             rec = self._docs_repo.get(document_id)
@@ -908,96 +907,38 @@ class ProductionRunWiring:
         with path.open("rb") as fh:
             img_doc = is_image(fh.read(32))
 
-        def _norm_tok(s: str) -> str:
-            return re.sub(r"[^a-z0-9./+-]+", "", s.casefold())
-
-        q_words = [w for w in (_norm_tok(part) for part in re.split(r"\s+", q)) if w]
-        # Whole tokens only: "500 kW" is not inside "2500 kW" or "1,500 kW".
-        needle = re.compile(
-            r"(?<!\w)(?<!\d[.,])"
-            + r"\s+".join(re.escape(part) for part in q.casefold().split())
-            + r"(?!\w)(?![.,]\d)"
-        )
-
         for pg in pages_order:
             if img_doc:
                 try:
                     words = ocr_words(render_page(path, pg, self._ingest_config.ui_dpi))
                 except Exception:
                     words = []
-                if not words:
+                found = find_quote(" ".join(word[0] for word in words), query)
+                if found is None:
                     continue
-                img_tokens = [(w_text, w_box) for w_text, w_box, _conf, _line in words]
-                joined = " ".join(w[0] for w in img_tokens)
-                found = needle.search(joined.casefold())
-                if found is not None:
-                    idx, end_idx = found.span()
-                    pos = 0
-                    matched_boxes: list[tuple[float, float, float, float]] = []
-                    matched_words: list[str] = []
-                    for w_text, w_box in img_tokens:
-                        w_end = pos + len(w_text)
-                        if pos < end_idx and w_end > idx:
-                            matched_boxes.append(w_box)
-                            matched_words.append(w_text)
-                        pos = w_end + 1
-                    if matched_boxes:
-                        return pg, bbox_union(matched_boxes), " ".join(matched_words), "ocr_match"
-                if q_words:
-                    normed = [_norm_tok(w[0]) for w in img_tokens]
-                    for i in range(len(normed) - len(q_words) + 1):
-                        if normed[i : i + len(q_words)] == q_words:
-                            sl = img_tokens[i : i + len(q_words)]
-                            return (
-                                pg,
-                                bbox_union([b for _t, b in sl]),
-                                " ".join(t for t, _b in sl),
-                                "ocr_match",
-                            )
-                continue
+                pos = 0
+                matched: list[tuple[str, tuple[float, float, float, float]]] = []
+                for w_text, w_box, _conf, _line in words:
+                    if pos < found[1] and pos + len(w_text) > found[0]:
+                        matched.append((w_text, w_box))
+                    pos += len(w_text) + 1
+                return (
+                    pg,
+                    bbox_union([box for _text, box in matched]),
+                    " ".join(text for text, _box in matched),
+                    "ocr_match",
+                )
 
             try:
                 page = parse_page(rec, path, pg, self._ingest_config)
             except Exception:
                 continue
-            text = page.text
-            found = needle.search(text.casefold())
-            if found is not None:
-                start, end = found.span()
-                toks = span_to_tokens(page.tokens, (start, end))
-                boxes = [t.bbox for t in toks if t.bbox is not None]
-                if boxes:
-                    return pg, bbox_union(boxes), text[start:end], "token_match"
-            if q_words and page.tokens:
-                toks_with_box = [t for t in page.tokens if t.bbox is not None]
-                normed = [_norm_tok(t.text) for t in toks_with_box]
-                n_q = len(q_words)
-                for i in range(len(normed) - n_q + 1):
-                    if normed[i : i + n_q] == q_words:
-                        sl = toks_with_box[i : i + n_q]
-                        return (
-                            pg,
-                            bbox_union([t.bbox for t in sl if t.bbox is not None]),
-                            " ".join(t.text for t in sl),
-                            "token_match",
-                        )
-                # Also allow a collapsed alphanumeric match across 1..min(6, n_q+2) adjacent tokens
-                q_joined = "".join(q_words)
-                if len(q_joined) >= 3:
-                    for i in range(len(normed)):
-                        acc = ""
-                        for j in range(i, min(len(normed), i + max(6, n_q + 2))):
-                            acc += normed[j]
-                            if acc == q_joined:
-                                sl = toks_with_box[i : j + 1]
-                                return (
-                                    pg,
-                                    bbox_union([t.bbox for t in sl if t.bbox is not None]),
-                                    " ".join(t.text for t in sl),
-                                    "token_match",
-                                )
-                            if len(acc) > len(q_joined):
-                                break
+            found = find_quote(page.text, query)
+            if found is None:
+                continue
+            boxes = [t.bbox for t in span_to_tokens(page.tokens, found) if t.bbox is not None]
+            if boxes:
+                return pg, bbox_union(boxes), page.text[found[0] : found[1]], "token_match"
         return None
 
     def resolve_locator_bbox(

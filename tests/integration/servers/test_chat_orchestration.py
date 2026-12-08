@@ -1164,6 +1164,65 @@ async def test_crop_respects_token_boundaries_and_reports_not_found(tmp_path: Pa
 
 
 @pytest.mark.asyncio
+async def test_crop_finds_text_written_with_other_dashes_dots_and_spacing(tmp_path: Path) -> None:
+    client, wiring, coord = await _make_app(tmp_path, _Script([]))
+    try:
+        sheet = await _upload(
+            client,
+            "datasheet.pdf",
+            [
+                "Insulation \u2026\u2026\u2026\u2026Class H",
+                "Unit Lead-time: 36 -40 weeks",
+                "Submittals: Estimated (6 \u2013 8 Weeks)",
+                "Standby rating: 2500 kW",
+            ],
+        )
+        for query in (
+            "Insulation ........Class H",
+            "36-40 weeks",
+            "Estimated 6 - 8 Weeks",
+            "Unit Lead\u2011time",
+        ):
+            assert coord.search_page_bbox(sheet, query, page_no=1) is not None, query
+        for query in ("500 kW", "6-40 weeks", "Class HH"):
+            assert coord.search_page_bbox(sheet, query, page_no=1) is None, query
+    finally:
+        await _close(client, wiring)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("extra", "label"),
+    [
+        ({}, "Whole photo, words not located by code"),
+        ({"box_1000": [0, 0, 500, 500]}, "Unverified region chosen by the model"),
+    ],
+)
+async def test_a_photo_whose_words_are_not_read_is_still_shown(
+    tmp_path: Path, extra: dict[str, Any], label: str
+) -> None:
+    script = _Script([])
+    client, wiring, _coord = await _make_app(tmp_path, script)
+    try:
+        up = await client.post(
+            "/v1/documents",
+            files={"file": ("plate.png", _png_bytes(), "image/png")},
+            headers=_auth(),
+        )
+        plate = str(up.json()["document_id"])
+        script.turns = [
+            [("crop_evidence_image", {"document_id": plate, "query": "Year 2014", **extra})]
+        ]
+        frames = await _chat(client, document_ids=[plate])
+        (done,) = _tools(frames, "crop_evidence_image")
+        assert done["status"] == "done", done
+        captions = [p["caption"] for ev, p in frames if ev == "chat.artifact"]
+        assert any(c.startswith(label) for c in captions), captions
+    finally:
+        await _close(client, wiring)
+
+
+@pytest.mark.asyncio
 async def test_call_ids_and_incomplete_when_steps_run_out(tmp_path: Path) -> None:
     script = _Script([("list_documents", {})], repeat=True)
     client, wiring, _ = await _make_app(tmp_path, script)

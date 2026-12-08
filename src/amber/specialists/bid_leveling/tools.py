@@ -7,7 +7,7 @@ from contextlib import suppress
 from decimal import Decimal
 from typing import Any, Literal
 
-from pydantic import Field
+from pydantic import Field, ValidationError
 
 from amber.core.contract import BidClockPhrase, OpenModel, StrictModel
 from amber.core.contract.registries import DataClass
@@ -686,9 +686,12 @@ class RecordTermTool(Tool[RecordTermArgs, RecordTermResult]):
         )
         code = None if status == "unclassified" else args.taxonomy_code
         field_model = TERM_FIELD_MODELS.get(code) if code is not None else None
-        validated_fields: TermFields = (
-            field_model.model_validate(args.fields) if field_model is not None else TermFields()
-        )
+        validated_fields = TermFields()
+        if field_model is not None:
+            # The code names the term and its clause; the details are optional. Details that cannot
+            # be read are left out, never a reason to lose the whole review.
+            with suppress(ValidationError):
+                validated_fields = field_model.model_validate(args.fields)
         tid = (
             "TRM-"
             + bl_ids.computation_id(

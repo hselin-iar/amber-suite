@@ -207,6 +207,11 @@ WORKFLOW GUIDANCE:
    with exact `query` strings for each key discrepancy or verified match.
 3. Cite claims inline directly in your prose and Markdown tables using `[[ART-...]]` (exact
    `artifact_id` returned by `crop_evidence_image`, `inspect_document_page`, or `run_specialist`).
+
+ANSWERS TO QUESTIONS: a message starting `My answer to "..."` answers a question one of your
+specialists raised. Carry the work on with it. If it gives a value that specialist was missing,
+run it again. Otherwise apply it yourself and say what it changes: the dates it gives, what is
+still open. A time or value the user accepts that no supplier committed to stays labelled so.
 """
 
 _TOOLS: list[dict[str, Any]] = [
@@ -2161,20 +2166,26 @@ async def stream_chat(
                         label = "Whole page, no passage located"
                         matched_text: str | None = None
                         error = _unavailable(did)
+                        # a photo has no text layer: code not reading words on it proves nothing
+                        meta = cast(Mapping[str, Any], docs_by_id.get(did) or {})
+                        photo = str(meta.get("media_type") or "").startswith("image/")
+                        hit = None
                         if not error and query:
                             hit = coordinator.search_page_bbox(did, query, page_no=pg)
-                            if hit is None:
+                            if hit is None and not photo:
                                 error = (
                                     f"{query!r} was not found in the text of {did!r}; no crop was "
                                     "made. Do not cite it from this document."
                                 )
-                            else:
-                                pg, bbox, matched_text, bbox_source = hit
-                                box_1000 = None
-                                label = ""
+                        if hit is not None:
+                            pg, bbox, matched_text, bbox_source = hit
+                            box_1000 = None
+                            label = ""
                         elif box_1000 is not None or bbox is not None:
                             bbox_source = "box_1000" if box_1000 is not None else "bbox"
                             label = "Unverified region chosen by the model"
+                        elif photo and query:
+                            label = "Whole photo, words not located by code"
 
                         png = (
                             None

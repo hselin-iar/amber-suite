@@ -9,7 +9,9 @@ import { useParams, useSearchParams } from "next/navigation";
 import { Suspense, useMemo, useState } from "react";
 import { BudgetBar } from "@/components/BudgetBar";
 import { ControlBar, type PendingGate } from "@/components/ControlBar";
+import { ContinueAnswers } from "@/components/ContinueAnswers";
 import { ItemContext } from "@/components/ItemContext";
+import { continueWith } from "@/lib/answers";
 import { WorkLog } from "@/components/ask/WorkLog";
 import { LocateTimeline } from "@/components/LocateTimeline";
 import { asksSomething, NeedsYouInbox } from "@/components/NeedsYouInbox";
@@ -173,6 +175,7 @@ function RunView() {
               <FindingsSection data={data} stale={state.stale} verifier={verifier} count={data.findings.length || new Set(state.findings).size} />
               <section aria-labelledby="items-h" id="open-items">
                 <div className="section-head"><h2 id="items-h">Open items</h2></div>
+                <ContinueAnswers />
                 <NeedsYouInbox
                   onUpload={(file) => uploadDocument(file)}
                   items={data.inbox}
@@ -185,6 +188,7 @@ function RunView() {
                       args: { open_item_id: item.open_item_id, answer },
                     });
                     resumeRun(item.run_id);
+                    if (res.state === "applied") continueWith(item, answer);
                     return res;
                   }}
                 />

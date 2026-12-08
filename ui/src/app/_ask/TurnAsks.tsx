@@ -9,6 +9,7 @@ import { Gates, type GateView } from "@/components/ask/Gates";
 import { ItemContext } from "@/components/ItemContext";
 import { asksSomething, NeedsYouInbox } from "@/components/NeedsYouInbox";
 import type { Envelope } from "@/contract";
+import { continueWith } from "@/lib/answers";
 import { postControl, uploadDocument, useResults, useRunResultIds } from "@/lib/api";
 import { fold } from "@/lib/reducer";
 import { inboxItemsOf, resultIdsOf } from "@/lib/run-data";
@@ -79,12 +80,14 @@ function Asks({ runIds, resultIds, verdicts, onVerdict }: Props) {
         {gates.length > 0 && <Gates gates={gates} onVerdict={decide} />}
         {items.length > 0 && (
           <NeedsYouInbox
+            continues
             items={items}
             onUpload={(file) => uploadDocument(file)}
             itemLink={(item) => <ItemContext runId={item.run_id} findingIds={item.finding_ids} envelopes={envelopes} showRun={false} />}
             onAnswer={async (item, answer) => {
               const res = await postControl({ command: "answer_open_item", run_id: item.run_id, args: { open_item_id: item.open_item_id, answer } });
               resumeRun(item.run_id);
+              if (res.state === "applied") continueWith(item, answer);
               return res;
             }}
           />

@@ -29,10 +29,27 @@ vi.mock("@/lib/api", async (original) => ({
   useServerRunStates: () => [],
 }));
 
+// the questions panel has its own tests: here it only hands an answer to the page
+vi.mock("./_ask/TurnAsks", async () => {
+  const { continueWith } = await import("@/lib/answers");
+  const question = "No document gives a lead time. Can you get one? Documents state: 42 weeks.";
+  return {
+    TurnAsks: ({ runIds }: { runIds: string[] }) =>
+      runIds.length > 0 && (
+        <button
+          type="button"
+          onClick={() => continueWith({ run_id: runIds[0]!, reason_code: "EVIDENCE_INSUFFICIENT", question }, { note: "use 42 weeks" })}
+        >
+          answer the question
+        </button>
+      ),
+  };
+});
+
 describe("Ask page", () => {
   beforeEach(() => {
     nav.t = null;
-    useThreads.setState({ threads: [] });
+    useThreads.setState({ threads: [], answers: [] });
   });
 
   it("marks a stream that ends without chat.done as failed and keeps the partial text", async () => {
@@ -96,5 +113,34 @@ describe("Ask page", () => {
     expect(useThreads.getState().threads).toHaveLength(0);
     expect(box()).toHaveValue("check this");
     expect(screen.getByRole("button", { name: "Send" })).toBeInTheDocument();
+  });
+
+  it("carries on with an answered question, after the turn being written ends", async () => {
+    const asked: Parameters<typeof streamChat>[0][] = [];
+    let finish = () => {};
+    vi.mocked(streamChat).mockImplementation(async (req, h: ChatStreamHandlers) => {
+      asked.push(req);
+      if (asked.length === 1) h.onRun?.({ run_id: "RUN-1" });
+      h.onDelta?.(`answer ${asked.length}`);
+      if (asked.length === 1) await new Promise<void>((resolve) => { finish = resolve; });
+      h.onDone?.({ status: "ok" });
+    });
+    render(<AskPage />);
+    await userEvent.upload(screen.getByLabelText("Upload file input"), new File(["x"], "good.pdf", { type: "application/pdf" }));
+    await userEvent.type(screen.getByRole("textbox", { name: "Ask the specialists" }), "check this{Enter}");
+    await userEvent.type(screen.getByRole("textbox", { name: "Ask the specialists" }), "half a thought");
+    await userEvent.click(await screen.findByRole("button", { name: "answer the question" }));
+    expect(asked).toHaveLength(1);
+    finish();
+    await waitFor(() => expect(asked).toHaveLength(2));
+
+    expect(asked[1]).toMatchObject({
+      prompt: 'My answer to "No document gives a lead time. Can you get one?": use 42 weeks',
+      document_ids: ["DOC-GOOD"],
+      reviewed_document_ids: ["DOC-GOOD"],
+      history: [{ role: "user", content: "check this" }, { role: "assistant", content: "answer 1" }],
+    });
+    // what was being typed stays in the box
+    expect(screen.getByRole("textbox", { name: "Ask the specialists" })).toHaveValue("half a thought");
   });
 });

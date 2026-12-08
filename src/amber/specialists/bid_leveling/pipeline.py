@@ -794,7 +794,9 @@ async def _bidder_unit_step(ctx: RunContext, state: UnitState) -> dict[str, Any]
                         bidder_id=bidder_id,
                         taxonomy_code=term.code,
                         polarity=term.polarity,
-                        fields=fields if matched_code == term.code else {},
+                        fields=fields
+                        if matched_code == term.code
+                        else ({"present": True} if term.code == "C-LD" else {}),
                         clause_ids=[cl_rec.clause_id],
                         evidence_ids=[ev_c.evidence_id],
                     ),
