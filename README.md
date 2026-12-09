@@ -6,11 +6,6 @@
 
 **8 Domain Specialists** · **1 Contract-First Coordinator** · **4-Layer Zero-Egress Stack** · **4,118 Pytest Tests** · **16 Import-Linter Contracts** · **352 JSON Schemas**
 
-> [!NOTE]
-> **Status & Provenance Disclosures:**
-> - **Synthetic Data Only:** All bundled packages, quotes, certificates, and schedules are synthetic (`SYN-*`). No real client data or vendor quotes are included.
-> - **Pending Human Gates (`SP10` / `SP11`):** Live local-GPU model selection (`eval/smoke/protocol.lock`), domain threshold sign-offs (`basis: no_public_default`), cloud-vs-private parity (`make private-parity`), and the single-shot sealed eval (`make eval-sealed`) have **not** executed yet. Pending thresholds fail closed at runtime until signed.
-
 ---
 
 ## Why Amber Beats Generalist Agents & Extraction Tools
@@ -142,3 +137,10 @@ make private-proof DURATION=<seconds> # packet capture + audit cross-check (Linu
 make private-parity BASELINE=<id> CANDIDATE=<id> CASE_SET_HASH=<sha256>
 make private-down
 ```
+
+---
+
+> [!NOTE]
+> **Status & Provenance Disclosures:**
+> - **Synthetic Data Only:** All bundled packages, quotes, certificates, and schedules are synthetic (`SYN-*`). No real client data or vendor quotes are included.
+> - **Pending Human Gates (`SP10` / `SP11`):** Live local-GPU model selection (`eval/smoke/protocol.lock`), domain threshold sign-offs (`basis: no_public_default`), cloud-vs-private parity (`make private-parity`), and the single-shot sealed eval (`make eval-sealed`) have **not** executed yet. Pending thresholds fail closed at runtime until signed.
