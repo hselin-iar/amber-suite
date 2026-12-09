@@ -372,6 +372,13 @@ async def test_private_tools_per_trial(mode: str, private: bool, tools: int) -> 
 
 
 @pytest.mark.asyncio
+async def test_pipeline_multi_span_budget_covers_all_spans() -> None:
+    plan, *_ = await _plan(_two_pages(), mode="pipeline", private=False)
+    (unit,) = plan.units
+    assert unit.sub_budget.caps.tools == 6
+
+
+@pytest.mark.asyncio
 async def test_private_page_window_is_zero_unless_one_page_is_cited() -> None:
     _, one, _, _ = await _plan(_target(), mode="agentic", private=True)
     assert [i.window for i in one.items.values()] == [1]

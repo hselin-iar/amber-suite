@@ -215,7 +215,7 @@ class GeminiSearchClient:
             async with http.stream(
                 "GET",
                 url,
-                timeout=20.0,
+                timeout=120.0,
                 follow_redirects=False,
                 headers={"User-Agent": "AmberProcurementBot/1.0", "Accept-Encoding": "identity"},
             ) as resp:
@@ -406,7 +406,7 @@ class GeminiSearchClient:
                     TINYFISH_URL,
                     params={"query": query},
                     headers={"X-API-Key": api_key},
-                    timeout=30.0,
+                    timeout=120.0,
                 )
         except httpx.HTTPError as exc:
             blocked = egress_refusal(exc)
@@ -460,7 +460,7 @@ class GeminiSearchClient:
                     url,
                     headers={"x-goog-api-key": api_key},
                     json={"contents": [{"parts": [{"text": prompt}]}], "tools": [dict(tool_spec)]},
-                    timeout=30.0,
+                    timeout=120.0,
                 )
         except httpx.HTTPError as exc:
             blocked = egress_refusal(exc)

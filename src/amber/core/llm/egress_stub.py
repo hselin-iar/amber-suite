@@ -229,7 +229,7 @@ def stub_http_client_factory(
     guard: StubEgressGuard | None = None,
     transport: httpx.AsyncBaseTransport | None = None,
     *,
-    timeout_s: float = 120.0,
+    timeout_s: float = 600.0,
 ) -> GetHttpClient:
     """A `get_http_client` whose clients route every request through `GuardedTransport`."""
     active_guard = guard or StubEgressGuard()

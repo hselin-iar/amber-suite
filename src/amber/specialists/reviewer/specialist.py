@@ -112,7 +112,7 @@ from amber.specialists.reviewer.outcomes import (
     owner_role,
     record_outcome,
 )
-from amber.specialists.reviewer.pipeline import PIPELINES
+from amber.specialists.reviewer.pipeline import PIPELINES, pipeline_tool_count
 from amber.specialists.reviewer.reader import ReviewerFindingReader
 from amber.specialists.reviewer.repo import CachedReview, ReviewerRepo
 from amber.specialists.reviewer.rules import RULEPACK, abstain, gates, second_signal
@@ -354,6 +354,8 @@ class ReviewerSpecialist(BaseSpecialist):
             # `budget.tools_per_trial` is per finding the item reads: a consistency pair or a
             # pairwise comparison reads two or three findings in the same trial (§P.3.8)
             first = per_trial * len(item.targets)
+            if ctx.mode == "pipeline":
+                first = max(first, pipeline_tool_count(ItemSession(item=item)))
             wanted = 0 if item.check_kind == "pairwise" else second
             trial_cap = max(1, min(first, caps.tools))
             # trial 1 (AgentLoop or pipeline) is capped at its own allowance; the reserved calls
