@@ -21,9 +21,9 @@ LLM_RETRIES = 4
 """Same-alias retries of a 5xx/connection/429 per model call (the gateway's `retries`)."""
 
 LIVE_CAPS = {
-    "small": BudgetCaps(tools=10, tokens=200_000, wall_ms=900_000),
-    "medium": BudgetCaps(tools=80, tokens=800_000, wall_ms=900_000),
-    "large": BudgetCaps(tools=120, tokens=1_600_000, wall_ms=900_000),
+    "small": BudgetCaps(tools=500, tokens=5_000_000, wall_ms=2_700_000),
+    "medium": BudgetCaps(tools=2_000, tokens=20_000_000, wall_ms=2_700_000),
+    "large": BudgetCaps(tools=10_000, tokens=100_000_000, wall_ms=3_600_000),
 }
 """The live demo's own choice (the profile values are unsigned `no_public_default`). Small is
 DOC2-overall S.3. Medium is above its 30: one quote levelled live raised 11 to 12 review targets,

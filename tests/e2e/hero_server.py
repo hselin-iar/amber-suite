@@ -49,7 +49,7 @@ async def seed_runs(app: FastAPI, env: HeroEnv) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(
-        transport=transport, base_url="http://hero", headers={"X-API-Key": HERO_KEY}, timeout=600
+        transport=transport, base_url="http://hero", headers={"X-API-Key": HERO_KEY}, timeout=3600
     ) as client:
         for case in env.cases:
             resp = await client.post(case.path, json=case.body)

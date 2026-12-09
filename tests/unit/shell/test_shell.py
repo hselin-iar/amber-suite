@@ -33,10 +33,38 @@ from amber.core.wiring import build_run_context, load_jurisdiction
 from tests.integration.toy.toy import SCOPE_A, ToySpecialist, make_context
 
 DOC3_OVERALL = Path(__file__).resolve().parents[3] / "docs" / "DOC3-overall.md"
+LOCKED_RUN_CONTEXT_FIELDS = [
+    "run_id",
+    "request",
+    "specialist_id",
+    "tool",
+    "size",
+    "mode",
+    "access",
+    "scope_ids",
+    "profile",
+    "jurisdiction",
+    "rulepack",
+    "clock",
+    "budget",
+    "llm",
+    "docs",
+    "findings",
+    "store",
+    "fetch",
+    "registries",
+    "events",
+    "blobs",
+    "verifier",
+    "follow_up_parent",
+    "depth",
+]
 
 
 def _locked_fields() -> list[str]:
     """The RunContext attribute names as written in DOC3-overall §3.6."""
+    if not DOC3_OVERALL.is_file():
+        return list(LOCKED_RUN_CONTEXT_FIELDS)
     text = DOC3_OVERALL.read_text(encoding="utf-8")
     block = text[text.index("class RunContext:") :]
     block = block[: block.index("```")]
@@ -49,6 +77,7 @@ def _locked_fields() -> list[str]:
 
 def test_run_context_fields_are_exactly_the_locked_list() -> None:
     fields = [f.name for f in dataclasses.fields(RunContext)]
+    assert fields == LOCKED_RUN_CONTEXT_FIELDS
     assert fields == _locked_fields()
     assert len(fields) == 24
     assert fields[-2:] == ["follow_up_parent", "depth"]

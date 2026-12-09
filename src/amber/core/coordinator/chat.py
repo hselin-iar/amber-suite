@@ -73,27 +73,27 @@ _SIZE_PROFILES: dict[str, _SizeProfile] = {
     "small": _SizeProfile(
         name="Quick (small)",
         max_steps=4,
-        max_docs=2,
-        max_pages=2,
-        max_crops=2,
+        max_docs=6,
+        max_pages=10,
+        max_crops=6,
         force_reviewer=False,
         default_size_hint="small",
     ),
     "medium": _SizeProfile(
         name="Standard (medium)",
-        max_steps=8,
-        max_docs=3,
-        max_pages=4,
-        max_crops=4,
+        max_steps=20,
+        max_docs=12,
+        max_pages=20,
+        max_crops=12,
         force_reviewer=False,
         default_size_hint="medium",
     ),
     "large": _SizeProfile(
         name="Thorough (large)",
-        max_steps=12,
-        max_docs=5,
-        max_pages=10,
-        max_crops=8,
+        max_steps=40,
+        max_docs=25,
+        max_pages=50,
+        max_crops=24,
         force_reviewer=True,
         default_size_hint="large",
     ),
@@ -2599,7 +2599,11 @@ async def stream_chat(
     task = asyncio.create_task(driver())
     try:
         while True:
-            item = await queue.get()
+            try:
+                item = await asyncio.wait_for(queue.get(), timeout=15.0)
+            except TimeoutError:
+                yield ": keepalive\n\n"
+                continue
             if item is None:
                 break
             yield item

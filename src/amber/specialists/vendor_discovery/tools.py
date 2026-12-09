@@ -1,6 +1,7 @@
 """ID-based, offline fetch preparation for vendor discovery."""
 
 import json
+import re
 from collections.abc import AsyncIterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date
@@ -1180,9 +1181,18 @@ class _ProposeCandidateCloudTool(Tool[_ProposeCandidateCloudArgs, _VdToolResult]
     async def run(self, args: _ProposeCandidateCloudArgs, ctx: RunContext) -> _VdToolResult:
         Tool.check_document(ctx, args.document_id)
         page = ctx.docs.page(args.document_id, args.page_no)
-        idx = page.text.find(args.quote)
-        span = (idx, idx + len(args.quote)) if idx >= 0 else None
-        return _cite_candidate(ctx, args.document_id, args.page_no, args.quote, span)
+        quote = args.quote
+        idx = page.text.find(quote)
+        span: tuple[int, int] | None = (idx, idx + len(quote)) if idx >= 0 else None
+        if span is None:
+            tokens = quote.split()
+            if tokens:
+                pattern = re.compile(r"\s+".join(re.escape(tok) for tok in tokens))
+                match = pattern.search(page.text)
+                if match is not None:
+                    span = (match.start(), match.end())
+                    quote = page.text[match.start() : match.end()]
+        return _cite_candidate(ctx, args.document_id, args.page_no, quote, span)
 
 
 def _cite_candidate(

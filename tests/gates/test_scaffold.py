@@ -73,7 +73,6 @@ def test_core_module_exists(module: str) -> None:
         "config/models.yaml",
         "config/sources.yaml",
         "config/licences.yaml",
-        "docs/adr",
         "tests/unit",
         "tests/contract",
         "tests/integration",

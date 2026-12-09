@@ -24,7 +24,7 @@ from amber.specialists.reviewer.tools import build_toolset
 if TYPE_CHECKING:
     from amber.core.specialist import RunContext
 
-__all__ = ["PIPELINES", "REVIEW_STEP", "review_item"]
+__all__ = ["PIPELINES", "REVIEW_STEP", "pipeline_tool_count", "review_item"]
 
 REVIEW_STEP = "review_item"
 
@@ -41,6 +41,14 @@ def _unit_conversions(session: ItemSession) -> list[dict[str, str]]:
         return []
     value, unit = seen[0]
     return [{"value": value, "from_unit": unit, "to_unit": other} for _, other in seen[1:]]
+
+
+def pipeline_tool_count(session: ItemSession) -> int:
+    """Exact tool calls needed for `review_item` on `session` in pipeline mode."""
+    item = session.item
+    pages = len({(s.document_id, s.page) for s in item.spans})
+    conversions = len(_unit_conversions(session))
+    return len(item.targets) + pages + conversions + len(item.spans) + 1
 
 
 async def review_item(ctx: RunContext, unit: UnitState) -> dict[str, Any] | None:

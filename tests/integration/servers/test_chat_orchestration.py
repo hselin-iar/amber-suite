@@ -1746,3 +1746,15 @@ async def test_effort_shared_budget_counts_spawn_agent_and_preserves_findings(
         assert "exhausted" in sheet_tools[0]["detail"].lower()
     finally:
         await _close(client, wiring)
+
+
+def test_live_wiring_budgets_allow_long_runs() -> None:
+    from tests.e2e.live_wiring import LIVE_CAPS
+
+    assert LIVE_CAPS["small"].wall_ms >= 2_700_000
+    assert LIVE_CAPS["medium"].wall_ms >= 2_700_000
+    assert LIVE_CAPS["large"].wall_ms >= 3_600_000
+    assert LIVE_CAPS["small"].tools >= 500
+    assert LIVE_CAPS["medium"].tools >= 2_000
+    assert LIVE_CAPS["large"].tools >= 10_000
+    assert LIVE_CAPS["large"].tokens >= 100_000_000

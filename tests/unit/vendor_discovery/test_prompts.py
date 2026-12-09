@@ -6,6 +6,8 @@ import re
 from dataclasses import replace
 from pathlib import Path
 
+import pytest
+
 from amber.core.llm import to_local_safe
 from amber.core.llm.local_safe import lint as lint_local_safe
 from amber.core.specialist import ProfileView, RulePackView
@@ -59,3 +61,32 @@ def test_vd_flat_schemas_and_private_toolset_are_local_safe() -> None:
         assert lint_local_safe(to_local_safe(spec["parameters"])) == [], spec["name"]
         if spec["name"] in {"search_snapshot", "fetch_page", "propose_candidate"}:
             assert lint_local_safe(spec["parameters"]) == [], spec["name"]
+
+
+@pytest.mark.asyncio
+async def test_propose_candidate_cloud_matches_across_line_breaks() -> None:
+    from amber.core.tools.base import evidence_ledger
+    from tests.integration.toy.toy import DOC_A
+
+    harness = make_context({DOC_A: ("S-A", "Offer by Quinn\nPower Systems, City of Industry.")})
+    cloud_ctx = replace(
+        harness.ctx,
+        specialist_id="vendor_discovery",
+        tool="vendor_discovery.find_vendors",
+        rulepack=RulePackView.load(Path("config/rulepacks/vendor_discovery.yaml")),
+    )
+    toolset = build_toolset(cloud_ctx)
+    evidence_ledger({})
+    result = await toolset.call(
+        "propose_candidate",
+        {
+            "surface_name": "Quinn Power Systems",
+            "document_id": DOC_A,
+            "page_no": 1,
+            "quote": "Offer by Quinn Power Systems, City of Industry.",
+        },
+        cloud_ctx,
+    )
+    dumped = result.model_dump(mode="json")
+    assert dumped["status"] == "ok"
+    assert len(dumped["evidence_ids"]) == 1
