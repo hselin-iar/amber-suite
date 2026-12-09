@@ -23,3 +23,6 @@ data/
 node_modules/
 /cases/
 /reports/eval/
+
+# Local-only design/PRD docs
+/docs/
